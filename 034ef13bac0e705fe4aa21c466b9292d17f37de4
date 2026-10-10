@@ -1,0 +1,1 @@
+This commit also carries the pure renames (no content change) of graphshell's four keeper receipt bins, graphshell's native identity_ui and distillery's distillery-installed into djinn, and the deletion of graphshell's personae_host shim: they were staged by git mv/rm before the commit. Their edits land in the next commit, 'graphshell's keeper adapters move into djinn'.
