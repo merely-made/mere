@@ -267,6 +267,32 @@ source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairin
 summary = "The SSH stream route is an additive Djinn door route kind built now as capability-door N1's first proxied channel."
 amends = ["device-pairing D9"]
 
+[decisions."device-pairing D12"]
+title = "the fleet is paired in D3's lane"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "D3's lane deploys its build, turns personal sync on and pairs the fleet itself rather than waiting on D2's rollout."
+amends = ["device-pairing D3"]
+
+[decisions."device-pairing D13"]
+title = "O-PC's master is the one roster root and every machine pairs with every other"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "Every resident's roster root is O-PC's vault master, and each machine pairs with every other by node id."
+
+[decisions."device-pairing D14"]
+title = "sync starts on a fresh store"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "Newly enabled personal sync uses a fresh store per resident and leaves each legacy store untouched."
+
+[decisions."device-pairing D15"]
+title = "the address change is a hotspot move"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "D3's address-change receipt moves a Linux laptop onto a phone hotspot and reaches it by key alias."
+
+[decisions."device-pairing D16"]
+title = "n0's public relay carries the move until D6"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "Every resident uses n0's public iroh relay until D6's self-hosted relay replaces it."
+
 [decisions."distillery-extraction D1"]
 title = ". The move (Mark, 2026-10-31)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-31_distillery_extraction_plan.md"
