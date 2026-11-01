@@ -57,6 +57,7 @@ type AppHostMessage = WireHostMessage<
 
 use crate::door::browser_carrier::{read_native_message_async, write_native_message_async};
 use crate::door::browser_host::BrowserHostError;
+use crate::door::channel_routes::{ChannelProvider, ChannelRoutes};
 use crate::door::device_broker::{DeviceSurface, DeviceSurfaceHandle};
 use crate::door::identity_endpoint::IdentityEndpoint;
 use crate::door::local_session::{LocalSession, admit_local_client, identity_endpoint_for};
@@ -97,6 +98,7 @@ pub enum AppBrokerError {
 pub struct AppEndpointCatalog {
     inner: Arc<tokio::sync::Mutex<ResidentEndpointCatalog>>,
     pub(crate) offers: Arc<OfferRegistry>,
+    channels: Arc<ChannelRoutes>,
     ledger: Arc<std::sync::OnceLock<crate::resident_status::ConnectionLedger>>,
 }
 impl Default for AppEndpointCatalog {
@@ -110,13 +112,16 @@ impl Default for AppEndpointCatalog {
 pub struct WeakAppEndpointCatalog {
     inner: std::sync::Weak<tokio::sync::Mutex<ResidentEndpointCatalog>>,
     offers: std::sync::Weak<OfferRegistry>,
+    channels: std::sync::Weak<ChannelRoutes>,
 }
 impl WeakAppEndpointCatalog {
     pub fn upgrade(&self) -> Option<AppEndpointCatalog> {
+        let channels = self.channels.upgrade()?;
         self.inner.upgrade().and_then(|inner| {
             self.offers.upgrade().map(|offers| AppEndpointCatalog {
                 inner,
                 offers,
+                channels,
                 ledger: Arc::default(),
             })
         })
@@ -128,8 +133,14 @@ impl AppEndpointCatalog {
         Self {
             inner: Arc::new(tokio::sync::Mutex::new(catalog)),
             offers: Arc::new(OfferRegistry::new()),
+            channels: Arc::default(),
             ledger: Arc::default(),
         }
+    }
+
+    /// Serve `route` as a channel route answered by `provider`.
+    pub fn serve_channel(&self, route: &str, provider: Arc<dyn ChannelProvider>) {
+        self.channels.serve(route, provider);
     }
 
     /// Report each admitted connection, and what its label rests on, in
@@ -142,6 +153,7 @@ impl AppEndpointCatalog {
         WeakAppEndpointCatalog {
             inner: Arc::downgrade(&self.inner),
             offers: Arc::downgrade(&self.offers),
+            channels: Arc::downgrade(&self.channels),
         }
     }
 
@@ -404,6 +416,12 @@ where
         return serve_custody(reader, writer, personae, app, authority, &link).await;
     }
 
+    // A channel route needs no projection session either: its bytes are the
+    // provider's, and the owner-only endpoint is the trust root.
+    if let Some(provider) = catalog.channels.get(route.id()) {
+        return serve_channel(reader, writer, app, &link, provider).await;
+    }
+
     let identity = Arc::clone(&personae);
     let LocalSession {
         client: mut carrier,
@@ -598,6 +616,59 @@ where
         .map_err(BrowserHostError::from)?
         .map_err(BrowserHostError::from)?;
     Ok(Some(summary))
+}
+
+/// Serve a channel route: one opening call, then the provider's bytes until
+/// either side closes or the provider revokes.
+async fn serve_channel<R, W>(
+    reader: &mut R,
+    writer: &mut W,
+    app: AppId,
+    link: &LocalLink,
+    provider: Arc<dyn ChannelProvider>,
+) -> Result<Option<SessionSummary>, AppBrokerError>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    use djinn::door::channel::{answer_channel_open, read_channel_open, refuse_channel_open};
+    let session = format!("channel:{}", blake3::hash(&link.shared_link).to_hex());
+    write_native_message_async(
+        writer,
+        &AppHostMessage::Connected {
+            app: app.clone(),
+            session,
+        },
+    )
+    .await?;
+    let Some((id, call)) = read_channel_open::<_, serde_json::Value>(reader)
+        .await
+        .map_err(|error| AppBrokerError::Provider(error.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let mut opened = match provider.open(&app, call).await {
+        Ok(opened) => opened,
+        Err(reason) => {
+            refuse_channel_open(writer, reason)
+                .await
+                .map_err(djinn::door::server::AppServerError::from)?;
+            return Ok(None);
+        },
+    };
+    answer_channel_open(writer, id)
+        .await
+        .map_err(djinn::door::server::AppServerError::from)?;
+    let mut local = tokio::io::join(reader, writer);
+    tokio::select! {
+        result = tokio::io::copy_bidirectional(&mut local, &mut opened.stream) => {
+            if let Err(error) = result {
+                tracing::debug!(%error, app = %app, "channel ended");
+            }
+        },
+        () = &mut opened.revoked => tracing::info!(app = %app, "channel revoked"),
+    }
+    Ok(None)
 }
 
 /// Serve the custody route: one call at a time, each answered by the

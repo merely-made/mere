@@ -246,6 +246,12 @@ name = "djinn-devices"
 path = "src/bin/djinn_devices.rs"
 required-features = ["personal-sync"]
 
+# SSH by key's ProxyCommand helper (device pairing plan D3, decision D10).
+[[bin]]
+name = "djinn-ssh"
+path = "src/bin/djinn_ssh.rs"
+required-features = ["personal-sync"]
+
 # Distillery's installed configuration, answered by the running resident
 # over the custody route (dramatis repo plan, DR-C). Here rather than in
 # distillery because graphshell, which carries the client, depends on it.

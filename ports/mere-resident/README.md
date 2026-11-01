@@ -226,6 +226,35 @@ djinn-devices --json
 The directory is read-only and lists paired devices only. The broker endpoint
 follows `GRAPHSHELL_APP_ENDPOINT`, as Knot's `knot_site` does.
 
+## SSH by key
+
+`ssh <device>-key` reaches a paired device by its personal-graph node id
+wherever its address has moved. The Host block's `ProxyCommand` runs
+`djinn-ssh <node id>`, which opens the door's `ssh-forward-v1` channel route;
+this resident dials the device on `mere/ssh-forward/v1`, and the device's
+resident forwards to its sshd. `djinn-devices --ssh-config` prints one block
+per paired device, keeping the `HostKeyAlias` that `ssh -G <label>` already
+resolves, so `known_hosts` answers as before:
+
+```text
+Host t-pc-key
+    ProxyCommand /path/to/djinn-ssh <64-hex node id>
+    HostKeyAlias thinkpad-l14-f.local
+```
+
+Serving is off until the owner turns it on, per device, in personal sync's
+settings (restart to apply):
+
+```json
+{"sync":{"ssh_forward":{"target":"127.0.0.1:22"}}}
+```
+
+A connection is admitted only when its node id is paired in the settings
+file at that moment; unpairing closes that device's open forwards on the
+next pairing pass, about 5 s. sshd sees forwarded sessions from loopback, so
+address scoping (a firewall rule, an sshd `Match Address`) does not apply to
+them. sshd's host-key and user checks do.
+
 ## Resident inference
 
 Build with `--features inference` for a CPU model-library lane, or

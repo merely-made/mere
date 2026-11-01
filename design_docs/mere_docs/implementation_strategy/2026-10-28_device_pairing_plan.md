@@ -106,7 +106,10 @@ SSH-shell script still needs its native administrator step and an actual reconne
 ### D3. SSH by key
 `ssh <device>` runs a `ProxyCommand` helper that asks the local resident to dial the device's node id on its own ALPN; the
 target's resident admits paired devices only and forwards to its local `sshd`. The Windows OpenSSH Server was installed
-and its host key pinned during the 2026-10-13 D2 checkpoint.
+and its host key pinned during the 2026-10-13 D2 checkpoint. Built on 2026-11-01 (decisions D3 to D11): `djinn-ssh` opens
+the door's `ssh-forward-v1` channel route (Djinn's `door::channel`, armillary `ebc03be`), the resident dials
+`mere/ssh-forward/v1`, the target admits by the paired list per dial and forwards to `sync.ssh_forward.target`, and
+`djinn-devices --ssh-config` prints the `<label>-key` blocks. Proven on one machine; the real-machine receipts are open.
 - Done when: `ssh <alias>` reaches each machine after its address changed, with no sweep and no new prompt; an unpaired peer,
   and a peer after unpairing, is refused; a forged host key still fails; each machine is reached as a target, the Windows
   laptop included.
@@ -274,3 +277,12 @@ none on R-PC or X-PC, Y-PC timed out on port 22, and the agent behind O-PC's `op
 - 2026-10-31: D6's relay host decided (D1, D2). Observed over SSH: the resident runs on T-PC and S-PC (`djinn.service`) and
   Q-PC (`org.merely.djinn`), not on the fresh R-PC and X-PC installs; mere's source has no SSH `ProxyCommand` helper or
   resident SSH ALPN yet, so D3 is unbuilt.
+- 2026-11-01: D3 built on branch `d3/ssh-by-key`, with armillary's channel route on its branch `door/channel-route`
+  (pushed, pinned). On one machine: a paired resident reaches an sshd stand-in through the door as `djinn-ssh` does
+  (`tests/ssh_by_key.rs`); an unpaired resident is refused by the target, unpairing closes an open forward on the next
+  pass on either side and the next dial is refused, and an unserved forward does not answer (`src/ssh_forward_tests.rs`).
+  Real `ssh` through `djinn-ssh` to O-PC's own sshd reached user authentication with no prompt when its true host key was
+  pinned, and stopped at host-key verification with a forged one (`real_ssh_through_the_forward_checks_the_host_key`,
+  ignored by default). Open: the real-machine receipts, which need the new build on each machine with `ssh_forward` set
+  (D2's rollout) and an agent holding Mark's key (the one behind O-PC's pipe held none that day); the Unix build of the
+  channel route was not cross-checked here (no Unix target installed).

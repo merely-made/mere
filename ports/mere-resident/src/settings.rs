@@ -608,6 +608,30 @@ pub struct SyncSettings {
     /// decision. That is why this is a setting with no default rather than a
     /// public relay wired in.
     pub relay_urls: Vec<String>,
+    /// Serve SSH by key to paired devices (pairing plan D3). Absent means
+    /// off (decision D6). Loaded on restart.
+    ///
+    /// scope=device; movement=local-only; mutability=restart-required;
+    /// security=sensitive (opens this device's sshd to its paired devices
+    /// over any path, relays included; sshd sees them from loopback).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ssh_forward: Option<SshForwardSettings>,
+}
+
+/// Where this device's SSH forward goes.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct SshForwardSettings {
+    /// The local sshd, as `host:port`.
+    pub target: String,
+}
+
+impl Default for SshForwardSettings {
+    fn default() -> Self {
+        Self {
+            target: crate::ssh_forward::DEFAULT_SSH_TARGET.to_string(),
+        }
+    }
 }
 
 /// A device this profile syncs with.

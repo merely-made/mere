@@ -425,9 +425,9 @@ impl PersonalSyncHost {
         self.graph
     }
 
-    /// Borrow the existing graph carrier for the resident's attested compute
-    /// discovery protocol. Discovery still checks current graph readers.
-    #[cfg(feature = "inference-stages")]
+    /// Borrow the existing graph carrier for a sibling protocol on its own
+    /// ALPN: the resident's attested compute discovery, which still checks
+    /// current graph readers, and SSH by key, which checks the paired list.
     pub(crate) fn stage_transport(&self) -> &P2pandaTransport {
         self.network.transport()
     }

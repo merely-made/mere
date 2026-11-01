@@ -1302,7 +1302,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         let allowlist = AllowedExtensions::default()
             .with_additional(&std::env::var(EXTRA_EXTENSIONS_ENV).unwrap_or_default());
         #[cfg(feature = "personal-sync")]
-        let (supplemental_cards, device_directory, personal_sync_host) = match device_sync::start(
+        let (supplemental_cards, device_directory, personal_sync_host, ssh_forward) = match device_sync::start(
             personae.as_ref(),
             &app_dir,
             &args.vault_dir,
@@ -1323,9 +1323,9 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                         ticket: started.ticket.clone(),
                     })
                 });
-                (Some(started.surface), started.directory, Some(started.host))
+                (Some(started.surface), started.directory, Some(started.host), Some(started.ssh))
             },
-            None => (None, DeviceDirectorySource::sync_off(), None),
+            None => (None, DeviceDirectorySource::sync_off(), None, None),
         };
         #[cfg(feature = "inference")]
         {
@@ -1372,6 +1372,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 .update(|catalog| DeviceDirectoryEndpoint::register(device_directory, catalog))
                 .await?;
             resident_devices::grant(&grants, route);
+            // Owner-only: SSH by key to paired devices, a channel route.
+            if let Some(ssh) = ssh_forward {
+                catalog.serve_channel(mere_resident::ssh_forward::SSH_FORWARD_ROUTE, ssh);
+                mere_resident::ssh_forward::grant(&grants);
+            }
             // Owner-only: the resident's own status, and its stop.
             let route = catalog
                 .update(|catalog| ResidentStatusEndpoint::register(status.clone(), catalog))

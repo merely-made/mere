@@ -47,5 +47,8 @@ pub mod resident_site;
 pub mod moot_site;
 pub mod resident_status;
 pub mod settings;
+pub mod ssh_forward;
+#[cfg(test)]
+mod ssh_forward_tests;
 pub mod startup_vault;
 pub mod sync;

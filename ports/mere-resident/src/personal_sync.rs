@@ -19,6 +19,7 @@ use crate::door::device_broker::{DeviceSurface, DeviceSurfaceHandle};
 use crate::door::identity_endpoint::TransferDecision;
 use crate::resident_blobs::{LEGACY_PERSONAL_LEASE, LegacyBlobMigration, ResidentBlobCustody};
 use crate::resident_devices::DeviceDirectorySource;
+use crate::ssh_forward::SshForward;
 use crate::settings::{
     self as owner_settings, DataRootMigration, OwnerSettings, OwnerSettingsError, SyncOverrides,
 };
@@ -126,6 +127,8 @@ pub struct PersonalSyncStarted {
     pub node_id: String,
     /// The ticket this start listens on, as the status route reports it.
     pub ticket: String,
+    /// SSH by key: dialling always, serving when the owner turned it on.
+    pub ssh: Arc<SshForward>,
 }
 
 /// Start personal sync for a profile, or return `None` when the owner has not
@@ -307,11 +310,18 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     run_blob_actions(&host, blob_actions).await;
 
     let directory = DeviceDirectorySource::live(Arc::clone(&host), settings_file.clone());
+    let ssh = SshForward::new(Arc::clone(&host), settings_file.clone());
+    if let Some(forward) = &sync.ssh_forward {
+        ssh.serve(forward.target.clone())
+            .await
+            .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error)))?;
+    }
     spawn_pairing_watch(
         Arc::clone(&host),
         settings_file,
         paired_devices,
         identity.master_public_key().to_bytes(),
+        Arc::clone(&ssh),
     );
     // The read-through into the replicating store. `block_in_place` because
     // the resource trait a session serves is synchronous while a store read is
@@ -348,6 +358,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         directory,
         node_id,
         ticket,
+        ssh,
     }))
 }
 
@@ -521,6 +532,7 @@ fn spawn_pairing_watch(
     settings_file: PathBuf,
     already_applied: PairedNodes,
     local_root: [u8; 32],
+    ssh: Arc<SshForward>,
 ) {
     // Node id to Personae root, not just node ids. Unpairing has to revoke the
     // departed device's key, the key group knows devices by a recipient
@@ -564,6 +576,7 @@ fn spawn_pairing_watch(
             reconcile_authority(&host, &desired, &mut applied).await;
             apply_arrivals(&host, &sync, &desired, &mut applied).await;
             apply_departures(&host, &desired, &mut applied).await;
+            ssh.retain(&desired.keys().copied().collect());
             ensure_encryption(&host, &sync).await;
             key_paired_devices(&host).await;
             refresh_peer_directory(&host, &settings_file, &sync, &mut reported).await;
