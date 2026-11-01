@@ -22,7 +22,7 @@ use crate::driver::Service;
 
 /// Serve the agent on `listener` until the process exits.
 pub fn spawn(service: Service, listener: std::os::unix::net::UnixListener, owner_uid: Option<u32>) -> std::io::Result<()> {
-    listener.set_nonblocking(true)?;
+    nonblocking(&listener)?;
     std::thread::Builder::new().name("custody-agent".into()).spawn(move || {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build() else {
             return;
@@ -39,6 +39,19 @@ pub fn spawn(service: Service, listener: std::os::unix::net::UnixListener, owner
             let _ = ssh_agent_lib::agent::listen(socket, CustodianAgent { service }).await;
         });
     })?;
+    Ok(())
+}
+
+/// O_NONBLOCK through `fcntl`: std's `set_nonblocking` is an `ioctl` on
+/// Linux, which the confined custodian's seccomp allowlist leaves out.
+fn nonblocking(listener: &std::os::unix::net::UnixListener) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let fd = listener.as_raw_fd();
+    // SAFETY: fcntl on a descriptor the listener owns, with no pointer arguments.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
     Ok(())
 }
 
