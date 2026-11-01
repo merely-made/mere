@@ -25,7 +25,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use personae::{
-    IdentityError, IdentityProvider, PersonaId, ProfileId, SealedRecordChange, SealedRecordStorage,
+    IdentityError, IdentityProvider, PersonaId, ProfileId, ResolvedDirectory, SealedRecordChange,
+    SealedRecordStorage,
 };
 use zeroize::Zeroizing;
 
@@ -78,10 +79,25 @@ impl CastellanResident {
         freshness_root: impl Into<PathBuf>,
         freshness_key: [u8; 32],
     ) -> Result<Self, IdentityError> {
-        let records_root = records_root.into();
+        Self::claim_resolved(
+            ResolvedDirectory::resolve(records_root)?,
+            record_key,
+            ResolvedDirectory::resolve(freshness_root)?,
+            freshness_key,
+        )
+    }
+
+    /// [`Self::claim`] over directories resolved earlier, for a confined
+    /// custodian that resolves its data root before it confines itself.
+    pub fn claim_resolved(
+        records_root: ResolvedDirectory,
+        record_key: [u8; 32],
+        freshness_root: ResolvedDirectory,
+        freshness_key: [u8; 32],
+    ) -> Result<Self, IdentityError> {
         Ok(Self {
-            records_root: records_root.clone(),
-            records: SealedRecordStorage::claim_with_file_freshness(
+            records_root: records_root.path().to_path_buf(),
+            records: SealedRecordStorage::claim_resolved(
                 records_root,
                 record_key,
                 freshness_root,
@@ -98,8 +114,23 @@ impl CastellanResident {
         vault: &(impl IdentityProvider + ?Sized),
         salts: CredentialSalts,
     ) -> Result<Self, IdentityError> {
+        Self::claim_resolved_derived(
+            ResolvedDirectory::resolve(records_root)?,
+            ResolvedDirectory::resolve(freshness_root)?,
+            vault,
+            salts,
+        )
+    }
+
+    /// [`Self::claim_resolved`] with both keys derived from `vault` under `salts`.
+    pub fn claim_resolved_derived(
+        records_root: ResolvedDirectory,
+        freshness_root: ResolvedDirectory,
+        vault: &(impl IdentityProvider + ?Sized),
+        salts: CredentialSalts,
+    ) -> Result<Self, IdentityError> {
         let (record, freshness) = salts.derive(vault)?;
-        Self::claim(records_root, *record, freshness_root, *freshness)
+        Self::claim_resolved(records_root, *record, freshness_root, *freshness)
     }
 
     /// Forget the record and freshness keys for every clone and every store
@@ -216,15 +247,16 @@ impl CastellanResident {
             .records
             .load_record("castellan/items/v1/profile-bindings.json")?
             .unwrap_or_default();
-        let entries = match std::fs::read_dir(self.records_root.join("castellan/items/v1")) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-            Err(_) => {
-                return Err(IdentityError::Backend(
-                    "older import namespaces are unavailable".into(),
-                ));
-            },
-        };
+        let entries =
+            match std::fs::read_dir(self.records_root.join("castellan").join("items").join("v1")) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+                Err(_) => {
+                    return Err(IdentityError::Backend(
+                        "older import namespaces are unavailable".into(),
+                    ));
+                },
+            };
         let mut namespaces = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|_| {

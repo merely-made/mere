@@ -25,7 +25,7 @@ use custody_wire::contract::{CredentialOperation, EpochKeyRequest, PayloadOperat
 use custody_wire::secret::Bytes;
 use custody_wire::AttestationParts;
 use dramatis::view::{CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView};
-use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId, ProfileId};
+use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, ResolvedDirectory};
 use zeroize::Zeroizing;
 
 use crate::Refusal;
@@ -62,6 +62,9 @@ pub enum CommandOutput {
 pub struct HostCustody {
     directory: PathBuf,
     data_root: Option<PathBuf>,
+    /// The data root resolved while `locked` runs, before confinement: the
+    /// credential claim at unlock must not resolve paths (`readlink`).
+    catalog: Option<ResolvedDirectory>,
     configured: Option<ProfileId>,
     host: Option<Arc<Host>>,
     credentials: BTreeMap<ProfileId, CastellanResident>,
@@ -96,9 +99,11 @@ impl HostCustody {
             }
             return Err(Refusal("vault-missing"));
         }
+        let catalog = data_root.map(ResolvedDirectory::resolve).transpose().map_err(storage)?;
         Ok(Self {
             directory: directory.to_path_buf(),
             data_root: data_root.map(Path::to_path_buf),
+            catalog,
             configured: profile.map(|p| ProfileId(p.to_string())),
             host: None,
             credentials: BTreeMap::new(),
@@ -179,8 +184,8 @@ impl HostCustody {
             let _ = host.lock_vault();
             return Err(Refusal("lock-marker-not-cleared"));
         }
-        if let Some(root) = &self.data_root {
-            self.credentials = claim_credentials(&host, root, &profile)?;
+        if let Some(catalog) = &self.catalog {
+            self.credentials = claim_credentials(&host, catalog, &profile)?;
             self.credential_primary = Some(profile.clone());
         }
         self.known_master = Some(master);
@@ -486,20 +491,22 @@ fn persona_id(text: &str) -> Result<PersonaId, Refusal> {
 
 /// Claim every profile's credential store under its own derived keys and
 /// have each follow the host's lock, as Djinn did at start.
-fn claim_credentials(host: &Arc<Host>, data_root: &Path, primary: &ProfileId) -> Result<BTreeMap<ProfileId, CastellanResident>, Refusal> {
+fn claim_credentials(host: &Arc<Host>, catalog: &ResolvedDirectory, primary: &ProfileId) -> Result<BTreeMap<ProfileId, CastellanResident>, Refusal> {
     let mut stores = BTreeMap::new();
     let snapshot = host.snapshot().map_err(storage)?;
     for profile in snapshot.profiles {
         let id = ProfileId(profile.id);
-        let root = credential_profile_root(data_root, &id);
-        if &id != primary && !root.join("records").is_dir() {
+        let relative = credential_profile_dir(&id);
+        if &id != primary && !credential_profile_root(catalog.path(), &id).join("records").is_dir() {
             continue;
         }
+        let records = catalog.child(relative.join("records")).map_err(storage)?;
+        let freshness = catalog.child(relative.join("freshness")).map_err(storage)?;
         let store = if &id == primary {
-            CastellanResident::claim_derived(root.join("records"), root.join("freshness"), &HostProvider(Arc::clone(host)), CREDENTIAL_SALTS)
+            CastellanResident::claim_resolved_derived(records, freshness, &HostProvider(Arc::clone(host)), CREDENTIAL_SALTS)
         } else {
             let provider = host.profile_provider(&id).map_err(identity)?;
-            CastellanResident::claim_derived(root.join("records"), root.join("freshness"), &provider, CREDENTIAL_SALTS)
+            CastellanResident::claim_resolved_derived(records, freshness, &provider, CREDENTIAL_SALTS)
         }
         .map_err(storage)?;
         // Bound to its own profile, so a switch never re-derives a store
@@ -515,12 +522,17 @@ pub const CATALOG_DIR: &str = "castellan";
 
 /// Djinn's credential layout: `castellan/profiles/<sanitized id>`.
 pub fn credential_profile_root(data_root: &Path, profile: &ProfileId) -> PathBuf {
+    data_root.join(credential_profile_dir(profile))
+}
+
+/// [`credential_profile_root`] relative to the data root.
+fn credential_profile_dir(profile: &ProfileId) -> PathBuf {
     let segment: String = profile
         .0
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' })
         .collect();
-    data_root.join(CATALOG_DIR).join("profiles").join(segment)
+    PathBuf::from(CATALOG_DIR).join("profiles").join(segment)
 }
 
 fn parts(attestation: &insigne::DerivedKeyAttestation) -> AttestationParts {
