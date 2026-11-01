@@ -293,6 +293,11 @@ title = "n0's public relay carries the move until D6"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
 summary = "Every resident uses n0's public iroh relay until D6's self-hosted relay replaces it."
 
+[decisions."device-pairing D17"]
+title = "the custodian is installed before D3's build reaches the fleet"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+summary = "D3's fleet deployment waits on the custodian's receiving runs and install on each machine, not an in-process-custody build."
+
 [decisions."distillery-extraction D1"]
 title = ". The move (Mark, 2026-10-31)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-31_distillery_extraction_plan.md"
