@@ -236,6 +236,38 @@ none on R-PC or X-PC, Y-PC timed out on port 22, and the agent behind O-PC's `op
 
   Links: amends device-pairing D9 · summary The SSH stream route is an additive Djinn door route kind built now as capability-door N1's first proxied channel.
 
+Mark said to qualify D3 on 2026-11-01 ("Go for it. If you want to install the resident on the rest, that's ok"). Before
+any receipt, every running resident logged `configured=false` at its last start (T-PC and S-PC on 10-31, Q-PC on 10-30,
+O-PC on 10-23): personal sync was off everywhere, so no machine was paired and the forward had nothing to admit. The
+legacy settings still held O-PC's pairings with the ThinkPad and Q-PC, and T-PC's with O-PC.
+
+- **D12, the fleet is paired in D3's lane.** Mark chose "Pair the fleet here" over a D3-only receipt slot or waiting for
+  D2's lane: the branch build goes to each resident, sync is turned on, the machines pair, and `sync.ssh_forward` is set.
+
+  Links: amends device-pairing D3 · summary D3's lane deploys its build, turns personal sync on and pairs the fleet itself rather than waiting on D2's rollout.
+
+- **D13, O-PC's master is the one roster root and every machine pairs with every other.** Mark: "O-pc is the master, the
+  rest are nodes. Sound ok?"; put back with the consequence (the others are receive-only, O-PC relaying their pre-keys), he
+  chose "Root O-PC; all pair mutually" over a star from O-PC. Applies ruling 10.
+
+  Links: summary Every resident's roster root is O-PC's vault master, and each machine pairs with every other by node id.
+
+- **D14, sync starts on a fresh store.** Mark chose "Fresh store, legacy kept" over reusing the legacy stores: each
+  resident gets a new store under its data root, and the legacy stores stay untouched for a later migration.
+
+  Links: summary Newly enabled personal sync uses a fresh store per resident and leaves each legacy store untouched.
+
+- **D15, the address change is a hotspot move.** Mark chose "Hotspot move" over a router reservation change or a root
+  `nmcli` address swap: a Linux laptop joins a phone hotspot and is reached by its key alias there.
+
+  Links: summary D3's address-change receipt moves a Linux laptop onto a phone hotspot and reaches it by key alias.
+
+- **D16, n0's public relay carries the move until D6.** Put back with the finding that an empty `relay_urls` leaves the
+  transport LAN-only (`personal_sync_host.rs:83`); Mark chose "n0 public relay, for now" over building D6's relay first or
+  a LAN-only reservation change. n0 sees connection metadata, not traffic; D6 replaces it with the self-hosted relay.
+
+  Links: summary Every resident uses n0's public iroh relay until D6's self-hosted relay replaces it.
+
 ## Open questions
 
 - Is there a Linux launcher now? The Secret Service plan said Djinn had only a Windows installer; this plan's checkpoint
