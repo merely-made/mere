@@ -268,6 +268,15 @@ legacy settings still held O-PC's pairings with the ThinkPad and Q-PC, and T-PC'
 
   Links: summary Every resident uses n0's public iroh relay until D6's self-hosted relay replaces it.
 
+- **D17, the custodian is installed before D3's build reaches the fleet.** Put back with the finding that since custody H2
+  (2026-10-26) a default Djinn build reaches its vault and SSH agent only through an installed `djinn-custodian`, which the
+  custody plan holds back from daily use until its Linux, signed-macOS and Windows receiving runs pass; the running
+  residents predate H2 and hold custody in-process (O-PC's agent on `openssh-ssh-agent`, no custodian service). Mark chose
+  "Install the custodian first" over deploying with the test feature `in-process-custody` or holding D3's fleet receipts:
+  custody's receiving runs and the custodian install come first, and D3's real-machine receipts wait on them.
+
+  Links: summary D3's fleet deployment waits on the custodian's receiving runs and install on each machine, not an in-process-custody build.
+
 ## Open questions
 
 - Is there a Linux launcher now? The Secret Service plan said Djinn had only a Windows installer; this plan's checkpoint
