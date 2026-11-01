@@ -225,6 +225,14 @@ none on R-PC or X-PC, Y-PC timed out on port 22, and the agent behind O-PC's `op
 
   Links: plans D3 · summary The SSH ProxyCommand helper is its own small djinn-ssh binary.
 
+- **D11, the stream route lands in Djinn now, shaped as capability-door N1.** Put back with two findings: armillary's Djinn
+  slimming plan moves the door's wire into the `ostiary` contract crate at its S2, and capability-door N1 is Djinn handing a
+  consumer a proxied channel to a provider's route after consent. Mark chose "In Djinn now, shaped as N1" over waiting for
+  slimming S2 or for N1, or returning to a resident-owned endpoint: an additive route kind on an armillary branch, after
+  which the link carries raw bytes, designed as N1's first proxied route so N1 grows from it; S2 carries it into `ostiary`.
+
+  Links: amends D9 · plans D3, capability-door N1 · summary The SSH stream route is an additive Djinn door route kind built now as capability-door N1's first proxied channel.
+
 ## Open questions
 
 - Is there a Linux launcher now? The Secret Service plan said Djinn had only a Windows installer; this plan's checkpoint

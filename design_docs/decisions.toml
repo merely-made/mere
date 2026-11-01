@@ -219,6 +219,38 @@ title = "the relay runs on mesh machines behind a port forward"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
 summary = "The self-hosted iroh relay runs on T-PC behind a mesh port forward and dynamic DNS, with idle mesh machines as further relays."
 
+[decisions."device-pairing D3"]
+title = "D2 is built first and D3 runs beside it"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D4"]
+title = "the SSH forward admits the paired list, read per dial"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D5"]
+title = "an open session ends with its pairing"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D6"]
+title = "the forward is off by default"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D7"]
+title = "key aliases run beside the address ones"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D8"]
+title = "a key alias names its device by node id"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D9"]
+title = "the helper reaches the resident through a stream route in Djinn's door"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
+[decisions."device-pairing D10"]
+title = "the helper is its own binary"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
 [decisions."distillery-extraction D1"]
 title = ". The move (Mark, 2026-10-31)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-31_distillery_extraction_plan.md"
