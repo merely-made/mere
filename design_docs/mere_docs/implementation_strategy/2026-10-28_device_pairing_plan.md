@@ -182,48 +182,48 @@ none on R-PC or X-PC, Y-PC timed out on port 22, and the agent behind O-PC's `op
 - **D3, D2 is built first and D3 runs beside it.** Mark: "Build d2, then d3 as possible in parallel". D3's code and local
   proofs proceed now; its real-machine receipts follow each machine's resident.
 
-  Links: plans D2, D3 · summary D2's rollout is built first; D3's code and local proofs proceed beside it and its real-machine receipts follow each resident.
+  Links: summary D2's rollout is built first; D3's code and local proofs proceed beside it and its real-machine receipts follow each resident.
 
 - **D4, the SSH forward admits the paired list, read per dial.** Mark chose "Paired list, read per dial" over also requiring
   a current keyed reader or a separate SSH allow list. A dialler's iroh-authenticated node id is admitted only when this
   profile's settings list it as paired when the connection arrives, so unpairing refuses the next dial. Applies Stack 2.
 
-  Links: area Stack · draws on stack.2 · plans D3 · summary The SSH forward admits a dialler only when its authenticated node id is in the profile's paired list at the moment it dials.
+  Links: area Stack · draws on stack.2 · summary The SSH forward admits a dialler only when its authenticated node id is in the profile's paired list at the moment it dials.
 
 - **D5, an open session ends with its pairing.** Mark chose "Cut it within one poll" over letting it run: the resident closes
   an unpaired device's open forwards on its next pairing pass (`PAIRING_POLL`, 5 s).
 
-  Links: plans D3 · summary Unpairing closes that device's open SSH forwards on the resident's next pairing pass, within about 5 s.
+  Links: summary Unpairing closes that device's open SSH forwards on the resident's next pairing pass, within about 5 s.
 
 - **D6, the forward is off by default.** Mark chose "Off; per-machine setting" over serving it wherever the resident runs:
   an owner-settings entry turns it on, with the forward target configurable (default `127.0.0.1:22`). Read before choosing:
   sshd sees each forwarded session from loopback, so address scoping (Windows' LAN-scoped firewall rule, an sshd
   `Match Address`) does not reach it; sshd's key check does.
 
-  Links: plans D3 · summary The SSH forward is a per-machine opt-in owner setting with a configurable target, default 127.0.0.1:22.
+  Links: summary The SSH forward is a per-machine opt-in owner setting with a configurable target, default 127.0.0.1:22.
 
 - **D7, key aliases run beside the address ones.** Mark chose "Parallel aliases, switch later": new `<name>-key` entries go
   through the helper while the existing aliases stay on the address until he switches them, as D2 runs side by side. The
   existing `HostKeyAlias` lines keep the `known_hosts` check unchanged.
 
-  Links: plans D3 · summary New <name>-key SSH aliases use the helper beside the existing address aliases until Mark switches them.
+  Links: summary New <name>-key SSH aliases use the helper beside the existing address aliases until Mark switches them.
 
 - **D8, a key alias names its device by node id.** Mark chose "Node id, generated config" over a label looked up per dial:
   each Host block's `ProxyCommand` carries the node id, and `djinn-devices --ssh-config` prints the blocks from the
   directory.
 
-  Links: plans D3 · summary Each key alias's ProxyCommand carries the device's node id, and djinn-devices prints the Host blocks from the directory.
+  Links: summary Each key alias's ProxyCommand carries the device's node id, and djinn-devices prints the Host blocks from the directory.
 
 - **D9, the helper reaches the resident through a stream route in Djinn's door.** Mark chose "Stream route in Djinn's door"
   over an owner-only endpoint of the resident's own: the door, now in armillary, carries request and response messages
   only, so this adds a byte-stream route kind there and repins mere to it.
 
-  Links: plans D3 · summary The SSH helper reaches its resident through a new byte-stream route kind in Djinn's door, in armillary.
+  Links: summary The SSH helper reaches its resident through a new byte-stream route kind in Djinn's door, in armillary.
 
 - **D10, the helper is its own binary.** Mark chose "Its own binary" over a `djinn-devices` subcommand: a small `djinn-ssh`,
   so the `ProxyCommand` line is short and the directory CLI stays read-only.
 
-  Links: plans D3 · summary The SSH ProxyCommand helper is its own small djinn-ssh binary.
+  Links: summary The SSH ProxyCommand helper is its own small djinn-ssh binary.
 
 - **D11, the stream route lands in Djinn now, shaped as capability-door N1.** Put back with two findings: armillary's Djinn
   slimming plan moves the door's wire into the `ostiary` contract crate at its S2, and capability-door N1 is Djinn handing a
@@ -231,7 +231,7 @@ none on R-PC or X-PC, Y-PC timed out on port 22, and the agent behind O-PC's `op
   slimming S2 or for N1, or returning to a resident-owned endpoint: an additive route kind on an armillary branch, after
   which the link carries raw bytes, designed as N1's first proxied route so N1 grows from it; S2 carries it into `ostiary`.
 
-  Links: amends D9 · plans D3, capability-door N1 · summary The SSH stream route is an additive Djinn door route kind built now as capability-door N1's first proxied channel.
+  Links: amends device-pairing D9 · summary The SSH stream route is an additive Djinn door route kind built now as capability-door N1's first proxied channel.
 
 ## Open questions
 

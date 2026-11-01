@@ -251,6 +251,10 @@ source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairin
 title = "the helper is its own binary"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
 
+[decisions."device-pairing D11"]
+title = "the stream route lands in Djinn now, shaped as capability-door N1"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"
+
 [decisions."distillery-extraction D1"]
 title = ". The move (Mark, 2026-10-31)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-31_distillery_extraction_plan.md"
