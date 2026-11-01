@@ -8,8 +8,8 @@
 //! `packaging/linux`), socket-activated from a 0600 socket owned by the
 //! desktop user, with `SO_PEERCRED` principals. Before any input the
 //! process sets `no_new_privs`, turns off dumping and core files, installs
-//! Landlock (ABI 6 in protected mode: the state directory read-write, the
-//! configuration read-only, no execution, no TCP, abstract sockets and
+//! Landlock (ABI 6 in protected mode: the vault directory and the wallet's
+//! data root read-write, the configuration read-only, no execution, no TCP, abstract sockets and
 //! signals scoped) and a seccomp allowlist. polkit consent runs `pkcheck`
 //! from a helper forked before confinement, so the confined custodian never
 //! executes anything.
@@ -125,6 +125,9 @@ fn landlock(plan: &Confinement) -> Result<i64, String> {
     let ruleset = unsafe { OwnedFd::from_raw_fd(ruleset as RawFd) };
     let state = FS_READ_FILE | FS_WRITE_FILE | FS_READ_DIR | FS_REMOVE_FILE | FS_REMOVE_DIR | FS_MAKE_DIR | FS_MAKE_REG | (handled & (FS_REFER | FS_TRUNCATE));
     allow(&ruleset, &plan.state, state & handled)?;
+    if let Some(data) = &plan.data {
+        allow(&ruleset, data, state & handled)?;
+    }
     allow(&ruleset, &plan.config, FS_READ_FILE)?;
     let _ = FS_EXECUTE;
     // SAFETY: a valid ruleset descriptor, no flags.

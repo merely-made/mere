@@ -27,6 +27,8 @@ pub mod windows;
 pub struct Confinement {
     /// The vault directory: read and write.
     pub state: PathBuf,
+    /// The wallet's data root, when configured: read and write, as the vault.
+    pub data: Option<PathBuf>,
     /// The configuration file: read only.
     pub config: PathBuf,
     /// Refuse to run unless every mechanism applied.
