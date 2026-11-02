@@ -22,8 +22,8 @@ use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
 use super::{Failure, payload};
 use crate::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+    ProjectionSource, ResumableProjectionSource,
 };
 
 /// A small resource every session can read.
@@ -61,6 +61,7 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
+    bell: NoticeBell,
 }
 
 impl ProjectionCatalog for FixtureEndpoint {
@@ -122,6 +123,7 @@ impl IntentSink for FixtureEndpoint {
             epoch: SceneEpoch(1),
             revision: Revision(2),
         });
+        self.bell.ring();
         Ok(IntentResult::Accepted)
     }
 }
@@ -130,6 +132,10 @@ impl ProjectionNoticeSource for FixtureEndpoint {
     type Error = String;
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
         Ok(self.notices.pop_front())
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 }
 
@@ -140,6 +146,7 @@ pub struct CountdownGate {
     calls_left: usize,
     next: u64,
     pub closed: Vec<ProjectionSession>,
+    bell: Option<NoticeBell>,
 }
 
 impl CountdownGate {
@@ -148,12 +155,17 @@ impl CountdownGate {
             calls_left: calls_before_revocation,
             next: 1,
             closed: Vec::new(),
+            bell: None,
         }
     }
 }
 
 impl super::SessionGate for CountdownGate {
-    fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure> {
+    fn open(
+        &mut self,
+        open: SessionOpen,
+        _: &EndpointDescriptor,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure> {
         if open.capabilities == CapabilityProfile::new([]) {
             return Err(Failure::Refused("no presentation capability".into()));
         }
@@ -173,11 +185,21 @@ impl super::SessionGate for CountdownGate {
             return Err(Failure::Revoked);
         }
         self.calls_left -= 1;
+        if self.calls_left == 0 {
+            // The lapse is known now: wake any wait so it rechecks.
+            if let Some(bell) = &self.bell {
+                bell.ring();
+            }
+        }
         Ok(())
     }
 
     fn closed(&mut self, session: &ProjectionSession) {
         self.closed.push(session.clone());
+    }
+
+    fn bell(&mut self, bell: NoticeBell) {
+        self.bell = Some(bell);
     }
 }
 
@@ -208,6 +230,7 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
         CarrierRequestBody::Open(Box::new(SessionOpen {
             version: ProtocolVersion::V1,
             capabilities: CapabilityProfile::new(caps),
+            offer: None,
         }))
     };
     ask(&mut t, carrier, "open.empty", open(vec![]));

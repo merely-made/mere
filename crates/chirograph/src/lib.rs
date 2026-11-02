@@ -1086,15 +1086,19 @@ pub enum SessionStatus {
 /// rather than proved once.
 ///
 /// So the session plane spans two layers: the carrier establishes **who**, and
-/// this message negotiates **what we can both speak**. On a carrier that
-/// cannot authenticate (loopback, stdio), there is no principal to have, and
-/// `open` is refused rather than answered.
+/// this message negotiates **what we can both speak**. On a local channel
+/// (stdio, in-process) there is no principal to have: its gate admits an
+/// Open naming an offer the endpoint advertises, and nothing more.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SessionOpen {
     pub version: ProtocolVersion,
     /// What the client can render, so an endpoint may refuse early rather than
     /// after a snapshot it cannot present.
     pub capabilities: CapabilityProfile,
+    /// The advertised offer this session is for, on a channel that serves
+    /// several (capability door D22). `None` where admission names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<ProjectionSession>,
 }
 
 /// An accepted session.
@@ -1622,6 +1626,7 @@ mod tests {
         let open = SessionOpen {
             version: ProtocolVersion::V1,
             capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
+            offer: None,
         };
         let request = CarrierRequest {
             id: 1,
@@ -1690,6 +1695,7 @@ mod tests {
             CarrierRequestBody::Open(Box::new(SessionOpen {
                 version: ProtocolVersion::V1,
                 capabilities: CapabilityProfile::default(),
+                offer: None,
             })),
             CarrierRequestBody::Close,
             CarrierRequestBody::Suspend,

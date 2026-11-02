@@ -168,6 +168,12 @@ impl ResidentEndpoint for GatedSession {
         self.with(|session| session.poll_notice())
     }
 
+    /// A closed lane's bell never rings; its calls fail instead.
+    fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+        self.with(|session| Ok(session.notice_bell()))
+            .unwrap_or_default()
+    }
+
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
         self.with(|session| session.resume(request))
     }

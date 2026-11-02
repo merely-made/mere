@@ -10,8 +10,7 @@
 //! lines once a session is admitted: one JSON value per line, a
 //! [`crate::CarrierRequest`] one way and a [`crate::CarrierOutput`] the other
 //! (transport agnosticism note, ruling T2). This is the codec every end
-//! shares, with no I/O beneath it: `graphshell-endpoint`'s stdio and network
-//! carriers, `graphshell-client`'s session driver, the browser's WebRTC
+//! shares, with no I/O beneath it: `graphshell-endpoint`'s network carrier, `graphshell-client`'s session driver, the browser's WebRTC
 //! session, and `graphshell_host::line`, which runs it over Tokio streams. It
 //! lives here, beside the types it frames, so none of them takes a dependency
 //! on another to share it (Mark's ruling, 2026-10-15).

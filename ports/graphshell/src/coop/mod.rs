@@ -8,8 +8,8 @@
 //! This module never opens a vault or accepts an author from an edit payload.
 use chirograph::*;
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PULL_CADENCE, PresentationSource, ProjectionCatalog,
+    ProjectionNoticeSource, ProjectionSource, ResumableProjectionSource,
 };
 use graphshell_host::lifecycle::AdmittedEndpointContext;
 pub use graphshell_host::invitation::{Card, Contact, Invitation, InvitationTerms, Signer};
@@ -494,6 +494,9 @@ pub struct Endpoint<B> {
     context: AdmittedEndpointContext,
     resources: BTreeMap<ContentHash, Vec<u8>>,
     seen: Option<Revision>,
+    /// The guest data is read from its owner, so the bell declares a
+    /// cadence (capability door D22).
+    bell: NoticeBell,
 }
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Endpoint<B> {
     pub fn new(owner: SharedOwner<B>, context: AdmittedEndpointContext) -> Result<Self, String> {
@@ -506,6 +509,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Endpoint<B> {
             context,
             resources: BTreeMap::new(),
             seen: None,
+            bell: NoticeBell::every(PULL_CADENCE),
         })
     }
     pub fn request(&self) -> ProjectionRequest {
@@ -696,6 +700,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionNoti
         } else {
             Ok(None)
         }
+    }
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 }
 #[cfg(test)]

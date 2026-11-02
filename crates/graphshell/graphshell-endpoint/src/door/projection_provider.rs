@@ -210,6 +210,9 @@ mod tests {
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
             Ok(None)
         }
+        fn notice_bell(&self) -> crate::NoticeBell {
+            crate::NoticeBell::rung()
+        }
     }
     fn work(id: u64, session: &str, operation: WorkOperation) -> Work {
         Work {

@@ -87,6 +87,7 @@ fn a_channel_end_closes_its_sessions() {
         let open = CarrierRequestBody::Open(Box::new(SessionOpen {
             version: ProtocolVersion::V1,
             capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
+            offer: None,
         }));
         // A carrier holds one session; the second Open is refused locally.
         let _ = carrier.request(open);
@@ -109,4 +110,75 @@ fn a_provider_that_goes_is_a_disconnect() {
         reply.as_ref().is_err_and(|e| e.is_disconnected()),
         "{reply:?}"
     );
+}
+
+/// A wait with no notice coming ends when the gate learns of a lapse and
+/// rings the bell (D22): the bell is what the wait blocks on, and the
+/// recheck after it is what ends it.
+#[test]
+fn a_revocation_ends_a_wait_in_progress() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use chirograph::{EndpointDescriptor, ProjectionSession, SessionOpened, SessionStatus};
+    use graphshell_endpoint::NoticeBell;
+    use graphshell_endpoint::wit::{Failure, SessionGate, testkit};
+
+    #[derive(Clone, Default)]
+    struct Switch {
+        revoked: Arc<AtomicBool>,
+        bell: Arc<Mutex<Option<NoticeBell>>>,
+    }
+
+    impl SessionGate for Switch {
+        fn open(
+            &mut self,
+            open: SessionOpen,
+            offered: &EndpointDescriptor,
+        ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+            let mut gate = testkit::CountdownGate::new(usize::MAX);
+            gate.open(open, offered)
+        }
+        fn recheck(&mut self, _: &ProjectionSession) -> Result<(), Failure> {
+            match self.revoked.load(Ordering::SeqCst) {
+                true => Err(Failure::Revoked),
+                false => Ok(()),
+            }
+        }
+        fn bell(&mut self, bell: NoticeBell) {
+            *self.bell.lock().unwrap() = Some(bell);
+        }
+    }
+
+    let switch = Switch::default();
+    let gate = switch.clone();
+    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let provider = std::thread::spawn(move || {
+        let mut s = WitServer::new(FixtureEndpoint::default(), gate);
+        serve(&mut s, end).unwrap();
+    });
+    let mut carrier = WitCarrier::new(Calls::new(client));
+    carrier
+        .request(CarrierRequestBody::Open(Box::new(SessionOpen {
+            version: ProtocolVersion::V1,
+            capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
+            offer: None,
+        })))
+        .unwrap();
+    let revoker = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        switch.revoked.store(true, Ordering::SeqCst);
+        switch.bell.lock().unwrap().as_ref().unwrap().ring();
+    });
+    let start = Instant::now();
+    let waited = carrier.wait_for_notice();
+    assert_eq!(format!("{waited:?}"), "Err(Lapsed(Revoked))");
+    assert!(
+        start.elapsed() >= Duration::from_millis(100),
+        "the wait blocked until the revocation"
+    );
+    revoker.join().unwrap();
+    drop(carrier);
+    provider.join().unwrap();
 }

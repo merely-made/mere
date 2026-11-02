@@ -327,6 +327,9 @@ mod tests {
     struct CatalogFixtureEndpoint;
 
     impl ResidentEndpoint for CatalogFixtureEndpoint {
+        fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+            graphshell_endpoint::NoticeBell::rung()
+        }
         fn describe(&self) -> EndpointDescriptor {
             EndpointDescriptor {
                 label: "Catalog fixture".to_string(),
@@ -422,6 +425,7 @@ mod tests {
                         body: CarrierRequestBody::Open(Box::new(SessionOpen {
                             version: ProtocolVersion { major: 1, minor: 0 },
                             capabilities: CapabilityProfile::default(),
+                            offer: None,
                         })),
                     },
                 },
@@ -618,6 +622,7 @@ mod tests {
                         body: CarrierRequestBody::Open(Box::new(SessionOpen {
                             version: ProtocolVersion { major: 1, minor: 0 },
                             capabilities: CapabilityProfile::default(),
+                            offer: None,
                         })),
                     },
                 },

@@ -67,6 +67,10 @@ impl<T: Transport> SessionCalls for Calls<T> {
     fn wait_notice(&mut self, s: &Session) -> Result<Notice, Fault> {
         Ok(self.0.session_wait_notice(s).map_err(gone)??)
     }
+    fn wait_any(&mut self, sessions: &[&Session]) -> Result<(u32, Notice), Fault> {
+        let sessions = sessions.iter().map(|s| Session(s.0.clone())).collect();
+        Ok(self.0.wait_any(sessions).map_err(gone)??)
+    }
     fn close(&mut self, s: Session) -> Result<(), Fault> {
         self.0.drop_session(s).map_err(gone)
     }

@@ -509,6 +509,7 @@ mod tests {
             CarrierRequestBody::Open(Box::new(SessionOpen {
                 version: ProtocolVersion { major: 1, minor: 0 },
                 capabilities: CapabilityProfile::default(),
+                offer: None,
             })),
         )
     }

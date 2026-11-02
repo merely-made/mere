@@ -248,6 +248,9 @@ pub(crate) struct ProviderEndpoint {
     descriptor: Option<EndpointDescriptor>,
     notice: Option<std::sync::mpsc::Receiver<WorkOutcome>>,
     next_notice: Instant,
+    /// Notices are asked of the provider, so the bell declares a cadence
+    /// (D22); `next_notice` still spaces the asks that reach it.
+    bell: graphshell_endpoint::NoticeBell,
     _local: OwnedSemaphorePermit,
     _global: OwnedSemaphorePermit,
 }
@@ -279,6 +282,7 @@ impl ProviderEndpoint {
             descriptor: None,
             notice: None,
             next_notice: Instant::now(),
+            bell: graphshell_endpoint::NoticeBell::every(graphshell_endpoint::PULL_CADENCE),
             lease,
             _local: local,
             _global: global,
@@ -419,6 +423,9 @@ impl ResidentEndpoint for ProviderEndpoint {
             self.notice = Some(receiver);
         }
         Ok(None)
+    }
+    fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+        self.bell.clone()
     }
 }
 impl Drop for ProviderEndpoint {

@@ -218,6 +218,8 @@ interface projection-session {
     discover: func() -> result<payload, failure>;
     /// `SessionOpen` in; the session and `SessionOpened` out.
     open: func(request: payload) -> result<tuple<session, payload>, failure>;
+    /// Block until any of `sessions` has a notice; its index and the notice.
+    wait-any: func(sessions: list<borrow<session>>) -> result<tuple<u32, notice>, failure>;
 }
 
 /// The app-core world: a component that can BE an app participant. Its runnable

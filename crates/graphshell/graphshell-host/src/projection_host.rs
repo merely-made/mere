@@ -640,6 +640,10 @@ mod tests {
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, StubError> {
             Ok(None)
         }
+        /// It raises no notices.
+        fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+            graphshell_endpoint::NoticeBell::rung()
+        }
     }
 
     fn route() -> ResidentEndpointRoute {
@@ -678,6 +682,7 @@ mod tests {
         CarrierRequestBody::Open(Box::new(SessionOpen {
             version: ProtocolVersion { major: 1, minor: 0 },
             capabilities: CapabilityProfile::default(),
+            offer: None,
         }))
     }
 

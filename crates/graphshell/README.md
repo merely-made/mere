@@ -8,9 +8,10 @@ one feature each on `graphshell-endpoint`.
 |---|---|
 | `chirograph` | Session messages (score, scene, presentation, resource, resume, status, intent); the `Carrier` trait; `CarrierError`; `line`, the NDJSON codec and `LineAssembler` every end shares |
 | `graphshell-client` | `ClientState` (snapshots, diffs, resume, resource cache, cache policy), `RetainedEndpointSession`, `ActionDraft`, `SessionDriver` |
-| `graphshell-endpoint` | `ProjectionCatalog`, `ProjectionSource`, `PresentationSource`, `IntentSink`, `ResumableProjectionSource`, `ProjectionNoticeSource`, `LiveViewReferenceGate`, `dispatch_common`; and the carriers below |
-| `graphshell-endpoint::stdio` (feature `stdio`) | `StdioCarrier` plus `serve_basic`, `serve_resumable`, `serve_resumable_notifying`: NDJSON over a child process's standard streams |
-| `graphshell-endpoint::local` (feature `local`) | `LocalCarrier`: an endpoint hosted in this process, still round-tripping the wire encoding |
+| `graphshell-endpoint` | `ProjectionCatalog`, `ProjectionSource`, `PresentationSource`, `IntentSink`, `ResumableProjectionSource`, `ProjectionNoticeSource` (with its `NoticeBell`), `NoResume` and `Silent`, `LiveViewReferenceGate`, `dispatch_common`; and the carriers below |
+| `graphshell-endpoint::wit` (feature `wit`) | The projection session's WIT calls: `WitCarrier`, `WitServer`, `serve`, `SessionGate` and `ChannelGate` |
+| `graphshell-endpoint::stdio` (feature `stdio`) | `ChildCarrier` plus `serve` and `serve_process`: the WIT calls over a child process's standard streams |
+| `graphshell-endpoint::local` (feature `local`) | `InProcessCarrier`: an endpoint hosted in this process, every call still through the WIT wire encoding |
 | `graphshell-endpoint::network` (feature `network`) | `NetworkCarrier`, `CarrierRuntime`: NDJSON over any `AsyncRead + AsyncWrite` |
 | `graphshell-host` | The serving half: `admission` (the action triple, the hello builders, the sans-I/O admission and its action check), `carrier` (accept, `admit_accepted_session`, `admit_stream`), `line` (the codec over Tokio streams), `lifecycle` (`SessionAuthority`, `AdmittedEndpointContext`, `BindAdmittedSession`), `session_loop`, `session_notices`, `endpoint_catalog` (`ResidentEndpointCatalog`), `projection_host` (`ResidentProjectionHost`), `network_carrier` (dialling), `policy_projection`, `canary`, `resume` and `live_endpoint` (fixture endpoints), `view` and `sessions` (the projection receipt views and session switcher), and the WebRTC door (`webrtc_door`, `webrtc_join`, `webrtc_session`) |
 | [`graphshell-mcp`](graphshell-mcp) | A stdio MCP server over one admitted route: projections as resources, advertised intents through one invoke tool. Library over any `Carrier`; the `mere-mcp` binary (feature `door`) dials djinn's application door as a named app, holds no key and mints no grant |
@@ -24,8 +25,9 @@ without the `graphshell` package.
 
 `Carrier::request` returns `Result<CarrierResponseBody, CarrierError>`.
 `CarrierError` is `Refused` (the session is intact) or `Disconnected` (the
-session is finished). `StdioCarrier`, `LocalCarrier`, and `NetworkCarrier` each
-implement `Carrier`.
+session is finished), or `Lapsed` (the session's authority was revoked or
+ran out). `ChildCarrier`, `InProcessCarrier`, `WitCarrier` and
+`NetworkCarrier` each implement `Carrier`.
 
 ## Dependencies
 

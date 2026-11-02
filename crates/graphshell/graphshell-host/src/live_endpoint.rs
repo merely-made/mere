@@ -51,8 +51,8 @@ use chirograph::{
     ResumeReply, ResumeRequest, SemanticRole, SessionStatus,
 };
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+    ProjectionSource, ResumableProjectionSource,
 };
 use sceno::{
     Arrangement, Footprint, InstanceId, ProjectedItem, Representation, Scene, Score, Size2,
@@ -106,6 +106,8 @@ pub struct LiveEndpoint {
     labels: Vec<String>,
     /// Set when a revision is issued, taken by the next notice poll.
     pending_notice: Option<CarrierNotice>,
+    /// Rung when `pending_notice` is set.
+    bell: NoticeBell,
 }
 
 impl LiveEndpoint {
@@ -126,6 +128,7 @@ impl LiveEndpoint {
             resources,
             labels: vec![label],
             pending_notice: None,
+            bell: NoticeBell::rung(),
         }
     }
 
@@ -349,6 +352,10 @@ impl ProjectionNoticeSource for LiveEndpoint {
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error> {
         Ok(self.pending_notice.take())
     }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
+    }
 }
 
 impl IntentSink for LiveEndpoint {
@@ -459,6 +466,7 @@ impl LiveEndpoint {
             epoch: EPOCH,
             revision: self.revision,
         });
+        self.bell.ring();
         self.revision
     }
 }
@@ -524,6 +532,10 @@ impl ProjectionNoticeSource for SharedLiveEndpoint {
 
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error> {
         self.with(|endpoint| endpoint.poll_notice())
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.with(|endpoint| endpoint.notice_bell())
     }
 }
 

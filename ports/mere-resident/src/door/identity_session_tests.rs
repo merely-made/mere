@@ -194,6 +194,7 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
             CarrierRequestBody::Open(Box::new(SessionOpen {
                 version: ProtocolVersion { major: 1, minor: 0 },
                 capabilities: CapabilityProfile::default(),
+                offer: None,
             })),
         ))
         .await

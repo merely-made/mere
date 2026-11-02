@@ -21,8 +21,8 @@ use chirograph::{
     ResourceResponse, ResumeReply, ResumeRequest,
 };
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+    ProjectionSource, ResumableProjectionSource,
 };
 
 use crate::lifecycle::AdmittedEndpointContext;
@@ -77,6 +77,11 @@ pub trait ResidentEndpoint: Send {
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
         Ok(None)
     }
+
+    /// The bell a provider waits on before polling again (capability door
+    /// D22). Required, so an endpoint that raises notices cannot forget to
+    /// ring: a silent one returns a bell that never rings.
+    fn notice_bell(&self) -> NoticeBell;
 
     /// Resume is product-specific. Registrations that need it can supply a
     /// hand-written [`ResidentEndpoint`] rather than make every endpoint claim
@@ -379,6 +384,10 @@ impl ProjectionNoticeSource for ResidentEndpointSession {
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error> {
         self.endpoint.poll_notice()
     }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.endpoint.notice_bell()
+    }
 }
 
 enum NoticeMode<E> {
@@ -389,6 +398,7 @@ enum NoticeMode<E> {
 struct TypedResidentEndpoint<E> {
     endpoint: E,
     notices: NoticeMode<E>,
+    bell: NoticeBell,
     resume: ResumeMode<E>,
 }
 
@@ -404,6 +414,7 @@ impl<E> TypedResidentEndpoint<E> {
         Self {
             endpoint,
             notices: NoticeMode::Silent,
+            bell: NoticeBell::rung(),
             resume: ResumeMode::Unsupported,
         }
     }
@@ -417,6 +428,7 @@ where
 {
     fn resumable_notifying(endpoint: E) -> Self {
         Self {
+            bell: endpoint.notice_bell(),
             endpoint,
             notices: NoticeMode::Poll(poll_notice::<E>),
             resume: ResumeMode::Delegate(resume_projection::<E>),
@@ -439,6 +451,7 @@ where
 {
     fn notifying(endpoint: E) -> Self {
         Self {
+            bell: endpoint.notice_bell(),
             endpoint,
             notices: NoticeMode::Poll(poll_notice::<E>),
             resume: ResumeMode::Unsupported,
@@ -497,6 +510,10 @@ where
             NoticeMode::Silent => Ok(None),
             NoticeMode::Poll(poll) => poll(&mut self.endpoint),
         }
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
@@ -561,6 +578,9 @@ mod tests {
             *self.polls.lock().unwrap() += 1;
             Ok(None)
         }
+        fn notice_bell(&self) -> NoticeBell {
+            NoticeBell::rung()
+        }
     }
 
     #[test]
@@ -601,6 +621,9 @@ mod tests {
     fn session_exposes_preparation_and_liveness_of_its_endpoint() {
         struct Stopped;
         impl ResidentEndpoint for Stopped {
+            fn notice_bell(&self) -> NoticeBell {
+                NoticeBell::rung()
+            }
             fn describe(&self) -> EndpointDescriptor {
                 EndpointDescriptor {
                     label: "stopped".into(),

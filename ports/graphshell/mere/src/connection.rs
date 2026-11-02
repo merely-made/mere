@@ -76,6 +76,7 @@ impl Connection {
                 chirograph::SessionOpen {
                     version: chirograph::ProtocolVersion::V1,
                     capabilities: profile.clone(),
+                    offer: None,
                 },
             )))
             .await?;

@@ -9,7 +9,9 @@
 //! through, and the transports. A request is the call's name and its
 //! arguments; the reply is its result. One call is in flight per channel.
 //!
-//! [`pipe`] carries frames over OS pipes with a length prefix. [`ipc`],
+//! [`stream`] frames any byte stream with a length prefix after a greeting;
+//! [`pipe`] runs it over OS pipes, and a child's stdin and stdout carry it
+//! too. [`ipc`],
 //! behind the `ipc` feature, carries them over an ipc-channel bytes pair,
 //! whose ends can themselves be sent over a channel; it never sets
 //! ipc-channel's `force-inprocess` (D10).
@@ -21,6 +23,7 @@
 pub mod ipc;
 #[cfg(any(unix, windows))]
 pub mod pipe;
+pub mod stream;
 mod value;
 
 pub use value::*;

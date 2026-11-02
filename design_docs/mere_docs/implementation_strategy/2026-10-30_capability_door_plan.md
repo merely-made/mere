@@ -389,6 +389,43 @@ part of its manifest entry.
 
   Links: area Stack · amends capability-door D21 · draws on stack.1, stack.3 · summary Stdio and local carry the WIT calls with one session per offer, a gate for advertised offers, the full encoding in-process, a 250 ms blocking notice wait, and a version cut-over.
 
+- **D24, stdio and local on the WIT calls, superseding D23 (2026-11-01).**
+  Mark asked for
+  "the path that is future-proof and will cause the least problems down
+  the line, even if it requires temporary disruption", then chose:
+  "Explicit Open names offer (Recommended)": chirograph's `SessionOpen`
+  gains an optional `offer` and `WitCarrier` holds one resource per opened
+  offer, since stdio and local serve several offers on one channel while
+  the WIT methods carry no session id (D15); asked who sends it, he chose
+  "The local carrier (Recommended)": the stdio and in-process carriers send
+  the offer-naming Open on the first snapshot of a discovered offer, so
+  graphshell-client and the admitted carriers are unchanged. "Caller gate, ChannelGate default (Recommended)": stdio
+  and local take the caller's `SessionGate`; the default admits only
+  advertised offers and its recheck always passes, so identity can reach
+  stdio later. Local runs every call through the full wire encoding
+  in-process. "Required wake handle (Recommended)":
+  `ProjectionNoticeSource` gains a required handle the provider blocks on
+  and the gate rings on revocation, replacing `WitServer`'s 5 ms poll.
+  Three sources can only find a change by asking (inference's remote
+  refresh, the resident proxy, the catalog's poll mode), so "Bell declares
+  its cadence (Recommended)": a source rings its bell where it changes, or
+  declares an interval at which the provider asks again; "50 ms, settable
+  (Recommended)" is that interval unless a constructor sets another.
+  Because `wait-notice` waits on one session and stdio carried every
+  session's notices on one stream, "Add wait-any to the WIT (Recommended)":
+  `projection-session` gains `wait-any`, which waits across a list of
+  borrowed sessions and returns the index of the one that rang.
+  "Block, like every carrier (Recommended)": local's `wait_for_notice`
+  blocks too. "Framing module + new names (Recommended)": script-wire's
+  length-prefix framing becomes one module that pipes, stdio and the later
+  async transport share; stdio and local get new names and the stream opens
+  with a version marker, so a mismatched child and host fail clearly.
+  Asked which of D23 and this set stands, Mark chose "This session's set
+  (Recommended)". knot-editor implements the notice trait and runs a stdio
+  endpoint, so it moves with this change: "Knot first, briefly red".
+
+  Links: area Stack · amends capability-door D15, capability-door D23 · draws on stack.1, stack.3 · summary Stdio and local carry the WIT calls: Open names an offer, the caller supplies the gate, a notice source rings a bell or declares its polling interval, and framing is shared under new names with a version marker.
+
 ## Phases
 
 ### C0. One contract, bound both ways
@@ -941,3 +978,16 @@ error types settle.
 - 2026-11-01: D20 ruled: a lapse reaches the client as its status.
 - 2026-11-01: D20 built (Mere `1dd59c48a`); D21 ruled and phase W1 added.
 - 2026-11-01: C0 checked on macOS x86_64 and Linux; D22 (K1 settings) and D23 (W1 local) ruled.
+- 2026-11-01: D24 ruled, superseding D23: stdio and local move onto the WIT calls with an
+  offer-naming Open, a caller-supplied gate, a notice wake handle and shared
+  framing under new names.
+- 2026-11-01: W1's local half built on branch `w1/local`: stdio
+  (`ChildCarrier`, `stdio::serve`, `serve_process`) and in-process
+  (`InProcessCarrier`) carry the generated calls in script-wire's stream
+  framing, which opens with a `script-wire/1` greeting; their JSON-lines form
+  is gone. `WitServer` waits on the endpoint's `NoticeBell` instead of
+  polling every 5 ms, across sessions through `wait-any`. Every notice
+  source in Mere declares its bell; the resident proxy, inference ask, the
+  resident's Mere endpoint, the projection-offer provider and coop guest data
+  ask at the 50 ms default. Knot's matching change is on knot-editor branch
+  `w1/notice-bell` and lands first (D24). The door path stays JSON.

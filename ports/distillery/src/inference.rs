@@ -48,7 +48,8 @@ pub mod recall;
 #[cfg(feature = "inference-embedding")]
 pub mod recall_embedding;
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
+    IntentSink, NoticeBell, PULL_CADENCE, PresentationSource, ProjectionCatalog,
+    ProjectionNoticeSource, ProjectionSource,
 };
 use sceno::{
     Arrangement, Footprint, InstanceId, ProjectedItem, Representation, Scene, Score, Size2,
@@ -1616,6 +1617,7 @@ impl InferenceLane {
             current,
             #[cfg(feature = "inference-model")]
             publication: None,
+            bell: NoticeBell::every(PULL_CADENCE),
         }
     }
 }
@@ -1675,6 +1677,8 @@ pub struct InferenceAskEndpoint {
     current: Arc<Mutex<Option<(Vec<u8>, Vec<u8>)>>>,
     #[cfg(feature = "inference-model")]
     publication: Option<String>,
+    /// Notices are found by refreshing from the remote, at this cadence (D22).
+    bell: NoticeBell,
 }
 
 const CARD_LABEL: &str = "Inference runs";
@@ -1684,6 +1688,12 @@ fn score() -> Score {
 }
 
 impl InferenceAskEndpoint {
+    /// Refresh for notices every `cadence` while a client waits.
+    pub fn with_notice_cadence(mut self, cadence: std::time::Duration) -> Self {
+        self.bell = NoticeBell::every(cadence);
+        self
+    }
+
     fn own_session(&self, session: &ProjectionSession, what: &str) -> Result<(), String> {
         if self.lane.is_locked() {
             return Err("inference.ask is locked".into());
@@ -2023,6 +2033,10 @@ impl ProjectionNoticeSource for InferenceAskEndpoint {
             epoch: SceneEpoch(1),
             revision: Revision(generation),
         }))
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 }
 

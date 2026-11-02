@@ -30,6 +30,15 @@ pub mod stdio;
 pub mod wit;
 
 #[cfg(feature = "projection")]
+mod bell;
+#[cfg(feature = "projection")]
+pub use bell::{NoticeBell, PULL_CADENCE};
+#[cfg(feature = "projection")]
+mod partial;
+#[cfg(feature = "projection")]
+pub use partial::{NoResume, Silent};
+
+#[cfg(feature = "projection")]
 mod projection_contract {
     use std::fmt::Display;
 
@@ -118,6 +127,11 @@ mod projection_contract {
         type Error;
 
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error>;
+
+        /// The bell a provider waits on before polling again: rung where the
+        /// source changes, or declaring how often it must be asked (D22).
+        /// Return the same bell (a clone) each time.
+        fn notice_bell(&self) -> crate::NoticeBell;
     }
 
     /// The write boundary. Implementations validate revision and authority before

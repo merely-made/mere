@@ -158,6 +158,10 @@ impl ProjectionNoticeSource for RingingEndpoint {
             Some(self.pending.remove(0))
         })
     }
+    /// Its notices are queued before any wait, so it never rings.
+    fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+        graphshell_endpoint::NoticeBell::rung()
+    }
 }
 
 fn bell() -> CarrierNotice {
@@ -172,6 +176,7 @@ fn open_body() -> CarrierRequestBody {
     CarrierRequestBody::Open(Box::new(SessionOpen {
         version: ProtocolVersion { major: 1, minor: 0 },
         capabilities: CapabilityProfile::default(),
+        offer: None,
     }))
 }
 

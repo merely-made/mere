@@ -114,6 +114,7 @@ fn open_body() -> CarrierRequestBody {
     CarrierRequestBody::Open(Box::new(SessionOpen {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
+        offer: None,
     }))
 }
 

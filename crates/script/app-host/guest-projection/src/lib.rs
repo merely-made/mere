@@ -76,6 +76,11 @@ impl SessionCalls for Imports {
     fn wait_notice(&mut self, s: &ps::Session) -> Result<wit::Notice, Fault> {
         s.wait_notice().map(notice).map_err(|f| native(f).into())
     }
+    fn wait_any(&mut self, sessions: &[&ps::Session]) -> Result<(u32, wit::Notice), Fault> {
+        ps::wait_any(sessions)
+            .map(|(i, n)| (i, notice(n)))
+            .map_err(|f| native(f).into())
+    }
     fn close(&mut self, s: ps::Session) -> Result<(), Fault> {
         drop(s);
         Ok(())

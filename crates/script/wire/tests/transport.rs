@@ -43,6 +43,26 @@ fn pipes_refuse_an_oversized_frame() {
     assert!(served.join().unwrap().is_err());
 }
 
+/// A peer that answers in JSON lines fails at the greeting, by name.
+#[cfg(any(unix, windows))]
+#[test]
+fn a_peer_speaking_something_else_fails_plainly() {
+    let (server_rx, client_tx) = io::pipe().unwrap();
+    let (client_rx, mut server_tx) = io::pipe().unwrap();
+    let old = std::thread::spawn(move || {
+        use std::io::{BufRead, Write};
+        let mut line = String::new();
+        io::BufReader::new(server_rx).read_line(&mut line).unwrap();
+        server_tx
+            .write_all(b"{\"id\":0,\"body\":{\"Err\":{}}}\n")
+            .unwrap();
+    });
+    let mut client = script_wire::stream::Client::new(client_rx, client_tx, 1 << 16);
+    let error = client.call(vec![1]).unwrap_err();
+    assert!(error.to_string().contains("does not speak script-wire/1"), "{error}");
+    old.join().unwrap();
+}
+
 #[cfg(feature = "ipc")]
 mod ipc {
     use super::*;

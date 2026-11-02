@@ -10,9 +10,10 @@ description = "Application-injected projection and intent boundary for Graphshel
 [features]
 default = []
 projection = ["dep:chirograph"]
-local = ["projection", "dep:serde", "dep:serde_json"]
+# In-process and child-process channels, on the WIT calls (capability door D22).
+local = ["wit"]
 network = ["projection", "dep:serde_json", "dep:tokio"]
-stdio = ["projection", "dep:serde_json"]
+stdio = ["wit"]
 projection-door = ["projection", "dep:djinn", "djinn/door-native", "dep:serde_json", "dep:tokio"]
 projection-offer = ["projection", "dep:djinn", "djinn/door", "dep:serde", "dep:serde_json"]
 projection-provider = ["projection-offer", "djinn/door-native", "dep:tokio"]

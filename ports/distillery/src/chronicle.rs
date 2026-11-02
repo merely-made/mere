@@ -25,8 +25,8 @@ use chirograph::{
     ResourceResponse, ResumeReply, ResumeRequest, SemanticRole, SessionStatus,
 };
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+    ProjectionSource, ResumableProjectionSource,
 };
 use incipit::{ShelfmarkAuthorityV1, ShelfmarkInputV1, ShelfmarkV1};
 use mesh::{Job, JobBoard, JobState};
@@ -136,7 +136,7 @@ impl std::error::Error for ChronicleEndpointError {}
 /// retaining the current snapshot and one honest contiguous diff without
 /// sharing a caller's admitted session.
 #[derive(Clone)]
-pub struct ChronicleObserver(Arc<Mutex<ChronicleObservation>>);
+pub struct ChronicleObserver(Arc<Mutex<ChronicleObservation>>, NoticeBell);
 
 impl ChronicleObserver {
     /// Read the current board and receipt stream into a new shared observation.
@@ -151,12 +151,13 @@ impl ChronicleObserver {
         observation_tick: u64,
         version: ChronicleRevision,
     ) -> Self {
-        Self(Arc::new(Mutex::new(
-            ChronicleObservation::from_materialization(
+        Self(
+            Arc::new(Mutex::new(ChronicleObservation::from_materialization(
                 materialize(board, observation_tick, version),
                 version,
-            ),
-        )))
+            ))),
+            NoticeBell::rung(),
+        )
     }
 
     /// Bind a newly admitted endpoint to this retained observation.
@@ -208,6 +209,7 @@ impl ChronicleObserver {
         *current = ChronicleObservation::from_materialization(next, version);
         current.history = history;
         current.notice_generation = notice_generation;
+        self.1.ring();
         Ok(())
     }
 
@@ -463,6 +465,10 @@ impl ProjectionNoticeSource for ChronicleEndpoint {
             epoch: state.version.epoch,
             revision: state.version.revision,
         }))
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.observer.1.clone()
     }
 }
 

@@ -385,6 +385,7 @@ fn open_body() -> CarrierRequestBody {
     CarrierRequestBody::Open(Box::new(SessionOpen {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::default(),
+        offer: None,
     }))
 }
 

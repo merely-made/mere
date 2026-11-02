@@ -8,11 +8,11 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Display;
-use std::time::Duration;
 
 use chirograph::{
-    ContentHash, IntentInvocation, ProjectionRequest, ProjectionSession, ResourceChunkRequest,
-    ResourceRequest, ResumeRequest, Revision, SceneEpoch, SessionOpen, SessionOpened,
+    ContentHash, EndpointDescriptor, IntentInvocation, ProjectionRequest, ProjectionSession,
+    ProtocolVersion, ResourceChunkRequest, ResourceRequest, ResumeRequest, Revision, SceneEpoch,
+    SessionOpen, SessionOpened, SessionStatus,
 };
 use script_wire::Serve;
 
@@ -20,19 +20,59 @@ use super::bindings::{Handler, Session, dispatch};
 use super::{Failure, IntentCall, Notice, ProjectionAsk, payload};
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    NoticeBell, ResumableProjectionSource,
 };
 
 /// Admission and authority for the sessions a server opens.
 pub trait SessionGate {
-    /// Admit an Open: the session's id, derived from the channel's
-    /// admission, and the reply.
-    fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure>;
+    /// Admit an Open against what the endpoint offers: the session's id,
+    /// derived from the channel's admission or the offer it names, and the
+    /// reply.
+    fn open(
+        &mut self,
+        open: SessionOpen,
+        offered: &EndpointDescriptor,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure>;
     /// Recheck the session's authority before a call discloses anything
     /// (D13): a lapse is `revoked` or `expired`.
     fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure>;
     /// The session closed: dropped, or its channel ended.
     fn closed(&mut self, _session: &ProjectionSession) {}
+    /// The bell notice waits block on. A gate that learns of a lapse rings
+    /// it, so a waiting call rechecks and ends (D22).
+    fn bell(&mut self, _bell: NoticeBell) {}
+}
+
+/// The gate for a local channel: stdio or in-process (D22). Nothing proves
+/// a principal there, so it admits an Open only for an offer the endpoint
+/// advertises, under that offer's own id, and nothing it admits lapses.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ChannelGate;
+
+impl SessionGate for ChannelGate {
+    fn open(
+        &mut self,
+        open: SessionOpen,
+        offered: &EndpointDescriptor,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+        let offer = open
+            .offer
+            .ok_or_else(|| Failure::Refused("a local channel opens a named offer".into()))?;
+        if !offered.projections.iter().any(|o| o.request.session == offer) {
+            return Err(Failure::Refused(format!("no offer {}", offer.0)));
+        }
+        let opened = SessionOpened {
+            version: ProtocolVersion::V1,
+            descriptor: offered.clone(),
+            status: SessionStatus::Live,
+            expires_at_ms: None,
+        };
+        Ok((offer, opened))
+    }
+
+    fn recheck(&mut self, _: &ProjectionSession) -> Result<(), Failure> {
+        Ok(())
+    }
 }
 
 struct Opened {
@@ -47,22 +87,25 @@ pub struct WitServer<E, G> {
     pub gate: G,
     sessions: BTreeMap<u64, Opened>,
     next: u64,
+    bell: NoticeBell,
 }
 
-/// How often [`Handler::session_wait_notice`] polls the endpoint, which
-/// offers no blocking wait of its own.
-const NOTICE_POLL: Duration = Duration::from_millis(5);
-
-impl<E, G> WitServer<E, G> {
-    pub fn new(endpoint: E, gate: G) -> Self {
+impl<E: ProjectionNoticeSource, G: SessionGate> WitServer<E, G> {
+    /// Hands the gate the endpoint's bell, so a lapse can end a wait.
+    pub fn new(endpoint: E, mut gate: G) -> Self {
+        let bell = endpoint.notice_bell();
+        gate.bell(bell.clone());
         Self {
             endpoint,
             gate,
             sessions: BTreeMap::new(),
             next: 1,
+            bell,
         }
     }
+}
 
+impl<E, G> WitServer<E, G> {
     /// The sessions still open.
     pub fn open_sessions(&self) -> usize {
         self.sessions.len()
@@ -84,6 +127,12 @@ where
     ended
 }
 
+fn handle(s: &Session) -> Option<u64> {
+    <[u8; 8]>::try_from(s.0.as_slice())
+        .ok()
+        .map(u64::from_le_bytes)
+}
+
 fn refused(e: impl Display) -> Failure {
     Failure::Refused(e.to_string())
 }
@@ -96,9 +145,7 @@ where
 {
     /// The session behind a handle, after its authority is rechecked.
     fn admit(&mut self, s: &Session) -> Result<ProjectionSession, Failure> {
-        let handle = <[u8; 8]>::try_from(s.0.as_slice())
-            .map(u64::from_le_bytes)
-            .map_err(|_| Failure::Refused("malformed session handle".into()))?;
+        let handle = handle(s).ok_or_else(|| Failure::Refused("malformed session handle".into()))?;
         let id = self
             .sessions
             .get(&handle)
@@ -152,7 +199,8 @@ where
 
     fn open(&mut self, request: Vec<u8>) -> Result<(Session, Vec<u8>), Failure> {
         let open: SessionOpen = payload::decode(&request)?;
-        let (id, opened) = self.gate.open(open)?;
+        let offered = self.endpoint.describe();
+        let (id, opened) = self.gate.open(open, &offered)?;
         let reply = payload::encode(&opened)?;
         let handle = self.next;
         self.next += 1;
@@ -256,19 +304,29 @@ where
     }
 
     fn session_wait_notice(&mut self, this: &Session) -> Result<Notice, Failure> {
+        self.wait_any(vec![Session(this.0.clone())]).map(|(_, n)| n)
+    }
+
+    fn wait_any(&mut self, sessions: Vec<Session>) -> Result<(u32, Notice), Failure> {
+        if sessions.is_empty() {
+            return Err(Failure::Refused("no session to wait on".into()));
+        }
         loop {
+            // Read before polling, so a ring in between is not lost.
+            let seen = self.bell.count();
             // Rechecked each round, so a revocation ends the wait.
-            let id = self.admit(this)?;
-            if let Some(n) = self.next_notice(&id)? {
-                return Ok(n);
+            for (index, s) in sessions.iter().enumerate() {
+                let id = self.admit(s)?;
+                if let Some(n) = self.next_notice(&id)? {
+                    return Ok((index as u32, n));
+                }
             }
-            std::thread::sleep(NOTICE_POLL);
+            self.bell.wait_past(seen);
         }
     }
 
     fn drop_session(&mut self, this: Session) {
-        let handle = <[u8; 8]>::try_from(this.0.as_slice()).map(u64::from_le_bytes);
-        if let Some(opened) = handle.ok().and_then(|h| self.sessions.remove(&h)) {
+        if let Some(opened) = handle(&this).and_then(|h| self.sessions.remove(&h)) {
             self.gate.closed(&opened.id);
         }
     }

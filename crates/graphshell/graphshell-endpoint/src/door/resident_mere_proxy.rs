@@ -16,8 +16,8 @@
 
 use crate::door::projection::AppBrokerClient;
 use crate::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PULL_CADENCE, PresentationSource, ProjectionCatalog,
+    ProjectionNoticeSource, ProjectionSource, ResumableProjectionSource,
 };
 use chirograph::{
     CarrierNotice, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor, IntentInvocation,
@@ -43,6 +43,8 @@ pub struct ResidentMereProxy {
     descriptor: EndpointDescriptor,
     send: Sender<Command>,
     worker: Option<JoinHandle<()>>,
+    /// Notices are found by asking the resident, at this cadence (D22).
+    bell: NoticeBell,
 }
 
 impl ResidentMereProxy {
@@ -138,7 +140,14 @@ impl ResidentMereProxy {
             descriptor,
             send,
             worker: Some(worker),
+            bell: NoticeBell::every(PULL_CADENCE),
         })
+    }
+
+    /// Ask the resident for notices every `cadence` while a client waits.
+    pub fn with_notice_cadence(mut self, cadence: Duration) -> Self {
+        self.bell = NoticeBell::every(cadence);
+        self
     }
 
     fn request(&self, body: CarrierRequestBody) -> Result<CarrierResponseBody, String> {
@@ -211,6 +220,9 @@ impl ProjectionNoticeSource for ResidentMereProxy {
         reply
             .recv_timeout(TIMEOUT + Duration::from_secs(1))
             .map_err(|_| "resident proxy notice did not answer".to_string())?
+    }
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 }
 impl ResumableProjectionSource for ResidentMereProxy {

@@ -131,6 +131,7 @@ async fn turnstone_opens_a_session_and_reads_a_capture() {
                     body: CarrierRequestBody::Open(Box::new(SessionOpen {
                         version: ProtocolVersion { major: 1, minor: 0 },
                         capabilities: CapabilityProfile::default(),
+                        offer: None,
                     })),
                 },
             },

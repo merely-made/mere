@@ -58,7 +58,7 @@ impl RetainedEndpointSession {
     /// Mount an endpoint over any carrier.
     ///
     /// The only constructor, and deliberately so. A host embedding an endpoint
-    /// passes a `LocalCarrier`, one spawning a process passes a `StdioCarrier`,
+    /// passes an `InProcessCarrier`, one spawning a process a `ChildCarrier`,
     /// one reaching across a connection passes a `NetworkCarrier`. Everything
     /// after discovery is identical, which is the point of the seam: where the
     /// endpoint runs stops being a different code path and becomes a different

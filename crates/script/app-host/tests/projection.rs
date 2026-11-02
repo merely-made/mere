@@ -107,6 +107,16 @@ impl ps::Host for Host {
             .map_err(|e| ps::Failure::Refused(e.to_string()))?;
         Ok((res, opened))
     }
+    fn wait_any(
+        &mut self,
+        sessions: Vec<Resource<SessionRep>>,
+    ) -> Result<(u32, ps::Notice), ps::Failure> {
+        let sessions = sessions.iter().map(|s| self.session(s)).collect();
+        self.server
+            .wait_any(sessions)
+            .map(|(i, n)| (i, notice(n)))
+            .map_err(wire)
+    }
 }
 
 impl ps::HostSession for Host {

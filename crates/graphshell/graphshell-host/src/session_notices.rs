@@ -10,8 +10,7 @@
 //! remote projection needs and a request/response loop cannot express: telling
 //! a client the scene moved when nothing was asked.
 //!
-//! Stdio has had this since `serve_resumable_notifying`, and the admitted loop
-//! did not, which meant a remote client's `wait_for_notice` waited on a frame
+//! Stdio had this from early on, and the admitted loop did not, which meant a remote client's `wait_for_notice` waited on a frame
 //! that was never going to come. Two peers editing one document is exactly the
 //! case that needs it: without a bell, the second peer sees the first peer's
 //! edit only when it next happens to ask.
@@ -282,12 +281,17 @@ mod tests {
                 Some(self.pending.remove(0))
             })
         }
+        /// Its notices are queued before any wait, so it never rings.
+        fn notice_bell(&self) -> graphshell_endpoint::NoticeBell {
+            graphshell_endpoint::NoticeBell::rung()
+        }
     }
 
     fn open_body() -> CarrierRequestBody {
         CarrierRequestBody::Open(Box::new(SessionOpen {
             version: ProtocolVersion { major: 1, minor: 0 },
             capabilities: CapabilityProfile::default(),
+            offer: None,
         }))
     }
 

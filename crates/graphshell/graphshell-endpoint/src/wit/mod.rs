@@ -31,7 +31,7 @@ pub mod testkit;
 pub use bindings::{Failure, Notice};
 pub use carrier::{Fault, SessionCalls, WitCarrier};
 pub use client::Calls;
-pub use server::{SessionGate, WitServer, serve};
+pub use server::{ChannelGate, SessionGate, WitServer, serve};
 
 use chirograph::{ProtocolVersion, Revision, SceneEpoch};
 use sceno::{InstanceId, Score};

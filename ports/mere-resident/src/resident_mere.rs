@@ -43,8 +43,8 @@ use graphshell::mere_host::{MereHost, MereHostError, SelectedPersonaRef};
 use djinn::door::app_admission::{AppId, AppRequest, AppRouteGrants, AppRouteId};
 use djinn::door::route::ResidentEndpointRoute;
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PULL_CADENCE, PresentationSource, ProjectionCatalog,
+    ProjectionNoticeSource, ProjectionSource, ResumableProjectionSource,
 };
 use graphshell_host::lifecycle::AdmittedEndpointContext;
 use mere_overmap::wire::{
@@ -407,6 +407,7 @@ impl MereRoutes {
             hosts: Mutex::new(HashMap::new()),
             coop: Default::default(),
             lifecycle: AtomicU64::new(1),
+            bell: NoticeBell::every(PULL_CADENCE),
             codicil_sessions: Mutex::new(HashMap::new()),
             pending_merges: Mutex::new(BTreeMap::new()),
         });
@@ -669,6 +670,9 @@ impl ProjectionNoticeSource for AccessEndpoint {
         let notice = self.endpoint.poll_notice()?;
         Ok(notice.filter(|notice| !self.ambient || notice.session.0 == MERE_GRAPH))
     }
+    fn notice_bell(&self) -> NoticeBell {
+        self.endpoint.notice_bell()
+    }
 }
 
 impl ResumableProjectionSource for AccessEndpoint {
@@ -720,6 +724,9 @@ struct MereShared {
     coop: coop::Activities,
     /// The sessions projection's revision: it moves with every lifecycle step.
     lifecycle: AtomicU64,
+    /// Rung on each lifecycle step. The graph and notes positions are found
+    /// by asking the host, so the bell also declares a cadence (D22).
+    bell: NoticeBell,
     /// The sessions each codicil was saved from, by codicil id. A codicil
     /// is immutable, so each is read once.
     codicil_sessions: Mutex<HashMap<String, Vec<SessionId>>>,
@@ -749,6 +756,7 @@ impl MereShared {
 
     fn moved(&self) {
         self.lifecycle.fetch_add(1, Ordering::SeqCst);
+        self.bell.ring();
     }
 
     /// The sessions the codicil `id` was saved from, read once. A codicil
@@ -2075,6 +2083,10 @@ impl ProjectionNoticeSource for MereEndpoint {
             epoch: notes.0,
             revision: notes.1,
         }))
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.shared.bell.clone()
     }
 }
 

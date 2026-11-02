@@ -254,6 +254,14 @@ summary = "Stdio and local carry the WIT calls with one session per offer, a gat
 draws_on = ["stack.1", "stack.3"]
 amends = ["capability-door D21"]
 
+[decisions."capability-door D24"]
+title = "stdio and local on the WIT calls, superseding D23 (2026-11-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-30_capability_door_plan.md"
+area = "Stack"
+summary = "Stdio and local carry the WIT calls: Open names an offer, the caller supplies the gate, a notice source rings a bell or declares its polling interval, and framing is shared under new names with a version marker."
+draws_on = ["stack.1", "stack.3"]
+amends = ["capability-door D15", "capability-door D23"]
+
 [decisions."device-pairing D1"]
 title = "the M4 stays on the work line"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-28_device_pairing_plan.md"

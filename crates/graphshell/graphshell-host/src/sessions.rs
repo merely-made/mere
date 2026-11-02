@@ -29,7 +29,7 @@ use chirograph::{
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 use graphshell_client::{ClientState, ResolvedPresentation, RetainedEndpointSession, unexpected};
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
-use graphshell_endpoint::stdio::StdioCarrier;
+use graphshell_endpoint::stdio::ChildCarrier;
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 use crate::view::{IntentReceiptView, ProjectionLayoutView};
@@ -54,7 +54,8 @@ pub fn spawn_endpoint_session(
     args: impl IntoIterator<Item = impl AsRef<OsStr>>,
     profile: CapabilityProfile,
 ) -> Result<RetainedEndpointSession, String> {
-    let carrier = StdioCarrier::spawn(program, args).map_err(|error| error.to_string())?;
+    let carrier =
+        ChildCarrier::spawn(program, args, profile.clone()).map_err(|error| error.to_string())?;
     RetainedEndpointSession::over(Box::new(carrier), profile)
 }
 

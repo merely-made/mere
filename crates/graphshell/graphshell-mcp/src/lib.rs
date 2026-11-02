@@ -304,6 +304,7 @@ impl<C: Carrier> Server<C> {
                     PresentationCapability::PortableCard,
                     PresentationCapability::EditableText,
                 ]),
+                offer: None,
             };
             let opened = match self.ask(CarrierRequestBody::Open(Box::new(open)))? {
                 CarrierResponseBody::Opened(opened) => *opened,

@@ -96,6 +96,7 @@ impl<S: AsyncRead + AsyncWrite> LinePump<S> {
             body: CarrierRequestBody::Open(Box::new(SessionOpen {
                 version: ProtocolVersion::V1,
                 capabilities,
+                offer: None,
             })),
         };
         let line = chirograph::line::encode(&request)
