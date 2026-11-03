@@ -58,8 +58,8 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     mere_resident::custody::grant(&grants).unwrap();
     let mut owner: Vec<ostiary::declaration::AppGrant> =
         serde_json::from_str(include_str!("fixtures/owner_applications.json")).unwrap();
-    for app in ["graphshell", "fixture-app"] {
-        owner.push(mere_resident::applications::grant_for(&AppId::new(app), &payload_declaration(), None));
+    for (app, scope) in [("graphshell", Some(GRAPHSHELL_SCOPE)), ("fixture-app", None)] {
+        owner.push(mere_resident::applications::grant_for(&AppId::new(app), &payload_declaration(scope), None));
     }
     mere_resident::applications::install(&grants, owner);
     #[cfg(unix)]
@@ -115,7 +115,7 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     assert_ne!(bytes.0, clear);
     // Both product hosts retain private sources through custody. They use
     // distinct authenticated app scopes even under the same wallet/profile.
-    let mut graphshell = CustodyClient::open_declared_at(&endpoint, AppId::new("graphshell"), payload_declaration())
+    let mut graphshell = CustodyClient::open_declared_at(&endpoint, AppId::new("graphshell"), payload_declaration(Some(GRAPHSHELL_SCOPE)))
         .await
         .unwrap();
     let CustodyAnswer::Payload {
@@ -209,13 +209,14 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     assert!(
         matches!(client.call(CustodyCall::Payload(read.clone())).await.unwrap(), CustodyAnswer::Payload { result: PayloadResult::Clear { bytes } } if bytes.0 == clear)
     );
-    // Declaring the operation does not give an application a seal scope.
-    let mut other = CustodyClient::open_declared_at(&endpoint, AppId::new("fixture-app"), payload_declaration())
+    // Declaring the operation does not give an application a seal scope:
+    // with none declared there is no table to fall back on (D31).
+    let mut other = CustodyClient::open_declared_at(&endpoint, AppId::new("fixture-app"), payload_declaration(None))
         .await
         .unwrap();
     assert!(matches!(
         other.call(CustodyCall::Payload(read.clone())).await,
-        Err(CustodyClientError::Refused(CustodyRefusal::NotServed))
+        Err(CustodyClientError::Refused(CustodyRefusal::Undeclared { .. }))
     ));
     for bad in [
         PayloadRequest {
@@ -408,19 +409,23 @@ fn retained_custody_receipt_host() {
 #[cfg(unix)]
 mod custody_receipt_tests;
 
-/// Turnstone's custody declaration, as Turnstone sends it: payload sealing
-/// keys its scope by the `turnstone` label, and that label is admitted by
-/// declaration under Mere's default grants.
-/// Status and retained-content payloads, and nothing else.
-fn payload_declaration() -> ostiary::declaration::AppDeclaration {
+const GRAPHSHELL_SCOPE: &str = "graphshell.retained-content/custody-v1";
+
+/// Status and retained-content payloads sealed under `scope`, and nothing
+/// else.
+fn payload_declaration(scope: Option<&str>) -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{AppDeclaration, CustodyOperation, NamePattern};
     let mut declaration = AppDeclaration {
         routes: vec![NamePattern::exact("custody")],
         ..AppDeclaration::default()
     };
     declaration.custody.operations = [CustodyOperation::Status, CustodyOperation::Payload].into();
+    declaration.custody.payload_scope = scope.map(str::to_string);
     declaration
 }
+
+/// Turnstone's custody declaration, as Turnstone sends it, with the scope its
+/// retained clips are already sealed under.
 
 fn turnstone_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{AppDeclaration, CustodyOperation, NamePattern};
@@ -436,5 +441,6 @@ fn turnstone_declaration() -> ostiary::declaration::AppDeclaration {
         CustodyOperation::Payload,
     ]
     .into();
+    declaration.custody.payload_scope = Some("turnstone.retained-clips/custody-v1".into());
     declaration
 }

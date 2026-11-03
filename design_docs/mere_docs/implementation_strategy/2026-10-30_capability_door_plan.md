@@ -1100,3 +1100,9 @@ error types settle.
 - 2026-11-02: M1's Mere side merged onto main for Armillary's slimming S4
   (D14 there). Main had recorded D22 and D23 first, so M1's rulings became
   D24 to D30 here and in their citations (Mark: "M1's become D24-D30").
+- 2026-11-02: M1 closed (D31, D32). Woodshed and Hocket declare through
+  castellan-client (Woodshed `df08e4b`); Cleromancy compiles on main.
+  Turnstone moved to Mere main, castellan-client and ostiary and declares
+  its seal scope (Turnstone `m1/seal-scope`); the label table is gone from
+  `custody/payload.rs`, and a saved grant without the declared scope puts
+  the declaration to the owner again. The DR-C run waits on its own refresh.

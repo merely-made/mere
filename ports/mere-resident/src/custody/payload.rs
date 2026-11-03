@@ -3,7 +3,6 @@
 
 //! Retained-content seal operations under stable custody/profile authority.
 use crate::keeper::Keeper;
-use ostiary::app_admission::AppId;
 use ostiary::declaration::AppAuthority;
 use castellan_client::custody::{CustodyAnswer, CustodyRefusal};
 use castellan_client::custody_payload::PayloadRequest;
@@ -22,13 +21,8 @@ pub(super) fn answer(
     request: PayloadRequest,
 ) -> Result<CustodyAnswer, CustodyRefusal> {
     // Route admission alone does not authorize use of retained-content keys.
-    // The scope is the one declared and granted (capability door D30); until
-    // every retained-content application declares one, the label's scope
-    // stands in (djinn-slimming D22, removed by the M1 lane).
-    let app_scope = match authority.payload_scope() {
-        Ok(scope) => scope,
-        Err(_) => label_scope(authority.app())?,
-    };
+    // The scope is the one declared and granted (capability door D30, D31).
+    let app_scope = authority.payload_scope()?;
     request.validate().map_err(super::refused)?;
     if let Some(expected) = request.custody_epoch.as_ref() {
         if keeper.host().custody_epoch()?.as_ref() != Some(expected) {
@@ -52,14 +46,4 @@ pub(super) fn answer(
         .host()
         .payload(&binding.root, binding.persona, request, scope)?;
     Ok(CustodyAnswer::Payload { result })
-}
-
-/// The scope each label sealed under before scopes were declared.
-fn label_scope(app: &AppId) -> Result<&'static str, CustodyRefusal> {
-    match app.as_str() {
-        // Preserve the existing encoded AAD for retained Turnstone ciphertext.
-        "turnstone" => Ok("turnstone.retained-clips/custody-v1"),
-        "graphshell" => Ok("graphshell.retained-content/custody-v1"),
-        _ => Err(CustodyRefusal::NotServed),
-    }
 }

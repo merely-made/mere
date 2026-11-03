@@ -119,7 +119,8 @@
             "delegation_scope": "mere.denizen"
           }
         }
-      ]
+      ],
+      "payload_scope": "turnstone.retained-clips/custody-v1"
     }
   }
 ]

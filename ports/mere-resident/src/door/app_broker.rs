@@ -358,6 +358,13 @@ where
         authority,
     } = admitted;
     tracing::debug!(app = %app, route = route.id(), ?basis, "application admitted");
+    // A grant saved before seal scopes were declared names none, so its
+    // sealing is refused; the declaration is put to the owner again (D31).
+    if let (Some(authority), Some(consent)) = (authority.as_ref(), catalog.consent.get()) {
+        if authority.declaration().custody.payload_scope.is_some() && authority.payload_scope().is_err() {
+            consent.ask(&app, authority.declaration(), peer.as_ref());
+        }
+    }
     let _ledger_entry = catalog.ledger.get().map(|ledger| {
         ledger.enter(crate::resident_status::AppConnectionV1 {
             app: app.to_string(),
