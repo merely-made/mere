@@ -470,6 +470,26 @@ part of its manifest entry.
 
   Links: area Stack · draws on stack.2 · summary An application declares its retained-content seal scope and the grant pins it; Turnstone keeps its string; the label table goes after S2.
 
+- **D31, Turnstone repins before the label table goes (2026-11-02).** After
+  S4, Graphshell declares its scope but Turnstone still pins Djinn's old
+  custody client, whose declaration has no scope. A grant saved before D30
+  names no scope either, so dropping the table refuses its sealing. Mark
+  chose "Repin Turnstone, then drop the table (Recommended)": Turnstone moves
+  to `castellan-client` and `ostiary` and declares its string, landing
+  first; Mere then drops the table, and a saved grant whose scope differs
+  from the declared one puts the declaration to the owner again.
+
+  Links: area Stack · draws on stack.2 · amends capability-door D30 · summary Turnstone repins and declares its scope first; the label table then goes, and a stale saved grant is asked again.
+
+- **D32, the DR-C receipt run is refreshed separately (2026-11-02).** The
+  run (`scripts/dr_c_receipts.py`) was stale before M1: it builds `-p djinn`
+  and watches custody files that left graphshell-endpoint, and its host
+  grants nothing, so after M1 a pending receipt would pass on a door
+  refusal. Mark chose "Record it stale, separate task (Recommended)": its
+  refresh, the host's grants included, is a task of its own.
+
+  Links: area Stack · draws on stack.2 · summary The stale DR-C receipt run, and its host's grants, are refreshed as their own task.
+
 ## Phases
 
 ### C0. One contract, bound both ways
