@@ -109,6 +109,27 @@ pub fn edits(n: usize) {
         assert_eq!(snapshot.nodes.len(), session.graph().node_count());
     }
     row(n, "to_snapshot_at", snapshots);
+    // What Graphshell's guest authority adds per edit where one is installed:
+    // its encode_candidate, the snapshot and facets as one JSON document,
+    // once to validate and twice more to admit.
+    #[derive(serde::Serialize)]
+    struct Candidate<'a> {
+        snapshot: &'a kernel::persistence::GraphSnapshot,
+        facets: &'a kernel::graph::NodeFacetStore,
+    }
+    let mut encodes = vec![];
+    for _ in 0..reps {
+        let t = Instant::now();
+        let snapshot = session.graph().to_snapshot_at(0);
+        let bytes = serde_json::to_vec(&Candidate {
+            snapshot: &snapshot,
+            facets: session.graph().facets(),
+        })
+        .expect("candidate encodes");
+        encodes.push(t.elapsed());
+        assert!(!bytes.is_empty());
+    }
+    row(n, "guest_encode_candidate", encodes);
     let mut saves = vec![];
     for _ in 0..reps {
         let t = Instant::now();
