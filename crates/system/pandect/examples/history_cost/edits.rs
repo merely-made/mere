@@ -21,6 +21,10 @@ use std::time::Instant;
 pub fn edits(n: usize) {
     let Built { mut session, keys, .. } = build(n);
     let reps = if n >= 100_000 { 9 } else { 21 };
+    // Per store: clone and drop, and the walk between untouched clones.
+    for (name, c, d) in session.graph().share_probe() {
+        println!("{n}	probe_{name}	clone_ms={c:.3}	drop_ms={d:.3}");
+    }
 
     // Positive control: a facet write through `facets_mut` records no delta.
     let before = state(session.graph());

@@ -466,6 +466,8 @@ pub struct Graph {
 // remove_edges, retract_relations, get_edge*, push_traversal) live in
 // `graph/edge_ops.rs` (2026-05-11 decomposition pass).
 pub mod edge_ops;
+// DROPPABLE: the edit-sharing lane's per-store probe.
+mod share_probe;
 
 // Query + traversal (node/edge lookups, neighbor iteration, BFS /
 // shortest-path / connected-components / SCC, derived-edge views)
