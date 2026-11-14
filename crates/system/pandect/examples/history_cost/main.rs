@@ -25,9 +25,13 @@
 //! Every timing has an assertion beside it, with a positive control.
 //!
 //! `cargo run --release -p pandect --example history_cost -- 10000 100000`
+//!
+//! `edits` mode times one session edit of each kind and the snapshot paths
+//! (save, checkpoint, publish): see [`edits`].
 
 mod canonical;
 mod digests;
+mod edits;
 mod modes;
 
 use digests::digests;
@@ -390,6 +394,13 @@ fn main() {
         println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
         for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {
             journal_only(n);
+        }
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("edits") {
+        println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
+        for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {
+            edits::edits(n);
         }
         return;
     }
