@@ -20,7 +20,8 @@
 //! - `Journal::prefix_digest`, and three running digests over the same
 //!   canonical encoding: buffered bytes (equal to `prefix_digest`), length
 //!   last (O(1) finalize at the head) and chained (O(1) at any cursor);
-//! - `GraphSession::pin` at the same cursors, and dropping the pin;
+//! - `GraphSession::pin` at the same cursors, its first `dataset()`, and
+//!   dropping the pin, indexed and not;
 //! - reopen, and a checkpoint-plus-tail replay for comparison.
 //!
 //! Every timing has an assertion beside it, with a positive control.
@@ -339,16 +340,23 @@ fn measure(n: usize) {
         row(n, &format!("view_at_{name}"), views);
     }
 
-    // GraphSession::pin at each cursor (engine-split D163): graph_at and
-    // the index in one owned view, then its drop. The first rep carries the
+    // GraphSession::pin at each cursor (engine-split D163, D166): pin builds
+    // graph_at only; the first dataset() builds the index; then the indexed
+    // pin's drop, and an unindexed pin's. The first rep carries the
     // assertions, with a control.
     let pins = env("P8_PINS", reps);
     for (name, c) in cursors {
-        let (mut pin_t, mut drop_t) = (vec![], vec![]);
+        let (mut pin_t, mut first_t, mut total_t) = (vec![], vec![], vec![]);
+        let (mut drop_t, mut bare_drop_t) = (vec![], vec![]);
         for r in 0..pins {
-            let t = Instant::now();
+            let t0 = Instant::now();
             let pin = session.pin(c).expect("pin within the journal");
-            pin_t.push(t.elapsed());
+            let t1 = Instant::now();
+            pin.dataset();
+            let t2 = Instant::now();
+            pin_t.push(t1 - t0);
+            first_t.push(t2 - t1);
+            total_t.push(t2 - t0);
             if r == 0 {
                 assert_eq!(pin.cursor(), c);
                 let got = state(pin.graph());
@@ -375,9 +383,16 @@ fn measure(n: usize) {
             let t = Instant::now();
             drop(pin);
             drop_t.push(t.elapsed());
+            let bare = session.pin(c).expect("pin within the journal");
+            let t = Instant::now();
+            drop(bare);
+            bare_drop_t.push(t.elapsed());
         }
         row(n, &format!("pin_{name}"), pin_t);
-        row(n, &format!("pin_drop_{name}"), drop_t);
+        row(n, &format!("pin_first_dataset_{name}"), first_t);
+        row(n, &format!("pin_with_dataset_{name}"), total_t);
+        row(n, &format!("pin_drop_indexed_{name}"), drop_t);
+        row(n, &format!("pin_drop_unindexed_{name}"), bare_drop_t);
     }
 
     // For comparison: replay from an in-memory checkpoint graph at N.
