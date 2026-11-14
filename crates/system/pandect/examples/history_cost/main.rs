@@ -27,12 +27,14 @@
 //! `cargo run --release -p pandect --example history_cost -- 10000 100000`
 //!
 //! `edits` mode times one session edit of each kind and the snapshot paths
-//! (save, checkpoint, publish): see [`edits`].
+//! (save, checkpoint, publish): see [`edits`]. `publish` mode times
+//! publication phase by phase: see [`publish`].
 
 mod canonical;
 mod digests;
 mod edits;
 mod modes;
+mod publish;
 
 use digests::digests;
 use modes::{journal_only, scaling};
@@ -401,6 +403,13 @@ fn main() {
         println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
         for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {
             edits::edits(n);
+        }
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("publish") {
+        println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
+        for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {
+            publish::publish(n);
         }
         return;
     }

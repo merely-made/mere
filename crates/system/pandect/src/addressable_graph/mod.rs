@@ -72,7 +72,7 @@ mod write;
 use kernel::graph::NodeFacetStore;
 use schema::*;
 use std::collections::BTreeMap;
-pub use write::PreparedGraphPublication;
+pub use write::{PreparedGraphPublication, publish_phases};
 
 pub struct AddressableGraphStore<B> {
     backend: B,
