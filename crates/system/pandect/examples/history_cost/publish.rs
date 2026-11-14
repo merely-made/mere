@@ -11,9 +11,16 @@
 //! With `PUBLISH_COMPARE=1` it also prepares with the legacy linear scans and
 //! asserts that both paths give byte-identical writes and the same generation
 //! (positive control: a graph with one more facet gives a different one).
+//! With `PUBLISH_CALLERS=1` it times the session paths consumers publish
+//! through, on a recorded session over the same graph.
 
-use crate::{Built, build, info, ok, row};
-use kernel::graph::Graph;
+use crate::{Built, author, build, info, ok, row};
+use kernel::graph::apply::GraphDelta;
+use kernel::graph::{Graph, NodeKey};
+use muniment::MemoryBackend;
+use pandect::GraphSession;
+use serde_json::json;
+use std::time::SystemTime;
 use pandect::addressable_graph::{AddressableGraphStore, publish_phases};
 use pollster::block_on;
 use std::collections::BTreeMap;
@@ -34,8 +41,9 @@ fn shape(n: usize, graph: &Graph) {
 }
 
 pub fn publish(n: usize) {
-    let Built { session, .. } = build(n);
-    let graph = session.graph();
+    let Built { mut session, keys, .. } = build(n);
+    let graph = session.graph().clone();
+    let graph = &graph;
     shape(n, graph);
     // PUBLISH_LEGACY=1 times the linear scans as they are on main.
     let legacy = crate::env("PUBLISH_LEGACY", 0) == 1;
@@ -62,6 +70,9 @@ pub fn publish(n: usize) {
     info(n, "generation", &generation);
     if crate::env("PUBLISH_COMPARE", 0) == 1 {
         compare(n, graph, &generation);
+    }
+    if crate::env("PUBLISH_CALLERS", 0) == 1 {
+        callers(n, &mut session, &keys);
     }
 }
 
@@ -96,4 +107,55 @@ fn compare(n: usize, graph: &Graph, generation: &str) {
     publish_phases::take();
     assert_ne!(moved.generation(), generation, "control: a changed graph publishes a new generation");
     ok(n, "control_changed_graph_new_generation");
+}
+
+/// The session paths consumers publish through, on the bench session (begun
+/// recorded, so qualified): how long each takes and how many publications it
+/// prepares (the count of `snapshot` phases recorded). Control: one direct
+/// `prepare_recorded_graph` counts exactly one.
+pub fn callers(n: usize, s: &mut GraphSession<MemoryBackend>, keys: &[NodeKey]) {
+    block_on(s.flush(SystemTime::now())).expect("session stores");
+    let reps = crate::env("PUBLISH_CALLER_REPS", if n >= 100_000 { 1 } else { 3 });
+    let prepares = |name: &str| {
+        let count = publish_phases::take().iter().filter(|(p, _)| *p == "snapshot").count();
+        info(n, &format!("prepares.{name}"), count);
+    };
+    publish_phases::take();
+    store(0).prepare_recorded_graph(s.graph()).expect("prepares");
+    let control = publish_phases::take().iter().filter(|(p, _)| *p == "snapshot").count();
+    assert_eq!(control, 1, "control: one prepare counts one");
+    ok(n, "prepare_count_control");
+    let (mut revs, mut published, mut checkpoints) = (vec![], vec![], vec![]);
+    for r in 0..reps {
+        let t = Instant::now();
+        let before = s.operation_revision().expect("revision");
+        revs.push(t.elapsed());
+        if r == 0 {
+            prepares("operation_revision");
+        }
+        let delta = GraphDelta::SetNodeFacet {
+            key: keys[(r * 131 + 5) % n],
+            facet: "publish.caller".to_string(),
+            value: json!(r),
+        };
+        let t = Instant::now();
+        let (_, generation) = block_on(s.transact_deltas_published(author(), vec![delta], SystemTime::now()))
+            .expect("published edit");
+        published.push(t.elapsed());
+        if r == 0 {
+            prepares("transact_deltas_published");
+        }
+        assert!(!generation.is_empty());
+        assert_ne!(s.operation_revision().expect("revision"), before, "the edit moves the revision");
+        publish_phases::take();
+        let t = Instant::now();
+        block_on(s.publish_resident_checkpoint()).expect("checkpoint publishes");
+        checkpoints.push(t.elapsed());
+        if r == 0 {
+            prepares("publish_resident_checkpoint");
+        }
+    }
+    row(n, "caller.operation_revision", revs);
+    row(n, "caller.transact_deltas_published", published);
+    row(n, "caller.publish_resident_checkpoint", checkpoints);
 }
