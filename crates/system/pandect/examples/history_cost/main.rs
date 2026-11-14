@@ -74,6 +74,11 @@ fn view(label: impl Into<Value>) -> ViewState {
 }
 
 fn row(scale: usize, name: &str, mut samples: Vec<Duration>) {
+    if samples.is_empty() {
+        // A measure given no reps (EDITS_PUBLISH_REPS=0) prints as skipped.
+        println!("{scale}\t{name}\t0\tskipped\t\t");
+        return;
+    }
     samples.sort();
     let at = |i: usize| format!("{:.4}", samples[i].as_secs_f64() * 1000.0);
     println!(
