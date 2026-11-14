@@ -65,3 +65,63 @@ impl Graph {
         rows
     }
 }
+
+/// Median ms of `reps` runs of `f`.
+fn ms(reps: usize, mut f: impl FnMut()) -> f64 {
+    med((0..reps)
+        .map(|_| {
+            let t = Instant::now();
+            f();
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect())
+}
+
+impl Graph {
+    /// DROPPABLE: the read paths' parts, to find what the persistent maps slow.
+    #[doc(hidden)]
+    pub fn read_probe(&self) -> Vec<(String, f64)> {
+        let reps = 3;
+        let mut rows = Vec::new();
+        rows.push(("to_snapshot_at".into(), ms(reps, || drop(black_box(self.to_snapshot_at(0))))));
+        rows.push(("snap_resource_records".into(), ms(reps, || {
+            let r: Vec<_> = self
+                .resources
+                .nodes()
+                .filter_map(|(_, r)| self.resources.resource_record(r.id()))
+                .collect();
+            black_box(r);
+        })));
+        rows.push(("snap_nodes".into(), ms(reps, || {
+            let r: Vec<_> = self.nodes().map(|(_, n)| super::snapshot::to::persisted_node(n)).collect();
+            black_box(r);
+        })));
+        rows.push(("ser_facets".into(), ms(reps, || drop(black_box(serde_json::to_vec(&self.facets))))));
+        rows.push(("ser_resource_facets".into(), ms(reps, || {
+            drop(black_box(serde_json::to_vec(self.resources.facets())))
+        })));
+        rows.push(("iter_facets".into(), ms(reps, || drop(black_box(self.facets.iter().count())))));
+        rows.push(("lookup_facets_each_node".into(), ms(reps, || {
+            let n = self.nodes().filter(|(_, n)| self.facets.facets_of(&n.id).is_some()).count();
+            black_box(n);
+        })));
+        let snapshot = self.to_snapshot_at(0);
+        let facets_json = serde_json::to_vec(&self.facets).unwrap();
+        rows.push(("de_facets".into(), ms(reps, || {
+            drop(black_box(serde_json::from_slice::<super::NodeFacetStore>(&facets_json).unwrap()))
+        })));
+        rows.push(("load_try_from_snapshot".into(), ms(reps, || {
+            drop(black_box(Graph::try_from_snapshot(&snapshot).unwrap()))
+        })));
+        let mut loaded = Graph::try_from_snapshot(&snapshot).unwrap();
+        rows.push(("load_install_facets".into(), ms(1, || {
+            loaded.install_facets(self.facets.clone()).unwrap();
+        })));
+        rows.push(("handle_index_build".into(), ms(reps, || {
+            loaded.clear_handle_index();
+            loaded.validate_active_resource_assertion_handles().unwrap();
+        })));
+        rows.push(("drop_loaded".into(), ms(1, || drop(std::mem::take(&mut loaded)))));
+        rows
+    }
+}

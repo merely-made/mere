@@ -402,6 +402,13 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("reads") {
+        println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
+        for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {
+            edits::reads(n);
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("edits") {
         println!("scale	measure	reps_or_value	median_ms	min_ms	max_ms");
         for n in std::env::args().skip(2).filter_map(|a| a.parse().ok()) {

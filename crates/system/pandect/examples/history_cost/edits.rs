@@ -166,3 +166,24 @@ pub fn edits(n: usize) {
     }
     row(n, "publish", publishes);
 }
+
+/// `reads` mode (DROPPABLE, engine split D168): the read paths' parts, then
+/// graph_at at the middle boundary (a replay from the baseline) and live.
+pub fn reads(n: usize) {
+    let Built { session, mid, .. } = build(n);
+    for (name, value) in session.graph().read_probe() {
+        println!("{n}\tread_{name}\t3\t{value:.4}\t\t");
+    }
+    for (name, cursor) in [("mid", mid.0), ("live", session.journal().live_cursor())] {
+        let samples = (0..3)
+            .map(|_| {
+                let t = Instant::now();
+                let graph = session.graph_at(cursor).expect("cursor");
+                let e = t.elapsed();
+                drop(graph);
+                e
+            })
+            .collect();
+        row(n, &format!("read_graph_at_{name}"), samples);
+    }
+}
