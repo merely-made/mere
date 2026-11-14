@@ -71,6 +71,9 @@ pub fn publish(n: usize) {
     if crate::env("PUBLISH_COMPARE", 0) == 1 {
         compare(n, graph, &generation);
     }
+    if let Ok(dir) = std::env::var("PUBLISH_DIR") {
+        directory(n, graph, std::path::Path::new(&dir));
+    }
     if crate::env("PUBLISH_CALLERS", 0) == 1 {
         callers(n, &mut session, &keys);
     }
@@ -158,4 +161,76 @@ pub fn callers(n: usize, s: &mut GraphSession<MemoryBackend>, keys: &[NodeKey]) 
     row(n, "caller.operation_revision", revs);
     row(n, "caller.transact_deltas_published", published);
     row(n, "caller.publish_resident_checkpoint", checkpoints);
+}
+
+/// Publication into a `DirectoryBackend` (as Turnstone's workshop owner
+/// stores): a first publish into an empty directory; the same graph again over
+/// it, whose record keys all exist already; the same again leaving out writes
+/// the head's catalog already names (the skip prototype); and a graph with one
+/// facet changed, skipping. Checks: equal graphs publish one generation, the
+/// changed one another, every record is a file, the skipping republish writes
+/// only what changed, and a full reader opens each skipped publication.
+fn directory(n: usize, graph: &Graph, root: &std::path::Path) {
+    let dir = root.join(format!("publish-{n}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let backend = muniment::DirectoryBackend::open(&dir).expect("directory opens");
+    let store = || AddressableGraphStore::new(backend.clone(), uuid::Uuid::from_u128(0xd1e));
+    let mut changed = graph.clone();
+    let key = changed.nodes().next().map(|(k, _)| k).expect("a node");
+    let _result = kernel::graph::apply::apply_graph_delta(
+        &mut changed,
+        kernel::graph::apply::GraphDelta::SetNodeFacet {
+            key,
+            facet: "publish.dir.control".to_string(),
+            value: serde_json::json!(true),
+        },
+    );
+    let mut generations = vec![];
+    for (name, g, skip) in [
+        ("first", graph, false),
+        ("again", graph, false),
+        ("again_skip", graph, true),
+        ("changed_skip", &changed, true),
+    ] {
+        publish_phases::set_skip_existing(skip);
+        publish_phases::take();
+        let t = Instant::now();
+        generations.push(block_on(store().write_recorded_graph(g)).expect("publishes to disk"));
+        let total = t.elapsed();
+        let phases = publish_phases::take();
+        let phase = |p: &str| phases.iter().find(|(q, _)| *q == p).map(|(_, d)| *d).expect("phase");
+        let (written, prepared) = publish_phases::last_written();
+        row(n, &format!("dir_{name}_total"), vec![total]);
+        row(n, &format!("dir_{name}_apply"), vec![phase("apply")]);
+        row(n, &format!("dir_{name}_held_keys"), vec![phase("skip.held_keys")]);
+        info(n, &format!("dir_{name}_writes"), format!("{written}/{prepared}"));
+        if skip {
+            let reader = block_on(store().open(Default::default())).expect("reader opens");
+            assert_eq!(reader.generation(), generations.last().unwrap(), "the reader sees the skipped publication");
+            assert_eq!(reader.graph().node_count(), g.node_count(), "the reader holds every node");
+        }
+    }
+    publish_phases::set_skip_existing(false);
+    assert_eq!(generations[0], generations[1], "the same graph publishes the same generation");
+    assert_eq!(generations[0], generations[2], "skipping does not change the generation");
+    assert_ne!(generations[0], generations[3], "control: a changed graph publishes another");
+    let (written, _) = publish_phases::last_written();
+    assert!(written <= 6, "the changed graph's skipping publish writes only what changed: {written}");
+    ok(n, "dir_skip_publications_read_back");
+    let files = walk(&dir);
+    assert!(files >= 2 * n, "every record is a file: {files} files for {n} nodes");
+    info(n, "dir_files", files);
+    drop(backend);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn walk(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| if e.path().is_dir() { walk(&e.path()) } else { 1 })
+                .sum()
+        })
+        .unwrap_or(0)
 }

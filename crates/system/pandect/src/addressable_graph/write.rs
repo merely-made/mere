@@ -20,6 +20,23 @@ pub mod publish_phases {
     thread_local! {
         static PHASES: RefCell<Vec<(&'static str, Duration)>> = const { RefCell::new(Vec::new()) };
         static LEGACY: Cell<bool> = const { Cell::new(false) };
+        static SKIP: Cell<bool> = const { Cell::new(false) };
+        static WRITTEN: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+    }
+    /// Prototype: leave out writes whose content-addressed key the current
+    /// head's catalog already names.
+    pub fn set_skip_existing(on: bool) {
+        SKIP.with(|l| l.set(on));
+    }
+    pub(super) fn skip_existing() -> bool {
+        SKIP.with(|l| l.get())
+    }
+    /// (written, prepared) writes of the last `write_recorded_graph`.
+    pub fn last_written() -> (usize, usize) {
+        WRITTEN.with(|w| w.get())
+    }
+    pub(super) fn set_written(written: usize, prepared: usize) {
+        WRITTEN.with(|w| w.set((written, prepared)));
     }
     pub fn take() -> Vec<(&'static str, Duration)> {
         PHASES.with(|p| std::mem::take(&mut *p.borrow_mut()))
@@ -95,7 +112,21 @@ impl<B: Backend> AddressableGraphStore<B> {
     pub async fn write_recorded_graph(&self, graph: &Graph) -> Result<String, StoreError> {
         let prepared = self.prepare_recorded_graph(graph)?;
         let t = Instant::now();
-        self.backend.apply(&prepared.ops).await?;
+        let held = if publish_phases::skip_existing() {
+            self.held_keys().await
+        } else {
+            Default::default()
+        };
+        let ops: Vec<WriteOp> = prepared
+            .ops
+            .iter()
+            .filter(|op| !matches!(op, WriteOp::Put { key, .. } if held.contains(key)))
+            .cloned()
+            .collect();
+        record("skip.held_keys", t.elapsed());
+        publish_phases::set_written(ops.len(), prepared.ops.len());
+        let t = Instant::now();
+        self.backend.apply(&ops).await?;
         record("apply", t.elapsed());
         let t = Instant::now();
         let generation = prepared.generation.clone();
@@ -318,6 +349,31 @@ impl<B: Backend> AddressableGraphStore<B> {
             generation,
             catalog,
         })
+    }
+    /// The content-addressed keys the current head's catalog names: its
+    /// records, navigation rows, pending owners and the catalog itself.
+    async fn held_keys(&self) -> std::collections::HashSet<String> {
+        let mut held = std::collections::HashSet::new();
+        let Ok((generation, catalog, _)) = self.catalog().await else {
+            return held;
+        };
+        held.insert(self.key(&format!("catalog/{generation}")));
+        for row in &catalog.entries {
+            held.insert(self.record_key(row.address, &row.hash));
+        }
+        for (kind, digests) in [
+            ("entry", &catalog.navigation.entries),
+            ("visit", &catalog.navigation.visits),
+            ("owner", &catalog.navigation.owners),
+        ] {
+            for digest in digests {
+                held.insert(self.key(&format!("navigation/{kind}/{digest}")));
+            }
+        }
+        for (id, digest) in &catalog.pending.owners {
+            held.insert(self.key(&format!("pending/{id}/{digest}")));
+        }
+        held
     }
     fn append_node(
         &self,
