@@ -20,6 +20,7 @@
 //! - `Journal::prefix_digest`, and three running digests over the same
 //!   canonical encoding: buffered bytes (equal to `prefix_digest`), length
 //!   last (O(1) finalize at the head) and chained (O(1) at any cursor);
+//! - `GraphSession::pin` at the same cursors, and dropping the pin;
 //! - reopen, and a checkpoint-plus-tail replay for comparison.
 //!
 //! Every timing has an assertion beside it, with a positive control.
@@ -336,6 +337,47 @@ fn measure(n: usize) {
             })
             .collect();
         row(n, &format!("view_at_{name}"), views);
+    }
+
+    // GraphSession::pin at each cursor (engine-split D163): graph_at and
+    // the index in one owned view, then its drop. The first rep carries the
+    // assertions, with a control.
+    let pins = env("P8_PINS", reps);
+    for (name, c) in cursors {
+        let (mut pin_t, mut drop_t) = (vec![], vec![]);
+        for r in 0..pins {
+            let t = Instant::now();
+            let pin = session.pin(c).expect("pin within the journal");
+            pin_t.push(t.elapsed());
+            if r == 0 {
+                assert_eq!(pin.cursor(), c);
+                let got = state(pin.graph());
+                match name {
+                    "live" => {
+                        assert_eq!(got, live_state, "pin(live) is the live graph");
+                        live.verify_against_fresh(pin.graph())
+                            .expect("the live dataset equals the pin's graph at live");
+                        pin.dataset()
+                            .verify_against_fresh(session.graph())
+                            .expect("the pin's dataset at live is the live graph's");
+                    },
+                    "n_checkpoint" => {
+                        assert_eq!(got, at_n_state, "pin(N) is the graph captured at N");
+                        assert!(
+                            pin.dataset().verify_against_fresh(session.graph()).is_err(),
+                            "control: the pin at N differs from the live graph's"
+                        );
+                    },
+                    _ => assert_ne!(got, at_n_state, "control: off N differs from N"),
+                }
+                ok(n, &format!("pin_{name}"));
+            }
+            let t = Instant::now();
+            drop(pin);
+            drop_t.push(t.elapsed());
+        }
+        row(n, &format!("pin_{name}"), pin_t);
+        row(n, &format!("pin_drop_{name}"), drop_t);
     }
 
     // For comparison: replay from an in-memory checkpoint graph at N.
