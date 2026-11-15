@@ -142,7 +142,7 @@ eidetic = { git = "https://github.com/merely-made/eidetic.git", branch = "main" 
 # gaz (dramatis) takes muniment from crates.io so dramatis never pins mere;
 # this swaps in mere's own, so the graph holds one muniment and castellan's
 # stores and gaz's agree on its types.
-muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+muniment = { path = "../eidetic-publish/crates/muniment" }
 # Livery/Buckram select published genet-taffy 0.16 directly. No Git patch is
 # needed; the registry source remains independent of the Genet checkout.
 # No parley/fontique patch rows: as of genet 5ae30cad the forks are published as
@@ -160,3 +160,9 @@ muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main"
 # 102.5 s and 12.6 s, with the rebuild after a one-line seiche edit unchanged
 # and backtraces keeping file and line. graphshell-web's own manifest names the
 # same six.
+
+# DROPPABLE (engine split D167 assessment): muniment's directory placement
+# prototype, from the temp Eidetic clone beside this checkout
+# (C:/t/eidetic-publish here, ~/scratch/eidetic-publish on the ThinkPad).
+[patch."https://github.com/merely-made/eidetic.git"]
+muniment = { path = "../eidetic-publish/crates/muniment" }
