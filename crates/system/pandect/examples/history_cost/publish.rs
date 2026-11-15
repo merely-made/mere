@@ -128,6 +128,20 @@ pub fn callers(n: usize, s: &mut GraphSession<MemoryBackend>, keys: &[NodeKey]) 
     let control = publish_phases::take().iter().filter(|(p, _)| *p == "snapshot").count();
     assert_eq!(control, 1, "control: one prepare counts one");
     ok(n, "prepare_count_control");
+    // The preflight prototype: the revision is the same with and without the
+    // full preflight prepare, and the restored prepare counts one more.
+    publish_phases::set_preflight_prepares(true);
+    let full = s.operation_revision().expect("revision, full preflight");
+    let full_count = publish_phases::take().iter().filter(|(p, _)| *p == "snapshot").count();
+    publish_phases::set_preflight_prepares(false);
+    let light = s.operation_revision().expect("revision, light preflight");
+    let light_count = publish_phases::take().iter().filter(|(p, _)| *p == "snapshot").count();
+    assert_eq!(full, light, "the light preflight leaves the revision unchanged");
+    assert_eq!(full_count, light_count + 1, "control: the full preflight prepares once more");
+    ok(n, "light_preflight_same_revision");
+    // PUBLISH_PREFLIGHT_PREPARE=1 times the callers with the full preflight (main).
+    publish_phases::set_preflight_prepares(crate::env("PUBLISH_PREFLIGHT_PREPARE", 0) == 1);
+    info(n, "preflight_prepares", publish_phases::preflight_prepares());
     let (mut revs, mut published, mut checkpoints) = (vec![], vec![], vec![]);
     for r in 0..reps {
         let t = Instant::now();

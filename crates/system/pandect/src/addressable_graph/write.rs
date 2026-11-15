@@ -21,12 +21,21 @@ pub mod publish_phases {
         static PHASES: RefCell<Vec<(&'static str, Duration)>> = const { RefCell::new(Vec::new()) };
         static LEGACY: Cell<bool> = const { Cell::new(false) };
         static SKIP: Cell<bool> = const { Cell::new(false) };
+        static PREFLIGHT_PREPARES: Cell<bool> = const { Cell::new(false) };
         static WRITTEN: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
     }
     /// Prototype: leave out writes whose content-addressed key the current
     /// head's catalog already names.
     pub fn set_skip_existing(on: bool) {
         SKIP.with(|l| l.set(on));
+    }
+    /// Prototype A/B: true restores the full prepare the session's
+    /// publication preflights run (operation_revision, reconcile_operation).
+    pub fn set_preflight_prepares(on: bool) {
+        PREFLIGHT_PREPARES.with(|l| l.set(on));
+    }
+    pub fn preflight_prepares() -> bool {
+        PREFLIGHT_PREPARES.with(|l| l.get())
     }
     pub(super) fn skip_existing() -> bool {
         SKIP.with(|l| l.get())

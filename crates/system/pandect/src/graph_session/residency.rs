@@ -35,6 +35,32 @@ impl<B: Backend + Clone> GraphSession<B> {
         .prepare_recorded_graph(&self.graph)
         .map_err(SessionError::Store)
     }
+    /// DROPPABLE prototype (engine split D167 assessment): the refusals a
+    /// publication preflight needs, placement and a residency limit, without
+    /// preparing the publication. `publish_phases::set_preflight_prepares`
+    /// restores the full prepare for A/B.
+    pub(crate) fn check_resident_publishable(&self) -> Result<(), SessionError> {
+        if crate::addressable_graph::publish_phases::preflight_prepares() {
+            return self.prepare_resident_publication().map(|_| ());
+        }
+        if self.placement.is_none() {
+            return Err(SessionError::Validation(
+                "addressable publication requires qualified recorded placement".into(),
+            ));
+        }
+        if self
+            .graph
+            .known_coverage()
+            .limits
+            .iter()
+            .any(|l| l.layer == kernel::graph::CoverageLayer::Residency)
+        {
+            return Err(SessionError::Store(muniment::StoreError::Codec(
+                "cannot publish a residency-limited view as complete truth".into(),
+            )));
+        }
+        Ok(())
+    }
     pub async fn publish_resident_checkpoint(&mut self) -> Result<String, SessionError> {
         if self.placement.is_none() {
             return Err(SessionError::Validation(
