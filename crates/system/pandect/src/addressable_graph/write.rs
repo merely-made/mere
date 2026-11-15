@@ -99,6 +99,20 @@ fn listed(
         .map(|at| at.iter().map(|&i| (i, edges[i].clone())).collect())
         .unwrap_or_default()
 }
+/// DROPPABLE: the stored shape of a node's edges, with or without the index.
+fn stored(edges: Vec<(usize, PersistedEdge)>) -> Vec<StoredEdge> {
+    let plain = super::edgeidx::plain();
+    edges
+        .into_iter()
+        .map(|(i, e)| {
+            if plain {
+                StoredEdge::Plain(e)
+            } else {
+                StoredEdge::Indexed(i, e)
+            }
+        })
+        .collect()
+}
 #[cfg(test)]
 fn scanned(edges: &[PersistedEdge], id: &str) -> Vec<(usize, PersistedEdge)> {
     edges
@@ -223,7 +237,7 @@ impl<B: Backend> AddressableGraphStore<B> {
             .install_facets(graph.facets().clone())
             .map_err(|e| fail(e.to_string()))?;
         let mut catalog = Catalog {
-            version: 1,
+            version: if super::edgeidx::plain() { 2 } else { 1 },
             globals: snapshot.clone(),
             entries: vec![],
             navigation: NavigationIndex {
@@ -281,7 +295,7 @@ impl<B: Backend> AddressableGraphStore<B> {
                 StoredNode::Surface {
                     node: node.clone(),
                     facets,
-                    edges,
+                    edges: stored(edges),
                 },
             )?;
         }
@@ -303,7 +317,7 @@ impl<B: Backend> AddressableGraphStore<B> {
                 },
                 StoredNode::Resource {
                     record: record.clone(),
-                    edges,
+                    edges: stored(edges),
                 },
             )?;
         }

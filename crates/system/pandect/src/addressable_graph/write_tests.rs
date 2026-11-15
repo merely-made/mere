@@ -110,3 +110,91 @@ fn indexed_links_publish_the_bytes_the_scans_did() {
             .generation
     );
 }
+
+/// DROPPABLE (edge-index assessment): records without the snapshot index
+/// rebuild the writer's exact edge columns, full and partial, and an insert
+/// rewrites only its endpoints.
+#[test]
+fn plain_edges_rebuild_the_writers_columns() {
+    use super::super::edgeidx;
+    use crate::addressable_graph::{ResidencyPolicy, ResidencyRoots};
+    use pollster::block_on;
+    let graph = linked(12);
+    let snapshot = graph.to_snapshot_at(0);
+    let columns = serde_json::to_vec(&(&snapshot.edges, &snapshot.resource_edges)).unwrap();
+    let state = |g: &Graph| serde_json::to_vec(&(g.to_snapshot_at(0), g.facets())).unwrap();
+    let roots = ResidencyRoots {
+        projection_surfaces: [Uuid::from_u128(5)].into(),
+        ..Default::default()
+    };
+    let mut partial = vec![];
+    for (plain, pair_read) in [(false, false), (false, true), (true, false)] {
+        edgeidx::set_plain(plain);
+        edgeidx::set_pair_read(pair_read);
+        let backend = MemoryBackend::new();
+        let store = AddressableGraphStore::new(backend.clone(), Uuid::from_u128(0xd173));
+        block_on(store.write_recorded_graph(&graph)).unwrap();
+        let view = block_on(store.open(Default::default())).unwrap();
+        assert_eq!(edgeidx::take_last().unwrap(), columns, "full columns {plain} {pair_read}");
+        assert_eq!(state(view.graph()), state(&graph));
+        let store = AddressableGraphStore::new(backend.clone(), Uuid::from_u128(0xd173));
+        block_on(store.set_policy(ResidencyPolicy::Neighborhood { hops: 1 })).unwrap();
+        let view = block_on(store.open(roots.clone())).unwrap();
+        partial.push((edgeidx::take_last().unwrap(), state(view.graph())));
+        // Control: the broken pair order must not match.
+        if plain {
+            edgeidx::set_break(true);
+            let store = AddressableGraphStore::new(backend, Uuid::from_u128(0xd173));
+            block_on(store.set_policy(ResidencyPolicy::Full)).unwrap();
+            let _ = block_on(store.open(Default::default())).unwrap();
+            assert_ne!(edgeidx::take_last().unwrap(), columns, "broken order detected");
+            edgeidx::set_break(false);
+        }
+    }
+    assert!(partial.windows(2).all(|w| w[0] == w[1]), "partial views agree");
+    assert!(partial[0].0.len() < columns.len(), "the partial view is partial");
+
+    // An insert between two existing Resources: records rewritten per shape.
+    let mut changed = graph.clone();
+    let resources: Vec<_> = snapshot
+        .resources
+        .iter()
+        .map(|r| kernel::graph::ResourceNode::for_term(&r.canonical_iri).id())
+        .collect();
+    changed
+        .try_assert_semantic_statement_by_resource_ids(
+            resources[7],
+            resources[2],
+            SemanticStatementSpec {
+                predicate: "urn:test:resource-next".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let mut rewritten = vec![];
+    for plain in [false, true] {
+        edgeidx::set_plain(plain);
+        let store = AddressableGraphStore::new(MemoryBackend::new(), Uuid::from_u128(0xd173));
+        let before: std::collections::HashSet<_> = store
+            .prepare_recorded_graph(&graph)
+            .unwrap()
+            .ops
+            .into_iter()
+            .filter_map(|op| match op {
+                WriteOp::Put { key, .. } if key.contains("/nodes/") => Some(key),
+                _ => None,
+            })
+            .collect();
+        let after = store.prepare_recorded_graph(&changed).unwrap().ops;
+        rewritten.push(
+            after
+                .iter()
+                .filter(|op| matches!(op, WriteOp::Put { key, .. } if key.contains("/nodes/") && !before.contains(key)))
+                .count(),
+        );
+    }
+    edgeidx::set_plain(false);
+    eprintln!("records rewritten by one insert, indexed then plain: {rewritten:?}");
+    assert_eq!(rewritten[1], 2, "plain: the two endpoints only");
+    assert!(rewritten[0] > 2);
+}

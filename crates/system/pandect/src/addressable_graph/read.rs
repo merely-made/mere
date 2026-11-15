@@ -26,6 +26,10 @@ pub(super) async fn materialize<B: Backend>(
     let mut facets = catalog.orphan_facets.clone();
     let mut surface_edges = BTreeMap::new();
     let mut resource_edges = BTreeMap::new();
+    // DROPPABLE: version 2 records carry no index; their pairs are rebuilt.
+    let pair_mode = catalog.version >= 2 || super::edgeidx::pair_read();
+    let mut surface_pairs = BTreeMap::new();
+    let mut resource_pairs = BTreeMap::new();
     let mut footprint = ResidentFootprint {
         catalog_bytes: encode(catalog)?.len(),
         ..Default::default()
@@ -76,7 +80,11 @@ pub(super) async fn materialize<B: Backend>(
                         resource_id: resource.to_string(),
                     });
                 }
-                admit(edges, &addresses, true, &mut surface_edges)?;
+                if pair_mode {
+                    admit_pairs(edges, &addresses, true, &mut surface_pairs)?;
+                } else {
+                    admit(edges, &addresses, true, &mut surface_edges)?;
+                }
             },
             (GraphAddress::Resource(id), StoredNode::Resource { record, edges }) => {
                 if kernel::graph::ResourceNode::for_term(&record.canonical_iri).id() != id {
@@ -84,13 +92,35 @@ pub(super) async fn materialize<B: Backend>(
                 }
                 footprint.resources += 1;
                 snapshot.resources.push(record.clone());
-                admit(edges, &addresses, false, &mut resource_edges)?;
+                if pair_mode {
+                    admit_pairs(edges, &addresses, false, &mut resource_pairs)?;
+                } else {
+                    admit(edges, &addresses, false, &mut resource_edges)?;
+                }
             },
             _ => return Err(fail("address stratum mismatch")),
         }
     }
-    snapshot.edges = surface_edges.into_values().collect();
-    snapshot.resource_edges = resource_edges.into_values().collect();
+    if pair_mode {
+        // Surface edges in the order of their JSON bytes and Resource edges by
+        // (from, to) pair, each pair's edges as stored: `to_snapshot_at`'s order.
+        let mut surface: Vec<kernel::persistence::PersistedEdge> =
+            surface_pairs.into_values().flatten().collect();
+        surface.sort_by_cached_key(|edge| serde_json::to_vec(edge).expect("edge encodes"));
+        snapshot.edges = surface;
+        let pairs: Vec<Vec<_>> = resource_pairs.into_values().collect();
+        snapshot.resource_edges = if super::edgeidx::broken() {
+            pairs.into_iter().rev().flatten().collect()
+        } else {
+            pairs.into_iter().flatten().collect()
+        };
+    } else {
+        snapshot.edges = surface_edges.into_values().collect();
+        snapshot.resource_edges = resource_edges.into_values().collect();
+    }
+    super::edgeidx::LAST.with(|last| {
+        *last.borrow_mut() = serde_json::to_vec(&(&snapshot.edges, &snapshot.resource_edges)).ok()
+    });
     let (navigation, bytes) = navigation::load(
         store,
         &catalog.navigation,
@@ -107,13 +137,55 @@ pub(super) async fn materialize<B: Backend>(
     }
     Ok((snapshot, facets, coverage, footprint))
 }
+/// DROPPABLE: each resident pair's edges from one endpoint's record, checked
+/// against the other endpoint's copy.
+fn admit_pairs(
+    edges: &[StoredEdge],
+    addresses: &BTreeSet<GraphAddress>,
+    surface: bool,
+    out: &mut BTreeMap<(Uuid, Uuid), Vec<kernel::persistence::PersistedEdge>>,
+) -> Result<(), StoreError> {
+    let address = |id| {
+        if surface {
+            GraphAddress::Surface(id)
+        } else {
+            GraphAddress::Resource(id)
+        }
+    };
+    let mut mine: BTreeMap<(Uuid, Uuid), Vec<kernel::persistence::PersistedEdge>> =
+        BTreeMap::new();
+    for stored in edges {
+        let edge = stored.edge();
+        let a = Uuid::parse_str(&edge.from_node_id).map_err(|e| fail(e.to_string()))?;
+        let b = Uuid::parse_str(&edge.to_node_id).map_err(|e| fail(e.to_string()))?;
+        if addresses.contains(&address(a)) && addresses.contains(&address(b)) {
+            mine.entry((a, b)).or_default().push(edge.clone());
+        }
+    }
+    for (pair, list) in mine {
+        match out.get(&pair) {
+            Some(previous) if *previous != list => {
+                return Err(fail("inconsistent incident relation copies"));
+            },
+            Some(_) => {},
+            None => {
+                out.insert(pair, list);
+            },
+        }
+    }
+    Ok(())
+}
 fn admit(
-    edges: &[(usize, kernel::persistence::PersistedEdge)],
+    edges: &[StoredEdge],
     addresses: &BTreeSet<GraphAddress>,
     surface: bool,
     out: &mut BTreeMap<usize, kernel::persistence::PersistedEdge>,
 ) -> Result<(), StoreError> {
-    for (index, edge) in edges {
+    for stored in edges {
+        let edge = stored.edge();
+        let index = &stored
+            .index()
+            .ok_or_else(|| fail("version 1 record edge without its index"))?;
         let a = Uuid::parse_str(&edge.from_node_id).map_err(|e| fail(e.to_string()))?;
         let b = Uuid::parse_str(&edge.to_node_id).map_err(|e| fail(e.to_string()))?;
         let address = |id| {

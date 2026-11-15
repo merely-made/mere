@@ -42,20 +42,42 @@ pub(super) struct NavigationIndex {
     pub identities: Vec<NodeHistoryOwner>,
     pub digest: String,
 }
+/// DROPPABLE (edge-index assessment): one incident edge as stored. Version 1
+/// records carry the edge's position in the snapshot's edge column; the
+/// candidate drops it, the record's list keeping snapshot order.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(super) enum StoredEdge {
+    Indexed(usize, PersistedEdge),
+    Plain(PersistedEdge),
+}
+impl StoredEdge {
+    pub fn edge(&self) -> &PersistedEdge {
+        match self {
+            Self::Indexed(_, edge) | Self::Plain(edge) => edge,
+        }
+    }
+    pub fn index(&self) -> Option<usize> {
+        match self {
+            Self::Indexed(index, _) => Some(*index),
+            Self::Plain(_) => None,
+        }
+    }
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) enum StoredNode {
     Surface {
         node: PersistedNode,
         facets: Vec<(String, serde_json::Value)>,
-        edges: Vec<(usize, PersistedEdge)>,
+        edges: Vec<StoredEdge>,
     },
     Resource {
         record: PersistedResourceRecord,
-        edges: Vec<(usize, PersistedEdge)>,
+        edges: Vec<StoredEdge>,
     },
 }
 impl StoredNode {
-    pub fn edges(&self) -> &[(usize, PersistedEdge)] {
+    pub fn edges(&self) -> &[StoredEdge] {
         match self {
             Self::Surface { edges, .. } | Self::Resource { edges, .. } => edges,
         }
@@ -107,7 +129,7 @@ impl<B: Backend> AddressableGraphStore<B> {
             .required(&self.key(&format!("catalog/{generation}")))
             .await?;
         let catalog: Catalog = checked(&bytes, &generation)?;
-        if catalog.version != 1 {
+        if catalog.version != 1 && catalog.version != 2 {
             return Err(fail("unsupported addressable graph version"));
         }
         let unique: BTreeSet<_> = catalog.entries.iter().map(|e| e.address).collect();

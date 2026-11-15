@@ -73,6 +73,42 @@ impl ResidentFootprint {
     }
 }
 
+/// DROPPABLE (engine split D173 edge-index assessment): switches for the
+/// prototype and its bench. Not for landing.
+pub mod edgeidx {
+    use std::cell::{Cell, RefCell};
+    thread_local! {
+        static PLAIN: Cell<bool> = const { Cell::new(false) };
+        static PAIR_READ: Cell<bool> = const { Cell::new(false) };
+        static BREAK: Cell<bool> = const { Cell::new(false) };
+        pub(super) static LAST: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+    }
+    /// Write records without the snapshot index (catalog version 2), on this thread.
+    pub fn set_plain(on: bool) {
+        PLAIN.with(|c| c.set(on))
+    }
+    pub(super) fn plain() -> bool {
+        PLAIN.with(Cell::get)
+    }
+    /// Read indexed records through the pair rebuild, ignoring the index.
+    pub fn set_pair_read(on: bool) {
+        PAIR_READ.with(|c| c.set(on))
+    }
+    pub(super) fn pair_read() -> bool {
+        PAIR_READ.with(Cell::get)
+    }
+    /// Negative control: the pair rebuild orders Resource pairs backwards.
+    pub fn set_break(on: bool) {
+        BREAK.with(|c| c.set(on))
+    }
+    pub(super) fn broken() -> bool {
+        BREAK.with(Cell::get)
+    }
+    /// JSON of the last materialized `(edges, resource_edges)` on this thread.
+    pub fn take_last() -> Option<Vec<u8>> {
+        LAST.with(|l| l.borrow_mut().take())
+    }
+}
 mod navigation;
 mod pending;
 mod read;
