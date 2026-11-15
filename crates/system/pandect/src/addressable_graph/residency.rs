@@ -38,8 +38,13 @@ impl<B: Backend> ResidentGraph<B> {
         policy: ResidencyPolicy,
         persist: bool,
     ) -> Result<(), StoreError> {
+        let at = std::time::Instant::now();
         let (generation, catalog, _) = self.store.catalog().await?;
+        super::diag::add(at, |t| &mut t.read_catalog);
+        let at = std::time::Instant::now();
         let records = self.select(&catalog, &roots, &demands, policy).await?;
+        super::diag::add(at, |t| &mut t.select);
+        let at = std::time::Instant::now();
         let identical = generation == self.generation
             && records.keys().eq(self.records.keys())
             && policy == self.policy;
@@ -66,6 +71,7 @@ impl<B: Backend> ResidentGraph<B> {
             .await?;
             footprint.pending_bytes = bytes;
             let digest = hash(&encode(&(&snapshot, &facets))?);
+            super::diag::add(at, |t| &mut t.materialize);
             Some((snapshot, facets, coverage, footprint, pending, digest))
         };
         if persist {

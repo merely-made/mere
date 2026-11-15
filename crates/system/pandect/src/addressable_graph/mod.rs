@@ -98,6 +98,8 @@ impl ResidentFootprint {
 }
 
 mod collect;
+#[doc(hidden)]
+pub mod diag;
 mod navigation;
 mod pending;
 mod read;

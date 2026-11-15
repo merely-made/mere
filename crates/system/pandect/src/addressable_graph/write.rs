@@ -186,12 +186,17 @@ impl<B: Backend> AddressableGraphStore<B> {
         refuse_residency_limited(graph)?;
         #[cfg(test)]
         PREPARES.with(|count| count.set(count.get() + 1));
+        let at = std::time::Instant::now();
         let snapshot = graph.to_snapshot_at(0);
+        super::diag::add(at, |t| &mut t.snapshot);
+        let at = std::time::Instant::now();
         let mut loaded =
             Graph::try_from_recorded_snapshot(&snapshot).map_err(|e| fail(e.to_string()))?;
         loaded
             .install_facets(graph.facets().clone())
             .map_err(|e| fail(e.to_string()))?;
+        super::diag::add(at, |t| &mut t.reload);
+        let at = std::time::Instant::now();
         let mut catalog = Catalog {
             version,
             globals: snapshot.clone(),
@@ -289,8 +294,13 @@ impl<B: Backend> AddressableGraphStore<B> {
             &mut catalog.navigation,
             &mut ops,
         )?;
+        super::diag::add(at, |t| &mut t.records);
+        let at = std::time::Instant::now();
         let bytes = encode(&catalog)?;
+        super::diag::add(at, |t| &mut t.catalog_encode);
+        let at = std::time::Instant::now();
         let generation = hash(&bytes);
+        super::diag::add(at, |t| &mut t.catalog_hash);
         ops.push(WriteOp::Put {
             key: self.key(&format!("catalog/{generation}")),
             value: bytes,

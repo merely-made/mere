@@ -69,7 +69,10 @@ impl StagedPublication {
     /// read of the head. The first collecting publication on a store also
     /// sweeps what earlier publications left (see [`sweep`]).
     pub(crate) fn decide(mut self, reader: &dyn TransactionReader) -> Vec<WriteOp> {
+        let at = std::time::Instant::now();
         let held = named_by_head(reader, &self.prefix);
+        super::diag::add(at, |t| &mut t.decide_head);
+        let at = std::time::Instant::now();
         let swept = (self.collect.as_ref()).and_then(|named| sweep(reader, &self.prefix, named));
         if swept.is_some() {
             // The sweep's deletes already cover what the head supersedes.
@@ -80,6 +83,7 @@ impl StagedPublication {
             None => self.ops,
         };
         ops.extend(swept.into_iter().flatten());
+        super::diag::add(at, |t| &mut t.decide_rest);
         ops
     }
     fn against(self, held: &HashSet<String>) -> Vec<WriteOp> {
@@ -111,6 +115,19 @@ impl<B: Backend> AddressableGraphStore<B> {
             prefix,
             collect,
         }
+    }
+}
+
+impl<B: Backend> AddressableGraphStore<B> {
+    /// DROPPABLE (catalog assessment): every key the current head names.
+    #[doc(hidden)]
+    pub async fn diag_head_keys(&self) -> Result<Vec<String>, StoreError> {
+        let (generation, catalog, _) = self.catalog().await?;
+        let mut keys: Vec<String> = named_keys(&self.key(""), &generation, &catalog)
+            .into_iter()
+            .collect();
+        keys.sort();
+        Ok(keys)
     }
 }
 
