@@ -92,7 +92,7 @@ impl Graph {
                     holders.note_relation(RelationKey::Resource(key), payload);
                 }
             }
-            use mere::model::resource_graph::{facets_of_each, properties_in};
+            use mere::model::resource_graph::{facets_in_order, properties_in};
             for (resource, facets) in self.resources.resources_with_facets() {
                 for held in properties_in(facets) {
                     add(
@@ -104,7 +104,7 @@ impl Graph {
             }
             let nodes: Vec<Uuid> = self.nodes().map(|(_, node)| node.id).collect();
             let semantic = portolan::FacetId::new(SEMANTIC_PROPERTIES);
-            for (id, facets) in nodes.iter().zip(facets_of_each(&self.facets, &nodes)) {
+            for (id, facets) in nodes.iter().zip(facets_in_order(&self.facets, &nodes)) {
                 let held: Vec<NodeProperty> = facets
                     .and_then(|facets| facets.get(&semantic))
                     .and_then(|value| serde::Deserialize::deserialize(value).ok())

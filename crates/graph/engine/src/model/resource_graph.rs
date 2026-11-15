@@ -144,7 +144,7 @@ impl ResourceGraph {
     pub fn resources_with_facets(&self) -> Vec<(&ResourceNode, Option<&portolan::NodeFacets>)> {
         let resources: Vec<&ResourceNode> = self.resource_nodes().collect();
         let ids: Vec<Uuid> = resources.iter().map(|resource| resource.id()).collect();
-        let facets = facets_of_each(&self.facets, &ids);
+        let facets = facets_in_order(&self.facets, &ids);
         resources.into_iter().zip(facets).collect()
     }
 
@@ -185,13 +185,23 @@ impl ResourceGraph {
     }
 }
 
-/// `store`'s facets for each of `ids`, in the order given: a lookup each in
-/// the store's hash trie (engine split D170).
-pub fn facets_of_each<'a>(
+/// `store`'s facets for each of `ids`, in the order given: the store's facets
+/// collected and sorted once ([`iter`](portolan::FacetStore::iter)) and walked
+/// beside the ids sorted, not a lookup per id, which in the hash trie lands
+/// somewhere new each time (engine split D172).
+pub fn facets_in_order<'a>(
     store: &'a portolan::FacetStore<Uuid>,
     ids: &[Uuid],
 ) -> Vec<Option<&'a portolan::NodeFacets>> {
-    ids.iter().map(|id| store.facets_of(id)).collect()
+    let mut order: Vec<(Uuid, usize)> = ids.iter().copied().zip(0..).collect();
+    order.sort_unstable();
+    let mut found = vec![None; ids.len()];
+    let mut held = store.iter().peekable();
+    for (id, at) in order {
+        while held.next_if(|(key, _)| **key < id).is_some() {}
+        found[at] = held.peek().filter(|(key, _)| **key == id).map(|(_, f)| *f);
+    }
+    found
 }
 
 /// The literal properties `facets` hold, as
