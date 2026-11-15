@@ -173,6 +173,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mode = args.get(1).map(String::as_str).unwrap_or("collect");
     let n: u128 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(10_000);
+    let bulk: usize = std::env::var("BULK")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let pubs: usize = std::env::var("PUBS")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -199,6 +203,19 @@ fn main() {
         let (mut publish, mut decide, mut stage) = (vec![], vec![], vec![]);
         for step in 0..pubs {
             let kind = edit(&mut graph, n, step);
+            // BULK: also retitle this many nodes, so a run without collection
+            // leaves garbage on the assessment's scale (51,407 files at 10k).
+            for j in 0..bulk {
+                let id = Uuid::from_u128(1 + ((step * bulk + j) as u128) % n);
+                let key = graph.get_node_key_by_id(id).unwrap();
+                apply_graph_delta(
+                    &mut graph,
+                    GraphDelta::SetNodeTitle {
+                        key,
+                        title: format!("bulk {step}"),
+                    },
+                );
+            }
             let t = Instant::now();
             let generation = store.write_recorded_graph(&graph).await.unwrap();
             let total = t.elapsed();
