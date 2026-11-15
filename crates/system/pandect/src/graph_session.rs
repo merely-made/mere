@@ -674,8 +674,7 @@ fn provenance(manifest: &GraphSessionManifest) -> Option<Provenance> {
 /// stamps included, under one fixed date so the check never reads the clock
 /// (reservoir plan ruling 47).
 fn replay_state(graph: &Graph) -> Result<Vec<u8>, SessionError> {
-    crate::replay_state::replay_bytes(graph)
-        .map_err(|e| SessionError::NotReplayable(e.to_string()))
+    crate::replay_state::replay_bytes(graph).map_err(|e| SessionError::NotReplayable(e.to_string()))
 }
 
 /// Route what `graph` records into `buffer`, for the session to journal.
@@ -749,6 +748,9 @@ pub struct GraphSession<B> {
     /// shared with a detached candidate, and none for a legacy translation.
     replay_point: Option<Arc<HeldPoint>>,
     checkpoint_interval: u64,
+    /// Whether this session's publications collect what they supersede
+    /// (engine split D173).
+    ownership: crate::addressable_graph::Ownership,
     revision: u64,
     /// Whether the manifest and baseline are in the store yet.
     head_stored: bool,
@@ -838,6 +840,7 @@ impl<B: Backend> GraphSession<B> {
             checkpoint_v1: false,
             replay_point: None,
             checkpoint_interval: DEFAULT_CHECKPOINT_INTERVAL,
+            ownership: Default::default(),
             revision: 1,
             head_stored: false,
             write_baseline,
@@ -1082,6 +1085,7 @@ impl<B: Backend> GraphSession<B> {
             checkpoint_v1,
             replay_point,
             checkpoint_interval: DEFAULT_CHECKPOINT_INTERVAL,
+            ownership: Default::default(),
             revision: 1,
             head_stored: true,
             write_baseline: false,
@@ -1396,6 +1400,12 @@ impl<B: Backend> GraphSession<B> {
 
     pub fn set_checkpoint_interval(&mut self, entries: u64) {
         self.checkpoint_interval = entries.max(1);
+    }
+
+    /// Declare who reads this session's store, which decides whether its
+    /// publications delete what they supersede (engine split D173).
+    pub fn set_ownership(&mut self, ownership: crate::addressable_graph::Ownership) {
+        self.ownership = ownership;
     }
 
     /// Apply edits in stable-id form, as an application sends them.
@@ -2201,11 +2211,29 @@ pub fn fork_component_graph(
 /// A mere's sessions, over its one store.
 pub struct MereSessions<B> {
     backend: B,
+    ownership: crate::addressable_graph::Ownership,
 }
 
 impl<B: Backend + Clone> MereSessions<B> {
+    /// A mere's sessions over `backend`, with this target's default
+    /// [`Ownership`](crate::addressable_graph::Ownership).
     pub fn new(backend: B) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            ownership: Default::default(),
+        }
+    }
+
+    /// These sessions over a store declared owned as `ownership`, which every
+    /// session they begin or open carries (engine split D173).
+    pub fn with_ownership(mut self, ownership: crate::addressable_graph::Ownership) -> Self {
+        self.ownership = ownership;
+        self
+    }
+
+    fn owned(&self, mut session: GraphSession<B>) -> GraphSession<B> {
+        session.ownership = self.ownership;
+        session
     }
 
     fn slots(&self) -> JsonSlots<B> {
@@ -2247,7 +2275,7 @@ impl<B: Backend + Clone> MereSessions<B> {
 
     /// Open a session.
     pub async fn open(&self, id: SessionId) -> Result<GraphSession<B>, SessionError> {
-        GraphSession::open(self.backend.clone(), id).await
+        Ok(self.owned(GraphSession::open(self.backend.clone(), id).await?))
     }
 
     pub async fn open_legacy(
@@ -2259,32 +2287,33 @@ impl<B: Backend + Clone> MereSessions<B> {
     where
         B: LegacyTransactionBackend,
     {
-        GraphSession::open_legacy(self.backend.clone(), id, cutoff, origins).await
+        let session = GraphSession::open_legacy(self.backend.clone(), id, cutoff, origins).await?;
+        Ok(self.owned(session))
     }
 
     /// Begin a new session in memory, from `baseline` or empty. Its first
     /// flush stores it.
     pub fn begin(&self, author: Author, baseline: Option<Graph>) -> GraphSession<B> {
         let manifest = GraphSessionManifest::new(SessionId::new(), GraphId::new());
-        GraphSession::new(
+        self.owned(GraphSession::new(
             self.backend.clone(),
             manifest,
             baseline,
             author,
             ChangeKind::Minted,
-        )
+        ))
     }
 
     /// Begin from a caller-qualified recorded graph without changing its stores.
     pub fn begin_recorded(&self, author: Author, baseline: Option<Graph>) -> GraphSession<B> {
         let manifest = GraphSessionManifest::new(SessionId::new(), GraphId::new());
-        GraphSession::new_recorded(
+        self.owned(GraphSession::new_recorded(
             self.backend.clone(),
             manifest,
             baseline,
             author,
             ChangeKind::Minted,
-        )
+        ))
     }
 
     /// Mint an empty session.
@@ -2475,7 +2504,7 @@ impl<B: Backend + Clone> MereSessions<B> {
         if let Some(validator) = &parent.admission_validator {
             session = session.with_admission_validator(Arc::clone(validator));
         }
-        Ok(session)
+        Ok(self.owned(session))
     }
 
     /// Fork the connected component around node `seed` out of `parent`

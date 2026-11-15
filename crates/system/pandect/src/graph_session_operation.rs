@@ -128,6 +128,7 @@ impl<B: LegacyTransactionBackend + Clone> GraphSession<B> {
         let generation = resident.generation().to_owned();
         candidate.graph.set_current_session(launch);
         candidate.checkpoint_interval = self.checkpoint_interval;
+        candidate.ownership = self.ownership;
         candidate.validator = self.validator.clone();
         candidate.admission_validator = self.admission_validator.clone();
         candidate.revision = self.revision.wrapping_add(1);

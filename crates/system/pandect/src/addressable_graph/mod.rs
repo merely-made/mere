@@ -11,10 +11,17 @@
 //! Readers open only the head and what its catalog names. A publication
 //! leaves out every write whose key the current head's catalog already names
 //! (engine split D171), so it relies on one rule: **nothing deletes or
-//! rewrites a record the head names.** A collector of superseded records must
-//! keep everything the head reaches, and anything a reader may still hold
-//! open, and must run under the writer's exclusion; files edited by hand
-//! break the rule.
+//! rewrites a record the head names.** Files edited by hand break the rule.
+//!
+//! Collection (engine split D173) keeps it. On a [single-owner](Ownership)
+//! store a publication reads the head once inside its own transaction, and
+//! from that one read leaves out the puts the head names and deletes every
+//! key the head names that the new catalog does not: superseded records,
+//! navigation rows and pending owners, and the old catalog. It deletes at
+//! once, with no grace for readers: a reader opens only the current head,
+//! and one that loses a race fails closed and retries. A shared store, which
+//! other connections read, collects nothing until protected readers exist
+//! (graph semantics Phase F); neither does a backend without transactions.
 use kernel::graph::Graph;
 use muniment::{Backend, StoreError};
 use serde::{Deserialize, Serialize};
@@ -73,12 +80,14 @@ impl ResidentFootprint {
     }
 }
 
+mod collect;
 mod navigation;
 mod pending;
 mod read;
 mod residency;
 mod schema;
 mod write;
+pub use collect::Ownership;
 use kernel::graph::NodeFacetStore;
 use schema::*;
 use std::collections::BTreeMap;
@@ -90,10 +99,25 @@ pub(crate) use write::refuse_residency_limited;
 pub struct AddressableGraphStore<B> {
     backend: B,
     graph_id: Uuid,
+    ownership: Ownership,
 }
 impl<B: Backend> AddressableGraphStore<B> {
+    /// A store of `graph_id` over `backend`, with this target's default
+    /// [`Ownership`].
     pub fn new(backend: B, graph_id: Uuid) -> Self {
-        Self { backend, graph_id }
+        Self {
+            backend,
+            graph_id,
+            ownership: Ownership::default(),
+        }
+    }
+    /// This store, declared owned as `ownership`.
+    pub fn with_ownership(mut self, ownership: Ownership) -> Self {
+        self.ownership = ownership;
+        self
+    }
+    pub fn ownership(&self) -> Ownership {
+        self.ownership
     }
     fn key(&self, suffix: &str) -> String {
         format!("graphs/{}/resident/v1/{suffix}", self.graph_id)
