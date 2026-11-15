@@ -213,6 +213,9 @@ impl<B: Backend> AddressableGraphStore<B> {
                 retention: graph.pending_link_state().retention,
                 owners: vec![],
             },
+            chunks: vec![],
+            bounds: vec![],
+            index: Default::default(),
         };
         catalog.globals.nodes.clear();
         catalog.globals.edges.clear();
@@ -296,7 +299,11 @@ impl<B: Backend> AddressableGraphStore<B> {
         )?;
         super::diag::add(at, |t| &mut t.records);
         let at = std::time::Instant::now();
-        let bytes = encode(&catalog)?;
+        let bytes = if version >= 3 {
+            self.chunked(&mut catalog, &mut ops)?
+        } else {
+            encode(&catalog)?
+        };
         super::diag::add(at, |t| &mut t.catalog_encode);
         let at = std::time::Instant::now();
         let generation = hash(&bytes);
@@ -313,6 +320,35 @@ impl<B: Backend> AddressableGraphStore<B> {
             ops,
             generation,
             catalog,
+        })
+    }
+    /// Put `catalog`'s rows as content-defined chunks and return its root's
+    /// bytes (version 3): a chunk ends at a row whose address [`closes`] it,
+    /// or at the last row, so an edit rewrites the chunks holding changed rows.
+    fn chunked(&self, catalog: &mut Catalog, ops: &mut Vec<WriteOp>) -> Result<Vec<u8>, StoreError> {
+        let mut start = 0;
+        let last = catalog.entries.len().saturating_sub(1);
+        for (i, row) in catalog.entries.iter().enumerate() {
+            if !closes(row.address) && i != last {
+                continue;
+            }
+            let bytes = encode(&catalog.entries[start..=i])?;
+            let digest = hash(&bytes);
+            ops.push(WriteOp::Put {
+                key: self.chunk_key(&digest),
+                value: bytes,
+            });
+            catalog.chunks.push(digest);
+            catalog.bounds.push(i + 1);
+            start = i + 1;
+        }
+        encode(&Root {
+            version: catalog.version,
+            globals: &catalog.globals,
+            chunks: &catalog.chunks,
+            navigation: &catalog.navigation,
+            orphan_facets: &catalog.orphan_facets,
+            pending: &catalog.pending,
         })
     }
     /// Store `node`, built with each edge's snapshot position, which version 2

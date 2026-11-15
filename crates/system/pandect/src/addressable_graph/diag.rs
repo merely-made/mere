@@ -44,3 +44,14 @@ pub(super) fn add(at: Instant, field: fn(&mut Timings) -> &mut u128) {
     let elapsed = at.elapsed().as_nanos();
     *field(&mut TIMINGS.lock().unwrap_or_else(|e| e.into_inner())) += elapsed;
 }
+/// Whether `CATALOG_BREAK` names `part`: a control breaks that part on purpose.
+pub(super) fn broken(part: &str) -> bool {
+    std::env::var("CATALOG_BREAK").is_ok_and(|v| v == part)
+}
+/// `CATALOG_CHUNK_TARGET` when set, for the bench's sweep; else `default`.
+pub(super) fn chunk_target(default: u32) -> u32 {
+    static TARGET: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    TARGET
+        .get_or_init(|| std::env::var("CATALOG_CHUNK_TARGET").ok()?.parse().ok())
+        .unwrap_or(default)
+}

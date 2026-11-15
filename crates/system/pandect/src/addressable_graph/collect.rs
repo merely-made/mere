@@ -9,7 +9,7 @@
 //! D175). The rules are in the [module docs](super).
 use super::*;
 use muniment::{TransactionReader, WriteOp};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// The record the one sweep leaves under the graph's prefix.
@@ -20,14 +20,10 @@ const SWEPT: &str = "swept";
 fn named_keys(prefix: &str, generation: &str, catalog: &Catalog) -> HashSet<String> {
     let mut keys = HashSet::new();
     keys.insert(format!("{prefix}catalog/{generation}"));
-    for row in &catalog.entries {
-        let layer = match row.address {
-            GraphAddress::Surface(_) => "surface",
-            GraphAddress::Resource(_) => "resource",
-        };
-        let id = row.address.id();
-        keys.insert(format!("{prefix}nodes/{layer}/{id}/{}", row.hash));
+    for digest in &catalog.chunks {
+        keys.insert(format!("{prefix}rows/{digest}"));
     }
+    keys.extend(catalog.entries.iter().map(|row| record_at(prefix, row)));
     for (kind, digests) in [
         ("entry", &catalog.navigation.entries),
         ("visit", &catalog.navigation.visits),
@@ -43,15 +39,58 @@ fn named_keys(prefix: &str, generation: &str, catalog: &Catalog) -> HashSet<Stri
     keys
 }
 
+/// The key of the record `row` names.
+fn record_at(prefix: &str, row: &IndexRow) -> String {
+    let layer = match row.address {
+        GraphAddress::Surface(_) => "surface",
+        GraphAddress::Resource(_) => "resource",
+    };
+    format!("{prefix}nodes/{layer}/{}/{}", row.address.id(), row.hash)
+}
+
+/// Each chunk's record keys by the chunk's digest (version 3).
+type Known = HashMap<String, Vec<String>>;
+fn known_chunks(prefix: &str, catalog: &Catalog) -> Known {
+    let mut start = 0;
+    let mut known = Known::new();
+    for (digest, &end) in catalog.chunks.iter().zip(&catalog.bounds) {
+        let keys = catalog.entries[start..end]
+            .iter()
+            .map(|row| record_at(prefix, row))
+            .collect();
+        known.insert(digest.clone(), keys);
+        start = end;
+    }
+    known
+}
+
 /// What the head names, read in a transaction. `None` with no head, or one
 /// whose catalog cannot be read: then nothing is held and nothing collected.
-fn named_by_head(reader: &dyn TransactionReader, prefix: &str) -> Option<HashSet<String>> {
+/// A chunk the new catalog also names (`known`) is not read: the same digest
+/// is the same rows, so its record keys are the new catalog's.
+fn named_by_head(
+    reader: &dyn TransactionReader,
+    prefix: &str,
+    known: &Known,
+) -> Option<HashSet<String>> {
     let generation: String = decode(&reader.get(&format!("{prefix}head")).ok()??).ok()?;
     let bytes = reader
         .get(&format!("{prefix}catalog/{generation}"))
         .ok()??;
     let catalog = parse_catalog(&bytes, &generation).ok()?;
-    Some(named_keys(prefix, &generation, &catalog))
+    let mut keys = named_keys(prefix, &generation, &catalog);
+    for digest in &catalog.chunks {
+        match known.get(digest) {
+            Some(records) => keys.extend(records.iter().cloned()),
+            None if super::diag::broken("unread-chunks") => {},
+            None => {
+                let chunk = reader.get(&format!("{prefix}rows/{digest}")).ok()??;
+                let rows: Vec<IndexRow> = checked(&chunk, digest).ok()?;
+                keys.extend(rows.iter().map(|row| record_at(prefix, row)));
+            },
+        }
+    }
+    Some(keys)
 }
 
 /// A prepared publication's writes, decided against the head inside the
@@ -61,6 +100,8 @@ pub(crate) struct StagedPublication {
     prefix: String,
     /// What the new catalog names, when the store collects.
     collect: Option<HashSet<String>>,
+    /// The new catalog's chunks and their record keys.
+    known: Known,
 }
 impl StagedPublication {
     /// The writes to commit against `reader`'s snapshot: every put less those
@@ -70,7 +111,7 @@ impl StagedPublication {
     /// sweeps what earlier publications left (see [`sweep`]).
     pub(crate) fn decide(mut self, reader: &dyn TransactionReader) -> Vec<WriteOp> {
         let at = std::time::Instant::now();
-        let held = named_by_head(reader, &self.prefix);
+        let held = named_by_head(reader, &self.prefix, &self.known);
         super::diag::add(at, |t| &mut t.decide_head);
         let at = std::time::Instant::now();
         let swept = (self.collect.as_ref()).and_then(|named| sweep(reader, &self.prefix, named));
@@ -110,10 +151,12 @@ impl<B: Backend> AddressableGraphStore<B> {
         let (ops, generation, catalog) = prepared.into_parts();
         let collect =
             (self.backend.single_owner()).then(|| named_keys(&prefix, &generation, &catalog));
+        let known = known_chunks(&prefix, &catalog);
         StagedPublication {
             ops,
             prefix,
             collect,
+            known,
         }
     }
 }
@@ -165,7 +208,7 @@ impl<B: crate::graph_session::LegacyTransactionBackend> AddressableGraphStore<B>
 /// The key families a publication writes under the graph's prefix. The sweep
 /// touches nothing else there: `head`, `policy` and a host's own keys beside
 /// them (Graphshell's `host-settings`) stay.
-const FAMILIES: &[&str] = &["nodes/", "catalog/", "navigation/", "pending/"];
+const FAMILIES: &[&str] = &["nodes/", "catalog/", "rows/", "navigation/", "pending/"];
 
 /// The one sweep (D173, "One sweep at open, once"), run by the first
 /// collecting publication on a store inside its transaction: a delete for

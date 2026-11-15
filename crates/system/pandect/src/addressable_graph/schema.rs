@@ -20,6 +20,9 @@ pub(super) struct IndexRow {
     pub pinned: bool,
     pub declaration: bool,
 }
+/// A catalog in memory, and versions 1 and 2's stored form. From version 3
+/// the rows are stored in chunks a [root](Root) names in order (`chunks`),
+/// so `entries` is not stored in the root.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Catalog {
     pub version: u8,
@@ -28,6 +31,42 @@ pub(super) struct Catalog {
     pub navigation: NavigationIndex,
     pub orphan_facets: NodeFacetStore,
     pub pending: PendingIndex,
+    /// The digests of the row chunks, in row order (version 3).
+    #[serde(skip)]
+    pub chunks: Vec<String>,
+    /// Where each chunk's rows end in `entries`, beside `chunks`.
+    #[serde(skip)]
+    pub bounds: Vec<usize>,
+    /// Each row's position by address, built on the first lookup once the
+    /// rows are complete (catalog assessment: `row` was a scan, so a full
+    /// reader's selection was quadratic).
+    #[serde(skip)]
+    pub index: std::sync::OnceLock<BTreeMap<GraphAddress, usize>>,
+}
+/// A version 3 catalog as stored: the rows' chunks by digest in order, the
+/// rest whole. Its digest is the generation, so the generation still names
+/// every row through the chunk digests.
+#[derive(Serialize)]
+pub(super) struct Root<'a> {
+    pub version: u8,
+    pub globals: &'a GraphSnapshot,
+    pub chunks: &'a [String],
+    pub navigation: &'a NavigationIndex,
+    pub orphan_facets: &'a NodeFacetStore,
+    pub pending: &'a PendingIndex,
+}
+/// Any stored catalog: rows inline (versions 1 and 2) or chunked (3).
+#[derive(Deserialize)]
+struct Stored {
+    version: u8,
+    globals: GraphSnapshot,
+    #[serde(default)]
+    entries: Option<Vec<IndexRow>>,
+    #[serde(default)]
+    chunks: Option<Vec<String>>,
+    navigation: NavigationIndex,
+    orphan_facets: NodeFacetStore,
+    pending: PendingIndex,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct PendingIndex {
@@ -43,8 +82,25 @@ pub(super) struct NavigationIndex {
     pub digest: String,
 }
 /// The catalog version this binary writes. Version 2 records list their
-/// edges without version 1's snapshot index (engine split D175).
-pub(super) const VERSION: u8 = 2;
+/// edges without version 1's snapshot index (engine split D175); version 3
+/// stores the rows in content-defined chunks (catalog assessment, DROPPABLE).
+pub(super) const VERSION: u8 = 3;
+/// Rows per chunk on average: a row closes its chunk when its address hashes
+/// to 0 modulo this, so a chunk's bounds depend only on which rows exist.
+pub(super) const CHUNK_TARGET: u32 = 128;
+/// Whether the row at `address` closes its chunk.
+pub(super) fn closes(address: GraphAddress) -> bool {
+    let tag: &[u8] = match address {
+        GraphAddress::Surface(_) => b"s",
+        GraphAddress::Resource(_) => b"r",
+    };
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(tag);
+    hasher.update(address.id().as_bytes());
+    let digest = hasher.finalize();
+    let head: [u8; 4] = digest.as_bytes()[..4].try_into().expect("four bytes");
+    u32::from_le_bytes(head) % super::diag::chunk_target(CHUNK_TARGET) == 0
+}
 /// A stored node. Each edge with both endpoints in the stratum is listed by
 /// both endpoints' records, in snapshot order; the reader merges the two copies
 /// by pair and restores the snapshot's order from content (D175).
@@ -107,7 +163,7 @@ impl From<StoredNodeV1> for StoredNode {
 pub(super) fn fail(message: impl Into<String>) -> StoreError {
     StoreError::Codec(message.into())
 }
-pub(super) fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, StoreError> {
+pub(super) fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, StoreError> {
     serde_json::to_vec(value).map_err(|e| fail(e.to_string()))
 }
 pub(super) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
@@ -125,13 +181,40 @@ pub(super) fn checked<T: serde::de::DeserializeOwned>(
     }
     decode(bytes)
 }
-/// The catalog stored at `generation`, checked: its digest, a version this
-/// binary reads (1 or 2) and one row per address.
+/// The catalog stored at `generation`, checked: its digest and a version
+/// this binary reads (1 to 3). A version 3 catalog comes back with its rows
+/// still to read: pass each of `chunks` to [`add_chunk`], then [`finish`].
 pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Catalog, StoreError> {
-    let catalog: Catalog = checked(bytes, generation)?;
-    if !(1..=VERSION).contains(&catalog.version) {
-        return Err(fail("unsupported addressable graph version"));
+    let stored: Stored = checked(bytes, generation)?;
+    let (entries, chunks) = match (stored.version, stored.entries, stored.chunks) {
+        (1 | 2, Some(entries), None) => (entries, vec![]),
+        (3, None, Some(chunks)) => (vec![], chunks),
+        _ => return Err(fail("unsupported addressable graph version")),
+    };
+    Ok(Catalog {
+        version: stored.version,
+        globals: stored.globals,
+        entries,
+        navigation: stored.navigation,
+        orphan_facets: stored.orphan_facets,
+        pending: stored.pending,
+        chunks,
+        bounds: vec![],
+        index: Default::default(),
+    })
+}
+/// Append the rows of the chunk stored as `bytes` under `digest`, checked.
+pub(super) fn add_chunk(catalog: &mut Catalog, bytes: &[u8], digest: &str) -> Result<(), StoreError> {
+    let rows: Vec<IndexRow> = checked(bytes, digest)?;
+    if rows.is_empty() {
+        return Err(fail("empty catalog chunk"));
     }
+    catalog.entries.extend(rows);
+    catalog.bounds.push(catalog.entries.len());
+    Ok(())
+}
+/// One row per address.
+pub(super) fn finish(catalog: Catalog) -> Result<Catalog, StoreError> {
     let unique: BTreeSet<_> = catalog.entries.iter().map(|e| e.address).collect();
     if unique.len() != catalog.entries.len() {
         return Err(fail("duplicate catalog address"));
@@ -140,7 +223,12 @@ pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Catalog, S
 }
 impl Catalog {
     pub fn row(&self, address: GraphAddress) -> Option<&IndexRow> {
-        self.entries.iter().find(|e| e.address == address)
+        let index = self.index.get_or_init(|| {
+            (self.entries.iter().enumerate())
+                .map(|(i, e)| (e.address, i))
+                .collect()
+        });
+        index.get(&address).map(|&i| &self.entries[i])
     }
 }
 impl<B: Backend> AddressableGraphStore<B> {
@@ -150,6 +238,9 @@ impl<B: Backend> AddressableGraphStore<B> {
             GraphAddress::Resource(_) => "resource",
         };
         self.key(&format!("nodes/{layer}/{}/{digest}", address.id()))
+    }
+    pub(super) fn chunk_key(&self, digest: &str) -> String {
+        self.key(&format!("rows/{digest}"))
     }
     pub(super) async fn required(&self, key: &str) -> Result<Vec<u8>, StoreError> {
         self.backend
@@ -162,8 +253,14 @@ impl<B: Backend> AddressableGraphStore<B> {
         let bytes = self
             .required(&self.key(&format!("catalog/{generation}")))
             .await?;
-        let catalog = parse_catalog(&bytes, &generation)?;
-        Ok((generation, catalog, bytes.len()))
+        let mut catalog = parse_catalog(&bytes, &generation)?;
+        let mut size = bytes.len();
+        for digest in catalog.chunks.clone() {
+            let chunk = self.required(&self.chunk_key(&digest)).await?;
+            size += chunk.len();
+            add_chunk(&mut catalog, &chunk, &digest)?;
+        }
+        Ok((generation, finish(catalog)?, size))
     }
     /// The record `row` names, decoded as its catalog's `version` wrote it.
     pub(super) async fn node(&self, row: &IndexRow, version: u8) -> Result<StoredNode, StoreError> {
