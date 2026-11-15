@@ -15,6 +15,33 @@ use std::sync::{Arc, Mutex};
 /// The record the one sweep leaves under the graph's prefix.
 const SWEPT: &str = "swept";
 
+/// THROWAWAY (publish-collect-measure): timings of this process's last publication.
+#[doc(hidden)]
+pub mod collect_timings {
+    use std::sync::Mutex;
+    use std::time::Duration;
+    #[derive(Clone, Copy, Default, Debug)]
+    pub struct Last {
+        pub stage: Duration,
+        pub decide: Duration,
+        pub sweep: Duration,
+        pub list: Duration,
+        pub writes: usize,
+        pub deletes: usize,
+    }
+    pub(super) static LAST: Mutex<Last> = Mutex::new(Last {
+        stage: Duration::ZERO,
+        decide: Duration::ZERO,
+        sweep: Duration::ZERO,
+        list: Duration::ZERO,
+        writes: 0,
+        deletes: 0,
+    });
+    pub fn last() -> Last {
+        *LAST.lock().unwrap()
+    }
+}
+
 /// Whether every reader of a store goes through its one owner, which decides
 /// whether publications collect what they supersede (engine split D173).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,8 +121,11 @@ impl StagedPublication {
     /// read of the head. The first collecting publication on a store also
     /// sweeps what earlier publications left (see [`sweep`]).
     pub(crate) fn decide(mut self, reader: &dyn TransactionReader) -> Vec<WriteOp> {
+        let t = std::time::Instant::now();
         let held = named_by_head(reader, &self.prefix);
+        let ts = std::time::Instant::now();
         let swept = (self.collect.as_ref()).and_then(|named| sweep(reader, &self.prefix, named));
+        let sweep_took = ts.elapsed();
         if swept.is_some() {
             // The sweep's deletes already cover what the head supersedes.
             self.collect = None;
@@ -105,6 +135,16 @@ impl StagedPublication {
             None => self.ops,
         };
         ops.extend(swept.into_iter().flatten());
+        {
+            let mut last = collect_timings::LAST.lock().unwrap();
+            last.decide = t.elapsed();
+            last.sweep = sweep_took;
+            last.writes = ops
+                .iter()
+                .filter(|op| matches!(op, WriteOp::Put { .. }))
+                .count();
+            last.deletes = ops.len() - last.writes;
+        }
         ops
     }
     fn against(self, held: &HashSet<String>) -> Vec<WriteOp> {
@@ -129,8 +169,13 @@ impl<B: Backend> AddressableGraphStore<B> {
     pub(crate) fn stage(&self, prepared: PreparedGraphPublication) -> StagedPublication {
         let prefix = self.key("");
         let (ops, generation, catalog) = prepared.into_parts();
+        let t = std::time::Instant::now();
         let collect = (self.ownership == Ownership::SingleOwner)
             .then(|| named_keys(&prefix, &generation, &catalog));
+        *collect_timings::LAST.lock().unwrap() = collect_timings::Last {
+            stage: t.elapsed(),
+            ..Default::default()
+        };
         StagedPublication {
             ops,
             prefix,
@@ -191,12 +236,14 @@ fn sweep(
     if reader.get(&swept).ok()?.is_some() {
         return None;
     }
+    let tl = std::time::Instant::now();
     let mut garbage = Vec::new();
     for family in FAMILIES {
         let mut keys = reader.list(&format!("{prefix}{family}")).ok()?;
         keys.retain(|key| !named.contains(key));
         garbage.append(&mut keys);
     }
+    collect_timings::LAST.lock().unwrap().list = tl.elapsed();
     garbage.sort();
     let mut ops: Vec<WriteOp> = garbage
         .into_iter()

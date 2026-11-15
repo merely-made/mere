@@ -92,7 +92,7 @@ mod read;
 mod residency;
 mod schema;
 mod write;
-pub use collect::Ownership;
+pub use collect::{Ownership, collect_timings};
 use kernel::graph::NodeFacetStore;
 use schema::*;
 use std::collections::BTreeMap;
