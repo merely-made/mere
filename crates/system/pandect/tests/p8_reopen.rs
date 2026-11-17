@@ -59,11 +59,7 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
             })
             .unwrap();
         let before = session.pin(session.journal().live_cursor()).unwrap();
-        assert!(
-            rows(&before, View::Live)
-                .iter()
-                .any(|q| q.contains(old_quad))
-        );
+        assert!(has_predicate(&before, old_quad));
         session
             .edit_now(author, |graph| {
                 assert!(graph.withdraw_semantic_assertion(&old_id, Some(30), None));
@@ -109,10 +105,6 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
         );
         assert_eq!(rows(&again, View::Live), live);
         assert_eq!(rows(&again, View::History), history);
-        assert!(
-            !rows(&again, View::Live)
-                .iter()
-                .any(|q| q.contains(old_quad))
-        );
+        assert!(!has_predicate(&again, old_quad));
     });
 }
