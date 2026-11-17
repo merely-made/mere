@@ -31,7 +31,7 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
             .session_id;
         let mut session = sessions.open(id).await.unwrap();
         let (a, b) = (Uuid::from_u128(0x801), Uuid::from_u128(0x802));
-        let (old_id, old_quad) = session
+        let ((old_id, old_quad), _) = session
             .edit_now(author.clone(), |graph| {
                 let a = add_node(
                     graph,
