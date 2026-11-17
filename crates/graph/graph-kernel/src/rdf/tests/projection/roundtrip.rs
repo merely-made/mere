@@ -344,3 +344,77 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
         "RDF -> kernel -> RDF is byte-stable as a normalized dataset"
     );
 }
+
+/// P7 exploratory fixture: typed workspace state through today's RDF path.
+/// This names an existing test-only traversal IRI; it defines no production mapping.
+#[test]
+fn p7_workspace_trail_and_frame_rdf_probe() {
+    use crate::graph::apply::add_node;
+    use crate::graph::{ArrangementSubKind, NavigationTrigger, RelationSelector};
+    use uuid::Uuid;
+
+    const FRAME: &str = "https://mere.computer/ns/rel#arrangement.frame-member";
+    const TEST_TRAVERSAL: &str = "https://mere.computer/ns/test/workspace#traversal";
+    let mut graph = Graph::new();
+    let a = add_node(
+        &mut graph,
+        Some(Uuid::from_u128(0x701)),
+        "https://p7.test/a".into(),
+        Default::default(),
+    );
+    let b = add_node(
+        &mut graph,
+        Some(Uuid::from_u128(0x702)),
+        "https://p7.test/b".into(),
+        Default::default(),
+    );
+    assert!(graph.append_traversal(a, b, NavigationTrigger::LinkClick, Some(1_720_000_000_000)));
+    graph
+        .assert_relation(
+            a,
+            b,
+            EdgeAssertion::Arrangement {
+                sub_kind: ArrangementSubKind::FrameMember,
+            },
+        )
+        .unwrap();
+    let (_, _, _, original) = graph.surface_relation_buckets().next().unwrap();
+    assert!(original.has_relation(RelationSelector::Arrangement(
+        ArrangementSubKind::FrameMember
+    )));
+    assert_eq!(original.traversals().len(), 1);
+    assert_eq!(
+        original.traversals()[0].trigger,
+        NavigationTrigger::LinkClick
+    );
+    assert_eq!(original.traversals()[0].timestamp_ms, 1_720_000_000_000);
+
+    let quads = mere::dataset_quads(&graph);
+    let frame: Vec<_> = quads
+        .iter()
+        .filter(|q| q.predicate.as_str() == FRAME)
+        .collect();
+    assert_eq!(frame.len(), 1, "durable FrameMember emits a direct quad");
+    assert_eq!(frame[0].subject.to_string(), "<https://p7.test/a>");
+    assert_eq!(frame[0].object.to_string(), "<https://p7.test/b>");
+    assert!(
+        !quads.iter().any(|q| q.predicate.as_str() == TEST_TRAVERSAL),
+        "no traversal quad today"
+    );
+    let envelope = mere::acquire::ingest::from_quads_envelope(quads.clone(), "p7 probe").unwrap();
+    let mut restored = Graph::new();
+    let outcome = crate::rdf::apply_import(&mut restored, &envelope);
+    let reexported = mere::dataset_quads(&restored);
+    let normalize = |qs: Vec<oxrdf::Quad>| {
+        let mut lines: Vec<_> = qs.into_iter().map(|q| q.to_string()).collect();
+        lines.sort();
+        lines
+    };
+    let before = normalize(quads);
+    let after = normalize(reexported);
+    println!("original quads: {before:#?}\nreexported quads: {after:#?}\noutcome: {outcome:?}");
+    for (_, _, _, payload) in restored.surface_relation_buckets() {
+        println!("restored surface payload: {payload:#?}");
+    }
+    println!("restored snapshot: {:#?}", restored.to_snapshot_at(0));
+}
