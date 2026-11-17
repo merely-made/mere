@@ -3,10 +3,16 @@
 
 use kernel::graph::{Author, SemanticStatementSpec, apply::add_node};
 use mere::dataset::View;
-use muniment::MemoryBackend;
+use muniment::DirectoryBackend;
 use pandect::MereSessions;
 use std::{collections::BTreeSet, time::UNIX_EPOCH};
 use uuid::Uuid;
+
+fn has_predicate(pin: &pandect::PinnedView, predicate: &str) -> bool {
+    pin.dataset()
+        .quads(View::Live)
+        .any(|q| q.predicate.as_str() == predicate)
+}
 
 fn rows(pin: &pandect::PinnedView, view: View) -> BTreeSet<String> {
     pin.dataset().quads(view).map(|q| q.to_string()).collect()
@@ -15,7 +21,8 @@ fn rows(pin: &pandect::PinnedView, view: View) -> BTreeSet<String> {
 #[test]
 fn assertion_edit_survives_reopen_at_the_same_pin() {
     pollster::block_on(async {
-        let sessions = MereSessions::new(MemoryBackend::new());
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = MereSessions::new(DirectoryBackend::open(dir.path()).unwrap());
         let author = Author::person("p8-probe");
         let id = sessions
             .mint(author.clone(), None)
@@ -79,8 +86,8 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
         let identity = (pin.session(), pin.cursor(), pin.digest().to_owned());
         let live = rows(&pin, View::Live);
         let history = rows(&pin, View::History);
-        assert!(!live.iter().any(|q| q.contains(old_quad)));
-        assert!(live.iter().any(|q| q.contains("https://p8.test/retained")));
+        assert!(!has_predicate(&pin, old_quad));
+        assert!(has_predicate(&pin, "https://p8.test/retained"));
         assert_ne!(
             rows(&before, View::Live),
             live,
@@ -92,7 +99,9 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
             "negative control: wrong cursor digest"
         );
         drop(session);
-        let reopened = sessions.open(id).await.unwrap();
+        drop(sessions);
+        let reopened_sessions = MereSessions::new(DirectoryBackend::open(dir.path()).unwrap());
+        let reopened = reopened_sessions.open(id).await.unwrap();
         let again = reopened.pin(reopened.journal().live_cursor()).unwrap();
         assert_eq!(
             (again.session(), again.cursor(), again.digest()),
