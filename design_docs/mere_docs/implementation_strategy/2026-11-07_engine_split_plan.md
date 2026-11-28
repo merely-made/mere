@@ -4402,3 +4402,6 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   Graphshell host, Turnstone, Knot, Cleromancy and Distillery's athanor check clean against it, `cargo tree -i
   mere-kernel` matches nothing in any root, and resolved notes were re-recorded. mere-kernel 0.0.3 stays on crates.io,
   unyanked. L7 (D215) is next.
+- 2026-11-28: L7 (D215) landed in two lanes: the predicate enums gave way to the core pack (Mere b6b4a30d9) and personal
+  facts became statements under a dramatis pack (Mere 5f6a522d3, Graphshell 63e28d16); the declared-lens plan's
+  Progress has the counts. P8's contract document, its three probes and the kernel's surface half remain.

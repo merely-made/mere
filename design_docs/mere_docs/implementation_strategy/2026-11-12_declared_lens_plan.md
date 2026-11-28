@@ -968,3 +968,10 @@ removes it.
   215/1/2). Its last forks were taken (D45). L7's facts lane (D25, D26) is next.
 - 2026-11-28: L7 lane 2 (facts) mapped the change; the resource graph already exports every literal, against
   D25's evidence, and its forks were ruled (D46 to D50).
+- 2026-11-28: L7 lane 2 landed, back to back: Mere 5f6a522d3, Graphshell 63e28d16; Cleromancy needed no change.
+  Personal facts are statements under mere-facts' dramatis pack, one typed literal per field on the record's
+  content-addressed IRI, associations single `dramatis:about` edges, and no facet is written or read (D25, D26, D46
+  to D50). Mere 322/0/3 from 311/0/3, its W3C 335 rows and SHACL 98 unchanged; Graphshell's seven crates and
+  mere-resident at their main counts, the D248 tamper test on statements with a control (mere-resident's seven
+  real-process failures, os error 123, fail at main too); Cleromancy 221/1/2 unchanged. Every new rule has a
+  break-and-restore control. From git, Graphshell resolves mere-facts at 5f6a522d3. L7's done-conditions hold.
