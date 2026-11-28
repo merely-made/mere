@@ -8,33 +8,50 @@
 //! This crate transforms candidates and validates complete graphs. Djinn owns
 //! files, grants, sessions, the journal and archives. References grant no access.
 //!
-//! Each record is one facet of the resource at its content-addressed IRI
-//! (engine split D216, D247), written through the recorded resource-record
-//! write. Nothing here places a surface node: a host that shows a record binds
-//! one itself. Records held as surface-node facets are refused (D246). Every
-//! function takes any [`SessionGraph`] (engine split D261).
+//! Facts are RDF statements under the dramatis pack (declared-lens D25, D46,
+//! D48 to D50). A birth or contact record is a resource at its
+//! content-addressed IRI holding one typed literal per field, its class as
+//! `rdf:type`, and a `subject` edge to its subject's bare resource; an
+//! association is one `about` edge from the resource to the subject, its
+//! handle the association's own content address. The resource graph exports
+//! them as it exports every literal and edge. A record stating a predicate
+//! the pack does not declare is refused (D46), and so are records stored as
+//! facets, on resources (D26) or on surface nodes (D246). Nothing here places
+//! a surface node, and every function takes any [`SessionGraph`] (engine split
+//! D216, D261).
+
+mod iri;
+mod statements;
+mod store;
+pub mod vocab;
 
 use dramatis::{
     birth::BirthFacts,
-    resources::{ResourceRef, SubjectResourceAssociation},
+    resources::{ResourceRef, SubjectResourceAssociation, SubjectResourceRelationship},
     subject::SubjectRef,
 };
 use gaz::{Contact, LocalId, PersonaScope};
-use mere::model::{Author, PersistedResourceFacet, PersistedResourceRecord, ResourceNode};
+use mere::model::{RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES};
+use mere::profile::intern::TermId;
 use mere::session::SessionGraph;
-use portolan::FacetId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+pub use iri::{ASSOCIATION_PREFIX, BIRTH_PREFIX, CONTACT_PREFIX, PREFIX};
+use iri::{Named, subject_iri, target_iri, target_of};
+use statements::{Field, birth_fields, birth_from, contact_fields, contact_from, fields_of};
+use store::{
+    Held, HeldResource, HeldStatement, class_variant, put_bare, put_record, put_statement,
+    record_of, subject_handle,
+};
+use vocab::ids;
+
 pub const DOMAIN: &str = "personal-facts";
+/// The facet names records were stored under before they were statements.
+/// Retired: a graph holding one is refused and none is read (declared-lens D26).
 pub const BIRTH_FACET: &str = "dramatis.birth-facts/v1";
 pub const ASSOCIATION_FACET: &str = "dramatis.subject-resource-association/v1";
 pub const CONTACT_FACET: &str = "dramatis.contact-resource/v1";
-const RECORD_FACETS: [&str; 3] = [BIRTH_FACET, CONTACT_FACET, ASSOCIATION_FACET];
-const PREFIX: &str = "mere://personal-facts/";
-const BIRTH_PREFIX: &str = "mere://personal-facts/birth/";
-const CONTACT_PREFIX: &str = "mere://personal-facts/contact/";
-const ASSOCIATION_PREFIX: &str = "mere://personal-facts/association/";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +84,14 @@ pub fn birth_resource(facts: &BirthFacts) -> Result<BirthResource, String> {
         facts: facts.clone(),
     })
 }
+fn contact_resource(record: &ContactResource) -> Result<ResourceRef, String> {
+    let revision = digest(record)?;
+    Ok(ResourceRef {
+        domain: DOMAIN.into(),
+        id: format!("{CONTACT_PREFIX}{revision}"),
+        revision,
+    })
+}
 
 /// Explicitly create a local Gaz contact in this persona's shared data domain.
 /// No key/login is minted and no other contact is merged or copied by name.
@@ -89,13 +114,9 @@ pub fn create_contact<G: SessionGraph>(
         subject: subject.clone(),
         contact,
     };
-    let revision = digest(&record)?;
-    let resource = ResourceRef {
-        domain: DOMAIN.into(),
-        id: format!("{CONTACT_PREFIX}{revision}"),
-        revision,
-    };
-    put(graph, &resource.id, CONTACT_FACET, &record)?;
+    let resource = contact_resource(&record)?;
+    let fields = contact_fields(&record.contact)?;
+    put_personal(graph, &resource.id, ids::CONTACT, &fields, &subject)?;
     put_association(
         graph,
         &SubjectResourceAssociation::about(subject.clone(), resource),
@@ -111,8 +132,14 @@ pub fn save_birth<G: SessionGraph>(
 ) -> Result<BirthResource, String> {
     validate(graph)?;
     let value = birth_resource(facts)?;
-    require_contact(graph, &facts.subject)?;
-    put(graph, &value.resource.id, BIRTH_FACET, &value.facts)?;
+    require_contact(&Held::of(graph), &facts.subject)?;
+    put_personal(
+        graph,
+        &value.resource.id,
+        ids::BIRTH_FACTS,
+        &birth_fields(&value.facts),
+        &facts.subject,
+    )?;
     put_association(
         graph,
         &SubjectResourceAssociation::about(facts.subject.clone(), value.resource.clone()),
@@ -127,26 +154,21 @@ pub fn save_association<G: SessionGraph>(
     validate(graph)?;
     value.validate().map_err(err)?;
     validate_subject(&value.subject)?;
-    check_binding(graph, value)?;
+    check_binding(&Held::of(graph), value)?;
     put_association(graph, value)?;
     validate(graph)
 }
 pub fn births<G: SessionGraph>(graph: &G) -> Result<Vec<BirthResource>, String> {
     validate(graph)?;
-    let mut result: Vec<_> = read_values::<BirthFacts, _>(graph, BIRTH_FACET)?
-        .iter()
-        .map(birth_resource)
-        .collect::<Result<_, _>>()?;
-    result.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
-    Ok(result)
+    read_births(&Held::of(graph))
 }
 pub fn contacts<G: SessionGraph>(graph: &G) -> Result<Vec<ContactResource>, String> {
     validate(graph)?;
-    read_values(graph, CONTACT_FACET)
+    read_contacts(&Held::of(graph))
 }
 pub fn associations<G: SessionGraph>(graph: &G) -> Result<Vec<SubjectResourceAssociation>, String> {
     validate(graph)?;
-    read_values(graph, ASSOCIATION_FACET)
+    read_associations(&Held::of(graph))
 }
 
 /// This additional owner-bound check prevents cross-persona contact insertion.
@@ -154,7 +176,7 @@ pub fn associations<G: SessionGraph>(graph: &G) -> Result<Vec<SubjectResourceAss
 /// of these retained scoped contacts, including links to external domains.
 pub fn validate_for_persona<G: SessionGraph>(graph: &G, persona: &str) -> Result<(), String> {
     validate(graph)?;
-    for record in read_values::<ContactResource, _>(graph, CONTACT_FACET)? {
+    for record in read_contacts(&Held::of(graph))? {
         if let SubjectRef::Contact { scope, .. } = record.subject {
             if scope.as_str() != persona {
                 return Err("contact resource belongs to a different reservoir persona".into());
@@ -167,7 +189,7 @@ pub fn validate_for_persona<G: SessionGraph>(graph: &G, persona: &str) -> Result
 /// Check first introduction of profile subjects at a resident admission boundary.
 /// Both complete graph shapes are checked before consulting the caller's lookup.
 /// Only profile IDs absent from `before` and present in `after` need a positive
-/// lookup, once per ID across birth and association facets. Existing references
+/// lookup, once per ID across births and associations. Existing references
 /// may survive profile removal or lookup unavailability, including new revisions
 /// concerning those same historical subjects. This neither mutates graphs nor
 /// performs credential operations; lookup authority belongs to the resident.
@@ -180,8 +202,8 @@ pub fn validate_new_profile_subjects<G: SessionGraph>(
 ) -> Result<(), String> {
     validate(before)?;
     validate(after)?;
-    let existing = profile_subjects(before)?;
-    let proposed = profile_subjects(after)?;
+    let existing = profile_subjects(&Held::of(before))?;
+    let proposed = profile_subjects(&Held::of(after))?;
     for id in proposed.difference(&existing) {
         if !lookup(id)? {
             return Err(format!("new profile subject is unavailable: {}", id.0));
@@ -190,13 +212,13 @@ pub fn validate_new_profile_subjects<G: SessionGraph>(
     Ok(())
 }
 
-fn profile_subjects<G: SessionGraph>(graph: &G) -> Result<BTreeSet<personae::ProfileId>, String> {
+fn profile_subjects(held: &Held) -> Result<BTreeSet<personae::ProfileId>, String> {
     let mut subjects = BTreeSet::new();
-    for subject in read_values::<BirthFacts, _>(graph, BIRTH_FACET)?
+    for subject in read_births(held)?
         .into_iter()
-        .map(|facts| facts.subject)
+        .map(|birth| birth.facts.subject)
         .chain(
-            read_values::<SubjectResourceAssociation, _>(graph, ASSOCIATION_FACET)?
+            read_associations(held)?
                 .into_iter()
                 .map(|association| association.subject),
         )
@@ -211,81 +233,26 @@ fn profile_subjects<G: SessionGraph>(graph: &G) -> Result<BTreeSet<personae::Pro
 pub fn validate<G: SessionGraph>(graph: &G) -> Result<(), String> {
     // The node-facet form is refused outright, with no legacy reader (D246).
     for (_, facets) in graph.facets().iter() {
-        if facets.iter().any(|(name, _)| is_personal(name.as_str())) {
-            return Err("personal records are resource facets, not node facets".into());
+        if facets.iter().any(|(name, _)| is_retired(name.as_str())) {
+            return Err("personal records are resource statements, not node facets".into());
         }
     }
-    let mut required = Vec::new();
-    let links = read_values::<SubjectResourceAssociation, _>(graph, ASSOCIATION_FACET)?;
-    for resource in graph.resources().resource_nodes() {
-        let iri = resource.canonical_iri();
-        let names: Vec<&str> = graph
-            .resources()
-            .facets()
-            .facets_of(&resource.id())
-            .map(|facets| facets.iter().map(|(name, _)| name.as_str()).collect())
-            .unwrap_or_default();
-        if names
-            .iter()
-            .any(|name| is_personal(name) && !RECORD_FACETS.contains(name))
-        {
-            return Err("unsupported personal facet".into());
-        }
-        let records = names
-            .iter()
-            .filter(|name| RECORD_FACETS.contains(name))
-            .count();
-        if !iri.starts_with(PREFIX) {
-            if records != 0 {
-                return Err("personal record has a noncanonical address".into());
-            }
-            continue;
-        }
-        if records != 1 {
-            return Err("personal record needs one supported facet".into());
-        }
-        if let Some(value) = facet(graph, iri, BIRTH_FACET) {
-            let facts: BirthFacts = serde_json::from_value(value.clone()).map_err(err)?;
-            let birth = birth_resource(&facts)?;
-            if iri != birth.resource.id {
-                return Err("birth revision differs from its inputs".into());
-            }
-            require_contact(graph, &facts.subject)?;
-            required.push((facts.subject, birth.resource));
-        }
-        if let Some(value) = facet(graph, iri, CONTACT_FACET) {
-            let record: ContactResource = serde_json::from_value(value.clone()).map_err(err)?;
-            validate_subject(&record.subject)?;
-            let SubjectRef::Contact { anchor, .. } = &record.subject else {
-                return Err("contact record must name a scoped contact".into());
-            };
-            let revision = digest(&record)?;
-            if record.contact.petname.trim().is_empty()
-                || anchor != record.contact.anchor()
-                || iri != format!("{CONTACT_PREFIX}{revision}")
-            {
-                return Err("contact identity/revision differs from its record".into());
-            }
-            required.push((
-                record.subject,
-                ResourceRef {
-                    domain: DOMAIN.into(),
-                    id: iri.into(),
-                    revision,
-                },
-            ));
-        }
-        if let Some(value) = facet(graph, iri, ASSOCIATION_FACET) {
-            let value: SubjectResourceAssociation =
-                serde_json::from_value(value.clone()).map_err(err)?;
-            value.validate().map_err(err)?;
-            validate_subject(&value.subject)?;
-            if iri != format!("{ASSOCIATION_PREFIX}{}", digest(&value)?) {
-                return Err("association revision differs from its inputs".into());
-            }
-            check_binding(graph, &value)?;
-        }
+    let held = Held::of(graph);
+    for resource in &held.resources {
+        validate_resource(&held, resource)?;
     }
+    for statement in &held.statements {
+        validate_statement(&held, statement)?;
+    }
+    let links = read_associations(&held)?;
+    let contacts = read_contacts(&held)?
+        .into_iter()
+        .map(|c| contact_resource(&c).map(|r| (c.subject, r)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let required = read_births(&held)?
+        .into_iter()
+        .map(|b| (b.facts.subject, b.resource))
+        .chain(contacts);
     for (subject, resource) in required {
         if !links
             .iter()
@@ -296,14 +263,155 @@ pub fn validate<G: SessionGraph>(graph: &G) -> Result<(), String> {
     }
     Ok(())
 }
-fn is_personal(facet: &str) -> bool {
+
+fn validate_resource(held: &Held, resource: &HeldResource) -> Result<(), String> {
+    // The resource-facet form is refused too, with no reader (D26).
+    if resource.facets.iter().any(|name| is_retired(name)) {
+        return Err("personal records are statements, not resource facets".into());
+    }
+    if !resource.iri.starts_with(PREFIX) {
+        let dramatis = resource
+            .properties
+            .iter()
+            .any(|p| vocab::in_namespace(&p.predicate))
+            || resource
+                .classes
+                .iter()
+                .any(|c| vocab::in_namespace(&c.classification.value));
+        if dramatis {
+            return Err("personal statements belong on a personal record".into());
+        }
+        return Ok(());
+    }
+    match iri::name(&resource.iri)? {
+        Named::Birth => {
+            let birth = read_birth(held, resource)?;
+            require_contact(held, &birth.facts.subject)
+        },
+        Named::Contact => read_contact(held, resource).map(drop),
+        Named::Subject(subject) if resource.facets.is_empty() => validate_subject(&subject),
+        Named::External(_) if resource.facets.is_empty() => Ok(()),
+        Named::Subject(_) | Named::External(_) => {
+            Err("a personal subject or external target holds no facts".into())
+        },
+    }
+}
+
+/// An edge from a personal record, or under a dramatis predicate, is one of
+/// the two the pack declares, in its form (D46, D50).
+fn validate_statement(held: &Held, statement: &HeldStatement) -> Result<(), String> {
+    let from_record = matches!(
+        iri::name(&statement.from),
+        Ok(Named::Birth | Named::Contact)
+    );
+    if !from_record && !vocab::in_namespace(&statement.predicate) {
+        return Ok(());
+    }
+    match vocab::predicate(&statement.predicate) {
+        Some(ids::SUBJECT)
+            if from_record
+                && statement.id == subject_handle(&statement.from)
+                && matches!(iri::name(&statement.to), Ok(Named::Subject(_))) =>
+        {
+            Ok(())
+        },
+        Some(ids::ABOUT) => check_binding(held, &association_of(statement)?),
+        Some(_) | None => Err(format!(
+            "personal record states an undeclared predicate: {}",
+            statement.predicate
+        )),
+    }
+}
+
+fn is_retired(facet: &str) -> bool {
     facet.starts_with("dramatis.")
 }
-fn require_contact<G: SessionGraph>(graph: &G, subject: &SubjectRef) -> Result<(), String> {
+
+/// The record at `resource`, a birth: exactly its literals, class and subject.
+fn read_birth(held: &Held, resource: &HeldResource) -> Result<BirthResource, String> {
+    let subject = record_parts(held, resource, ids::BIRTH_FACTS)?;
+    let fields = fields_of(&resource.iri, &resource.properties)?;
+    let birth = birth_resource(&birth_from(subject, &fields)?)?;
+    if birth.resource.id != resource.iri {
+        return Err("birth revision differs from its inputs".into());
+    }
+    Ok(birth)
+}
+
+fn read_contact(held: &Held, resource: &HeldResource) -> Result<ContactResource, String> {
+    let subject = record_parts(held, resource, ids::CONTACT)?;
+    validate_subject(&subject)?;
+    let fields = fields_of(&resource.iri, &resource.properties)?;
+    let contact = contact_from(&subject, &fields)?;
+    let record = ContactResource { subject, contact };
+    if record.contact.petname.trim().is_empty() || contact_resource(&record)?.id != resource.iri {
+        return Err("contact identity/revision differs from its record".into());
+    }
+    Ok(record)
+}
+
+/// A record's subject, once its facets and class are exactly a record's.
+fn record_parts(held: &Held, resource: &HeldResource, class: TermId) -> Result<SubjectRef, String> {
+    let mut facets = resource.facets.clone();
+    facets.sort();
+    if facets != [RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES] {
+        return Err("personal record holds other facts".into());
+    }
+    if resource.classes != [class_variant(&resource.iri, class)] {
+        return Err("personal record's class differs from its kind".into());
+    }
+    let mut subjects = held.outgoing(&resource.iri, ids::SUBJECT);
+    match (subjects.next(), subjects.next()) {
+        (Some(edge), None) => match iri::name(&edge.to)? {
+            Named::Subject(subject) => Ok(subject),
+            _ => Err("personal record's subject is not a subject".into()),
+        },
+        _ => Err("personal record needs exactly one subject".into()),
+    }
+}
+
+fn read_births(held: &Held) -> Result<Vec<BirthResource>, String> {
+    let mut result = held
+        .resources
+        .iter()
+        .filter(|r| r.iri.starts_with(BIRTH_PREFIX))
+        .map(|r| read_birth(held, r))
+        .collect::<Result<Vec<_>, _>>()?;
+    result.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
+    Ok(result)
+}
+fn read_contacts(held: &Held) -> Result<Vec<ContactResource>, String> {
+    held.resources
+        .iter()
+        .filter(|r| r.iri.starts_with(CONTACT_PREFIX))
+        .map(|r| read_contact(held, r))
+        .collect()
+}
+fn read_associations(held: &Held) -> Result<Vec<SubjectResourceAssociation>, String> {
+    held.statements
+        .iter()
+        .filter(|s| vocab::predicate(&s.predicate) == Some(ids::ABOUT))
+        .map(association_of)
+        .collect()
+}
+
+/// The association an `about` edge states, its handle its content address.
+fn association_of(statement: &HeldStatement) -> Result<SubjectResourceAssociation, String> {
+    let Named::Subject(subject) = iri::name(&statement.to)? else {
+        return Err("an association names no subject".into());
+    };
+    let value = SubjectResourceAssociation::about(subject, target_of(&statement.from)?);
+    value.validate().map_err(err)?;
+    validate_subject(&value.subject)?;
+    if statement.id != format!("{ASSOCIATION_PREFIX}{}", digest(&value)?) {
+        return Err("association revision differs from its inputs".into());
+    }
+    Ok(value)
+}
+
+fn require_contact(held: &Held, subject: &SubjectRef) -> Result<(), String> {
     if matches!(subject, SubjectRef::Contact { .. })
-        && !read_values::<ContactResource, _>(graph, CONTACT_FACET)?
-            .iter()
-            .any(|r| &r.subject == subject)
+        && !read_contacts(held)?.iter().any(|r| &r.subject == subject)
     {
         return Err("personal records require an existing scoped contact resource".into());
     }
@@ -320,105 +428,72 @@ fn validate_subject(subject: &SubjectRef) -> Result<(), String> {
         _ => Ok(()),
     }
 }
-fn check_binding<G: SessionGraph>(
-    graph: &G,
-    value: &SubjectResourceAssociation,
-) -> Result<(), String> {
+fn check_binding(held: &Held, value: &SubjectResourceAssociation) -> Result<(), String> {
     // Subject validity is independent of the target's owner. External links
     // skip local target binding, never retained-contact existence/scope checks.
-    require_contact(graph, &value.subject)?;
+    require_contact(held, &value.subject)?;
     if value.resource.domain != DOMAIN {
         return Ok(());
     }
     let id = value.resource.id.as_str();
-    let (subject, revision) = if let Some(facts) = facet(graph, id, BIRTH_FACET) {
-        let facts: BirthFacts = serde_json::from_value(facts.clone()).map_err(err)?;
-        (facts.subject.clone(), digest(&facts)?)
-    } else if let Some(contact) = facet(graph, id, CONTACT_FACET) {
-        let contact: ContactResource = serde_json::from_value(contact.clone()).map_err(err)?;
-        (contact.subject.clone(), digest(&contact)?)
-    } else if graph
-        .resources()
-        .resource(ResourceNode::for_term(id).id())
-        .is_some()
-    {
-        return Err("unsupported personal association target".into());
-    } else {
-        return Err("associated personal resource is absent".into());
+    let (subject, revision) = match (iri::name(id), held.resource(id)) {
+        (_, None) => return Err("associated personal resource is absent".into()),
+        (Ok(Named::Birth), Some(resource)) => {
+            let birth = read_birth(held, resource)?;
+            (birth.facts.subject, birth.resource.revision)
+        },
+        (Ok(Named::Contact), Some(resource)) => {
+            let contact = read_contact(held, resource)?;
+            let revision = contact_resource(&contact)?.revision;
+            (contact.subject, revision)
+        },
+        _ => return Err("unsupported personal association target".into()),
     };
     if subject != value.subject || revision != value.resource.revision {
         return Err("association subject/revision differs from its target".into());
     }
     Ok(())
 }
-fn read_values<T: serde::de::DeserializeOwned, G: SessionGraph>(
-    graph: &G,
-    name: &str,
-) -> Result<Vec<T>, String> {
-    graph
-        .resources()
-        .resource_nodes()
-        .filter_map(|resource| facet(graph, resource.canonical_iri(), name))
-        .map(|v| serde_json::from_value(v.clone()).map_err(err))
-        .collect()
+
+/// Write a birth or contact record, its subject's bare resource and its
+/// subject edge.
+fn put_personal<G: SessionGraph>(
+    graph: &mut G,
+    address: &str,
+    class: TermId,
+    fields: &[Field],
+    subject: &SubjectRef,
+) -> Result<(), String> {
+    let subject = subject_iri(subject)?;
+    put_record(graph, record_of(address, class, fields)?)?;
+    put_bare(graph, &subject)?;
+    put_statement(
+        graph,
+        address,
+        &subject,
+        &subject_handle(address),
+        ids::SUBJECT,
+    )
 }
+
+/// Write an association as its `about` edge, the relationship its predicate
+/// (declared-lens D50 (1)).
 fn put_association<G: SessionGraph>(
     graph: &mut G,
     value: &SubjectResourceAssociation,
 ) -> Result<(), String> {
-    put(
-        graph,
-        &format!("{ASSOCIATION_PREFIX}{}", digest(value)?),
-        ASSOCIATION_FACET,
-        value,
-    )
-}
-/// The `name` facet of the resource at `iri`.
-fn facet<'a, G: SessionGraph>(
-    graph: &'a G,
-    iri: &str,
-    name: &str,
-) -> Option<&'a serde_json::Value> {
-    graph
-        .resources()
-        .facets()
-        .get(&ResourceNode::for_term(iri).id(), &FacetId::new(name))
-}
-/// Writes `value` as the `name` facet of the resource at `address`, through
-/// the recorded resource-record write (the `page_claims` path).
-fn put<G: SessionGraph, T: Serialize>(
-    graph: &mut G,
-    address: &str,
-    name: &str,
-    value: &T,
-) -> Result<(), String> {
-    let value = serde_json::to_value(value).map_err(err)?;
-    if let Some(old) = facet(graph, address, name) {
-        return if old == &value {
-            Ok(())
-        } else {
-            Err("immutable personal resource cannot be overwritten".into())
-        };
+    let predicate = match value.relationship {
+        SubjectResourceRelationship::About => ids::ABOUT,
+        _ => return Err("unsupported subject/resource relationship".into()),
+    };
+    let target = target_iri(&value.resource);
+    let subject = subject_iri(&value.subject)?;
+    if value.resource.domain != DOMAIN {
+        put_bare(graph, &target)?;
     }
-    let resource = ResourceNode::for_term(address);
-    let mut record = graph
-        .resources()
-        .resource_record(resource.id())
-        .unwrap_or_else(|| PersistedResourceRecord {
-            canonical_iri: resource.canonical_iri().to_owned(),
-            facets: Vec::new(),
-        });
-    record.facets.push(PersistedResourceFacet {
-        facet: name.to_owned(),
-        value_json: value.to_string(),
-    });
-    // A record write carries no attribution of its own: the session that
-    // journals it attributes the change.
-    let _ = graph.write_resource_record(&Author::user(), resource.id(), Some(record));
-    if facet(graph, address, name) != Some(&value) {
-        return Err("personal resource could not be written".into());
-    }
-    Ok(())
+    put_bare(graph, &subject)?;
+    let handle = format!("{ASSOCIATION_PREFIX}{}", digest(value)?);
+    put_statement(graph, &target, &subject, &handle, predicate)
 }
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()

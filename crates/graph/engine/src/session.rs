@@ -26,7 +26,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::model::{
-    Attributed, Author, CoverageNote, PersistedResourceRecord, ResourceDelta, ResourceStore,
+    Attributed, Author, CoverageNote, PersistedEdge, PersistedResourceRecord, ResourceDelta,
+    ResourceStore,
 };
 use crate::projection::RdfSource;
 
@@ -184,6 +185,25 @@ pub trait SessionGraph: RdfSource + Clone + Default + Sized + 'static {
         let delta = Self::Delta::from(ResourceDelta::ReplaySetResourceRecordById {
             resource_id: id.to_string(),
             record,
+        });
+        self.apply(Self::edit_of(&delta, author)?)
+    }
+
+    /// Replace every edge from resource `from` to resource `to` with `edges`
+    /// as one recorded edit under `author`, as
+    /// [`write_resource_record`](Self::write_resource_record) writes a record
+    /// (declared-lens D50 (5)). Both resources must already be held.
+    fn write_resource_edges(
+        &mut self,
+        author: &Author,
+        from: Uuid,
+        to: Uuid,
+        edges: Vec<PersistedEdge>,
+    ) -> Result<(), String> {
+        let delta = Self::Delta::from(ResourceDelta::ReplaySetResourceEdgesByIds {
+            from_resource_id: from.to_string(),
+            to_resource_id: to.to_string(),
+            edges,
         });
         self.apply(Self::edit_of(&delta, author)?)
     }

@@ -9,19 +9,30 @@ description = "Resident-admitted, revision-addressed biographical facts and subj
 
 [dependencies]
 blake3.workspace = true
-portolan.workspace = true
 gaz.workspace = true
 dramatis.workspace = true
 # The session graph the records are written into (engine split D261).
 mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
+# The dramatis pack's loader inputs (declared-lens D48): its origin, trust
+# envelope and term kinds. Already in the tree through mere.
+eidetic = { version = ">=0.0.3", default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 serde.workspace = true
 serde_json.workspace = true
 
 personae.workspace = true
 
+[build-dependencies]
+# build.rs compiles the dramatis pack's authored TOML, as the engine's does the
+# core pack, so the TOML parser stays out of the run-time graph.
+eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+
 [dev-dependencies]
 # The tests write records into the shared test graph (engine split D272).
 mere-test-surface = { path = "../../graph/test-surface" }
+# A session's Resource digest over a graph holding facts (declared-lens D47).
+pandect = { path = "../../system/pandect" }
+muniment.workspace = true
+pollster = "1"
 
 [lints]
 workspace = true

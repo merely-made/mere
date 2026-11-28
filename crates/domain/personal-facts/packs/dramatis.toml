@@ -1,0 +1,173 @@
+# The dramatis pack (declared-lens D25, D46, D48, D49): the vocabulary
+# personal facts are stated in. A birth or contact record is a resource at its
+# content-addressed IRI with one typed literal per field and an edge to its
+# subject; an association is one `about` edge from the resource to the subject
+# (D50). mere-facts refuses a personal record holding a predicate this pack
+# does not declare (D46). build.rs compiles it and emits the id constants.
+
+id = "pack:dramatis"
+version = "0.1.0"
+kind = ["vocabulary", "lens"]
+licence = "MPL-2.0"
+credit = ["Mark Alan Boykin"]
+provides = ["dramatis:"]
+requires = [{ pack = "pack:core", version = "0.1.0" }]
+
+[prefixes]
+pack = "https://mere.computer/packs/"
+dramatis = "https://mere.computer/ns/dramatis#"
+axis = "https://mere.computer/ns/axis#"
+stratum = "https://mere.computer/ns/stratum#"
+
+[lens]
+
+# Classes: a record's kind, stated as rdf:type (D50 (3)).
+
+[[vocabulary.terms]]
+iri = "dramatis:BirthFacts"
+kind = "class"
+labels = { en = "Birth facts" }
+
+[[vocabulary.terms]]
+iri = "dramatis:Contact"
+kind = "class"
+labels = { en = "Contact" }
+
+# Edges.
+
+[[vocabulary.terms]]
+# An association, `<resource> about <subject>`: the relationship `About`.
+iri = "dramatis:about"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "About" }
+inverse-labels = { en = "Subject of" }
+short-labels = { en = "About" }
+
+[[vocabulary.terms]]
+# A record's own subject field.
+iri = "dramatis:subject"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Concerns" }
+inverse-labels = { en = "Concerned in" }
+short-labels = { en = "Subject" }
+
+# Birth literals (D49): a missing field means unknown or absent.
+
+[[vocabulary.terms]]
+# xsd:date, the Gregorian civil date as supplied.
+iri = "dramatis:birthDate"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Birth date" }
+
+[[vocabulary.terms]]
+# xsd:time, the local civil time; absent when unknown.
+iri = "dramatis:birthTime"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Birth time" }
+
+[[vocabulary.terms]]
+# xsd:unsignedInt, present only when the time is approximate.
+iri = "dramatis:uncertaintySeconds"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Time uncertainty (seconds)" }
+
+[[vocabulary.terms]]
+iri = "dramatis:placeLabel"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Birthplace" }
+
+[[vocabulary.terms]]
+# xsd:int, millionths of a degree, as supplied.
+iri = "dramatis:latitudeMicrodegrees"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Latitude (microdegrees)" }
+
+[[vocabulary.terms]]
+# xsd:int, millionths of a degree, as supplied.
+iri = "dramatis:longitudeMicrodegrees"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Longitude (microdegrees)" }
+
+[[vocabulary.terms]]
+iri = "dramatis:placePrecision"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Place precision" }
+
+[[vocabulary.terms]]
+# The IANA identifier as supplied.
+iri = "dramatis:timezone"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Timezone" }
+
+[[vocabulary.terms]]
+iri = "dramatis:sourceLabel"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Source" }
+
+[[vocabulary.terms]]
+iri = "dramatis:sourceReference"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Source reference" }
+
+# Contact literals (D49): scalars, and each non-empty list one rdf:JSON.
+
+[[vocabulary.terms]]
+iri = "dramatis:petname"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Petname" }
+
+[[vocabulary.terms]]
+iri = "dramatis:tier"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Tier" }
+
+[[vocabulary.terms]]
+# xsd:unsignedLong, unix milliseconds.
+iri = "dramatis:lastContactMs"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Last contact" }
+
+[[vocabulary.terms]]
+iri = "dramatis:note"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Note" }
+
+[[vocabulary.terms]]
+iri = "dramatis:rootLine"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Root keys" }
+
+[[vocabulary.terms]]
+iri = "dramatis:attested"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Attested keys" }
+
+[[vocabulary.terms]]
+iri = "dramatis:handles"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Handles" }
+
+[[vocabulary.terms]]
+iri = "dramatis:endpoints"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Endpoints" }

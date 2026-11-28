@@ -5,10 +5,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use mere::model::{Author, JournalDelta, ResourceDelta};
+use mere::model::{
+    Author, JournalDelta, NodeProperty, PersistedResourceFacet, PersistedResourceRecord,
+    ResourceDelta, ResourceNode,
+};
 use mere_test_surface::{Delta, Surface, Uuid};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
+
+#[path = "statements_tests.rs"]
+mod statements_tests;
 
 /// The shared test graph (engine split D272).
 type Graph = Surface;
@@ -31,28 +37,61 @@ fn records(g: &Graph) -> serde_json::Value {
         .resource_nodes()
         .filter_map(|r| resources.resource_record(r.id()))
         .collect();
-    serde_json::to_value(all).unwrap()
+    let edges: Vec<_> = resources
+        .resource_edges()
+        .map(|(a, b, _)| resources.persisted_edges_between(a.id(), b.id()))
+        .collect();
+    serde_json::to_value((all, edges)).unwrap()
 }
-/// Overwrites one facet of the resource at `iri`, bypassing the checks.
-fn overwrite(g: &mut Graph, iri: &str, name: &str, value: serde_json::Value) {
+/// Sets one facet of the resource at `iri`, bypassing the checks.
+fn set_facet(g: &mut Graph, iri: &str, name: &str, value_json: String) {
     let resource = ResourceNode::for_term(iri);
-    let mut record = g
-        .resources()
-        .resource_record(resource.id())
-        .unwrap_or(PersistedResourceRecord {
-            canonical_iri: iri.into(),
-            facets: Vec::new(),
-        });
+    let mut record =
+        g.resources()
+            .resource_record(resource.id())
+            .unwrap_or(PersistedResourceRecord {
+                canonical_iri: iri.into(),
+                facets: Vec::new(),
+            });
     record.facets.retain(|f| f.facet != name);
     record.facets.push(PersistedResourceFacet {
         facet: name.into(),
-        value_json: value.to_string(),
+        value_json,
     });
     let write = JournalDelta::Resource(ResourceDelta::ReplaySetResourceRecordById {
         resource_id: resource.id().to_string(),
         record: Some(record),
     });
     SessionGraph::apply(g, write).unwrap();
+}
+/// Sets the literal `predicate` of the resource at `iri` to `value`, adding
+/// it when absent, bypassing the checks.
+fn forge_literal(g: &mut Graph, iri: &str, predicate: &str, value: &str) {
+    let mut held = g
+        .resources()
+        .resource_properties(ResourceNode::for_term(iri).id());
+    match held.iter_mut().find(|p| p.predicate == predicate) {
+        Some(property) => property.value = value.into(),
+        None => held.push(NodeProperty {
+            statement_id: statements::handle(iri, predicate),
+            predicate: predicate.into(),
+            value: value.into(),
+            datatype: None,
+            lang: None,
+            graph_scope: Default::default(),
+            provenance_iri: None,
+            asserted_at_ms: None,
+        }),
+    }
+    set_facet(
+        g,
+        iri,
+        RESOURCE_PROPERTIES,
+        serde_json::to_string(&held).unwrap(),
+    );
+}
+fn dramatis(local: &str) -> String {
+    format!("{}{local}", vocab::NAMESPACE)
 }
 /// A surface showing the resource at `url`, as a host shows a record.
 fn node_at(g: &mut Graph, url: &str) -> Uuid {
@@ -69,6 +108,14 @@ fn replay_captured_deltas(bytes: &[u8]) -> Graph {
         SessionGraph::apply(&mut graph, edit).unwrap();
     }
     graph
+}
+fn recording(g: &mut Graph) -> Arc<Mutex<Vec<Delta>>> {
+    let edits = Arc::new(Mutex::new(Vec::new()));
+    let held = edits.clone();
+    g.set_recorder(Some(Arc::new(move |d| {
+        held.lock().unwrap().push(d.clone())
+    })));
+    edits
 }
 #[test]
 fn corrections_keep_prior_revision_and_its_subject_association() {
@@ -142,11 +189,7 @@ fn association_subject_revision_or_dangling_target_is_refused_without_mutation()
 #[test]
 fn journal_replay_preserves_exact_inputs_and_links() {
     let mut g = Graph::default();
-    let edits = Arc::new(Mutex::new(Vec::new()));
-    let held = edits.clone();
-    g.set_recorder(Some(Arc::new(move |d| {
-        held.lock().unwrap().push(d.clone())
-    })));
+    let edits = recording(&mut g);
     let subject = create_contact(
         &mut g,
         "persona-a",
@@ -166,23 +209,47 @@ fn journal_replay_preserves_exact_inputs_and_links() {
 fn tampering_cannot_reuse_an_existing_birth_revision() {
     let mut g = Graph::default();
     let record = save_birth(&mut g, &facts(profile())).unwrap();
-    // Control: the same overwrite with the saved facts stays valid.
-    overwrite(
-        &mut g,
-        &record.resource.id,
-        BIRTH_FACET,
-        serde_json::to_value(&record.facts).unwrap(),
-    );
+    let date = dramatis("birthDate");
+    // Control: the same rewrite with the saved date stays valid.
+    forge_literal(&mut g, &record.resource.id, &date, "2000-01-01");
     validate(&g).unwrap();
-    let mut changed = record.facts;
-    changed.date.day = 2;
-    overwrite(
-        &mut g,
-        &record.resource.id,
-        BIRTH_FACET,
-        serde_json::to_value(changed).unwrap(),
-    );
+    forge_literal(&mut g, &record.resource.id, &date, "2000-01-02");
     assert!(validate(&g).is_err());
+}
+/// The tamper only the address rule catches: an old record restating a later
+/// revision's facts, its own association edge dropped, beside the honest
+/// later record and its association.
+#[test]
+fn a_record_restating_another_revision_at_its_own_address_is_refused() {
+    let mut g = Graph::default();
+    let original = facts(profile());
+    let old = save_birth(&mut g, &original).unwrap();
+    let mut changed = original;
+    changed.date.day = 2;
+    save_birth(&mut g, &changed).unwrap();
+    forge_literal(
+        &mut g,
+        &old.resource.id,
+        &dramatis("birthDate"),
+        "2000-01-02",
+    );
+    let (from, to) = (
+        ResourceNode::for_term(&old.resource.id).id(),
+        ResourceNode::for_term(&iri::subject_iri(&profile()).unwrap()).id(),
+    );
+    let mut edges = g.resources().persisted_edges_between(from, to);
+    for edge in &mut edges {
+        let rows: Vec<_> = edge
+            .retained_assertions()
+            .iter()
+            .filter(|row| row.predicate != dramatis("about"))
+            .cloned()
+            .collect();
+        *edge = mere::model::PersistedEdge::of(from.to_string(), to.to_string(), rows);
+    }
+    SessionGraph::write_resource_edges(&mut g, &Author::user(), from, to, edges).unwrap();
+    let refusal = validate(&g).unwrap_err();
+    assert!(refusal.contains("revision differs"), "{refusal}");
 }
 #[test]
 fn external_resource_links_are_explicit_and_can_concern_multiple_subjects() {
@@ -205,10 +272,17 @@ fn external_resource_links_are_explicit_and_can_concern_multiple_subjects() {
         .unwrap();
     }
     assert_eq!(associations(&g).unwrap().len(), 2);
+    assert!(
+        associations(&g)
+            .unwrap()
+            .iter()
+            .all(|link| link.resource == target),
+        "the minted target reads back as the reference it names"
+    );
     assert!(births(&g).unwrap().is_empty());
 }
 #[test]
-fn unknown_time_remains_unknown_and_unsupported_facets_refuse() {
+fn unknown_time_remains_unknown_and_retired_facets_refuse() {
     let mut g = Graph::default();
     let mut original = facts(profile());
     original.time = dramatis::birth::BirthTime::Unknown;
@@ -217,11 +291,11 @@ fn unknown_time_remains_unknown_and_unsupported_facets_refuse() {
         births(&g).unwrap()[0].facts.time,
         dramatis::birth::BirthTime::Unknown
     );
-    overwrite(
+    set_facet(
         &mut g,
         &record.resource.id,
         "dramatis.birth-facts/v999",
-        json!({}),
+        "{}".into(),
     );
     assert!(validate(&g).is_err());
 }
@@ -239,11 +313,7 @@ fn external_contact_associations_refuse_foreign_or_dangling_subject_without_muta
     let mut graph = Graph::default();
     let id = LocalId::from_random([7; 16]);
     let local = create_contact(&mut graph, "persona-a", id, "Local subject").unwrap();
-    let edits = Arc::new(Mutex::new(Vec::new()));
-    let captured = edits.clone();
-    graph.set_recorder(Some(Arc::new(move |delta| {
-        captured.lock().unwrap().push(delta.clone());
-    })));
+    let edits = recording(&mut graph);
     let before = records(&graph);
     for invalid in [
         SubjectRef::Contact {
@@ -281,11 +351,7 @@ fn external_contact_associations_refuse_foreign_or_dangling_subject_without_muta
 #[test]
 fn external_association_to_retained_foreign_contact_still_requires_owner_scope_on_replay() {
     let mut graph = Graph::default();
-    let edits = Arc::new(Mutex::new(Vec::new()));
-    let captured = edits.clone();
-    graph.set_recorder(Some(Arc::new(move |delta| {
-        captured.lock().unwrap().push(delta.clone());
-    })));
+    let edits = recording(&mut graph);
     let subject = create_contact(
         &mut graph,
         "persona-b",
@@ -311,11 +377,7 @@ fn newly_introduced_birth_profile_requires_positive_lookup_without_mutation() {
     let mut after = before.clone();
     save_birth(&mut after, &facts(profile())).unwrap();
     let before_records = records(&after);
-    let edits = Arc::new(Mutex::new(Vec::new()));
-    let captured = edits.clone();
-    after.set_recorder(Some(Arc::new(move |delta| {
-        captured.lock().unwrap().push(delta.clone());
-    })));
+    let edits = recording(&mut after);
     assert!(validate_new_profile_subjects(&before, &after, |_| Ok(false)).is_err());
     assert_eq!(
         validate_new_profile_subjects(&before, &after, |_| Err("lookup denied".into())),
@@ -398,13 +460,11 @@ fn invalid_before_or_after_shape_refuses_before_any_profile_lookup() {
     let mut valid = Graph::default();
     let birth = save_birth(&mut valid, &facts(profile())).unwrap();
     let mut invalid = valid.clone();
-    let mut changed = birth.facts;
-    changed.date.day = 2;
-    overwrite(
+    forge_literal(
         &mut invalid,
         &birth.resource.id,
-        BIRTH_FACET,
-        serde_json::to_value(changed).unwrap(),
+        &dramatis("birthDate"),
+        "2000-01-02",
     );
     for (before, after) in [(&invalid, &valid), (&valid, &invalid)] {
         assert!(
@@ -417,34 +477,32 @@ fn invalid_before_or_after_shape_refuses_before_any_profile_lookup() {
 }
 
 #[test]
-fn records_are_resource_facets_and_place_no_node() {
+fn records_are_statements_and_place_no_node() {
     let mut g = Graph::default();
-    let edits = Arc::new(Mutex::new(Vec::new()));
-    let held = edits.clone();
-    g.set_recorder(Some(Arc::new(move |d| {
-        held.lock().unwrap().push(d.clone())
-    })));
+    let edits = recording(&mut g);
     let record = save_birth(&mut g, &facts(profile())).unwrap();
     assert_eq!(g.surface_count(), 0, "placing a node is the host's job");
     let resource = ResourceNode::for_term(&record.resource.id);
     let stored = g.resources().resource_record(resource.id()).unwrap();
     assert_eq!(stored.canonical_iri, record.resource.id);
-    assert_eq!(stored.facets.len(), 1);
-    assert_eq!(stored.facets[0].facet, BIRTH_FACET);
+    let mut names: Vec<_> = stored.facets.iter().map(|f| f.facet.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, [RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES]);
+    let literals = g.resources().resource_properties(resource.id());
+    let date = literals
+        .iter()
+        .find(|p| p.predicate == dramatis("birthDate"))
+        .expect("the date is a literal");
+    assert_eq!(date.value, "2000-01-01");
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&stored.facets[0].value_json).unwrap(),
-        serde_json::to_value(&record.facts).unwrap()
+        date.datatype.as_deref(),
+        Some("http://www.w3.org/2001/XMLSchema#date")
     );
     let edits = edits.lock().unwrap();
     assert!(!edits.is_empty());
     assert!(
-        edits
-            .iter()
-            .all(|d| matches!(
-                d,
-                JournalDelta::Resource(ResourceDelta::ReplaySetResourceRecordById { .. })
-            )),
-        "only resource-record writes: {edits:?}"
+        edits.iter().all(|d| matches!(d, JournalDelta::Resource(_))),
+        "only resource writes: {edits:?}"
     );
 }
 
