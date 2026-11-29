@@ -973,5 +973,6 @@ removes it.
   content-addressed IRI, associations single `dramatis:about` edges, and no facet is written or read (D25, D26, D46
   to D50). Mere 322/0/3 from 311/0/3, its W3C 335 rows and SHACL 98 unchanged; Graphshell's seven crates and
   mere-resident at their main counts, the D248 tamper test on statements with a control (mere-resident's seven
-  real-process failures, os error 123, fail at main too); Cleromancy 221/1/2 unchanged. Every new rule has a
+  real-process failures fail at main too: four name a `/tmp/*.sock` door on Windows, os error 123, and three
+  inference tests lose their broker's error); Cleromancy 221/1/2 unchanged. Every new rule has a
   break-and-restore control. From git, Graphshell resolves mere-facts at 5f6a522d3. L7's done-conditions hold.
