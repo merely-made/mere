@@ -342,8 +342,11 @@ So, for each item:
   (Chrome 157, WebGPU on an RTX 4060 Laptop GPU, 2026-11-21). Detail:
   `distillery/design_docs/implementation_strategy/2026-10-28_distillery_models_plan.md`,
   Findings of 2026-11-20 and 2026-11-21.
-- **Last checked:** CubeCL 0.12.0-pre.2 (published 2026-11-09), the newest
-  release; no later prerelease existed on 2026-11-20.
+- **Last checked:** 2026-11-28. CubeCL 0.12.0-pre.2 (published 2026-11-09)
+  is still the newest release. Upstream `main` (`027e0455`) has restructured
+  the tune module (`tune/adaptive/`), and `tune/tuner.rs`, the file the fork
+  patches, no longer exists there; whether `main` compiles for wasm is
+  untested. Recheck by building at the next cohort.
 
 ### 16. iroh-blobs and blake2_simd: `constant_time_eq` held at 0.4 beside blake3's 0.6
 
@@ -396,3 +399,8 @@ Not raised.
 **2026-11-26.** Item 16 (`constant_time_eq` held at 0.4 by iroh-blobs and
 blake2_simd) added from Graphshell's mod projects plan, D58. Carried by a
 skip row. Not raised.
+
+**2026-11-28.** Item 15 rechecked: no new release; upstream `main` has
+restructured the patched module, wasm build untested. Tracel archived
+`burn-lm` on 2026-09-04 and `tracel-ai/models` no longer holds `llama-burn`
+(Distillery's Burn shape brief, F4). Not raised.
