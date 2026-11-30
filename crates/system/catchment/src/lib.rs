@@ -42,6 +42,8 @@ pub use ids::{GraphId, SessionId};
 #[cfg(feature = "store")]
 pub mod catalog;
 #[cfg(feature = "store")]
+pub mod custody;
+#[cfg(feature = "store")]
 pub mod paths;
 #[cfg(feature = "store")]
 pub mod retained_text;
@@ -61,6 +63,8 @@ pub use catalog::{
     DomainId, MERE_RECORD_SCHEMA, MereId, MereRecord, RESERVOIR_INDEX_SCHEMA, RESERVOIR_INDEX_SLOT,
     ReservoirError,
 };
+#[cfg(feature = "store")]
+pub use custody::{Custodied, StoreCustody};
 #[cfg(feature = "store")]
 pub use paths::{MERES_DIR, RESERVOIR_DB_FILENAME, RESERVOIR_DIR, mere_dir, reservoir_dir};
 #[cfg(all(feature = "store", not(target_arch = "wasm32")))]

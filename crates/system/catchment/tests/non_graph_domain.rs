@@ -10,9 +10,12 @@
 //! Woodshed's `music` mere and Knot's operation store is that proof.
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use catchment::{
-    DomainId, MereId, ReservoirStore, mere_dir, open_mere_archive_backend, open_mere_backend,
-    open_reservoir_backend,
+    Custodied, DomainId, MereId, ReservoirStore, SealedValues, SharedSealer, StoreCustody,
+    mere_dir, open_mere_archive_backend, open_mere_backend, open_reservoir_backend,
 };
 use identity::PersonaId;
 use muniment::{Backend, JsonSlots};
@@ -100,5 +103,63 @@ fn an_operation_store_opens_beside_its_mere_as_one_owner() {
             store.get("op/0001").await.unwrap().as_deref(),
             Some(&b"signed operation"[..])
         );
+    });
+}
+
+#[test]
+fn music_values_can_require_both_persona_and_domain_custody_after_reopen() {
+    struct Gate(AtomicBool);
+
+    impl StoreCustody for Gate {
+        fn writable(&self) -> Result<(), String> {
+            self.0
+                .load(Ordering::SeqCst)
+                .then_some(())
+                .ok_or_else(|| "locked".to_owned())
+        }
+    }
+
+    fn key(secret: &[u8]) -> SharedSealer {
+        Arc::new(sporran::WalletEpochSealer::from_epoch(
+            persona(),
+            sporran::wallet_store::KeyEpochId(Uuid::from_u128(5)),
+            secret,
+        ))
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let mere = MereId::derive(persona(), &DomainId::new("music").unwrap());
+    let persona_gate = Arc::new(Gate(AtomicBool::new(true)));
+    let domain_gate = Arc::new(Gate(AtomicBool::new(true)));
+    let open = |persona_key: &[u8], domain_key: &[u8]| {
+        let raw = open_mere_backend(root.path(), persona(), mere).unwrap();
+        let base = Custodied::new(
+            SealedValues::new(raw, key(persona_key)),
+            persona_gate.clone(),
+        );
+        Custodied::new(
+            SealedValues::new(base, key(domain_key)),
+            domain_gate.clone(),
+        )
+    };
+    pollster::block_on(async {
+        const SLOT: &str = "practice/current";
+        const PRACTICE: &[u8] = b"chromatic etude";
+        let store = open(b"persona", b"domain");
+        store.put(SLOT, PRACTICE).await.unwrap();
+        drop(store);
+
+        assert!(open(b"wrong", b"domain").get(SLOT).await.is_err());
+        assert!(open(b"persona", b"wrong").get(SLOT).await.is_err());
+
+        let store = open(b"persona", b"domain");
+        for gate in [&persona_gate, &domain_gate] {
+            gate.0.store(false, Ordering::SeqCst);
+            assert!(store.list("practice/").await.is_err());
+            assert!(store.get(SLOT).await.is_err());
+            assert!(store.delete(SLOT).await.is_err());
+            gate.0.store(true, Ordering::SeqCst);
+        }
+        assert_eq!(store.get(SLOT).await.unwrap().as_deref(), Some(PRACTICE));
     });
 }

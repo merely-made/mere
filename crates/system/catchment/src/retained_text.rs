@@ -24,8 +24,8 @@
 //! - the **custody gate**. A store over a sealed backend is sealed by that
 //!   backend (the same `Backend` seam the graph sessions use), and a locked or
 //!   unavailable custody pauses writing instead of falling back to plaintext.
-//!   The gate asks a [`RetainedCustody`] before every write; reads are never
-//!   gated here because a sealed backend refuses them by itself.
+//!   Every operation on the handle lent to routes checks [`RetainedCustody`],
+//!   including operations that do not seal or unseal a value.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::MereId;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::catalog::ReservoirError;
+use crate::custody::Custodied;
+pub use crate::custody::StoreCustody as RetainedCustody;
 use crate::paths::mere_dir;
 
 /// The retained store's file inside a mere's directory.
@@ -89,14 +91,6 @@ struct StoredKeep {
     setting: KeepPageText,
 }
 
-/// Whether the store may be written now.
-pub trait RetainedCustody: Send + Sync {
-    /// `Ok` when a write may proceed; `Err` carries the reason a person reads.
-    /// A sealed store reports locked or unavailable custody here, so writing
-    /// pauses instead of falling back to plaintext.
-    fn writable(&self) -> Result<(), String>;
-}
-
 /// A store whose backend is not sealed: nothing to wait for. This is every
 /// mere's store today; sealing a mere is a custody decision made where the
 /// backend is composed, not here.
@@ -125,17 +119,21 @@ pub enum Keeping {
 /// store clones the handle and the gate.
 #[derive(Clone)]
 pub struct RetainedText<B> {
-    backend: B,
-    custody: Arc<dyn RetainedCustody>,
+    backend: Custodied<B>,
 }
 
-impl<B: Backend + Clone> RetainedText<B> {
+impl<B: Backend + Clone> RetainedText<B>
+where
+    Custodied<B>: Backend,
+{
     pub fn new(backend: B, custody: Arc<dyn RetainedCustody>) -> Self {
-        Self { backend, custody }
+        Self {
+            backend: Custodied::new(backend, custody),
+        }
     }
 
-    /// The backend the page-text records are read through.
-    pub fn backend(&self) -> &B {
+    /// Lend routes a handle that continues to check custody after it is cloned.
+    pub fn backend(&self) -> &Custodied<B> {
         &self.backend
     }
 
@@ -155,7 +153,7 @@ impl<B: Backend + Clone> RetainedText<B> {
     /// Record the setting. Writing the setting is itself a write the gate
     /// governs.
     pub async fn set_setting(&self, setting: KeepPageText) -> Result<(), String> {
-        self.custody.writable()?;
+        self.backend.check_access()?;
         JsonSlots::new(self.backend.clone())
             .save(
                 KEEP_SETTING_SLOT,
@@ -172,7 +170,7 @@ impl<B: Backend + Clone> RetainedText<B> {
     pub async fn keeping(&self) -> Result<Keeping, String> {
         // Custody first: over a sealed backend even the setting is unreadable
         // while custody is locked, so a lock reads as paused, not as an error.
-        if let Err(reason) = self.custody.writable() {
+        if let Err(reason) = self.backend.check_access() {
             return Ok(Keeping::Paused(reason));
         }
         Ok(if self.setting().await?.enabled {
@@ -186,7 +184,7 @@ impl<B: Backend + Clone> RetainedText<B> {
     /// and custody allows, otherwise the reason it is not. The caller writes
     /// only on `Ok`.
     pub async fn permit_write(&self) -> Result<KeepPageText, Keeping> {
-        self.custody.writable().map_err(Keeping::Paused)?;
+        self.backend.check_access().map_err(Keeping::Paused)?;
         let setting = self.setting().await.map_err(Keeping::Paused)?;
         if !setting.enabled {
             return Err(Keeping::Off);

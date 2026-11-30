@@ -17,7 +17,7 @@ use catchment::{
 };
 use eidetic::{PageTextStore, ResourceCaptureStore};
 use identity::PersonaId;
-use muniment::{Backend, MemoryBackend};
+use muniment::{Backend, MemoryBackend, WriteOp};
 use uuid::Uuid;
 
 fn persona() -> PersonaId {
@@ -136,6 +136,49 @@ fn locked_custody_pauses_writing_and_nothing_reaches_the_backend() {
         assert_eq!(raw.list("").await.unwrap(), held, "a pause writes nothing");
         open.0.store(true, Ordering::SeqCst);
         assert!(store.permit_write().await.is_ok(), "unlocking resumes");
+    });
+}
+
+#[test]
+fn a_lent_handle_follows_custody_across_lock_and_unlock() {
+    pollster::block_on(async {
+        let raw = MemoryBackend::new();
+        let gate = Arc::new(Switch(AtomicBool::new(true)));
+        let store = RetainedText::new(raw.clone(), gate.clone());
+        let handle = store.backend().clone();
+        handle.put("page/1", b"first").await.unwrap();
+        let delete = WriteOp::Delete {
+            key: "page/1".into(),
+        };
+
+        gate.0.store(false, Ordering::SeqCst);
+        assert!(store.setting().await.is_err());
+        assert!(handle.get("page/1").await.is_err());
+        assert!(handle.get("absent").await.is_err());
+        assert!(handle.list("page/").await.is_err());
+        assert!(handle.scan("page/", "page0").await.is_err());
+        assert!(handle.put("page/2", b"second").await.is_err());
+        assert!(handle.delete("page/1").await.is_err());
+        assert!(handle.apply(std::slice::from_ref(&delete)).await.is_err());
+        assert!(
+            handle
+                .transact(Box::new(|_| panic!("locked transaction ran")))
+                .await
+                .is_err()
+        );
+
+        gate.0.store(true, Ordering::SeqCst);
+        assert_eq!(handle.list("").await.unwrap(), ["page/1"]);
+        assert_eq!(
+            handle.get("page/1").await.unwrap().as_deref(),
+            Some(&b"first"[..])
+        );
+        assert_eq!(handle.single_owner(), raw.single_owner());
+        handle
+            .transact(Box::new(move |_| vec![delete]))
+            .await
+            .unwrap();
+        assert!(raw.get("page/1").await.unwrap().is_none());
     });
 }
 
