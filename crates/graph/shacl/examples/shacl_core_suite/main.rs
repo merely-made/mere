@@ -1,7 +1,8 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
-//! Run the W3C SHACL 1.0 Core manifest through Mere. Takes the local tests/core directory.
+//! Run the W3C SHACL 1.0 Core or SPARQL manifest through Mere.
+//! Pass the local tests/core directory, or `--sparql` and the tests/sparql directory.
 //! Emits one TSV ROW per test, with separate conformance and report-graph verdicts.
 
 use std::collections::{BTreeSet, HashSet};
@@ -17,7 +18,8 @@ use oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
 mod report;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const BASE: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/core/";
+const CORE: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/core/";
+const SPARQL: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/sparql/";
 const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const SHT: &str = "http://www.w3.org/ns/shacl-test#";
 
@@ -39,14 +41,14 @@ fn one(graph: &Graph, subject: &NamedOrBlankNode, predicate: &NamedNode) -> Resu
     }
 }
 
-fn read(root: &Path, url: &NamedNode) -> Result<IndexedDataset> {
+fn read(root: &Path, base: &str, url: &NamedNode) -> Result<IndexedDataset> {
     let rel = url
         .as_str()
-        .strip_prefix(BASE)
-        .ok_or_else(|| format!("fixture URL outside the Core suite: {url}"))?;
+        .strip_prefix(base)
+        .ok_or_else(|| format!("fixture URL outside the suite: {url}"))?;
     let file = root.join(rel);
     if !file.canonicalize()?.starts_with(root) {
-        return Err(format!("fixture path outside the Core suite: {}", file.display()).into());
+        return Err(format!("fixture path outside the suite: {}", file.display()).into());
     }
     Ok(parse_turtle(
         &std::fs::read_to_string(file)?,
@@ -78,16 +80,19 @@ fn entries(graph: &Graph, mut list: Term) -> Result<Vec<NamedOrBlankNode>> {
 
 fn fixture(
     root: &Path,
+    base: &str,
     manifest: &Graph,
     case: &NamedOrBlankNode,
 ) -> Result<(&'static str, &'static str, String)> {
     let action = NamedOrBlankNode::try_from(one(manifest, case, &iri(MF, "action"))?)?;
     let shapes = read(
         root,
+        base,
         &NamedNode::try_from(one(manifest, &action, &iri(SHT, "shapesGraph"))?)?,
     )?;
     let data = read(
         root,
+        base,
         &NamedNode::try_from(one(manifest, &action, &iri(SHT, "dataGraph"))?)?,
     )?;
     let expected = one(manifest, case, &iri(MF, "result"))?;
@@ -100,11 +105,11 @@ fn fixture(
         Ok(actual) => actual,
     };
     if expected == Term::from(iri(SHT, "Failure")) {
-        return Ok(if actual.is_err() {
+        return Ok(if let Err(error) = actual {
             (
                 "pass",
                 "skip",
-                "suite expects validation failure rather than a report".into(),
+                format!("expected validation failure: {error}"),
             )
         } else {
             (
@@ -139,8 +144,9 @@ fn fixture(
     Ok((boolean, actual_report.0, actual_report.1))
 }
 
-fn run(root: &Path) -> Result<()> {
-    let mut pending = BTreeSet::from([iri(BASE, "manifest.ttl")]);
+fn run(root: &Path, base: &str, supplemental: Option<&str>) -> Result<()> {
+    let manifest = supplemental.unwrap_or("manifest.ttl");
+    let mut pending = BTreeSet::from([iri(base, manifest)]);
     let mut seen = BTreeSet::new();
     let mut case_count = 0;
     println!("kind\tfamily\tfixture\tconforms\treport_graph\tdetail");
@@ -148,7 +154,7 @@ fn run(root: &Path) -> Result<()> {
         if !seen.insert(url.clone()) {
             continue;
         }
-        let manifest = graph(&read(root, &url)?);
+        let manifest = graph(&read(root, base, &url)?);
         let subject = NamedOrBlankNode::from(url.clone());
         for next in objects(&manifest, &subject, &iri(MF, "include")) {
             pending.insert(NamedNode::try_from(next)?);
@@ -156,10 +162,11 @@ fn run(root: &Path) -> Result<()> {
         for list in objects(&manifest, &subject, &iri(MF, "entries")) {
             for case in entries(&manifest, list)? {
                 case_count += 1;
-                let rel = url.as_str().strip_prefix(BASE).unwrap();
+                let rel = url.as_str().strip_prefix(base).unwrap();
                 let family = rel.split('/').next().unwrap();
-                let (boolean, report, detail) = if objects(&manifest, &case, &iri(MF, "status"))
-                    != [Term::from(iri(SHT, "approved"))]
+                let (boolean, report, detail) = if supplemental.is_none()
+                    && objects(&manifest, &case, &iri(MF, "status"))
+                        != [Term::from(iri(SHT, "approved"))]
                 {
                     ("skip", "skip", "fixture is not approved".into())
                 } else if !manifest
@@ -167,30 +174,45 @@ fn run(root: &Path) -> Result<()> {
                 {
                     ("skip", "skip", "fixture is not sht:Validate".into())
                 } else {
-                    match fixture(root, &manifest, &case) {
+                    match fixture(root, base, &manifest, &case) {
                         Ok(scores) => scores,
                         Err(error) => ("error", "error", format!("harness: {error}")),
                     }
                 };
                 println!(
-                    "ROW\t{family}\t{case}\t{boolean}\t{report}\t{}",
+                    "{}\t{family}\t{case}\t{boolean}\t{report}\t{}",
+                    if supplemental.is_some() {
+                        "SUPPLEMENT"
+                    } else {
+                        "ROW"
+                    },
                     detail.escape_default()
                 );
             }
         }
     }
     if case_count == 0 {
-        return Err("Core manifest selected no tests".into());
+        return Err("manifest selected no tests".into());
     }
-    eprintln!("Evaluated {case_count} Core manifest entries");
+    eprintln!("Evaluated {case_count} manifest entries at {base}");
     Ok(())
 }
 
 fn main() -> Result<()> {
-    let root = PathBuf::from(
-        std::env::args_os()
-            .nth(1)
-            .ok_or("expected a path to the W3C tests/core directory")?,
-    );
-    run(&root.canonicalize()?)
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let (base, root, supplemental) = match args.as_slice() {
+        [root] => (CORE, root, None),
+        [option, root] if option == "--sparql" => (SPARQL, root, None),
+        [option, root, flag, manifest] if option == "--sparql" && flag == "--supplement" => (
+            SPARQL,
+            root,
+            Some(manifest.to_str().ok_or("manifest path must be UTF-8")?),
+        ),
+        _ => {
+            return Err(
+                "expected tests/core, or --sparql tests/sparql [--supplement relative-file]".into(),
+            );
+        },
+    };
+    run(&PathBuf::from(root).canonicalize()?, base, supplemental)
 }

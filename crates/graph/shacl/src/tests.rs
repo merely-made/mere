@@ -146,3 +146,271 @@ fn sparql_constraints_use_the_same_named_graph() {
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].focus_node, Term::from(subject));
 }
+
+#[test]
+fn sparql_binds_blank_nodes_and_keeps_shapes_out_of_the_data_union() {
+    let subject = oxrdf::BlankNode::new("focus").unwrap();
+    let data = Arc::new(IndexedDataset::from_quads([
+        (
+            Quad::new(subject.clone(), iri("seen"), iri("yes"), iri("kept")),
+            true,
+        ),
+        (
+            Quad::new(subject.clone(), iri("seen"), iri("yes"), iri("also-kept")),
+            true,
+        ),
+    ]));
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        [] a sh:NodeShape ; sh:targetSubjectsOf ex:seen ; ex:marker 42 ;
+           sh:sparql ex:check .
+        ex:check sh:select """SELECT $this WHERE {
+            GRAPH $shapesGraph { $currentShape <https://example.test/marker> 42 }
+            $this <https://example.test/seen> <https://example.test/yes>
+            FILTER NOT EXISTS { ?s <https://example.test/marker> 42 }
+            FILTER NOT EXISTS { GRAPH <https://example.test/kept> { ?s ?p ?o } }
+        }""" .
+    "#,
+    );
+    let report = validate(data.clone(), View::Live, GraphSelector::Union, &shapes).unwrap();
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings[0].focus_node, Term::from(subject));
+    assert!(report.dataset.iter().any(|q| q.predicate.as_str()
+        == "http://www.w3.org/ns/shacl#sourceConstraint"
+        && q.object == Term::from(iri("check")).as_ref()));
+    assert!(
+        validate(data, View::Live, GraphSelector::Default, &shapes)
+            .unwrap()
+            .conforms
+    );
+}
+
+#[test]
+fn sparql_path_substitution_preserves_literals_and_works_for_complex_paths() {
+    let data = IndexedDataset::from_quads([
+        (
+            Quad::new(iri("a"), iri("p"), iri("b"), GraphName::DefaultGraph),
+            true,
+        ),
+        (
+            Quad::new(
+                iri("b"),
+                iri("q"),
+                Literal::from("$PATH"),
+                GraphName::DefaultGraph,
+            ),
+            true,
+        ),
+    ]);
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:s sh:targetNode ex:a ; sh:path (ex:p ex:q) ;
+             sh:sparql [ sh:select """SELECT $this ?value WHERE {
+                 $this ?PATH ?value . FILTER (?value = "$PATH")
+             }""" ] .
+    "#,
+    );
+    let report = validate(data, View::Live, GraphSelector::Default, &shapes).unwrap();
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(
+        report.findings[0].value,
+        Some(Literal::from("$PATH").into())
+    );
+}
+
+#[test]
+fn prohibited_operations_are_rejected_even_when_a_shape_has_no_targets() {
+    let data = IndexedDataset::from_quads([]);
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:unused a sh:NodeShape ;
+            sh:sparql [ sh:select "SELECT $this WHERE { MINUS { $this ?p ?o } }" ] .
+    "#,
+    );
+    let err = validate(data, View::Live, GraphSelector::Union, &shapes).unwrap_err();
+    assert!(err.to_string().contains("MINUS"), "{err}");
+}
+
+#[test]
+fn otherwise_equal_findings_keep_each_constraint_and_its_message_language() {
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:s sh:targetNode ex:a ; sh:sparql ex:first, ex:second .
+        ex:first sh:select """SELECT $this ("hola"@es AS ?message) WHERE {}""" .
+        ex:second sh:select """SELECT $this ("hola"@es AS ?message) WHERE {}""" .
+    "#,
+    );
+    let report = validate(
+        IndexedDataset::from_quads([]),
+        View::Live,
+        GraphSelector::Union,
+        &shapes,
+    )
+    .unwrap();
+    let sources: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| finding.source_constraint.clone())
+        .collect();
+    assert_eq!(
+        sources,
+        [Some(iri("first").into()), Some(iri("second").into())]
+    );
+    let message = Literal::new_language_tagged_literal("hola", "es").unwrap();
+    assert_eq!(
+        report
+            .dataset
+            .iter()
+            .filter(
+                |q| q.predicate.as_str() == "http://www.w3.org/ns/shacl#resultMessage"
+                    && q.object == Term::from(message.clone()).as_ref()
+            )
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn custom_component_round_trips_through_the_compiled_schema() {
+    let source = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:match a sh:ConstraintComponent ; sh:parameter [ sh:path ex:wanted ] ;
+            sh:message "expected {?wanted}" ; sh:validator ex:ask .
+        ex:ask a sh:SPARQLAskValidator ; sh:ask "ASK { FILTER($value = $wanted) }" .
+        ex:s sh:targetNode "yes", "wrong" ; ex:wanted "yes" .
+    "#,
+    );
+    let rebuilt: OxigraphInMemory = compile_shapes(&source)
+        .unwrap()
+        .schema
+        .build_graph()
+        .unwrap();
+    let rebuilt: Graph = rebuilt.quads().map(Triple::from).collect();
+    for graph in [&source, &rebuilt] {
+        let report = validate(
+            IndexedDataset::from_quads([]),
+            View::Live,
+            GraphSelector::Default,
+            graph,
+        )
+        .unwrap();
+        let [finding] = report.findings.as_slice() else {
+            panic!("expected one violation")
+        };
+        assert_eq!(finding.constraint_component, iri("match").into());
+        assert_eq!(finding.focus_node, Literal::from("wrong").into());
+        assert_eq!(finding.message.as_deref(), Some("expected yes"));
+        assert_eq!(finding.source_constraint, None);
+    }
+}
+
+#[test]
+fn unused_custom_validator_cannot_rebind_a_parameter() {
+    let source = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:c a sh:ConstraintComponent ; sh:parameter [ sh:path ex:wanted ] ;
+            sh:validator [ a sh:SPARQLAskValidator ; sh:ask "ASK { BIND(1 AS ?wanted) }" ] .
+    "#,
+    );
+    let err = validate(
+        IndexedDataset::from_quads([]),
+        View::Live,
+        GraphSelector::Default,
+        &source,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("pre-bound"), "{err}");
+}
+
+#[test]
+fn from_clauses_restrict_the_selected_dataset() {
+    let data = Arc::new(IndexedDataset::from_quads([
+        (
+            Quad::new(
+                iri("node"),
+                iri("marker"),
+                Literal::from(true),
+                GraphName::DefaultGraph,
+            ),
+            true,
+        ),
+        (
+            Quad::new(
+                iri("node"),
+                iri("marker"),
+                Literal::from(true),
+                iri("off-scope"),
+            ),
+            true,
+        ),
+    ]));
+    let run = |query: &str| {
+        let source = shapes(&format!(
+            r#"
+            @prefix sh: <http://www.w3.org/ns/shacl#> .
+            @prefix ex: <https://example.test/> .
+            ex:s sh:targetNode ex:node ; ex:shapeMarker true ; sh:sparql [ sh:select """{query}""" ] .
+        "#
+        ));
+        validate(data.clone(), View::Live, GraphSelector::Default, &source)
+            .unwrap()
+            .conforms
+    };
+    let missing = "WHERE { FILTER NOT EXISTS { $this <https://example.test/marker> true } }";
+    assert!(run(&format!("SELECT $this {missing}")));
+    assert!(!run(&format!(
+        "SELECT $this FROM <https://example.test/off-scope> {missing}"
+    )));
+    let named = "WHERE { GRAPH ?g { ?s <https://example.test/shapeMarker> true } }";
+    assert!(!run(&format!("SELECT $this {named}")));
+    assert!(run(&format!(
+        "SELECT $this FROM NAMED <https://example.test/off-scope> {named}"
+    )));
+}
+
+#[test]
+fn a_blank_matcher_can_join_a_path_to_a_triple_with_a_blank_focus() {
+    let focus = oxrdf::BlankNode::new("focus").unwrap();
+    let data = IndexedDataset::from_quads([
+        (
+            Quad::new(focus.clone(), iri("p"), iri("b"), GraphName::DefaultGraph),
+            true,
+        ),
+        (
+            Quad::new(
+                iri("b"),
+                iri("q"),
+                Literal::from(true),
+                GraphName::DefaultGraph,
+            ),
+            true,
+        ),
+    ]);
+    let source = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:s sh:targetSubjectsOf ex:p ;
+            sh:sparql [ sh:select """SELECT $this WHERE {
+                $this <https://example.test/p>+ _:v . _:v <https://example.test/q> true
+            }""" ] .
+    "#,
+    );
+    let report = validate(data, View::Live, GraphSelector::Default, &source).unwrap();
+    let [finding] = report.findings.as_slice() else {
+        panic!("expected one violation")
+    };
+    assert_eq!(finding.focus_node, Term::from(focus));
+}

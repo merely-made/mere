@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::CompiledShapes;
 use eidetic::pack::{BodyValue, Pin, SignerReview, TrustPolicy};
 use mere::dataset::{IndexedDataset, View};
 use mere::formats::canon::{CanonError, CanonOptions, canonicalize_quads};
@@ -19,7 +20,6 @@ use mere::profile::load::{
 };
 use mere::profile::resolve::{PackRef, PackSource};
 use oxrdf::{Graph, GraphName, NamedNodeRef, Quad, Triple};
-use shacl::ir::IRSchema;
 
 use crate::{GraphSelector, ValidationError, ValidationReport, compile_shapes, validate_compiled};
 
@@ -268,7 +268,7 @@ fn check_set(
     pack: &ShapePackBody,
     iri: &str,
     value: &BodyValue,
-    meta: &IRSchema,
+    meta: &CompiledShapes,
 ) -> Result<Graph, ShapeSetError> {
     NamedNodeRef::new(iri).map_err(|_| ShapeSetError::InvalidIri)?;
     if !pack

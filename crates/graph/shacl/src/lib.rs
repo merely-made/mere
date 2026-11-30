@@ -73,6 +73,8 @@ pub struct Finding {
     pub constraint_component: Term,
     pub value: Option<Term>,
     pub source_shape: Option<Term>,
+    /// The RDF node declaring a direct SPARQL constraint.
+    pub source_constraint: Option<Term>,
 }
 
 /// Both the standard RDF report and its typed, stable-order summary.
@@ -110,7 +112,12 @@ pub fn validate(
     validate_compiled(dataset, view, selector, &schema)
 }
 
-fn compile_shapes(shapes: &Graph) -> Result<IRSchema, ValidationError> {
+struct CompiledShapes {
+    schema: IRSchema,
+    graph: Arc<Graph>,
+}
+
+fn compile_shapes(shapes: &Graph) -> Result<CompiledShapes, ValidationError> {
     let mut shapes_store = OxigraphInMemory::empty();
     for triple in shapes {
         shapes_store
@@ -121,25 +128,34 @@ fn compile_shapes(shapes: &Graph) -> Result<IRSchema, ValidationError> {
             )
             .map_err(validation_error)?;
     }
-    ShaclParser::new(shapes_store)
+    let schema = ShaclParser::new(shapes_store)
         .parse()
         .map_err(validation_error)?
         .try_into()
-        .map_err(validation_error)
+        .map_err(validation_error)?;
+    Ok(CompiledShapes {
+        schema,
+        graph: Arc::new(shapes.clone()),
+    })
 }
 
 fn validate_compiled(
     dataset: impl Into<Arc<IndexedDataset>>,
     view: View,
     selector: GraphSelector,
-    schema: &IRSchema,
+    shapes: &CompiledShapes,
 ) -> Result<ValidationReport, ValidationError> {
     let config = ShaclConfig::new()
         .with_store_errors(true)
         .with_store_evidences(false);
-    let mut validation = IndexedValidation(IndexedGraph::new(dataset.into(), view, selector));
+    let mut validation = IndexedValidation(IndexedGraph::new(
+        dataset.into(),
+        view,
+        selector,
+        shapes.graph.clone(),
+    ));
     let report = validation
-        .validate(schema, &ShaclValidationMode::Native, &config)
+        .validate(&shapes.schema, &ShaclValidationMode::Native, &config)
         .map_err(validation_error)?;
 
     let mut rdf = OxigraphInMemory::empty();
@@ -153,6 +169,7 @@ fn validate_compiled(
             finding.constraint_component.to_string(),
             finding.value.as_ref().map(ToString::to_string),
             finding.source_shape.as_ref().map(ToString::to_string),
+            finding.source_constraint.as_ref().map(ToString::to_string),
             finding.message.clone(),
         )
     });
@@ -205,6 +222,7 @@ fn finding(result: &ValidationResult) -> Finding {
         constraint_component: result.constraint_component().clone().into(),
         value: result.value().cloned().map(Term::from),
         source_shape: result.source().cloned().map(Term::from),
+        source_constraint: result.source_constraint().cloned().map(Term::from),
     }
 }
 
