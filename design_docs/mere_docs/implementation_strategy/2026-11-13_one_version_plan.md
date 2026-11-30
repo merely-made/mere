@@ -3,6 +3,8 @@
 **Status:** 2026-11-17: in progress. P1 has started outside Mere (base64 0.23 and rcgen 0.14 in Graphshell,
 Armillary, Gemot and Errand). Mere's unused AccessKit adapter is removed in a review candidate under
 Graphshell's uxtree-spine D8, retaining `SurfaceId`. No fork exists yet; the fork list goes to Mark before any is created.
+2026-11-28: D10 to D16 split the rule into a convergence set and a watch list (see Tiers). Nothing below P0 is built
+for them yet: every hook still denies every duplicate, and no skip row is dropped by hand on the strength of them.
 
 **For:** carrying out engine-split D144. Mark, 2026-11-13, asked "Why skips?" about the
 `[[bans.skip]]` rows added for duplicates held by third-party crates at their latest release, then
@@ -37,7 +39,28 @@ text and existing locks, never from a fresh resolve, so each phase re-measures b
 A skip clears only when every one of its holders has moved, so the phases run in order and the
 counts above are ceilings on what each phase clears alone.
 
+## Tiers
+
+D10 to D16 (2026-11-28) amend D144: "no duplicates" holds where a second copy splits types or resources, and
+elsewhere a duplicate is watched, not a defect.
+
+- **The convergence set** (D10, D13): wgpu and naga, every family crate, p2panda, the ox* crates, taffy and stylo,
+  redb and turso, winit, accesskit, raw-window-handle and uuid. One list in one file that `house` reads for every
+  repository. Two versions of a set crate fail the commit hook, and a skip there is Mark's to grant. Four have skips
+  today and come to him when the list lands: accesskit 0.24.1 (servo), uuid 0.8.2 (ipc-channel), redb 2.6.4
+  (misfin) and Turnstone's experimental taffy.
+- **One source for family crates** (D14): a family crate arriving from two sources fails the hook whatever its
+  version. A deliberate case (the published `turquet` beside the in-repo one, `regress` with its local patch) is a
+  skip that comes to Mark.
+- **The watch list** (D10 to D12, D15): every other duplicate. `house` writes its skip rows and reasons from the
+  resolved graph; nobody hand-edits them. A weekly scheduled session sweeps every repository, leaves one commit per
+  repository with the regenerated list, and reports the actionable rows (a holder with a newer release, a family
+  holder). No GitHub workflow runs it.
+
 ## How a duplicate is removed
+
+Steps 1 to 3 apply to both tiers. Steps 4 and 5 are for a convergence-set crate or a real need (standards
+compliance, a blocking bug, a capability we must have), never to clear a watch-list duplicate (D16).
 
 In this order, stopping at the first that works:
 
@@ -50,7 +73,8 @@ In this order, stopping at the first that works:
 5. **Write our own**, when no crate gives a path or only an inefficient one. Each case comes to
    Mark with the measurement.
 
-A skip that remains names the step that will remove it. It is a stopgap, never an end state.
+A convergence-set skip names the step that will remove it and is a stopgap. A watch-list row names its holder and
+stays until that holder moves.
 
 ## Forks
 
@@ -72,9 +96,13 @@ A skip that remains names the step that will remove it. It is a stopgap, never a
 ## Phases
 
 **P0. Instrument.** `house` reports, per repository, each skip with its holders from a fresh
-resolve and its class, and writes the fork `[patch]` rows from one list of forks.
-Done when: the report reproduces the table above within the drift of a day's releases, and
-`house hooks --check` fails a repository whose `[patch]` rows differ from the list.
+resolve and its class, and writes the fork `[patch]` rows from one list of forks. From D11 to D15 it also reads the
+convergence list, checks the set and the family one-source rule in the commit hook, writes the watch-list rows, and
+the weekly session runs its sweep. The plan for that work is Eidetic's to write.
+Done when: the report reproduces the table above within the drift of a day's releases;
+`house hooks --check` fails a repository whose `[patch]` rows differ from the list; a planted second version of a
+set crate and a planted second source of a family crate each fail the hook; a watch-list duplicate does not; and
+one weekly sweep has left its commits and its report.
 
 **P1. Our own holders (A).** By repository, upstream first: P2mere, Dramatis (castellan), Armillary,
 Eidetic, Mere, Genet, Netrender, Rtc, Graphshell, Gemot, Errand, then the apps.
@@ -83,21 +111,23 @@ Done when: no skip in any repository has a family crate among its holders, on a 
 **P2. Third-party bounds (B).** Raise each bound where the holder is named; adapt call sites.
 Done when: no skip has a holder whose latest release drops the old version.
 
-**P3. Forks (C), by leverage.** For each upstream repository: check steps 1 and 3 again, then fork.
-First candidates, by skips they take part in: the oxigraph crates (they block nothing else and are
-five crates in one repository), snow, iroh's netwatch and noq-proto, wasmtime, icu4x, winit, the
-RustCrypto SSH crates. Each fork is listed to Mark before its repository is created.
-Done when: every remaining skip names a crypto crate without vectors, with the reason saying so.
+**P3. Forks (C), convergence set and real need only (D16).** For each upstream repository: check steps 1 and 3
+again, then fork. The oxigraph crates are forked (`mark-ik/oxigraph`); winit stays a candidate. snow, iroh's netwatch
+and noq-proto, wasmtime, icu4x and the RustCrypto SSH crates left the queue for the watch list. Each fork is listed
+to Mark before its repository is created. The forks manifests name today (`mark-ik` oxigraph, vello, rudof,
+ssh-agent-lib, taplo, arboard, rust-bindgen, firewheel) are listed with why each exists and what retires it; one
+that only clears a watch-list duplicate comes to Mark to keep or retire.
+Done when: no convergence-set crate is skipped except by Mark's grant, and the fork list has been read by him.
 
-**P4. The rest.** Target-only duplicates (windows, objc2, jni, embedded), `syn` 1 against 2, and
-Genet's 62 unversioned skips, which become versioned skips with reasons or go.
-Done when: every `deny.toml` in the family has no skip, or only the P3 crypto exceptions.
+**P4. The watch list.** Target-only duplicates (windows, objc2, jni, embedded), `syn` 1 against 2, Genet's 62
+unversioned skips and every other duplicate outside the set become rows `house` writes.
+Done when: no `deny.toml` in the family carries a hand-written watch-list row.
 
 **P5. Close.** Any carried patch left in a family repository moves to a fork or is argued to stay.
 Mere carries none today (`support/patches` is empty at 198e1e967): D143's rudof patch was never
 built, so engine-split P6's SHACL lane builds it as a `mark-ik` fork named directly by git, listed
 to Mark before its repository is created; `mere-rdfc` is Mere's own crate (D144).
-Done when: D144's stopgap wording can be removed from each `deny.toml` header.
+Done when: each `deny.toml` header states the two tiers in place of D144's stopgap wording.
 
 ## Decisions
 
@@ -142,9 +172,62 @@ Done when: D144's stopgap wording can be removed from each `deny.toml` header.
   Links: applies one-version D1 · governs P3.
 - **Priority** (Mark, 2026-11-18): "Size these moves, sure, but they aren't the immediate priority; finishing cutover work is."
   D7 to D9 are sized and queued behind engine-split P8.
+- **one-version D10** (Mark, 2026-11-28). Measured on the root `deny.toml` of each working checkout under `repos/`: 17
+  repositories deny duplicates and carry 860 skip rows over 229 crates; `wgpu`, `naga`, `oxrdf` and `p2panda-core` have
+  none, and the most skipped are `hashbrown` (33), `windows-sys` (24), `syn` (24) and `getrandom` (22). "Two tiers
+  (Recommended)": a short named convergence set (wgpu and naga, family crates, p2panda, the ox* crates, taffy and stylo,
+  storage engines, winit and accesskit) stays denied, and a skip there comes to Mark; every other duplicate is on a watch
+  list, moved to the latest when its holder allows and not a defect. Against keeping one rule, and a third exempt tier
+  for proc-macro, build-only and target-only crates. The set's exact membership is not ruled yet.
+  Links: amends engine-split D144 · governs How a duplicate is removed, P4.
+- **one-version D11** (Mark, 2026-11-28). `deny.toml` changed in 24 of 157 Turnstone commits since 2026-11-12, 13 of 40
+  in Knot and 9 of 25 in Cleromancy, most as riders on feature commits. "Scheduled sweep (Recommended)": the commit hook
+  checks only the convergence set; a periodic sweep reports the other duplicates and updates the list in a commit of its
+  own. Against staying in the hook, and a hook that warns while the sweep denies.
+  Links: applies one-version D10 · governs P0.
+- **one-version D12** (Mark, 2026-11-28). Skip rows are hand-written at exact versions; their reasons say "latest" 557
+  times, "drops it" 181 and "family" 63, so most rows name nothing anyone can do. "house generates them (Recommended)":
+  a `house` command writes the rows and reasons from the resolved graph and prints only the actionable ones (a holder
+  with a newer release, or a family holder) as the work queue; nobody hand-edits rows. Against hand-written rows that
+  match a release line, and leaving them as they are.
+  Links: applies one-version D10 · governs P0.
+- **one-version D13** (Mark, 2026-11-28). Of the candidates, skip rows exist today for accesskit 0.24.1 (servo), uuid
+  0.8.2 (ipc-channel), redb 2.6.4 (misfin), an experimental taffy, petgraph (three old lines), skrifa and read-fonts
+  (two each), bitflags 1.3.2 (7 repositories) and png 0.17 (4); wgpu, naga, ox*, p2panda, winit and stylo have none.
+  "Seam set (Recommended)": crates whose types or resources cross family seams (wgpu and naga, every family crate,
+  p2panda, ox*, taffy and stylo, redb and turso, winit, accesskit, raw-window-handle, uuid), one list in one file
+  that `house` reads for every repository; accesskit, uuid, redb and taffy come to Mark on day one. Against a narrow
+  set (wgpu and naga, family, p2panda, ox*) and a wide one adding petgraph, the font crates, bitflags, png and
+  image, serde, glam, euclid and kurbo.
+  Links: applies one-version D10 · governs Tiers.
+- **one-version D14** (Mark, 2026-11-28). Turnstone skips `regress` 0.11.1 "from crates.io and merely-made/genet";
+  local locks of 2026-11-16, possibly stale, show `light-file-dialog` 3.21.3 from both crates.io and Graphshell's git
+  in Cleromancy and Knot. "Family crates, one source (Recommended)": a family crate from two sources fails the commit
+  hook whatever its version, a deliberate case is a skip that comes to Mark, and third-party crates follow their
+  tier. Against one source for the whole set, and checking versions only.
+  Links: applies one-version D10 · governs Tiers, P0.
+- **one-version D15** (Mark, 2026-11-28). 137 of 1625 family commits since 2026-11-12 touched a `deny.toml` (18
+  repositories, 29 files); no repository has a scheduled workflow. "Weekly scheduled session (Recommended)": a weekly
+  scheduled task runs the `house` sweep over every repository, leaves one commit per repository with the regenerated
+  list and reports the actionable queue to Mark; no GitHub workflow, no CI mail. Against on demand only, weekly plus
+  on demand, and a GitHub Actions cron.
+  Links: applies one-version D11 · governs Tiers, P0.
+- **one-version D16** (Mark, 2026-11-28). P3 queued forks for snow, netwatch, noq-proto, wasmtime, icu4x, winit and the
+  RustCrypto SSH crates; manifests name `mark-ik` oxigraph, vello, rudof, ssh-agent-lib, taplo, arboard, rust-bindgen
+  and firewheel. "Close it, list existing forks (Recommended)": P3 keeps only convergence-set crates and forks with a
+  real need, the watch-list candidates leave the queue, and each existing fork is listed with why it exists and what
+  retires it; one that only clears a watch-list duplicate (rust-bindgen for itertools 0.15 looks like one) comes to
+  Mark to keep or retire. Against closing the queue without the list, and keeping it deferred.
+  Links: applies one-version D10 · governs How a duplicate is removed, P3.
 
 ## Open questions
 
+- The `house` work for D10 to D15 is planned in Eidetic's
+  `design_docs/eidetic_docs/implementation_strategy/2026-11-30_convergence_plan.md` (convergence D1 to D8: `house`
+  checks the set itself, the list and Mark's grants are compiled into it, family is a `merely-made` git source or a
+  path in a family checkout, the watch list is `duplicates.toml` beside each `deny.toml`, the check covers every
+  shipped workspace with every feature, and the weekly sweep runs on the laptop, pushes to main and brings the
+  fleet's `house` installs current). Still open there: the day and hour of the weekly run.
 - ssh-key 0.6.7 takes part in 29 skips and its 0.7 line is still a release candidate. Fork 0.6.7
   forward, take the candidate, or wait: a fork for Mark when P3 reaches it (it is a crypto crate).
 - Whether holders such as turso_core, tch, tokenizers, rav1e and mockito are needed at all: each
@@ -191,6 +274,12 @@ Done when: D144's stopgap wording can be removed from each `deny.toml` header.
   moved to 1.0 (Turnstone `70a1b4cc`, cleromancy `6298721`). jiff-tzdb 0.1.10 stays under timezone_provider 0.2.6 (its
   latest, via boa_engine and temporal_rs) beside jiff's 1.0.0. Mark, 2026-11-20: "Dated skip now, ledger it (Recommended)":
   Turnstone skips it until timezone_provider moves to jiff-tzdb 1.0; the alternative was a patch-fork of timezone_provider.
+- 2026-11-30: re-measured on every `origin/main` two days after D10 to D16. A stale-row pass on 2026-11-28 (nine
+  commits in eight repositories) had dropped about 80 rows: the 17 root files hold 780 rows over 205 crates, and all
+  29 `deny.toml` files 940 over 206. The reason mix (556 "latest", 180 "drops it", 62 "family") and the four set
+  crates skipped are as D12 and D13 record. `deny.toml` now rides in 160 of 1824 commits since 2026-11-12. D16's fork
+  list was short: manifests also name `mark-ik` cubecl, serval and gc-arena (the first scan read only root and
+  `crates/*` manifests), so the list for Mark is eleven forks.
 - 2026-11-21: the `windows-sys` 0.52.0 skip and the `shlex` 1.3.0 skip matched nothing once the query CLI left Mere for
   Graphshell (`0ce1c267b`, Graphshell's `2026-11-21_mere_cli_plan.md`), and both are gone; Mere's bans check passes with
   no duplicates.
