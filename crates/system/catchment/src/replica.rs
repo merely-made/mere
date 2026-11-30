@@ -350,6 +350,32 @@ mod tests {
                     &keys.seal_random(b"second edit").unwrap(),
                 )
                 .unwrap();
+            let equivocation = origin
+                .sign(
+                    &persona,
+                    [1; 32],
+                    &seen,
+                    &keys.seal_random(b"alternate first edit").unwrap(),
+                )
+                .unwrap();
+            let recovering = DomainLog::new(mere, MemoryBackend::new());
+            for deferred in [&left, &equivocation] {
+                assert!(!recovering.accept(deferred, admits).await.unwrap());
+            }
+            recovering.accept(&first, admits).await.unwrap();
+            recovering.recover(admits).await.unwrap();
+            assert!(recovering.pending_operations().await.unwrap().is_empty());
+            assert_eq!(recovering.operations().await.unwrap().len(), 2);
+            assert_eq!(
+                recovering
+                    .store
+                    .backend()
+                    .list("mere.refused/v1/")
+                    .await
+                    .unwrap()
+                    .len(),
+                1
+            );
             assert_ne!(left.header.verifying_key, right.header.verifying_key);
             assert!(!replica.accept(&left, admits).await.unwrap());
             assert_eq!(
