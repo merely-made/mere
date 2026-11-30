@@ -82,7 +82,7 @@ pub struct SealedValues<B> {
 }
 
 #[derive(Clone)]
-struct ValueCodec {
+pub struct ValueCodec {
     sealer: SharedSealer,
     chunk_large_values: bool,
 }
@@ -152,6 +152,14 @@ impl<B> SealedValues<B> {
 }
 
 impl ValueCodec {
+    /// Authenticate a portable payload against its purpose inside custody.
+    /// Each call to the supplied sealer stays within the custody wire bound.
+    pub fn chunked(sealer: SharedSealer) -> Self {
+        Self {
+            sealer,
+            chunk_large_values: true,
+        }
+    }
     fn seal_part(&self, cleartext: &[u8]) -> Result<Envelope, StoreError> {
         let hash = Hash::of(cleartext);
         let (ciphertext, seal) = self
@@ -166,7 +174,7 @@ impl ValueCodec {
         })
     }
 
-    fn seal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+    pub fn seal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
         let cleartext = serde_json::to_vec(&Inner {
             key: key.to_owned(),
             salt: *Uuid::new_v4().as_bytes(),
@@ -215,7 +223,7 @@ impl ValueCodec {
         Ok(cleartext)
     }
 
-    fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+    pub fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
         let stored: Stored =
             serde_json::from_slice(bytes).map_err(|_| refusal("value is not sealed"))?;
         let cleartext = match stored {

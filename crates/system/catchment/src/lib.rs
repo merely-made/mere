@@ -35,6 +35,8 @@
 //! slot keys and schema strings keep their `pandect` names, because they are
 //! data on disk.
 
+#[cfg(feature = "replication")]
+pub mod replica;
 pub mod ids;
 pub use ids::{GraphId, SessionId};
 
@@ -60,7 +62,7 @@ pub mod store;
 
 #[cfg(feature = "store")]
 pub use catalog::{
-    DomainId, MERE_RECORD_SCHEMA, MereId, MereRecord, RESERVOIR_INDEX_SCHEMA, RESERVOIR_INDEX_SLOT,
+    DomainId, MERE_RECORD_SCHEMA, MereBlobRef, MereId, MereRecord, RESERVOIR_INDEX_SCHEMA, RESERVOIR_INDEX_SLOT,
     ReservoirError,
 };
 #[cfg(feature = "store")]

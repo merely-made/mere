@@ -90,6 +90,18 @@ impl fmt::Display for DomainId {
 #[serde(transparent)]
 pub struct MereId(pub Uuid);
 
+/// A reference to an immutable body in one mere. The content address names the
+/// clear body inside the domain; the transport address names its sealed bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MereBlobRef {
+    pub mere: MereId,
+    pub content: [u8; 32],
+    pub bytes: u64,
+    pub transport: [u8; 32],
+    pub sealed_bytes: u64,
+}
+
 impl MereId {
     /// The id of `domain`'s mere in `persona`'s reservoir.
     pub fn derive(persona: PersonaId, domain: &DomainId) -> Self {

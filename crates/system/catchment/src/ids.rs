@@ -59,7 +59,7 @@ impl Default for GraphId {
 /// §2 (identity matrix) for the broader identity model and
 /// `design_docs/mere_docs/implementation_strategy/2026-05-11_graph_session_manifest_plan.md`
 /// for storage / lifecycle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SessionId(pub uuid::Uuid);
 
 impl SessionId {
