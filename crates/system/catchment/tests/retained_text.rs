@@ -230,3 +230,45 @@ fn a_sealed_backend_keeps_the_same_records_unreadable_without_custody() {
         );
     });
 }
+
+#[test]
+fn sealed_transactions_read_clear_values_and_commit_only_sealed_writes() {
+    let raw = MemoryBackend::new();
+    let key = sporran::WalletEpochSealer::from_epoch(
+        persona(),
+        sporran::wallet_store::KeyEpochId(Uuid::nil()),
+        b"transaction fixture",
+    );
+    let store = catchment::SealedValues::new(raw.clone(), Arc::new(key));
+    pollster::block_on(async {
+        store.put("old", b"before").await.unwrap();
+        store
+            .transact(Box::new(|reader| {
+                assert_eq!(reader.get("old").unwrap().as_deref(), Some(&b"before"[..]));
+                vec![
+                    WriteOp::Delete { key: "old".into() },
+                    WriteOp::Put {
+                        key: "new".into(),
+                        value: b"after".to_vec(),
+                    },
+                ]
+            }))
+            .await
+            .unwrap();
+        assert_eq!(
+            store.get("new").await.unwrap().as_deref(),
+            Some(&b"after"[..])
+        );
+        assert_ne!(raw.get("new").await.unwrap().unwrap(), b"after");
+        raw.put("invalid", b"invalid envelope").await.unwrap();
+        let result = store
+            .transact(Box::new(|reader| {
+                assert!(reader.get("invalid").is_err());
+                vec![WriteOp::Delete { key: "new".into() }]
+            }))
+            .await;
+        assert!(result.is_err());
+        assert!(store.get("new").await.unwrap().is_some());
+        assert_eq!(store.single_owner(), raw.single_owner());
+    });
+}

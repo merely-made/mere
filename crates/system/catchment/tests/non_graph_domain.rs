@@ -163,3 +163,54 @@ fn music_values_can_require_both_persona_and_domain_custody_after_reopen() {
         assert_eq!(store.get(SLOT).await.unwrap().as_deref(), Some(PRACTICE));
     });
 }
+
+#[test]
+fn large_values_reopen_through_bounded_custody_calls() {
+    use eidetic::{Hash, PayloadSealer, SealedBlobRef};
+
+    struct Bounded(sporran::WalletEpochSealer);
+    impl PayloadSealer for Bounded {
+        fn seal(&self, hash: &Hash, bytes: &[u8]) -> eidetic::Result<(Vec<u8>, SealedBlobRef)> {
+            assert!(bytes.len() <= 512 * 1024);
+            self.0.seal(hash, bytes)
+        }
+        fn unseal(
+            &self,
+            hash: &Hash,
+            marker: &SealedBlobRef,
+            bytes: &[u8],
+        ) -> eidetic::Result<Vec<u8>> {
+            assert!(bytes.len() <= 512 * 1024 + 40);
+            self.0.unseal(hash, marker, bytes)
+        }
+    }
+
+    let raw = muniment::MemoryBackend::new();
+    let sealer: SharedSealer = Arc::new(Bounded(sporran::WalletEpochSealer::from_epoch(
+        persona(),
+        sporran::wallet_store::KeyEpochId(Uuid::nil()),
+        b"large value fixture",
+    )));
+    let large = vec![123; 140 * 1024];
+    block_on(async {
+        let writer = SealedValues::new(raw.clone(), sealer.clone()).with_chunking();
+        writer.put("archive", &large).await.unwrap();
+        let reader = SealedValues::new(raw.clone(), sealer);
+        assert_eq!(reader.get("archive").await.unwrap(), Some(large));
+        let original = raw.get("archive").await.unwrap().unwrap();
+        let mut stored: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let parts = stored["parts"].as_array_mut().unwrap();
+        assert!(parts.len() > 2);
+        parts.swap(0, 1);
+        raw.put("archive", &serde_json::to_vec(&stored).unwrap())
+            .await
+            .unwrap();
+        assert!(reader.get("archive").await.is_err());
+        let mut truncated: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        truncated["parts"].as_array_mut().unwrap().pop();
+        raw.put("archive", &serde_json::to_vec(&truncated).unwrap())
+            .await
+            .unwrap();
+        assert!(reader.get("archive").await.is_err());
+    });
+}
