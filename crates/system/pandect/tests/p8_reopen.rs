@@ -12,7 +12,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use mere::dataset::View;
+use eidetic::schema::Hash;
+use mere::dataset::{DerivedError, DerivedFact, DerivedKey, DerivedSupport, View};
 use mere::model::relation::stored::predicate_uuid;
 use mere::model::{Author, JournalDelta};
 use muniment::DirectoryBackend;
@@ -121,6 +122,42 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
         let identity = (pin.session(), pin.cursor(), pin.digest().to_owned());
         let live = rows(&pin, View::Live);
         let history = rows(&pin, View::History);
+        let key = DerivedKey {
+            rule_digest: Hash::of(b"pinned rules"),
+            cursor: pin.cursor(),
+        };
+        let premise = pin
+            .dataset()
+            .quads(View::Live)
+            .find(|quad| quad.predicate.as_str() == "https://p8.test/retained")
+            .unwrap();
+        let mut inferred = premise.clone();
+        inferred.predicate = oxrdf::NamedNode::new("https://p8.test/local-rule-result").unwrap();
+        let derivation = pin.dataset().begin_derivation(key).unwrap();
+        let mut local = pin.dataset().clone();
+        local
+            .replace_derived(
+                derivation,
+                [DerivedFact {
+                    quad: inferred.clone(),
+                    support: DerivedSupport {
+                        method: inferred.predicate.clone(),
+                        premises: vec![premise],
+                    },
+                }],
+            )
+            .unwrap();
+        assert!(
+            local
+                .derived_view(&key)
+                .unwrap()
+                .quads()
+                .any(|q| q == inferred)
+        );
+        assert_eq!(
+            before.dataset().begin_derivation(key).unwrap_err(),
+            DerivedError::StaleRevision
+        );
         assert!(!has_predicate(&pin, old_quad));
         assert!(has_predicate(&pin, "https://p8.test/retained"));
         assert_ne!(
@@ -144,6 +181,11 @@ fn assertion_edit_survives_reopen_at_the_same_pin() {
         assert_eq!(rows(&again, View::Live), live);
         assert_eq!(rows(&again, View::History), history);
         assert!(!has_predicate(&again, old_quad));
+        assert_eq!(
+            again.dataset().derived_view(&key).unwrap_err(),
+            DerivedError::Unavailable
+        );
+        assert!(!rows(&again, View::History).contains(&inferred.to_string()));
     });
 }
 

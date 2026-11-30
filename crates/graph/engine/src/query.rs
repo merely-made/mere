@@ -14,6 +14,7 @@
 //! [`sparql_on`]. A materialized spareval dataset remains the test parity oracle.
 
 use crate::RdfSource;
+use crate::dataset::DerivedView;
 use crate::model::CoverageNote;
 use oxrdf::Term;
 use spareval::{QueryEvaluator, QueryResults, QueryableDataset};
@@ -82,6 +83,20 @@ pub fn sparql_on(
     coverage: CoverageNote,
 ) -> Result<QueryRows, String> {
     query_rows(evaluate(dataset.read(view), query)?, coverage)
+}
+
+/// Run SPARQL through a combined read previously checked against its exact
+/// rule digest and cursor by [`IndexedDataset::derived_view`].
+///
+/// # Errors
+/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
+/// display string.
+pub fn sparql_derived_on(
+    view: DerivedView<'_>,
+    query: &str,
+    coverage: CoverageNote,
+) -> Result<QueryRows, String> {
+    query_rows(evaluate(view.read(), query)?, coverage)
 }
 
 fn evaluate<'a>(

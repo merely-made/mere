@@ -10,16 +10,20 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem::size_of;
 
-use super::{Contribution, IndexedDataset, Row, meta, subject_term};
-use crate::projection::ProjectionSource;
+use super::{
+    Contribution, IndexedDataset, ReadView, Row,
+    derived::{BoundRevision, held_assertion},
+    meta, subject_term,
+};
 use crate::RdfSource;
-use quadstore::{TermId, View};
-use oxrdf::Term;
+use crate::projection::ProjectionSource;
+use muniment::journal::Seq;
+use quadstore::View;
 
 /// What [`IndexedDataset::refresh`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refresh {
-    /// The dataset was already at the graph's revision.
+    /// The asserted projection was already current.
     Current,
     /// The touched sources were re-projected and applied in place.
     Incremental,
@@ -44,7 +48,42 @@ impl IndexedDataset {
     /// re-projects every resource, and is assumed when the resource graph's
     /// version moved but no resource was named. A source whose IRI changed
     /// brings its dependents (a node's in-neighbours, a resource's in-edges).
+    /// This cursorless entry point clears any bound derivation. Use
+    /// [`refresh_at`](Self::refresh_at) to supply the new journal cursor.
     pub fn refresh<S: RdfSource + ?Sized>(
+        &mut self,
+        graph: &S,
+        touched: &[ProjectionSource],
+    ) -> Refresh {
+        self.clear_derived();
+        self.bound = None;
+        self.refresh_projection(graph, touched)
+    }
+
+    /// Refresh the asserted projection and bind the caller's journal cursor.
+    /// The touched-source contract is the same as for [`refresh`](Self::refresh).
+    /// Use [`for_graph_at`](Self::for_graph_at) when switching to a different graph.
+    /// A result from a previous cursor or projection is unavailable to combined
+    /// reads until the evaluator supplies the complete result for the new key.
+    pub fn refresh_at<S: RdfSource + ?Sized>(
+        &mut self,
+        graph: &S,
+        cursor: Seq,
+        touched: &[ProjectionSource],
+    ) -> Refresh {
+        let refresh = self.refresh_projection(graph, touched);
+        if refresh != Refresh::Current
+            || self
+                .bound
+                .as_ref()
+                .is_none_or(|bound| bound.cursor != cursor)
+        {
+            self.bound = Some(BoundRevision::new(cursor));
+        }
+        refresh
+    }
+
+    fn refresh_projection<S: RdfSource + ?Sized>(
         &mut self,
         graph: &S,
         touched: &[ProjectionSource],
@@ -70,16 +109,26 @@ impl IndexedDataset {
         let mut queue: BTreeSet<ProjectionSource> = touched.iter().copied().collect();
         let resources_version = graph.resource_graph().version();
         let names_a_resource = queue.iter().any(|source| {
-            matches!(source, ProjectionSource::Resource(_) | ProjectionSource::Resources)
+            matches!(
+                source,
+                ProjectionSource::Resource(_) | ProjectionSource::Resources
+            )
         });
         if resources_version != parts.resources_version && !names_a_resource {
             queue.insert(ProjectionSource::Resources);
         }
         if queue.remove(&ProjectionSource::Resources) {
             // Every resource, held before or present now.
-            let is_resource = |source: &ProjectionSource| matches!(source, ProjectionSource::Resource(_));
+            let is_resource =
+                |source: &ProjectionSource| matches!(source, ProjectionSource::Resource(_));
             queue.extend(parts.sources.keys().copied().filter(is_resource));
-            queue.extend(graph.sources().unwrap_or_default().into_iter().filter(is_resource));
+            queue.extend(
+                graph
+                    .sources()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(is_resource),
+            );
         }
 
         // Net change in how many sources emit each row.
@@ -121,14 +170,26 @@ impl IndexedDataset {
             }
             let before = match parts.shared.get(&row) {
                 Some(&count) => i64::from(count),
+                None if row.1 => {
+                    i64::from(held_assertion(&self.index, self.derived.as_ref(), &row.0))
+                },
                 None => i64::from(self.index.contains(&row.0, &meta(row.1))),
             };
             let after = before + change;
             (after >= 0).then_some(())?;
-            match (before, after) {
-                (0, 1..) => asserted.push((row.0, meta(row.1))),
-                (1.., 0) => removed.push((row.0, meta(row.1))),
-                _ => {},
+            // When the derived membership already owns the held row, change
+            // only the asserted marker until the next rule result replaces it.
+            if !(row.1
+                && self
+                    .derived
+                    .as_mut()
+                    .is_some_and(|layer| layer.set_asserted(&row.0, after > 0)))
+            {
+                match (before, after) {
+                    (0, 1..) => asserted.push((row.0, meta(row.1))),
+                    (1.., 0) => removed.push((row.0, meta(row.1))),
+                    _ => {},
+                }
             }
             if after >= 2 {
                 parts
@@ -178,24 +239,20 @@ impl IndexedDataset {
                 return Err(format!("{view:?}: refreshed has {extra:?}, fresh does not"));
             }
             if let Some(missing) = theirs.difference(&mine).next() {
-                return Err(format!("{view:?}: fresh has {missing:?}, refreshed does not"));
+                return Err(format!(
+                    "{view:?}: fresh has {missing:?}, refreshed does not"
+                ));
             }
         }
         Ok(())
     }
 
-    fn quad_set(&self, view: View) -> HashSet<(Term, Term, Term, Option<Term>, bool)> {
-        let term = |id: TermId| self.terms.resolve(id).clone();
-        self.index
-            .pattern(None, None, None, None, view)
-            .map(|(quad, meta)| {
-                let graph = (!quad.graph.is_default_graph()).then(|| term(quad.graph));
+    fn quad_set(&self, view: View) -> HashSet<(oxrdf::Quad, bool)> {
+        self.pattern(None, None, None, None, ReadView::Asserted(view))
+            .map(|quad| {
                 (
-                    term(quad.subject),
-                    term(quad.predicate),
-                    term(quad.object),
-                    graph,
-                    meta.held,
+                    self.externalize_quad(quad),
+                    held_assertion(&self.index, self.derived.as_ref(), quad),
                 )
             })
             .collect()

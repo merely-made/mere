@@ -142,7 +142,7 @@ impl<G: SessionGraph> PinnedView<G> {
     pub fn dataset(&self) -> &IndexedDataset {
         self.pinned
             .dataset
-            .get_or_init(|| IndexedDataset::for_graph(&self.pinned.graph))
+            .get_or_init(|| IndexedDataset::for_graph_at(&self.pinned.graph, self.cursor))
     }
 
     /// The digest of every Resource-stratum quad at this cursor, reifier rows

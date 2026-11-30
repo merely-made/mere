@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
 
-use crate::dataset::IndexedDataset;
+use crate::dataset::{DerivedView, IndexedDataset, ReadView};
 use oxrdf::Term;
 use quadstore::{Dictionary, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
@@ -19,7 +19,18 @@ impl IndexedDataset {
     pub fn read(&self, view: View) -> IndexedRead<'_> {
         IndexedRead {
             dataset: self,
-            view,
+            view: ReadView::Asserted(view),
+            transient: RefCell::default(),
+        }
+    }
+}
+
+impl<'a> DerivedView<'a> {
+    /// Read this checked combined view through `spareval`.
+    pub fn read(self) -> IndexedRead<'a> {
+        IndexedRead {
+            dataset: self.dataset,
+            view: ReadView::Combined,
             transient: RefCell::default(),
         }
     }
@@ -34,7 +45,7 @@ impl IndexedDataset {
 #[derive(Debug)]
 pub struct IndexedRead<'a> {
     dataset: &'a IndexedDataset,
-    view: View,
+    view: ReadView,
     transient: RefCell<Dictionary<Term>>,
 }
 
@@ -59,7 +70,6 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         // spareval's `None` graph is any named graph, never the default one.
         let named_only = graph_name.is_none();
         dataset
-            .index
             .pattern(
                 subject.copied(),
                 predicate.copied(),
@@ -67,8 +77,8 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
                 graph_name.map(|name| name.copied()),
                 self.view,
             )
-            .filter(move |(quad, _)| !(named_only && quad.graph.is_default_graph()))
-            .map(|(quad, _)| {
+            .filter(move |quad| !(named_only && quad.graph.is_default_graph()))
+            .map(|quad| {
                 Ok(InternalQuad {
                     subject: quad.subject,
                     predicate: quad.predicate,
@@ -80,11 +90,11 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
-        dataset.index.graph_names(self.view).map(Ok)
+        dataset.graph_names(self.view).map(Ok)
     }
 
     fn contains_internal_graph_name(&self, graph_name: &TermId) -> Result<bool, Infallible> {
-        Ok(self.dataset.index.contains_graph(*graph_name, self.view))
+        Ok(self.dataset.contains_graph(*graph_name, self.view))
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {

@@ -14,11 +14,14 @@ use std::collections::HashMap;
 
 use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
+use muniment::journal::Seq;
 use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
 pub use quadstore::View;
 use quadstore::{Dictionary, Quad, QuadIndex, QuadMeta, TermId};
 
+mod derived;
 mod refresh;
+pub use derived::{Derivation, DerivedError, DerivedFact, DerivedKey, DerivedSupport, DerivedView};
 pub use refresh::Refresh;
 
 const WITHDRAWN: QuadMeta = QuadMeta {
@@ -30,7 +33,8 @@ const WITHDRAWN: QuadMeta = QuadMeta {
 /// A stored row: the quad's ids and whether it is held.
 pub(crate) type Row = (Quad, bool);
 
-/// An indexed, dictionary-encoded RDF dataset with held and withdrawn rows.
+/// An indexed, dictionary-encoded RDF dataset with asserted rows and an
+/// optional, revision-bound derived materialization.
 #[derive(Clone, Debug)]
 pub struct IndexedDataset {
     pub(crate) terms: Dictionary<Term>,
@@ -38,8 +42,25 @@ pub struct IndexedDataset {
     /// The graph's counters and input keys at build or last refresh; `None`
     /// for a dataset not built from a graph.
     key: Option<ProjectionKey>,
+    bound: Option<derived::BoundRevision>,
+    derived: Option<derived::Materialization>,
     /// What each source contributed, when the graph's projection splits.
     parts: Option<Parts>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ReadView {
+    Asserted(View),
+    Combined,
+}
+
+impl ReadView {
+    fn index_view(self) -> View {
+        match self {
+            Self::Asserted(view) => view,
+            Self::Combined => View::Live,
+        }
+    }
 }
 
 /// The per-source record a refresh diffs against.
@@ -118,6 +139,8 @@ impl IndexedDataset {
             terms,
             index: QuadIndex::build(rows),
             key: None,
+            bound: None,
+            derived: None,
             parts: None,
         }
     }
@@ -165,6 +188,15 @@ impl IndexedDataset {
         Self::from_parts(terms, all, key, parts)
     }
 
+    /// Index a graph projection at the caller's journal cursor. The cursor
+    /// binds any derived materialization to that revision of this graph.
+    pub fn for_graph_at<S: RdfSource + ?Sized>(graph: &S, cursor: Seq) -> Self {
+        Self {
+            bound: Some(derived::BoundRevision::new(cursor)),
+            ..Self::for_graph(graph)
+        }
+    }
+
     fn from_parts(
         terms: Dictionary<Term>,
         rows: Vec<Row>,
@@ -176,6 +208,8 @@ impl IndexedDataset {
             terms,
             index,
             key,
+            bound: None,
+            derived: None,
             parts: Some(parts),
         }
     }
@@ -197,9 +231,7 @@ impl IndexedDataset {
     /// Never for a dataset built here: every row was interned from an
     /// `oxrdf::Quad`, so its subject, predicate and graph are well-formed.
     pub fn quads(&self, view: View) -> impl Iterator<Item = oxrdf::Quad> + '_ {
-        self.index
-            .pattern(None, None, None, None, view)
-            .map(|(quad, _)| self.externalize_quad(quad))
+        self.read_quads(ReadView::Asserted(view))
     }
 
     /// Read quads matching the supplied terms through the index. `None` is a
@@ -208,6 +240,22 @@ impl IndexedDataset {
     pub fn quads_matching<'a>(
         &'a self,
         view: View,
+        subject: Option<&NamedOrBlankNode>,
+        predicate: Option<&NamedNode>,
+        object: Option<&Term>,
+        graph: Option<&GraphName>,
+    ) -> impl Iterator<Item = oxrdf::Quad> + use<'a> {
+        self.read_matching(ReadView::Asserted(view), subject, predicate, object, graph)
+    }
+
+    fn read_quads(&self, view: ReadView) -> impl Iterator<Item = oxrdf::Quad> + '_ {
+        self.pattern(None, None, None, None, view)
+            .map(|quad| self.externalize_quad(quad))
+    }
+
+    fn read_matching<'a>(
+        &'a self,
+        view: ReadView,
         subject: Option<&NamedOrBlankNode>,
         predicate: Option<&NamedNode>,
         object: Option<&Term>,
@@ -226,13 +274,59 @@ impl IndexedDataset {
             || o.is_some_and(|v| v.is_none())
             || g.is_some_and(|v| v.is_none());
         let rows = (!missing)
-            .then(|| {
-                self.index
-                    .pattern(s.flatten(), p.flatten(), o.flatten(), g.flatten(), view)
-            })
+            .then(|| self.pattern(s.flatten(), p.flatten(), o.flatten(), g.flatten(), view))
             .into_iter()
             .flatten();
-        rows.map(|(quad, _)| self.externalize_quad(quad))
+        rows.map(|quad| self.externalize_quad(quad))
+    }
+
+    pub(crate) fn pattern(
+        &self,
+        subject: Option<TermId>,
+        predicate: Option<TermId>,
+        object: Option<TermId>,
+        graph: Option<Option<TermId>>,
+        view: ReadView,
+    ) -> impl Iterator<Item = &Quad> {
+        self.index
+            .pattern(subject, predicate, object, graph, view.index_view())
+            .filter_map(move |(quad, meta)| {
+                let visible = match view {
+                    ReadView::Combined => true,
+                    ReadView::Asserted(view) => {
+                        !meta.held
+                            || self.derived.as_ref().is_none_or(|layer| {
+                                layer.asserted(quad).unwrap_or(true)
+                                    || (view == View::History
+                                        && self.index.contains(quad, &WITHDRAWN))
+                            })
+                    },
+                };
+                visible.then_some(quad)
+            })
+    }
+
+    #[cfg(feature = "query")]
+    pub(crate) fn graph_names(&self, view: ReadView) -> impl Iterator<Item = TermId> {
+        self.index
+            .graph_names(view.index_view())
+            .filter(move |&graph| self.graph_has_visible_quad(graph, view))
+    }
+
+    #[cfg(feature = "query")]
+    pub(crate) fn contains_graph(&self, graph: TermId, view: ReadView) -> bool {
+        self.index.contains_graph(graph, view.index_view())
+            && self.graph_has_visible_quad(graph, view)
+    }
+
+    #[cfg(feature = "query")]
+    fn graph_has_visible_quad(&self, graph: TermId, view: ReadView) -> bool {
+        self.derived.is_none()
+            || matches!(view, ReadView::Combined)
+            || self
+                .pattern(None, None, None, Some(Some(graph)), view)
+                .next()
+                .is_some()
     }
 
     fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
@@ -256,7 +350,7 @@ impl IndexedDataset {
         )
     }
 
-    /// Stored rows (distinct quad and held flag).
+    /// Stored rows (distinct quad and held flag), including derived-only rows.
     pub fn len(&self) -> usize {
         self.index.len()
     }
