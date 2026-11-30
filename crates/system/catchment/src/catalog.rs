@@ -96,6 +96,8 @@ pub struct MereId(pub Uuid);
 #[serde(deny_unknown_fields)]
 pub struct MereBlobRef {
     pub mere: MereId,
+    /// Paired node retaining the original ciphertext, carried inside the signed record.
+    pub origin_device: [u8; 32],
     pub content: [u8; 32],
     pub bytes: u64,
     pub transport: [u8; 32],

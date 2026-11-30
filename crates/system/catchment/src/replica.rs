@@ -118,18 +118,10 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         );
         processor.preflight(op).map_err(|e| e.to_string())?;
         let writer = op.header.verifying_key;
-        let tip = self
-            .store
-            .get_latest_entry(&writer, &LOG)
-            .await
-            .map_err(|e| e.to_string())?;
-        let next = tip
-            .as_ref()
-            .map_or(0, |op| u64::from(op.header.seq_num) + 1);
         let prefix = format!("mere.pending/v1/{writer}/");
         let slot = format!("{prefix}{:010}/{}", op.header.seq_num, op.hash);
-        if u64::from(op.header.seq_num) > next {
-            // Never advance this writer's advertised LogSync frontier over a hole.
+        if self.waits_for_predecessor(op).await? {
+            // Never advertise a writer frontier past a hole.
             let bytes =
                 encode_cbor(&stickleback::operation_record(op, true)).map_err(|e| e.to_string())?;
             self.store
@@ -143,49 +135,85 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             .process_with_writes(op, &[WriteOp::Delete { key: slot }])
             .await
             .map_err(|e| e.to_string())?;
-        for slot in self
+        self.drain(&processor, &prefix).await?;
+        Ok(inserted)
+    }
+
+    async fn waits_for_predecessor(&self, op: &DomainOperation) -> Result<bool, String> {
+        let tip = self
             .store
-            .backend()
-            .list(&prefix)
+            .get_latest_entry(&op.header.verifying_key, &LOG)
             .await
-            .map_err(|e| e.to_string())?
-        {
-            let Some(raw) = self
-                .store
-                .backend()
-                .get(&slot)
-                .await
-                .map_err(|e| e.to_string())?
-            else {
+            .map_err(|e| e.to_string())?;
+        let next = tip
+            .as_ref()
+            .map_or(0, |op| u64::from(op.header.seq_num) + 1);
+        Ok(u64::from(op.header.seq_num) > next)
+    }
+
+    async fn drain<F>(
+        &self,
+        processor: &OperationProcessor<B, DomainHeader, Policy<F>>,
+        prefix: &str,
+    ) -> Result<(), String>
+    where
+        F: Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
+    {
+        let backend = self.store.backend();
+        let mut slots = backend.list(prefix).await.map_err(|e| e.to_string())?;
+        slots.sort();
+        for slot in slots {
+            let Some(raw) = backend.get(&slot).await.map_err(|e| e.to_string())? else {
                 continue;
             };
             let record = decode_cbor_strict(raw.as_slice()).map_err(|e| e.to_string())?;
             let stored = stickleback::decode_operation_record(&record)
                 .map_err(|e| e.to_string())?
                 .ok_or("invalid pending domain record")?;
+            if self.waits_for_predecessor(&stored).await? {
+                continue;
+            }
             match processor
                 .process_with_writes(&stored, &[WriteOp::Delete { key: slot.clone() }])
                 .await
             {
                 Ok(_) => {},
                 Err(stickleback::ProcessError::Store(error)) => return Err(error.to_string()),
-                // Keep it available for a later predecessor or readmission.
-                Err(_) => {},
+                Err(stickleback::ProcessError::MissingPredecessor { .. }) => {},
+                Err(reason) => {
+                    // The writer's predecessor is known. A refused sibling or revoked
+                    // writer must never block the next honest writer or a cold restart.
+                    backend
+                        .apply(&[
+                            WriteOp::Put {
+                                key: format!("mere.refused/v1/{}", stored.hash),
+                                value: reason.to_string().into_bytes(),
+                            },
+                            WriteOp::Delete { key: slot },
+                        ])
+                        .await
+                        .map_err(|e| e.to_string())?;
+                },
             }
         }
-        Ok(inserted)
+        Ok(())
     }
 
-    /// Reconsider retained writer gaps after a restart, including a crash
-    /// between committing a predecessor and draining its children.
+    /// Reconsider parked records after a restart, including a crash between
+    /// committing a predecessor and draining its children.
     pub async fn recover(
         &self,
         admits: impl Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
     ) -> Result<(), String> {
-        for op in self.pending_operations().await? {
-            self.accept(&op, &admits).await?;
-        }
-        Ok(())
+        let _guard = self.intake.lock().await;
+        let processor = OperationProcessor::new(
+            self.store.clone(),
+            Policy {
+                topic: self.topic,
+                admits,
+            },
+        );
+        self.drain(&processor, "mere.pending/v1/").await
     }
 
     pub async fn pending_operations(&self) -> Result<Vec<DomainOperation>, String> {

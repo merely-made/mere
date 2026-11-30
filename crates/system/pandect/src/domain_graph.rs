@@ -27,7 +27,15 @@ pub struct GraphLineRecord<D> {
 pub enum GraphLineEvent<D> {
     Mint,
     Fork,
-    Edit { entries: Vec<Attributed<D>> },
+    Edit {
+        entries: Vec<Attributed<D>>,
+    },
+    /// Reconcile named sibling heads. The caller explicitly chooses one
+    /// starting revision and supplies the edits resolving the other heads.
+    Resolve {
+        starting: RevisionId,
+        entries: Vec<Attributed<D>>,
+    },
     Trash,
     Restore,
 }
@@ -70,12 +78,17 @@ impl<G: SessionGraph> DomainGrammar for GraphGrammar<G> {
             (GraphLineEvent::Edit { entries }, [base])
                 if &base.line == line && !base.state.trashed && !entries.is_empty() =>
             {
-                let mut next = base.state.clone();
-                let mut carry = G::carry_from(&next.graph);
-                next.graph
-                    .replay_carried(&mut carry, entries, OnRefusal::Stop)
-                    .map_err(|e| e.to_string())?;
-                next
+                replay(&base.state, entries)?
+            },
+            (GraphLineEvent::Resolve { starting, entries }, bases)
+                if bases.len() >= 2
+                    && bases.iter().all(|b| &b.line == line && !b.state.trashed) =>
+            {
+                let basis = bases
+                    .iter()
+                    .find(|base| &base.id == starting)
+                    .ok_or("resolution must select one of its named revisions")?;
+                replay(&basis.state, entries)?
             },
             (GraphLineEvent::Trash, [base]) if &base.line == line && !base.state.trashed => {
                 GraphLine {
@@ -94,4 +107,16 @@ impl<G: SessionGraph> DomainGrammar for GraphGrammar<G> {
         (self.validate)(&state.graph)?;
         Ok(state)
     }
+}
+
+fn replay<G: SessionGraph>(
+    basis: &GraphLine<G>,
+    entries: &[Attributed<G::Delta>],
+) -> Result<GraphLine<G>, String> {
+    let mut next = basis.clone();
+    let mut carry = G::carry_from(&next.graph);
+    next.graph
+        .replay_carried(&mut carry, entries, OnRefusal::Stop)
+        .map_err(|e| e.to_string())?;
+    Ok(next)
 }
