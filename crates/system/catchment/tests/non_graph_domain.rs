@@ -214,3 +214,65 @@ fn large_values_reopen_through_bounded_custody_calls() {
         assert!(reader.get("archive").await.is_err());
     });
 }
+
+#[test]
+fn vault_binding_survives_reopen_and_neither_key_alone_opens_domain_records() {
+    let root = tempfile::tempdir().unwrap();
+    let domain = DomainId::new("music").unwrap();
+    let vault = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    let key = |secret: &[u8]| -> SharedSealer {
+        Arc::new(sporran::WalletEpochSealer::from_epoch(
+            persona(),
+            sporran::wallet_store::KeyEpochId(vault),
+            secret,
+        ))
+    };
+    block_on(async {
+        let catalog = open_reservoir_backend(root.path(), persona()).unwrap();
+        let mut store = Store::open(catalog.clone(), persona()).await.unwrap();
+        let (record, created) = store
+            .ensure_with_vault(domain.clone(), 1, Some(vault))
+            .await
+            .unwrap();
+        assert!(created);
+        drop(store);
+        let mut reopened = Store::open(catalog, persona()).await.unwrap();
+        assert_eq!(
+            reopened.ensure(domain.clone(), 2).await.unwrap(),
+            (record.clone(), false)
+        );
+        assert!(
+            reopened
+                .ensure_with_vault(domain, 2, Some(other))
+                .await
+                .is_err()
+        );
+        let raw = open_mere_archive_backend(root.path(), persona(), record.id).unwrap();
+        let base = SealedValues::new(raw.clone(), key(b"persona"));
+        let both = base.clone().with_domain_vault(vault, key(b"domain"));
+        both.put("take", b"audio").await.unwrap();
+        assert!(base.get("take").await.is_err());
+        assert!(
+            base.clone()
+                .with_domain_vault(vault, key(b"another"))
+                .get("take")
+                .await
+                .is_err()
+        );
+        assert!(
+            base.with_domain_vault(other, key(b"domain"))
+                .get("take")
+                .await
+                .is_err()
+        );
+        assert!(
+            SealedValues::new(raw, key(b"wrong"))
+                .with_domain_vault(vault, key(b"domain"))
+                .get("take")
+                .await
+                .is_err()
+        );
+        assert_eq!(both.get("take").await.unwrap().unwrap(), b"audio");
+    });
+}

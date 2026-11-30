@@ -78,7 +78,7 @@ fn refusal(message: &str) -> StoreError {
 #[derive(Clone)]
 pub struct SealedValues<B> {
     backend: B,
-    codec: ValueCodec,
+    codec: StoreCodec,
 }
 
 #[derive(Clone)]
@@ -87,21 +87,66 @@ struct ValueCodec {
     chunk_large_values: bool,
 }
 
+#[derive(Clone)]
+struct StoreCodec {
+    persona: ValueCodec,
+    vault: Option<(Uuid, ValueCodec)>,
+}
+
+impl StoreCodec {
+    fn seal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        match &self.vault {
+            None => self.persona.seal(key, bytes),
+            Some((id, vault)) => {
+                let bound = format!("\0mere.domain-vault/v1/{id}/{key}");
+                self.persona.seal(&bound, &vault.seal(&bound, bytes)?)
+            },
+        }
+    }
+
+    fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        match &self.vault {
+            None => self.persona.unseal(key, bytes),
+            Some((id, vault)) => {
+                let bound = format!("\0mere.domain-vault/v1/{id}/{key}");
+                vault.unseal(&bound, &self.persona.unseal(&bound, bytes)?)
+            },
+        }
+    }
+}
+
 impl<B> SealedValues<B> {
     pub fn new(backend: B, sealer: SharedSealer) -> Self {
         Self {
             backend,
-            codec: ValueCodec {
-                sealer,
-                chunk_large_values: false,
+            codec: StoreCodec {
+                persona: ValueCodec {
+                    sealer,
+                    chunk_large_values: false,
+                },
+                vault: None,
             },
         }
+    }
+
+    /// Add the independently released key chosen when this domain was created.
+    /// The persona's outer envelope binds both the vault id and the slot.
+    /// A reader with only the persona key cannot read this as an ordinary value.
+    pub fn with_domain_vault(mut self, id: Uuid, sealer: SharedSealer) -> Self {
+        self.codec.vault = Some((
+            id,
+            ValueCodec {
+                sealer,
+                chunk_large_values: true,
+            },
+        ));
+        self.with_chunking()
     }
 
     /// Use bounded custody requests for large values. Small values keep the
     /// existing envelope, including when reopened by another implementation.
     pub fn with_chunking(mut self) -> Self {
-        self.codec.chunk_large_values = true;
+        self.codec.persona.chunk_large_values = true;
         self
     }
 }
@@ -214,7 +259,7 @@ impl ValueCodec {
     }
 }
 
-impl ValueCodec {
+impl StoreCodec {
     fn seal_ops(&self, ops: &[WriteOp]) -> Result<Vec<WriteOp>, StoreError> {
         ops.iter()
             .map(|op| match op {
@@ -230,7 +275,7 @@ impl ValueCodec {
 
 struct SealedReader<'a> {
     inner: &'a dyn TransactionReader,
-    codec: &'a ValueCodec,
+    codec: &'a StoreCodec,
     failure: RefCell<Option<StoreError>>,
 }
 

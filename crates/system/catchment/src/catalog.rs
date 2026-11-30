@@ -119,6 +119,9 @@ pub struct MereRecord {
     pub persona: PersonaId,
     pub domain: DomainId,
     pub created_at_ms: u64,
+    /// An independent vault required in addition to persona custody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<Uuid>,
 }
 
 /// Why the reservoir refused.
@@ -126,6 +129,8 @@ pub struct MereRecord {
 pub enum ReservoirError {
     /// A domain identifier broke the naming rule.
     InvalidDomain(String),
+    /// Rebinding existing records requires a verified re-encryption.
+    VaultMismatch(DomainId),
     /// The stored index belongs to another persona.
     PersonaMismatch {
         expected: PersonaId,
@@ -147,6 +152,9 @@ impl fmt::Display for ReservoirError {
                 f,
                 "invalid data domain {id:?}: use 1-64 lowercase letters or digits, with '-' or '.' between them"
             ),
+            Self::VaultMismatch(domain) => {
+                write!(f, "domain {domain} has a different vault binding")
+            },
             Self::PersonaMismatch { expected, found } => write!(
                 f,
                 "reservoir belongs to persona {}, not {}",
