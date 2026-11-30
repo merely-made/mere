@@ -201,7 +201,9 @@ P1b removed the hard-coded list from `serve`: reserved domains
 (`divination`) are refused with the typed `domain-not-registered` error when
 not registered, and any other unregistered domain is still served under
 generic graph authority (`Unregistered::ServeGeneric`). Left: flip to
-`Unregistered::Refuse` once the applications register. The three
+`Unregistered::Refuse` once the applications register. On 2026-11-30 Mark confirmed
+that existing unregistered routes, including browsing and notes, stay available until
+their validators ship. The three
 `"divination" | "personal-facts"` name checks (projection actions,
 node-targeted writes, notes) were replaced on 2026-11-07 by
 `MereShared::domain_bound`, true for any mere under product authority, with
@@ -219,12 +221,17 @@ unregistered product domains.
 
 ### M3. Meres sealed at rest
 
-The reservoir store (`crates/system/pandect/src/reservoir.rs`) and the
-per-mere stores carry no sealing today. Woodshed's sessions and Knot's vault
-are sealed now; moving them in unsealed would downgrade them. Per D6,
-seal every mere under the persona's key released by custody (Dramatis's
-`castellan-client` already seals retained payload bytes), with an optional
-second, domain-level key that each domain may choose.
+The resident seals the reservoir catalog and per-mere storage through the
+persona custodian. Existing plaintext Graphshell reservoirs migrate in place
+with recovery after interruption. Mark chose preservation on 2026-11-30.
+This migration and the eventual fresh Cleromancy causal log (contract C1)
+are independent operations.
+
+A registered domain may bind an independent vault identity when it is first
+enrolled. `reservoir.domain_vaults` maps the domain to a custodian client
+file on this device. On 2026-11-30 Mark ruled that each device must unlock
+its own vault. Pairing carries ciphertext only. A missing or locked domain
+custodian makes the protected material unavailable on that device.
 - Done when: a mere's durable files are unreadable without the persona's
   released key; a domain that chose its own key also needs that key; and a
   locked vault refuses reads and writes as Woodshed's `Custodied` backend does
@@ -235,10 +242,22 @@ second, domain-level key that each domain may choose.
 
 D2 makes this a requirement, not a nicety. It is listed in the reservoir plan
 as "Sync, branch and merge of meres across the identity's devices, which rides
-Stickleback personal sync and codicil lineage (tracked, not scheduled)". The
-resident's personal sync knows only `mere.graphshell/personal-graph/v1`
-(`graphshell/host/ports/mere-resident/src/personal_sync.rs`), and the expanded personal-sync
-reopen test hang is still open.
+Stickleback personal sync and codicil lineage (tracked, not scheduled)". When this plan opened,
+personal sync served only `mere.graphshell/personal-graph/v1` and its expanded reopen
+test hung. The local personal-sync reopen regression now passes. The D1 and D2 real-machine receipts remain open.
+The resident's daemon and embedded owner can serve a registered graph from a
+fresh signed log on its usual `mere/<domain>` route. A product declares this storage in its domain registration with
+`with_causal_history()`. A device owner may also select the first cutover through
+`reservoir.causal_domains`. The presence of the
+causal store keeps the route on that authority on restart. It must have the
+installed validator and its configured personal sync host. Prior linear
+journals stay on disk. Each operation carries its writer attestation, causal
+parents and explicit graph bases. The installed Dramatis custodian grants attest
+and sign for `mere/domain-writer/v1/` under protected consent. Writers keep their
+derived signing keys in custody. The sessions projection exposes concurrent
+heads, pending history and rejected edits. This initial route covers the
+session and graph operations needed to exercise M4. Cleromancy's complete
+session, view and archive vocabulary is a separate cutover requirement.
 - Done when: an edit to a registered domain on one paired device appears on a
   second, concurrent edits from both merge or surface as a branch, and the
   reopen hang is resolved.
@@ -248,6 +267,13 @@ reopen test hang is still open.
 
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
+The explicit route exposes `djinn.mere/v1/media`. A recording application
+streams parts, finishes the upload, and writes its returned reference in a
+validated graph edit. Opening a reference checks the mere and fetches the
+ciphertext from its paired origin. The reference authenticates both the wire
+and clear sizes and digests. The resident's `content.domain_cache_bytes`
+bounds fetched ciphertext across domains (256 MiB by default). Zero allows
+an uncached open. Eviction does not release the origin's durable lease.
 - Done when: a take or enclosure recorded on one device opens on another
   after a fetch, and evicting it locally loses nothing.
 - Needs: M4.
@@ -334,10 +360,11 @@ its data reaches a second device.
 
   Authorization and vault unlock are separate checks. The reservoir can
   honor a valid grant through its admitted route when custody permits it
-  to open the data. The key stays in custody. Giving another device an
-  independently unlockable offline copy requires a separate decision
-  about key distribution and revocation. The grant format and enforcement
-  design remain open.
+  to open the data. On 2026-11-30 Mark chose independent unlock on each
+  device. Pairing transfers ciphertext only. Each device must separately
+  enroll custody of the same vault identity before it can open its offline
+  copy. The recovery ceremony, revocation of enrolled devices and the
+  delegated grant format remain open.
 
   **No domain has chosen one yet (Mark, 2026-11-05):** "this is less of a
   thing to decide now and an opt in feature to create". The optional vault
@@ -377,3 +404,12 @@ its data reaches a second device.
   Mark ruled C6 to C8: receiver checks read only the log; arrangements
   follow and attention stays; a codicil is a snapshot blob plus an
   operation.
+- 2026-11-30: M3's native store and interrupted-migration tests passed.
+  The M4 and M5 integration test paired two loopback residents with separate
+  stores and local vault locks. A locked receiver synchronized ciphertext.
+  After unlock it opened a 600,000-byte take, evicted it, waited for physical
+  collection and fetched it again. Concurrent signed edits produced two heads
+  on both residents, followed by the same explicit resolution. After reopening
+  through the app route, a second streamed take appeared in the other graph
+  and opened by reference. Both devices reconstructed identical graph material.
+  The two-machine fleet run and the full Cleromancy vocabulary cutover remain open.
