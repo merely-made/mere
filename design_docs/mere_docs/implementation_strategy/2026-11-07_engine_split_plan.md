@@ -825,26 +825,41 @@ the scry and weld demo crates folded, the three `keyutils.rs` copies deduplicate
 
 ### P8. Cutover and the engine-to-workspace contract
 
-Turnstone and Knot cut over from `mere.git` workspace and reading pins to Graphshell and
-Inker sources, old revisions kept available. Then, with the pieces in their homes, settle the
-engine-to-workspace contract Mark deferred (D4): how a host binds a view to an exact dataset
-revision and what crosses at frame rate.
-- Done when: neither product pins `mere.git` for anything but the engine; the contract is a
-  dated design document with its own rulings; the three probes from the second layout (a
+Turnstone and Knot take current Mere workspace crates from `mere.git` and moved graph/session
+crates from Graphshell, Inker or Seiche at their owners' current revisions; neither product keeps a
+reading pin to the old Mere home of a moved crate (D145). Then settle the engine-to-workspace
+contract Mark deferred (D4): how a host binds a view to an exact dataset revision and what crosses
+at frame rate.
+- Done when: neither product pins `mere.git` for anything outside the Mere workspace under D145;
+  the contract is a dated design document with its own rulings; the three probes from the second layout (a
   headless assertion edit and reopen, a host view bound to that revision, an arrangement edit
   leaving every Resource-stratum quad unchanged, D147) pass as tests; then the kernel's surface half
   moves to Graphshell (D146).
 - Needs: P1 to P5.
 - Readings and rulings, 2026-11-13 to 2026-11-15: "the engine" is Mere's workspace, so products may take its crates
-  from mere.git (D145), which Turnstone and Knot already do; the contract's revision is session and journal cursor
-  locally and the journal-prefix digest wherever it crosses (D148), and the engine sends a host a snapshot keyframe
-  then touched-source deltas (D149); the groundwork for pinned views, edits at 100k and publication landed under
-  D161 to D178 (Progress). What remains: the contract document, the three probes, then the kernel's surface half.
-- Host side, 2026-11-19: Graphshell's half of the binding has a plan of its own,
+  from mere.git (D145); the contract's revision is session and journal cursor locally and the journal-prefix digest
+  wherever it crosses (D148), and the engine sends a host a snapshot keyframe then touched-source deltas (D149).
+  The groundwork for pinned views, edits at 100k and publication landed under D161 to D178 (Progress).
+- Current source review, 2026-11-29: Turnstone and Knot's published manifests name Mere workspace crates and take the
+  moved graph/session crates from Graphshell; their ignored or absent lockfiles are not published pins (D139, D145).
+  The dated contract is in `design_docs/mere_docs/technical_architecture/2026-11-16_engine_workspace_contract.md`.
+  D207 to D224 settle and implement the projection envelope, CDDL schema, keyframe/diff vectors and checks. Graphshell
+  contains the pinned-scene, stale-intent and full Resource-quad arrangement probes in its production host crate's
+  tests. Lane 4 moved the kernel's graph and session surfaces to `incipit-graph` and `incipit-session`; Mere deleted
+  `graph-kernel` and pandect's kernel copies. Current published-main probes pass: Mere 6024707fb (2/2 reopen tests),
+  Graphshell 8cfdeef9 (3 pinned-view, 1 stale-intent, 1 full Resource-quad test, and 5 envelope/schema/vector tests).
+  Lock copies, exact test names and source SHAs are in `Code/testing/engine-split/p8_closeout/report.md`.
+- Host side, 2026-11-19 onward: Graphshell's half of the binding has a plan of its own,
   `graphshell/design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md`. It cites the
   contract and carries the host's done-conditions: a scene stamped with the engine's identity, an intent from a
-  superseded view refused, and a missed delta recovered by resume or a fresh keyframe (D181). The contract and its
-  rulings stay here; the binding's shape is still this phase's open lane.
+  superseded view refused, and a missed delta recovered by resume or a fresh keyframe (D181). The current host source
+  implements the `PinnedView` binding and stale-intent check, with E1 to E4 and P8 tests beside `MereHost`; the
+  envelope schema and vectors are checked in. D206 removes retained-delta serving until placement keeps edits local,
+  so a gap receives a fresh keyframe. No product currently calls `show_pinned`; user-facing historical-view selection
+  is outside P8's host-binding done-condition.
+- P8 closed, 2026-11-29: the published consumer manifests, dated contract, three probes, envelope/schema/vectors, and
+  D146 kernel move meet this phase's done-condition. The absent product caller for `show_pinned` remains a separate
+  historical-view product integration task.
 
 #### Link-cloud consumer
 
@@ -4421,4 +4436,7 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   unyanked. L7 (D215) is next.
 - 2026-11-28: L7 (D215) landed in two lanes: the predicate enums gave way to the core pack (Mere b6b4a30d9) and personal
   facts became statements under a dramatis pack (Mere 5f6a522d3, Graphshell 63e28d16); the declared-lens plan's
-  Progress has the counts. P8's contract document, its three probes and the kernel's surface half remain.
+  Progress has the counts. Lane 4 also moved the kernel graph and session surfaces into Graphshell and removed
+  `graph-kernel` from Mere (D269, D274).
+- 2026-11-29: P8 closed after current-origin reconciliation and test reruns; see the P8 current-source review and
+  compact receipt at `Code/testing/engine-split/p8_closeout/report.md`.
