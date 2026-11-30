@@ -109,3 +109,7 @@ workspace = true
 # its `--query` option needs the `query` feature (D141 F11, engine split P6 L1).
 [[example]]
 name = "inspect"
+
+[[example]]
+name = "p6_derived_storage"
+required-features = ["query"]

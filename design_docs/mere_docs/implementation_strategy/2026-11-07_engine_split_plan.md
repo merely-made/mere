@@ -785,6 +785,10 @@ shape violation, reopen the same revision with the same results.
   report and a typed summary whose focus node and path let the host look up evidence. Focused tests
   cover graph isolation, the history view, and a SPARQL constraint reading the same scope. The
   conformance suites still need ledger results.
+- Derived-facts storage ruled 2026-11-29 (D275). Mark chose one quad index with independent
+  asserted and derived markers after the [100k-node benchmark](../../../support/receipts/p6-derived-storage-20261129.md).
+  The combined read yields each quad once. Asserted-only reads and exports exclude derived-only
+  rows. The derived-facts implementation and its production qualification remain part of P6.
 
 ### P7. The experience vocabulary as the first external pack
 
@@ -2765,7 +2769,7 @@ reads evidence from the same journal cursor. The capture's custody remains the c
   asserted data and needs no Eidetic change; and one index with a derived marker, which needs a third
   `View` or a meta bit in chartulary so exports and asserted-only reads can leave derived rows out.
   If the one-index design wins, it goes to Mark as a fork, since it touches quad-index D5 and
-  lessons D25. P6 closes without
+  lessons D25. D275 resolves that fork. P6 closes without
   did:webvh, whose row reads "waiting on D19" (F-M6). The pack-rule language is SPARQL 1.2 RL, per
   lessons D26 ("labeled as a draft"); `sh:SPARQLRule` and the SHACL 1.2 inference rules lower into
   it, so D142's one rule mechanism holds; its rows are `sparql12-rl` (pack rules, scored against the
@@ -3307,6 +3311,19 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
 - **D274. Lane 4b's smaller forks take the recommendations (Mark, 2026-11-27):** Under Mark's "i'll accept the recommendations unless there are significant forks". (1) The shared Surface is a new unpublished crate, `mere-test-surface` at `crates/graph/test-surface` (`publish = false`, dev-dependency only), because mere-facts depends only on `mere` and the crate, depending on no pandect, serves pandect's lib tests without duplicating its types; pandect's publication and codicil hooks and the sync fold stay in `pandect/tests/support`. (2) Four tests move to Graphshell, not onto the Surface, because what they test is Graphshell's now: `transact_live_refuses_a_change_whole`, `the_replay_check_compares_equal_across_a_second_tick`, `p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores` (a unit test in incipit-session's `src`, so `retract_legacy` stays private) and `a_product_codicil_written_before_the_change_re_encodes_unchanged` (its fixture holds a kernel snapshot). (3) The Surface grows only as far as the ported tests need: a projected quad per surface, statement handles across resource pairs and surface facets, D251's attribution carry, pending links as held state, copied-from derivations, recorded surface facets, a retired edit with no live form, snapshot record checks, and a statement API for every relation family. (4) Kernel-specific halves of ported tests are dropped by name in the test map, the generic halves kept; with no receipt constructor after D269, the receipt collision check has no Mere test, and incipit-session's frozen receipts cover receipt reading. (5) The lane's `prettyplease@0.2.37` skip in Graphshell's `deny.toml` is not taken: bindgen 0.73.2 accepts prettyplease 0.3, so a fresh resolve holds one version and bans pass on main's `deny.toml`; the duplicate was a stale resolve (D137). Outcome: applies D137, D269, D272.
 
   Links: area The stack · draws on engine-split D137, engine-split D269, engine-split D272 · plans engine-split P8 · summary The shared test graph is the unpublished mere-test-surface crate, four tests follow their code to Graphshell, and the stale prettyplease skip is dropped.
+
+- **D275. One quad index records asserted and derived membership (Mark, 2026-11-29):**
+  “Use one index with asserted and derived markers.” The [F-M4 receipt](../../../support/receipts/p6-derived-storage-20261129.md)
+  records the Cargo-built 100k-node benchmark and its withdrawal and duplicate controls. The
+  one-index arm had lower two-hop and full-scan medians at both derivation densities on the loaded
+  host. The full-scan advantage repeated on the second optimized build. A quad can have both
+  markers and appears once in the combined read. Withdrawing its last rule support clears its
+  derived membership. The asserted marker controls asserted-only reads and exports. Derived facts
+  keep their local, rebuildable status under lessons D25. The production implementation still has
+  to carry these semantics through the indexed views and data export. Outcome: resolves D143 F-M4
+  and extends quad-index D5.
+
+  Links: area The stack · draws on engine-split D143, quad-index D5, quad-index D6, linked-data-platform-lessons D25 · plans engine-split P6 · summary One quad index carries independent asserted and derived markers, and the combined read yields each quad once.
 
 ## Open questions
 

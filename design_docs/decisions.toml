@@ -3045,6 +3045,14 @@ summary = "The shared test graph is the unpublished mere-test-surface crate, fou
 draws_on = ["engine-split D137", "engine-split D269", "engine-split D272"]
 plans = ["engine-split"]
 
+[decisions."engine-split D275"]
+title = "One quad index records asserted and derived membership (Mark, 2026-11-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
+area = "The stack"
+summary = "One quad index carries independent asserted and derived markers, and the combined read yields each quad once."
+draws_on = ["engine-split D143", "linked-data-platform-lessons D25", "quad-index D5", "quad-index D6"]
+plans = ["engine-split"]
+
 [decisions."house-style D1"]
 title = "Abstraction timing (Mark, 2026-10-30)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
