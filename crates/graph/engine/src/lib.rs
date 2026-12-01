@@ -63,6 +63,10 @@ pub mod dataset;
 /// Formats stage: Turtle-family and JSON-LD parsers and serializers.
 pub mod formats;
 
+/// Offline identity resolution and optional Data Integrity proof verification.
+#[cfg(feature = "identity")]
+pub mod identity;
+
 /// Profile stage: standard-vocabulary alignment.
 pub mod profile;
 

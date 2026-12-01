@@ -3,7 +3,7 @@
 **Date**: 2026-11-12
 **Status**: plan, 2026-11-12; L0 done the same day: Mark ruled M1 to M9, each on its
 recommendation (D1 to D9), and the first reader's R1 to R9 and the conflict readings stand as
-argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. The first-party RDFS and OWL 2 RL packs and SHACL-rule lowering remain open.
+argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. A lens can also select the first-party RDFS pack. The OWL 2 RL pack and SHACL-rule lowering remain open.
 **For**: the plan the [linked-data platform lessons brief](../research/2026-11-06_linked_data_platform_lessons_brief.md)
 owes. Its Open says of D2: "What remains is the stance doc rewrite ('closed lens' to 'declared
 lenses') and a declared-lens plan to carry the work. Neither is written yet." The
@@ -473,6 +473,11 @@ dated language revision, text and digest. Admission checks the digest, the rule 
 selected pack pin. The evaluator materializes the held default graph with grounded supporting
 quads. All [292 admission cases](../../../support/receipts/sparql-rl-admission-20261201.md) and
 [75 evaluation cases](../../../support/receipts/p6-sparql-rl-evaluation-20261201.md) passed.
+
+Setting `entail.rdfs` selects the embedded RDFS 0.1.0 pack and records its exact pin.
+The evaluator applies its 17 named rules and 45 axioms to the held default graph.
+The W3C RDF 1.1 manifest supplied seven positive and five negative graph-entailment
+cases in this profile. All twelve passed. [Profile and exclusions](../../../support/receipts/p6-rdfs-pack-20261201.md)
 
 - Needs: L2; M7, M9; P6's RDFC, SHACL and derive lanes (P6 assessment §5, L2, L4 and L5).
 - Done when:

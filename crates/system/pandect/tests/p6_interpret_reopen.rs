@@ -112,6 +112,92 @@ fn mixed_pack_refuses_a_rule_budget_below_its_declared_count() {
     ));
 }
 
+#[cfg(feature = "rule-replay")]
+#[test]
+fn reopened_rdfs_lens_validates_each_cursor_with_its_own_schema() {
+    use mere::profile::rdfs::RDFS_RULE_SET;
+
+    // Keep the shape from the ordinary local pack, and select RDFS in place of
+    // its authored rule. The shape targets the superproperty of the held link.
+    let mut header = PackHeader::from_canonical(&local_pack()).unwrap();
+    let mut lens = LensBody {
+        shapes: vec![SHAPES.into()],
+        ..LensBody::default()
+    };
+    lens.entail.rdfs = true;
+    header.kind.retain(|kind| *kind != PackKind::Rules);
+    header.body.remove(&PackKind::Rules);
+    header.body.insert(PackKind::Lens, lens.to_value().unwrap());
+    let bytes = header.to_canonical().unwrap();
+
+    pollster::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let sessions =
+            MereSessions::<_, Surface>::new_with(DirectoryBackend::open(root.path()).unwrap());
+        let author = Author::person("schema editor");
+        let id = sessions
+            .mint(author.clone(), None)
+            .await
+            .unwrap()
+            .session_id;
+        let mut session = sessions.open_with(id).await.unwrap();
+        let [page, source, sub, sup] = [1, 2, 3, 4].map(Uuid::from_u128);
+        let (schema, _) = session
+            .edit_now(author.clone(), |graph| {
+                graph.show(page, PAGE);
+                graph.show(source, SOURCE);
+                graph.show(sub, "urn:p6:mentions");
+                graph.show(sup, "urn:p6:derivedFrom");
+                graph.assert(page, source, "urn:p6:mentions");
+                graph.assert(
+                    sub,
+                    sup,
+                    "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
+                )
+            })
+            .unwrap();
+        let with_schema = session.journal().live_cursor();
+        session
+            .edit_now(author, |graph| {
+                assert!(graph.withdraw(sub, sup, &schema, 1))
+            })
+            .unwrap();
+        let withdrawn = session.journal().live_cursor();
+        assert_ne!(with_schema, withdrawn);
+        session.flush(UNIX_EPOCH).await.unwrap();
+        drop(session);
+        drop(sessions);
+
+        let sessions =
+            MereSessions::<_, Surface>::new_with(DirectoryBackend::open(root.path()).unwrap());
+        let session = sessions.open_with(id).await.unwrap();
+        let selected = RuleShapeProfile::load_local(&bytes, &Limits::default()).unwrap();
+        let [active] = selected.rules.as_slice() else {
+            panic!("expected only the RDFS pack")
+        };
+        assert_eq!(active.iri, RDFS_RULE_SET);
+        for (cursor, findings) in [(with_schema, 1), (withdrawn, 0)] {
+            let pin = session.pin(cursor).unwrap();
+            let (key, dataset) = session
+                .materialize_pin_rules(&pin, &active.set, &rules::EvalOptions::default())
+                .await
+                .unwrap();
+            let read = IndexedRead::with_derived(Arc::new(dataset), &key).unwrap();
+            let shape = selected.shapes.shape(SHAPES).unwrap();
+            let report = validate_read(read, GraphSelector::Default, shape.graph()).unwrap();
+            assert_eq!(report.findings.len(), findings);
+            assert_eq!(report.conforms, findings == 0);
+            if let Some(finding) = report.findings.first() {
+                assert_eq!(finding.focus_node, NamedNode::new(PAGE).unwrap().into());
+                assert_eq!(
+                    finding.path.as_ref().unwrap().predicate().unwrap().as_str(),
+                    "urn:p6:title"
+                );
+            }
+        }
+    });
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Observed {
     selection: Vec<u8>,

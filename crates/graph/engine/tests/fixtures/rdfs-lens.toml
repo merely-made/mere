@@ -1,0 +1,8 @@
+id = "urn:mere:test:rdfs-lens"
+version = "1.0.0"
+kind = ["lens"]
+licence = "CC0-1.0"
+
+[lens.entail]
+rdfs = true
+owl2-rl = false

@@ -21,6 +21,8 @@ pub mod load;
 pub mod local;
 /// Strict decoding and declare-and-verify.
 pub mod pack;
+/// The first-party RDFS rule set selected by a lens.
+pub mod rdfs;
 /// Requirements to pins.
 pub mod resolve;
 /// Standard-vocabulary alignment for Mere's recognized relations: the 3-category

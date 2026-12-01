@@ -29,8 +29,17 @@ bundled-contexts = []
 # parity oracle for the indexed dataset.
 # Preserve directional JSON-LD terms previously enabled through Oxigraph.
 query = ["dep:spareval", "dep:spargebra", "dep:oxsdatatypes", "oxjsonld/rdf-12"]
+# Offline DID and WebID resolution over documents supplied by the host.
+identity = ["dep:insigne"]
+# Verify an RDF-canonicalized Ed25519 proof against an authorized method.
+data-integrity = ["identity", "dep:ed25519-dalek", "dep:sha2", "dep:bs58", "dep:oxsdatatypes"]
 
 [dependencies]
+insigne = { workspace = true, optional = true }
+ed25519-dalek = { version = "3", default-features = false, optional = true }
+sha2 = { version = "0.11", default-features = false, optional = true }
+bs58 = { version = "0.5", default-features = false, optional = true }
+oxsdatatypes = { version = "0.2", optional = true }
 serde.workspace = true
 # Captured facets are decimal JSON and must replay to the same floating-point bits.
 serde_json = { workspace = true, features = ["float_roundtrip"] }

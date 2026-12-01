@@ -21,6 +21,7 @@ use eidetic::schema::TrustEnvelope;
 use super::lens::AdmittedAs;
 use super::load::{Limits, LoadRefusal};
 use super::pack::{DecodedPack, decode};
+use super::rdfs::{RDFS_PACK, RDFS_PACK_ID};
 
 /// A pack the caller offers: its canonical bytes, its signatures and where it came from.
 #[derive(Clone, Debug)]
@@ -121,6 +122,7 @@ pub(crate) fn resolve(
     let Some(body) = &lens_pack.lens else {
         return Err(LoadRefusal::NotALens { pack: lens_id });
     };
+    let entail_rdfs = body.entail.rdfs;
     let mut queue: VecDeque<(String, Requirement)> = body
         .select
         .iter()
@@ -132,6 +134,14 @@ pub(crate) fn resolve(
             (lens_id.clone(), req)
         })
         .collect();
+    if entail_rdfs {
+        let (pack, offer) = r
+            .decoded(RDFS_PACK_ID)?
+            .pop()
+            .expect("the embedded RDFS offer");
+        let id = r.choose(pack, &offer)?;
+        r.edges.entry(lens_id.clone()).or_default().insert(id);
+    }
     let mut expanded = BTreeSet::new();
     let mut pending: Vec<String> = r.chosen.keys().cloned().collect();
     loop {
@@ -239,8 +249,16 @@ impl Resolver<'_> {
 
     /// Every offer of `id`, strictly decoded; an offer of another id is refused.
     fn decoded(&self, id: &str) -> Result<Vec<(DecodedPack, Offered)>, LoadRefusal> {
-        self.source
-            .offer(id)
+        let offers = if id == RDFS_PACK_ID {
+            vec![Offered {
+                canonical: RDFS_PACK.to_vec(),
+                envelope: TrustEnvelope::self_asserted(),
+                origin: Origin::Local,
+            }]
+        } else {
+            self.source.offer(id)
+        };
+        offers
             .into_iter()
             .map(|offer| {
                 let pack = decode(id, &offer.canonical, self.limits)?;
