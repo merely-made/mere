@@ -35,12 +35,16 @@
 //! slot keys and schema strings keep their `pandect` names, because they are
 //! data on disk.
 
+#[cfg(feature = "replication")]
+pub mod replica;
 pub mod ids;
 pub use ids::{GraphId, SessionId};
 
 // The reservoir service proper, behind `store`; the default is the ids alone.
 #[cfg(feature = "store")]
 pub mod catalog;
+#[cfg(feature = "store")]
+pub mod custody;
 #[cfg(feature = "store")]
 pub mod paths;
 #[cfg(feature = "store")]
@@ -58,9 +62,11 @@ pub mod store;
 
 #[cfg(feature = "store")]
 pub use catalog::{
-    DomainId, MERE_RECORD_SCHEMA, MereId, MereRecord, RESERVOIR_INDEX_SCHEMA, RESERVOIR_INDEX_SLOT,
+    DomainId, MERE_RECORD_SCHEMA, MereBlobRef, MereId, MereRecord, RESERVOIR_INDEX_SCHEMA, RESERVOIR_INDEX_SLOT,
     ReservoirError,
 };
+#[cfg(feature = "store")]
+pub use custody::{Custodied, StoreCustody};
 #[cfg(feature = "store")]
 pub use paths::{MERES_DIR, RESERVOIR_DB_FILENAME, RESERVOIR_DIR, mere_dir, reservoir_dir};
 #[cfg(all(feature = "store", not(target_arch = "wasm32")))]

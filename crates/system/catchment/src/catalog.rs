@@ -90,6 +90,20 @@ impl fmt::Display for DomainId {
 #[serde(transparent)]
 pub struct MereId(pub Uuid);
 
+/// A reference to an immutable body in one mere. The content address names the
+/// clear body inside the domain; the transport address names its sealed bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MereBlobRef {
+    pub mere: MereId,
+    /// Paired node retaining the original ciphertext, carried inside the signed record.
+    pub origin_device: [u8; 32],
+    pub content: [u8; 32],
+    pub bytes: u64,
+    pub transport: [u8; 32],
+    pub sealed_bytes: u64,
+}
+
 impl MereId {
     /// The id of `domain`'s mere in `persona`'s reservoir.
     pub fn derive(persona: PersonaId, domain: &DomainId) -> Self {
@@ -119,6 +133,9 @@ pub struct MereRecord {
     pub persona: PersonaId,
     pub domain: DomainId,
     pub created_at_ms: u64,
+    /// An independent vault required in addition to persona custody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<Uuid>,
 }
 
 /// Why the reservoir refused.
@@ -126,6 +143,8 @@ pub struct MereRecord {
 pub enum ReservoirError {
     /// A domain identifier broke the naming rule.
     InvalidDomain(String),
+    /// Rebinding existing records requires a verified re-encryption.
+    VaultMismatch(DomainId),
     /// The stored index belongs to another persona.
     PersonaMismatch {
         expected: PersonaId,
@@ -147,6 +166,9 @@ impl fmt::Display for ReservoirError {
                 f,
                 "invalid data domain {id:?}: use 1-64 lowercase letters or digits, with '-' or '.' between them"
             ),
+            Self::VaultMismatch(domain) => {
+                write!(f, "domain {domain} has a different vault binding")
+            },
             Self::PersonaMismatch { expected, found } => write!(
                 f,
                 "reservoir belongs to persona {}, not {}",

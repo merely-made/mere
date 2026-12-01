@@ -93,6 +93,8 @@ pub mod stored_theme;
 // The personal graph's device synchronization over Stickleback and p2panda
 // (engine split D69, from the reference app, as it was).
 #[cfg(all(feature = "personal-sync", not(target_arch = "wasm32")))]
+pub mod domain_graph;
+#[cfg(all(feature = "personal-sync", not(target_arch = "wasm32")))]
 pub mod personal_sync;
 // The graph-selection codicil and its checked decode, and the records a
 // transfer writes (engine split D70, from the reference app). Ungated: the

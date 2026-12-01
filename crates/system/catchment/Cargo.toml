@@ -30,7 +30,14 @@ store = [
     "uuid/v5",
 ]
 
+replication = ["store", "dep:stickleback", "dep:p2panda-core", "dep:p2panda-store", "dep:insigne", "dep:tokio"]
+
 [dependencies]
+tokio = { version = "1", optional = true, features = ["sync"] }
+stickleback = { workspace = true, optional = true }
+insigne = { workspace = true, optional = true, features = ["verify"] }
+p2panda-core = { package = "p2mere-core", version = "0.12.1", optional = true }
+p2panda-store = { package = "p2mere-store", version = "0.12.1", optional = true, default-features = false }
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 async-trait = { version = "0.1", optional = true }

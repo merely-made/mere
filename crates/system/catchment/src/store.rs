@@ -137,7 +137,21 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         domain: DomainId,
         created_at_ms: u64,
     ) -> Result<(MereRecord, bool), ReservoirError> {
+        self.ensure_with_vault(domain, created_at_ms, None).await
+    }
+
+    /// Enroll a domain at creation or reopen a domain already bound to that vault.
+    /// An ordinary ensure can discover a protected mere, but cannot clear its binding.
+    pub async fn ensure_with_vault(
+        &mut self,
+        domain: DomainId,
+        created_at_ms: u64,
+        vault: Option<uuid::Uuid>,
+    ) -> Result<(MereRecord, bool), ReservoirError> {
         if let Some(existing) = self.index.meres.get(&domain) {
+            if vault.is_some() && vault != existing.vault {
+                return Err(ReservoirError::VaultMismatch(domain));
+            }
             return Ok((existing.clone(), false));
         }
         let record = MereRecord {
@@ -146,6 +160,7 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
             persona: self.index.persona,
             domain: domain.clone(),
             created_at_ms,
+            vault,
         };
         self.index.meres.insert(domain.clone(), record.clone());
         if let Err(error) = self.slots.save(RESERVOIR_INDEX_SLOT, &self.index).await {
