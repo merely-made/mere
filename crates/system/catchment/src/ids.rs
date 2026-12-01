@@ -82,6 +82,25 @@ impl Default for SessionId {
     }
 }
 
+/// A mere's id: derived from its persona and domain, never chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MereId(pub uuid::Uuid);
+
+/// A reference to an immutable body in one mere. The content address names the
+/// clear body inside the domain; the transport address names its sealed bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MereBlobRef {
+    pub mere: MereId,
+    /// Paired node retaining the original ciphertext, carried inside the signed record.
+    pub origin_device: [u8; 32],
+    pub content: [u8; 32],
+    pub bytes: u64,
+    pub transport: [u8; 32],
+    pub sealed_bytes: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
