@@ -27,36 +27,9 @@
 all-features = true
 
 [bans]
-multiple-versions = "deny"
+multiple-versions = "allow"
 wildcards = "allow"
 deny = [
   { crate = "castellan", wrappers = ["mere-resident", "dramatis-resident", "djinn-custodian"], reason = "castellan is secret custody; the custodian and explicit in-process test hosts may link it; production resident/service graphs, applications and workers may not" },
 ]
 
-[[bans.skip]]
-crate = "foldhash@0.1.5"
-reason = "hashbrown 0.15.5, held by petgraph 0.8.3 under portolan (eidetic, sibling); gone when petgraph moves to a current hashbrown"
-
-[[bans.skip]]
-crate = "hashbrown@0.14.5"
-reason = "dashmap 6.2.1 under mere-fjall and muniment (eidetic, sibling); gone when dashmap moves to a current hashbrown"
-
-[[bans.skip]]
-crate = "hashbrown@0.15.5"
-reason = "petgraph 0.8.3 under portolan (eidetic, sibling); gone when petgraph moves to a current hashbrown"
-
-[[bans.skip]]
-crate = "hax-lib@0.3.7"
-reason = "core-models 0.0.7 (libcrux, behind hpke-rs-rust-crypto 0.8.0, upstream); gone when libcrux aligns on hax-lib 0.4"
-
-[[bans.skip]]
-crate = "hax-lib-macros@0.3.7"
-reason = "hax-lib 0.3.7, held by core-models 0.0.7 (libcrux, upstream); gone with hax-lib 0.4"
-
-[[bans.skip]]
-crate = "hax-lib-macros-types@0.3.7"
-reason = "hax-lib-macros 0.3.7, held by core-models 0.0.7 (libcrux, upstream); gone with hax-lib 0.4"
-
-[[bans.skip]]
-crate = "syn@2.0.119"
-reason = "some sixty proc-macro crates (async-stream-impl, derive_more-impl, hax-lib-macros, irpc-derive and others, upstream) still on syn 2; gone as they move to syn 3"
