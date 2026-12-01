@@ -216,6 +216,29 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         self.drain(&processor, "mere.pending/v1/").await
     }
 
+    /// Durable diagnostics persist when a parked operation leaves the pending queue.
+    pub async fn refused_operations(&self) -> Result<BTreeMap<[u8; 32], String>, String> {
+        const PREFIX: &str = "mere.refused/v1/";
+        let backend = self.store.backend();
+        let mut refused = BTreeMap::new();
+        for key in backend.list(PREFIX).await.map_err(|e| e.to_string())? {
+            let hash = key
+                .strip_prefix(PREFIX)
+                .and_then(muniment::Hash::from_hex)
+                .ok_or("invalid refused operation address")?;
+            let bytes = backend
+                .get(&key)
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or("missing refused operation diagnostic")?;
+            refused.insert(
+                *hash.as_bytes(),
+                String::from_utf8(bytes).map_err(|e| e.to_string())?,
+            );
+        }
+        Ok(refused)
+    }
+
     pub async fn pending_operations(&self) -> Result<Vec<DomainOperation>, String> {
         let mut pending = Vec::new();
         for slot in self
@@ -366,15 +389,11 @@ mod tests {
             recovering.recover(admits).await.unwrap();
             assert!(recovering.pending_operations().await.unwrap().is_empty());
             assert_eq!(recovering.operations().await.unwrap().len(), 2);
-            assert_eq!(
-                recovering
-                    .store
-                    .backend()
-                    .list("mere.refused/v1/")
-                    .await
-                    .unwrap()
-                    .len(),
-                1
+            let refused = recovering.refused_operations().await.unwrap();
+            assert_eq!(refused.len(), 1);
+            assert!(
+                refused.contains_key(left.hash.as_bytes())
+                    || refused.contains_key(equivocation.hash.as_bytes())
             );
             assert_ne!(left.header.verifying_key, right.header.verifying_key);
             assert!(!replica.accept(&left, admits).await.unwrap());
