@@ -777,10 +777,9 @@ shape violation, reopen the same revision with the same results.
   by one test of D183's selector. A required property is missing from one named graph and present in
   a second; validating the first graph alone reports the violation, and validating the union, named
   explicitly, does not. The JSON-LD HTML manifest (`json-ld-api` `tests/html-manifest.jsonld`, 50
-  tests, inside the ledger's "not run" row) takes a row of its own when it is scored, through the path
-  a page takes (Fleece's script blocks and the document's base, the link-cloud seam under P8), not
-  through a second entry point; where that row is scored is in Open questions. Neither line changes
-  what D143 reads as holding P6's close.
+  tests) has its own [consumer row](../testing/2026-11-09_conformance_ledger.md#rows).
+  Turnstone scored it on 2026-12-01 through Fleece's script extraction, the document base and Mere.
+  The row records the comparison available for each operation. D143's P6 close conditions still apply.
 - The direct `mere-shacl` reader names the dataset view and graph on every call. It returns the RDF
   report and a typed summary whose focus node and path let the host look up evidence. Focused tests
   cover graph isolation, the history view, and a SPARQL constraint reading the same scope. The
@@ -955,7 +954,7 @@ reads evidence from the same journal cursor. The capture's custody remains the c
 
 | Step | Carried by | Status |
 |---|---|---|
-| Blocks to claims, with their page source | B2 native steps 1 to 3; the link-cloud table | Native fixture passed. The `json-ld-api` HTML manifest row (P6) remains open. |
+| Blocks to claims, with their page source | B2 native steps 1 to 3; the link-cloud table | The native fixture passed. Turnstone scored all 50 HTML manifest entries, including 13 exact ToRDF outputs, 22 RDF-equivalence comparisons and 15 expected errors. [Consumer row](../testing/2026-11-09_conformance_ledger.md#rows) |
 | Keep the source | B2 step 3; the existing capture and retention paths | Kept claims and their evidence reopened offline in the native fixture. |
 | Validate | `mere-shacl` (D180, D183), over kept sources only (D184) | Both native passes verified the same finding with caller-supplied shapes (D186) and a pack admitted through the [declared-lens shapes loader](2026-11-12_declared_lens_plan.md#l4-rules-and-shapes-in-packs). |
 | From the finding back to the claim | the link-cloud "inspect one link" read | The native finding opened its exact captured JSON-LD block in a read-only source pane. |
@@ -3521,10 +3520,10 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   settle and frame figures are the nearest existing numbers.
 - **Doctrine wording.** Stack 3 is reworded minimally under D1; Surfaces 1 to 4 name
   "a product" and "a host" and need no change. The stance doc rewrite waits for P5.
-- **Where the JSON-LD HTML manifest is scored (P6, 2026-11-19).** The engine names no HTML parser
-  (standards stance: the host supplies the parse tree), and a dev edge from Mere to Genet for Fleece
-  is a cycle under cycle-breaks D6. The row is scored in a consumer above Mere, from a recorded
-  stream of Fleece's blocks, or by a minimal extraction of the harness's own.
+- **Resolved 2026-12-01. Turnstone scores the JSON-LD HTML manifest (P6).** Turnstone supplies
+  Genet's parsed document and Fleece's embedded scripts. The strict HTML processor and the
+  kept-page evidence reader share this extraction. Kept pages retain each source block's order
+  and diagnostics. [Manifest results](../testing/2026-11-09_conformance_ledger.md#rows)
 - **The finding-to-evidence read (shared milestone, 2026-11-19).** Whether a validation result's
   focus node and path resolve to assertions and evidence rows through the link-cloud resource read as
   it stands, or need a read of their own. No plan carried this before the milestone was written.
