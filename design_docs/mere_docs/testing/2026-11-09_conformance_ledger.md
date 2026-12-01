@@ -59,6 +59,12 @@ clones of `origin`:
 "Spec revision" is the spec as the suite's directory encodes it; the suites carry no dated spec
 snapshot, so none is recorded (a fork in the lane report).
 
+The RDFS, identity and EdDSA rows landed together in Mere `311a826849`.
+Its published `Cargo.lock` has SHA-256 `e4b5ec657785c2ef1730f6234a37c1da6147d3ba40a684af428bf382201879e9`.
+It differs from the integration receipts' `4a6c1be8…` file by a comment header. On the published
+lock, the Windows rerun passed 109 library tests, five RDFS pack tests and four EdDSA tests.
+One pre-existing library test was ignored.
+
 | Spec revision or pack version | Supported profile | Fixture suite | Result |
 |---|---|---|---|
 | RDF 1.2 (`rdf12`) | N-Triples syntax | `rdf-tests` `rdf/rdf12/rdf-n-triples/syntax` | parser 33/34 (fails `ntriples-version-1`: `VERSION` directive rejected); adapter: no N-Triples entry point; engine `parse_ntriples` 33/34, the same fail |
