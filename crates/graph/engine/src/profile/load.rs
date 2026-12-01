@@ -23,22 +23,26 @@ use super::lens::{LensChoices, ResolvedPin, SelectionRecord, choices};
 use super::pack::{decode, verify_declarations};
 use super::resolve::{AdmitOffer, Offered, PackRef, PackSource, resolve};
 
+pub const DEFAULT_MAX_RULES: usize = 512;
+
 /// Bounds on the work a load may do (Stack 8); each is a typed refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub max_pack_bytes: usize,
     pub max_packs: usize,
     pub max_terms: usize,
+    pub max_rules: usize,
 }
 
 impl Default for Limits {
     /// Room for the 1,000-term pack L1 costed, sixty-four packs and a
-    /// hundred thousand terms.
+    /// hundred thousand terms, and 512 rules across the resolved packs.
     fn default() -> Self {
         Self {
             max_pack_bytes: 4 << 20,
             max_packs: 64,
             max_terms: 100_000,
+            max_rules: DEFAULT_MAX_RULES,
         }
     }
 }
@@ -82,6 +86,12 @@ pub enum LoadRefusal {
     MissingDefault { pack: String, axis: &'static str },
     /// A bound in [`Limits`] was reached.
     Limit { limit: &'static str, max: usize },
+    #[cfg(feature = "query")]
+    RuleSet {
+        iri: String,
+        pack: String,
+        reason: String,
+    },
 }
 
 /// Accepted, with a note.
@@ -139,8 +149,9 @@ pub fn load<R: SignerReview>(
         &|id, verdict, origin| policy.admit(id, verdict, origin),
         limits,
         false,
+        false,
     )
-    .map(|loaded| loaded.profile)
+    .map(|loaded| loaded.shapes.profile)
 }
 
 /// A shape body from a resolved pack. The pack's bytes, identity and origin
@@ -177,7 +188,9 @@ pub fn load_shape_selection<R: SignerReview>(
         &|id, verdict, origin| policy.admit(id, verdict, origin),
         limits,
         true,
+        false,
     )
+    .map(|loaded| loaded.shapes)
 }
 
 /// Resolve a user-selected, unsigned local pack with an exact lens pin.
@@ -202,7 +215,9 @@ pub fn load_local_shape_selection(
         &admit_local,
         limits,
         true,
+        false,
     )
+    .map(|loaded| loaded.shapes)
 }
 
 /// Admit a lens from an application's bundled and explicitly selected local packs.
@@ -215,7 +230,173 @@ pub fn load_local_lens(
     source: &dyn PackSource,
     limits: &Limits,
 ) -> Result<Profile, LoadRefusal> {
-    load_inner(lens, source, &admit_local, limits, false).map(|loaded| loaded.profile)
+    load_inner(lens, source, &admit_local, limits, false, false).map(|loaded| loaded.shapes.profile)
+}
+
+/// A validated rule set and the resolved pack that declared it.
+#[cfg(feature = "query")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveRuleSet {
+    pub iri: String,
+    pub declaring_pin: Pin,
+    pub set: crate::rules::ValidatedRuleSet,
+}
+
+/// Checked rules and the shape-interpreter inputs from one resolution.
+#[cfg(feature = "query")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleShapeSelection {
+    pub shapes: ShapeSelection,
+    pub rules: Vec<ActiveRuleSet>,
+}
+
+#[cfg(feature = "query")]
+/// Resolve a pinned lens once and admit its rules for the shape interpreter.
+///
+/// # Errors
+///
+/// Refuses invalid packs, missing rule sets and unadmitted rules.
+pub fn load_rule_shape_selection<R: SignerReview>(
+    lens: &PackRef,
+    source: &dyn PackSource,
+    policy: &TrustPolicy<R>,
+    limits: &Limits,
+) -> Result<RuleShapeSelection, LoadRefusal> {
+    let loaded = load_inner(
+        lens,
+        source,
+        &|id, verdict, origin| policy.admit(id, verdict, origin),
+        limits,
+        true,
+        true,
+    )?;
+    Ok(RuleShapeSelection {
+        shapes: loaded.shapes,
+        rules: loaded.rules,
+    })
+}
+
+#[cfg(feature = "query")]
+/// Resolve a user-selected local lens from its retained canonical bytes.
+///
+/// # Errors
+///
+/// Refuses invalid packs, missing rule sets and unadmitted rules.
+pub fn load_local_rule_shape_selection(
+    bytes: &[u8],
+    limits: &Limits,
+) -> Result<RuleShapeSelection, LoadRefusal> {
+    let pack = decode("the local pack", bytes, limits)?;
+    let source = LocalPack {
+        id: &pack.pin.id,
+        bytes,
+    };
+    load_local_rule_shape_lens(&PackRef::Pinned(pack.pin.clone()), &source, limits)
+}
+
+#[cfg(feature = "query")]
+/// Resolve a local lens and its authored rule and shape dependencies.
+///
+/// # Errors
+///
+/// Refuses invalid packs, missing rule sets and unadmitted rules.
+pub fn load_local_rule_shape_lens(
+    lens: &PackRef,
+    source: &dyn PackSource,
+    limits: &Limits,
+) -> Result<RuleShapeSelection, LoadRefusal> {
+    let loaded = load_inner(lens, source, &admit_local, limits, true, true)?;
+    Ok(RuleShapeSelection {
+        shapes: loaded.shapes,
+        rules: loaded.rules,
+    })
+}
+
+#[cfg(feature = "query")]
+fn rule_sets(
+    active: &[String],
+    packs: &[&super::pack::DecodedPack],
+    lens: &str,
+    max_rules: usize,
+) -> Result<Vec<ActiveRuleSet>, LoadRefusal> {
+    use std::collections::BTreeMap;
+
+    let mut declarations = BTreeMap::new();
+    let mut remaining_rules = max_rules;
+    for pack in packs {
+        let Some(body) = pack.header.body.get(&PackKind::Rules) else {
+            continue;
+        };
+        let refuse = |iri: &str, reason: &str| LoadRefusal::RuleSet {
+            iri: iri.to_owned(),
+            pack: pack.pin.id.clone(),
+            reason: reason.to_owned(),
+        };
+        let BodyValue::Map(sets) = body else {
+            return Err(refuse("", "expected a map of rule sets"));
+        };
+        for (iri, body) in sets {
+            if oxiri::Iri::parse(iri.as_str()).is_err()
+                || !pack.header.provides.iter().any(|ns| iri.starts_with(ns))
+            {
+                return Err(LoadRefusal::Undeclared {
+                    pack: pack.pin.id.clone(),
+                    term: iri.clone(),
+                });
+            }
+            let BodyValue::Map(fields) = body else {
+                return Err(refuse(iri, "expected a rule set map"));
+            };
+            let [
+                Some(BodyValue::Text(language)),
+                Some(BodyValue::Text(revision)),
+                Some(BodyValue::Text(text)),
+                Some(BodyValue::Bytes(digest)),
+            ] = ["language", "revision", "text", "digest"].map(|key| fields.get(key))
+            else {
+                return Err(refuse(iri, "expected language, revision, text and digest"));
+            };
+            if fields.len() != 4
+                || language != crate::rules::LANGUAGE
+                || revision != crate::rules::REVISION
+            {
+                return Err(refuse(iri, "unsupported rule-set format or draft revision"));
+            }
+            let set = crate::rules::admit_with_limit(text, Some(iri), remaining_rules).map_err(
+                |error| match error {
+                    crate::rules::RuleError::RuleLimit { .. } => LoadRefusal::Limit {
+                        limit: "rules",
+                        max: max_rules,
+                    },
+                    error => refuse(iri, &error.to_string()),
+                },
+            )?;
+            remaining_rules -= set.rules().len();
+            if set.digest().0.to_multihash_bytes() != *digest {
+                return Err(refuse(iri, "normalized rule-set digest mismatch"));
+            }
+            let declared = ActiveRuleSet {
+                iri: iri.clone(),
+                declaring_pin: pack.pin.clone(),
+                set,
+            };
+            if declarations.insert(iri.as_str(), declared).is_some() {
+                return Err(refuse(iri, "rule set has multiple declaring packs"));
+            }
+        }
+    }
+    active
+        .iter()
+        .map(|iri| {
+            declarations
+                .remove(iri.as_str())
+                .ok_or_else(|| LoadRefusal::RuleSet {
+                    iri: iri.clone(),
+                    pack: lens.to_owned(),
+                    reason: "rule set is unresolved".into(),
+                })
+        })
+        .collect()
 }
 
 fn admit_local(_: &str, verdict: &Verdict, origin: Origin) -> Result<Admission, Refusal> {
@@ -249,18 +430,31 @@ impl PackSource for LocalPack<'_> {
     }
 }
 
+struct Loaded {
+    shapes: ShapeSelection,
+    #[cfg(feature = "query")]
+    rules: Vec<ActiveRuleSet>,
+}
+
 fn load_inner(
     lens: &PackRef,
     source: &dyn PackSource,
     admit_offer: &AdmitOffer<'_>,
     limits: &Limits,
     read_shapes: bool,
-) -> Result<ShapeSelection, LoadRefusal> {
+    read_rules: bool,
+) -> Result<Loaded, LoadRefusal> {
     let core = decode("the core pack", CORE_PACK, limits)?;
     let resolution = resolve(lens, core, source, admit_offer, limits)?;
     let mut diagnostics = Vec::new();
     for chosen in &resolution.packs {
-        verify_declarations(&chosen.pack, source, &mut diagnostics, read_shapes)?;
+        verify_declarations(
+            &chosen.pack,
+            source,
+            &mut diagnostics,
+            read_shapes,
+            read_rules,
+        )?;
         let id = &chosen.pack.header.id;
         if chosen.pack.lens.is_some() && *id != resolution.lens && *id != CORE_PACK_ID {
             diagnostics.push(Diagnostic::NestedLensIgnored { pack: id.clone() });
@@ -281,7 +475,19 @@ fn load_inner(
     };
     let packs: Vec<_> = resolution.packs.iter().map(|c| &c.pack).collect();
     let terms = intern(&packs, body, limits, &mut diagnostics)?;
-    let lens = choices(&resolution.lens, body, &mut diagnostics, read_shapes);
+    let lens = choices(
+        &resolution.lens,
+        body,
+        &mut diagnostics,
+        read_shapes,
+        read_rules,
+    );
+    #[cfg(feature = "query")]
+    let rules = if read_rules {
+        rule_sets(&lens.rules, &packs, &resolution.lens, limits.max_rules)?
+    } else {
+        Vec::new()
+    };
     let selection = SelectionRecord {
         lens: lens_pin.clone(),
         pins: resolution
@@ -310,15 +516,19 @@ fn load_inner(
     } else {
         Vec::new()
     };
-    Ok(ShapeSelection {
-        profile: Profile {
-            selection,
-            terms,
-            capabilities: resolution.capabilities,
-            lens,
-            diagnostics,
+    Ok(Loaded {
+        shapes: ShapeSelection {
+            profile: Profile {
+                selection,
+                terms,
+                capabilities: resolution.capabilities,
+                lens,
+                diagnostics,
+            },
+            packs: shapes,
         },
-        packs: shapes,
+        #[cfg(feature = "query")]
+        rules,
     })
 }
 

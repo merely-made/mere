@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::CompiledShapes;
 use eidetic::pack::{BodyValue, Pin, SignerReview, TrustPolicy};
-use mere::dataset::{IndexedDataset, View};
+use mere::dataset::{IndexedDataset, IndexedRead, View};
 use mere::formats::canon::{CanonError, CanonOptions, canonicalize_quads};
 use mere::profile::lens::SelectionRecord;
 use mere::profile::load::{
@@ -19,6 +19,7 @@ use mere::profile::load::{
     load_shape_selection,
 };
 use mere::profile::resolve::{PackRef, PackSource};
+use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_selection};
 use oxrdf::{Graph, GraphName, NamedNodeRef, Quad, Triple};
 
 use crate::{GraphSelector, ValidationError, ValidationReport, compile_shapes, validate_compiled};
@@ -56,6 +57,36 @@ impl PackedShape {
 pub struct ShapeProfile {
     profile: Profile,
     shapes: BTreeMap<String, PackedShape>,
+}
+
+/// Rules and validated shapes from one lens resolution and selection record.
+#[derive(Debug)]
+pub struct RuleShapeProfile {
+    pub rules: Vec<ActiveRuleSet>,
+    pub shapes: ShapeProfile,
+}
+
+impl RuleShapeProfile {
+    /// Re-admit canonical bytes retained by the user and validate their active shapes.
+    ///
+    /// # Errors
+    /// Returns a pack, rule or shape refusal before any data is evaluated.
+    pub fn load_local(bytes: &[u8], limits: &Limits) -> Result<Self, ShapeLoadError> {
+        let selected =
+            load_local_rule_shape_selection(bytes, limits).map_err(ShapeLoadError::Load)?;
+        Self::try_from(selected)
+    }
+}
+
+impl TryFrom<RuleShapeSelection> for RuleShapeProfile {
+    type Error = ShapeLoadError;
+
+    fn try_from(selected: RuleShapeSelection) -> Result<Self, Self::Error> {
+        Ok(Self {
+            shapes: interpret(selected.shapes)?,
+            rules: selected.rules,
+        })
+    }
 }
 
 impl ShapeProfile {
@@ -299,8 +330,12 @@ fn check_set(
             return Err(ShapeSetError::UnsupportedDirective(directive));
         }
     }
-    let report = validate_compiled(data, View::Live, GraphSelector::Default, meta)
-        .map_err(ShapeSetError::InvalidShape)?;
+    let report = validate_compiled(
+        IndexedRead::asserted(data, View::Live),
+        GraphSelector::Default,
+        meta,
+    )
+    .map_err(ShapeSetError::InvalidShape)?;
     if !report.conforms {
         return Err(ShapeSetError::MetaReport(Box::new(report)));
     }

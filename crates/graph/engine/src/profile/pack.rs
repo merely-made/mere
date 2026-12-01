@@ -78,7 +78,7 @@ pub fn declare_and_verify(
     source: &dyn PackSource,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(), LoadRefusal> {
-    verify_declarations(pack, source, diagnostics, false)
+    verify_declarations(pack, source, diagnostics, false, false)
 }
 
 pub(crate) fn verify_declarations(
@@ -86,6 +86,7 @@ pub(crate) fn verify_declarations(
     source: &dyn PackSource,
     diagnostics: &mut Vec<Diagnostic>,
     read_shapes: bool,
+    read_rules: bool,
 ) -> Result<(), LoadRefusal> {
     let id = &pack.header.id;
     for term in pack.vocabulary.iter().flat_map(|v| &v.terms) {
@@ -113,6 +114,7 @@ pub(crate) fn verify_declarations(
     for kind in &pack.header.kind {
         if !matches!(kind, PackKind::Vocabulary | PackKind::Lens)
             && !(read_shapes && *kind == PackKind::Shapes)
+            && !(read_rules && *kind == PackKind::Rules)
         {
             diagnostics.push(Diagnostic::NotYetInterpreted {
                 pack: id.clone(),

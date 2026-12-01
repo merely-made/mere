@@ -13,7 +13,7 @@ crate, additive) and L3 (the model seam: the assertion model and `ResourceGraph`
 composed over it) and L4 (format entry points that take a base IRI and return a dataset; the ledger's `engine`
 layer) and L5 (the dataset and the formats without `query`; Graphshell repointed to `mere`; the `mere-rdf` shim
 deleted), L6a (the headless inspector) and L6b (content negotiation and Link headers, D142's P5 row) landed
-2026-11-12, and its four done-conditions are checked under P5 ("Done-conditions, 2026-11-12"). **P6 is under way:** RDFC-1.0 (`mere-rdfc`, with its rows), the differential-dataflow probe and the declared-lens plan's L1 (the pack header, `eidetic` `c96bea1`) and L2 (the pack loader and core pack, Mere `47a2b976a`, `eidetic` `41ec454`) have landed; lens L3's hot-path probe passed (declared-lens D15). The SHACL reader and the shapes portion of lens L4 have landed. D275 (2026-11-29) resolves the derived-facts storage choice to one quad index with asserted and derived markers, based on the 100k-node benchmark. Mere `7cba32092` implements the indexed views and preserves asserted exports through journal reopen. L4 rule sets, lens L5, the thin slice, identity and proofs remain. **P7 is closed (2026-11-30).** Turnstone `841b160e` verified a real browsing trail in a fresh store. Graphshell loaded its workspace pack through Mere and reopened an independently authored arrangement with all 41 RDF quads intact. The P7 acceptance record below covers both paths. **P8 is closed (2026-11-29):** current consumer manifests, dated contract rulings, three probes, envelope/schema/vectors and the D146 kernel move meet the done-condition; see P8 below. Product-level historical-view selection remains separate integration work. Of the consolidations C, `wavicle` folded into Woodshed on 2026-11-18 (Progress); its repository is not yet archived. A shared milestone across Turnstone, Mere and Graphshell (a page's claims to a SHACL finding, D184 to D186) is written under P8, with acceptance lines added to P6, P7 and P8 on 2026-11-19; the Mere reader and kept-source journal path are implemented. Both native passes are verified. The direct call reopened offline at cursor 1. The local Graphshell projection validated a selected shapes pack, refused the stale evidence action after an independent edit, and reopened the saved selection offline at cursor 2. Open forks are in Open questions.
+2026-11-12, and its four done-conditions are checked under P5 ("Done-conditions, 2026-11-12"). **P6 is under way:** RDFC-1.0 (`mere-rdfc`, with its rows), the differential-dataflow probe and the declared-lens plan's L1 (the pack header, `eidetic` `c96bea1`) and L2 (the pack loader and core pack, Mere `47a2b976a`, `eidetic` `41ec454`) have landed; lens L3's hot-path probe passed (declared-lens D15). The SHACL reader and the shapes portion of lens L4 have landed. D275 (2026-11-29) resolves the derived-facts storage choice to one quad index with asserted and derived markers, based on the 100k-node benchmark. Mere `7cba32092` implements the indexed views and preserves asserted exports through journal reopen. The P6 thin slice and declared-lens L5 passed the [directory reopen test](../../../support/receipts/p6-rule-reopen-20261201.md) on 2026-12-01. Identity and proofs remain P6 close conditions. **P7 is closed (2026-11-30).** Turnstone `841b160e` verified a real browsing trail in a fresh store. Graphshell loaded its workspace pack through Mere and reopened an independently authored arrangement with all 41 RDF quads intact. The P7 acceptance record below covers both paths. **P8 is closed (2026-11-29):** current consumer manifests, dated contract rulings, three probes, envelope/schema/vectors and the D146 kernel move meet the done-condition; see P8 below. Product-level historical-view selection remains separate integration work. Of the consolidations C, `wavicle` folded into Woodshed on 2026-11-18 (Progress); its repository is not yet archived. A shared milestone across Turnstone, Mere and Graphshell (a page's claims to a SHACL finding, D184 to D186) is written under P8, with acceptance lines added to P6, P7 and P8 on 2026-11-19; the Mere reader and kept-source journal path are implemented. Both native passes are verified. The direct call reopened offline at cursor 1. The local Graphshell projection validated a selected shapes pack, refused the stale evidence action after an independent edit, and reopened the saved selection offline at cursor 2. Open forks are in Open questions.
 
 **For:** making Mere what its name and design record describe, the engine for a person's
 linked-data graph, in the posture Genet takes toward the web platform: dereference, parse,
@@ -792,8 +792,16 @@ shape violation, reopen the same revision with the same results.
   The combined read yields each quad once. Asserted-only reads and exports exclude derived-only
   rows. Mere `7cba32092` exercised overlap, independent proof withdrawal, rejected stale
   evaluations, a two-hop SPARQL query and asserted journal export/reopen. A reopened pin
-  requires fresh materialization for its cursor and rule digest. Rule evaluation and scheduling
-  remain open. [Production tests](../../../support/receipts/p6-derived-facts-production-20261130.md)
+  requires fresh materialization for its cursor and rule digest. [Storage and reopen tests](../../../support/receipts/p6-derived-facts-production-20261130.md)
+- Pack-rule evaluation, 2026-12-01. A local lens can select SPARQL 1.2 RL rule sets and shapes in
+  one resolution. The evaluator records the supporting assertions and rule for each derived quad.
+  The pinned draft suite passed all [292 admission cases](../../../support/receipts/sparql-rl-admission-20261201.md)
+  and [75 expected result graphs](../../../support/receipts/p6-sparql-rl-evaluation-20261201.md).
+  Automatic scheduling, the first-party entailment packs and SHACL-rule lowering remain open.
+- P6 thin slice, 2026-12-01. Pandect loaded a Turtle resource, journaled its assertion and applied a retained
+  local rule-and-shape pack. Reopening the historical cursor reproduced the pack selection, the rule's
+  supported conclusion and the canonical missing-title report. Fresh evaluation at the later cursor
+  saw the added title and conformed. [Run and controls](../../../support/receipts/p6-rule-reopen-20261201.md)
 
 ### P7. The experience vocabulary as the first external pack
 
@@ -988,8 +996,8 @@ reads evidence from the same journal cursor. The capture's custody remains the c
 - A session-only page shows its claims and offers no validation (D184).
 - The second pass uses the local revision binding and the shapes portion of declared-lens L4. A host
   can compare a pin's revision identity with the live session's identity without rebuilding either
-  graph. P8's cross-process scene transport and remaining probes, and the declared-lens rule sets,
-  remain open.
+  graph. P8's three probes subsequently closed on 2026-11-29. The P6 directory test above exercises
+  local pack rules and shapes together. Product selection of historical views remains open.
 - By repository: Mere has the SHACL call and the finding-to-evidence read. Genet has Fleece's blocks,
   which exist. Graphshell has the inspector's finding row and the binding. Turnstone has the page,
   the keep choice and the way back into the reader. Each repository's plan cites this section by path

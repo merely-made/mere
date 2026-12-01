@@ -3,7 +3,7 @@
 **Date**: 2026-11-12
 **Status**: plan, 2026-11-12; L0 done the same day: Mark ruled M1 to M9, each on its
 recommendation (D1 to D9), and the first reader's R1 to R9 and the conflict readings stand as
-argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule sets and first-party rules packs remain open.
+argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. The first-party RDFS and OWL 2 RL packs and SHACL-rule lowering remain open.
 **For**: the plan the [linked-data platform lessons brief](../research/2026-11-06_linked_data_platform_lessons_brief.md)
 owes. Its Open says of D2: "What remains is the stance doc rewrite ('closed lens' to 'declared
 lenses') and a declared-lens plan to carry the work. Neither is written yet." The
@@ -282,9 +282,9 @@ including the core pack's release key and where it lives, is fork M5 (Conflicts,
 
 - **Rules.** Each rule set is parsed by the rule-level parser over `spargebra` that lessons D26
   costs, then checked for well-formedness and stratification. It is handed on keyed by its rule
-  digest. The metrics are the `data-shapes` checkout's `sparql12-rl` suite: 243 tests, of which 173
-  are syntax, 8 well-formedness, 14 stratification and 48 evaluation (P6 assessment §2, C2). The
-  first three groups score at load, and evaluation scores with `interpret::derive`. The lowered SHACL
+  digest. The first assessment counted 243 entries. The 2026-12-01 gate pins W3C Data Shapes
+  `e79670afeeff` and checks 212 syntax, 59 well-formedness and 21 stratification entries at load.
+  The evaluator compares the graphs for 66 evaluation cases, four additional cases and five examples. The lowered SHACL
   rules score against `shacl12-inference-rules` (42 `sht:Infer`, 6 Validate).
 - **Shapes.** A pack's shapes graph is first validated against SHACL's own shapes for shapes graphs
   (SHACL, the appendix "SHACL Shapes to Validate Shapes Graphs"). This runs through the SHACL crate
@@ -468,11 +468,16 @@ explicitly by the host's user. It resolves with the embedded core alone. The hos
 bytes next to the selection record and active set IRI and compare the record after re-admission.
 The `shape_pack` example writes an admitted fixture pack from synthetic Turtle for the native pass.
 
+A mixed local lens resolves its rules and shapes together. Each rule set carries its absolute IRI,
+dated language revision, text and digest. Admission checks the digest, the rule budget and the
+selected pack pin. The evaluator materializes the held default graph with grounded supporting
+quads. All [292 admission cases](../../../support/receipts/sparql-rl-admission-20261201.md) and
+[75 evaluation cases](../../../support/receipts/p6-sparql-rl-evaluation-20261201.md) passed.
+
 - Needs: L2; M7, M9; P6's RDFC, SHACL and derive lanes (P6 assessment §5, L2, L4 and L5).
 - Done when:
-  - the `sparql12-rl` syntax, well-formedness and stratification groups (173, 8 and 14) score at
-    load;
-  - evaluation (48) and `shacl12-inference-rules` score through derive;
+  - the pinned `sparql-rl` syntax, well-formedness and stratification groups score at load;
+  - the evaluation groups and `shacl12-inference-rules` score through derive;
   - a shapes pack round-trips byte-identical;
   - the poison cases are refused by the Hash N-Degree Quads call budget (D11; a blank-node count cannot refuse `test074c`).
 
@@ -480,6 +485,9 @@ The `shape_pack` example writes an admitted fixture pack from synthetic Turtle f
 - Needs: L2, and L4 for the derive and shape steps.
 - Done when: P6's thin-slice test selects its pack through `load` and compares selection records at
   reopen. P6 owns the test; this plan owns the step.
+- Passed 2026-12-01. The directory-backed journal test re-admitted the retained local pack and
+  compared the canonical selection, rule digest, grounded support and SHACL report at the saved
+  cursor. [P6 reopen receipt](../../../support/receipts/p6-rule-reopen-20261201.md)
 
 ### L6. Migration off v1
 Graphshell's authority guest, Turnstone's blocks and Woodshed's notation move to the `participant`
@@ -534,7 +542,7 @@ This is the debt D6 and D8 name. The steps, as ruled at its assessment (D16 to D
 | Digest | multihash Internet-Draft; BLAKE3 0x1e, SHA-256 0x12 | known-answer digests under both |
 | Signature | RFC 9052 COSE_Sign1; RFC 9864 alg -19; RFC 8032 Ed25519 | upstream vectors; Sign1 vectors (M4); our negative tests |
 | Licence | SPDX license expressions | malformed-expression fixtures |
-| Rules | SPARQL 1.2 RL (W3C Working Draft, labeled); SHACL-AF Note and SHACL 1.2 inference rules (lowered) | `sparql12-rl` (243), `shacl12-inference-rules` (48) |
+| Rules | SPARQL 1.2 RL (W3C Working Draft, labeled); SHACL-AF Note and SHACL 1.2 inference rules (lowered) | `sparql-rl` (292 admission, 75 evaluation at `e79670afeeff`), `shacl12-inference-rules` (48) |
 | Entailment | RDF 1.1 Semantics (RDFS); OWL 2 Profiles §4.3 (RL) | rdf-mt RDFS rows; the OWL 2 RL conformance cases (vendored under F-M5) |
 | Shapes | SHACL 1.2 Core and SPARQL; SHACL-SHACL | `shacl12` core 162, sparql 98; a shapes-graph refusal fixture |
 | Shapes canonical form | RDFC-1.0 | `rdf-canon` (P6's row); round-trip fixture |

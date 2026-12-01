@@ -39,6 +39,8 @@ mod rdf;
 mod rdfc;
 mod report;
 #[cfg(feature = "query")]
+mod rules_eval;
+#[cfg(feature = "query")]
 mod sparql;
 
 use std::path::{Path, PathBuf};

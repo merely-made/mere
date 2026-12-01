@@ -11,6 +11,7 @@
 //! plan P4); who holds it is the consumer's (quad index plan D3).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
@@ -60,6 +61,52 @@ impl ReadView {
             Self::Asserted(view) => view,
             Self::Combined => View::Live,
         }
+    }
+}
+
+/// An immutable indexed read that can be retained by a graph consumer.
+/// A combined read checks the requested materialization before sharing the index.
+#[derive(Clone, Debug)]
+pub struct IndexedRead {
+    dataset: Arc<IndexedDataset>,
+    view: ReadView,
+}
+
+impl IndexedRead {
+    /// Read asserted rows in the selected live or history view.
+    pub fn asserted(dataset: impl Into<Arc<IndexedDataset>>, view: View) -> Self {
+        Self {
+            dataset: dataset.into(),
+            view: ReadView::Asserted(view),
+        }
+    }
+
+    /// Read held assertions and inferred facts for this rule digest and journal cursor.
+    ///
+    /// # Errors
+    /// Returns the same refusal as [`IndexedDataset::derived_view`] if that materialization is unavailable.
+    pub fn with_derived(
+        dataset: impl Into<Arc<IndexedDataset>>,
+        key: &DerivedKey,
+    ) -> Result<Self, DerivedError> {
+        let dataset = dataset.into();
+        dataset.derived_view(key)?;
+        Ok(Self {
+            dataset,
+            view: ReadView::Combined,
+        })
+    }
+
+    /// Indexed pattern read. `None` is a wildcard for that position.
+    pub fn quads_matching<'a>(
+        &'a self,
+        subject: Option<&NamedOrBlankNode>,
+        predicate: Option<&NamedNode>,
+        object: Option<&Term>,
+        graph: Option<&GraphName>,
+    ) -> impl Iterator<Item = oxrdf::Quad> + use<'a> {
+        self.dataset
+            .read_matching(self.view, subject, predicate, object, graph)
     }
 }
 

@@ -69,6 +69,8 @@ mere-test-surface = { path = "../../graph/test-surface" }
 pollster = "1"
 # Native test storage only; browser integration exercises IndexedDB.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# Exercise the pack's rules and shapes against a reopened directory journal.
+mere-shacl = { path = "../../graph/shacl", version = "0.1.0" }
 # The real fjall-backed Store, for the graph-codicil persistence test that proves
 # a codicil survives a store close + reopen (the "survives restart" condition).
 muniment = { workspace = true, features = ["fjall"] }

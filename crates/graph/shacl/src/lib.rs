@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use mere::dataset::{IndexedDataset, View};
+use mere::dataset::{IndexedDataset, IndexedRead, View};
 use oxrdf::{Dataset, Graph, NamedNode, NamedOrBlankNode, Term};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::BuildRDF;
@@ -24,8 +24,8 @@ mod read;
 use read::IndexedGraph;
 mod shape_pack;
 pub use shape_pack::{
-    PackedShape, ShapeLoadError, ShapeProfile, ShapeSetError, canonical_shape_nquads,
-    load_local_shape_pack, load_shape_profile,
+    PackedShape, RuleShapeProfile, ShapeLoadError, ShapeProfile, ShapeSetError,
+    canonical_shape_nquads, load_local_shape_pack, load_shape_profile,
 };
 
 /// Which graph in the caller's chosen dataset view is the SHACL data graph.
@@ -108,8 +108,21 @@ pub fn validate(
     selector: GraphSelector,
     shapes: &Graph,
 ) -> Result<ValidationReport, ValidationError> {
+    validate_read(IndexedRead::asserted(dataset, view), selector, shapes)
+}
+
+/// Validate an admitted indexed read. A caller can include inferred facts by
+/// passing an [`IndexedRead::with_derived`] for its selected rule set and cursor.
+///
+/// # Errors
+/// Returns a shape compilation, evaluation or report serialization error.
+pub fn validate_read(
+    data: IndexedRead,
+    selector: GraphSelector,
+    shapes: &Graph,
+) -> Result<ValidationReport, ValidationError> {
     let schema = compile_shapes(shapes)?;
-    validate_compiled(dataset, view, selector, &schema)
+    validate_compiled(data, selector, &schema)
 }
 
 struct CompiledShapes {
@@ -140,20 +153,14 @@ fn compile_shapes(shapes: &Graph) -> Result<CompiledShapes, ValidationError> {
 }
 
 fn validate_compiled(
-    dataset: impl Into<Arc<IndexedDataset>>,
-    view: View,
+    data: IndexedRead,
     selector: GraphSelector,
     shapes: &CompiledShapes,
 ) -> Result<ValidationReport, ValidationError> {
     let config = ShaclConfig::new()
         .with_store_errors(true)
         .with_store_evidences(false);
-    let mut validation = IndexedValidation(IndexedGraph::new(
-        dataset.into(),
-        view,
-        selector,
-        shapes.graph.clone(),
-    ));
+    let mut validation = IndexedValidation(IndexedGraph::new(data, selector, shapes.graph.clone()));
     let report = validation
         .validate(&shapes.schema, &ShaclValidationMode::Native, &config)
         .map_err(validation_error)?;

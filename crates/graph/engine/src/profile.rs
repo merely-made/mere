@@ -28,5 +28,11 @@ pub mod resolve;
 /// / `rdfs:subPropertyOf` quads.
 pub mod vocab;
 
+#[cfg(feature = "query")]
+pub use load::{
+    ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_lens, load_local_rule_shape_selection,
+    load_rule_shape_selection,
+};
+
 #[cfg(test)]
 pub(crate) mod tests;

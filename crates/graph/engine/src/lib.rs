@@ -71,6 +71,9 @@ pub mod profile;
 #[cfg(feature = "query")]
 pub mod query;
 
+#[cfg(feature = "query")]
+pub mod rules;
+
 pub use acquire::ingest::{
     ContextCache, EdgeContribution, GraphContribution, ImportEnvelope, IngestError,
     NodeContribution, SubjectIdentity, from_jsonld, from_jsonld_envelope,

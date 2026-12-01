@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use mere::dataset::{IndexedDataset, View};
+use mere::dataset::IndexedRead;
 use oxrdf::{BlankNode, Graph, GraphName, Literal, NamedNode, NamedOrBlankNode, Term, Triple};
 use prefixmap::{PrefixMap, PrefixMapError};
 use rudof_iri::IriS;
@@ -23,8 +23,7 @@ use crate::GraphSelector;
 
 #[derive(Debug)]
 pub(crate) struct IndexedGraph {
-    dataset: Arc<IndexedDataset>,
-    view: View,
+    dataset: IndexedRead,
     graph: Option<GraphName>,
     shapes: Arc<Graph>,
     shapes_name: NamedNode,
@@ -32,12 +31,7 @@ pub(crate) struct IndexedGraph {
 }
 
 impl IndexedGraph {
-    pub(crate) fn new(
-        dataset: Arc<IndexedDataset>,
-        view: View,
-        selector: GraphSelector,
-        shapes: Arc<Graph>,
-    ) -> Self {
+    pub(crate) fn new(dataset: IndexedRead, selector: GraphSelector, shapes: Arc<Graph>) -> Self {
         let graph = match selector {
             GraphSelector::Default => Some(GraphName::DefaultGraph),
             GraphSelector::Named(name) => Some(name.into()),
@@ -45,7 +39,6 @@ impl IndexedGraph {
         };
         Self {
             dataset,
-            view,
             graph,
             shapes,
             shapes_name: private_name(),
@@ -62,7 +55,7 @@ impl IndexedGraph {
         let union = self.graph.is_none();
         let mut seen = HashSet::new();
         self.dataset
-            .quads_matching(self.view, subject, predicate, object, self.graph.as_ref())
+            .quads_matching(subject, predicate, object, self.graph.as_ref())
             .map(Triple::from)
             .filter(move |triple| !union || seen.insert(triple.clone()))
     }

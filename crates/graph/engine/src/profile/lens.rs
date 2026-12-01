@@ -57,9 +57,9 @@ impl SelectionRecord {
 pub struct LensChoices {
     pub entail: Entail,
     pub present: Vec<Presentation>,
-    /// Active rule-set IRIs, carried until L4 interprets them.
+    /// Rule-set IRIs selected for interpretation by the root lens.
     pub rules: Vec<String>,
-    /// Active shape-set IRIs, carried until L4 interprets them.
+    /// Shape-set IRIs selected for validation by the root lens.
     pub shapes: Vec<String>,
 }
 
@@ -69,9 +69,10 @@ pub(crate) fn choices(
     body: &LensBody,
     diagnostics: &mut Vec<Diagnostic>,
     read_shapes: bool,
+    read_rules: bool,
 ) -> LensChoices {
     for (what, pending) in [
-        ("rule sets", !body.rules.is_empty()),
+        ("rule sets", !read_rules && !body.rules.is_empty()),
         ("shape sets", !read_shapes && !body.shapes.is_empty()),
     ] {
         if pending {
