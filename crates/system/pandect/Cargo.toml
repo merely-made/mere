@@ -14,6 +14,8 @@ categories = ["data-structures"]
 description = "Session manifests, graph and view sidecars, worker declarations, graph-reference adapters and application settings for Mere."
 
 [features]
+# Pinned SPARQL rules and their local replay records.
+rule-replay = ["mere/query"]
 # The personal graph's device synchronization (engine split D69): the
 # Stickleback and p2panda closure, off by default so the default stays light.
 personal-sync = ["dep:p2panda-core", "dep:p2panda-store", "dep:stickleback", "dep:thiserror"]

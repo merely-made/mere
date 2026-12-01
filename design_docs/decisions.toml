@@ -3053,6 +3053,14 @@ summary = "One quad index carries independent asserted and derived markers, and 
 draws_on = ["engine-split D143", "linked-data-platform-lessons D25", "quad-index D5", "quad-index D6"]
 plans = ["engine-split"]
 
+[decisions."engine-split D276"]
+title = "A journal pin replays its original rule time and generated identifiers (Mark, 2026-12-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
+area = "The stack"
+summary = "A reopened journal pin reuses its original clock and generated identifiers for rule evaluation."
+draws_on = ["engine-split D143", "engine-split D275", "linked-data-platform-lessons D25"]
+plans = ["engine-split"]
+
 [decisions."house-style D1"]
 title = "Abstraction timing (Mark, 2026-10-30)"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"

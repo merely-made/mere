@@ -224,6 +224,7 @@ fn rules_can_keep_overlapping_reifier_evidence_separate() {
 #[test]
 fn refusal_preserves_the_previous_materialization() {
     let rules = admit("RULE { <urn:a> <urn:result> <urn:b> } WHERE {}", None).unwrap();
+    assert!(!rules.requires_replay_context());
     let wrong_rules = admit("RULE { <urn:c> <urn:result> <urn:d> } WHERE {}", None).unwrap();
     let cursor = Seq(1);
     let key = DerivedKey {
@@ -286,4 +287,186 @@ fn scalar_evaluation_keeps_the_rule_base_and_a_single_clock_value() {
             .any(|fact| fact.quad.subject.to_string() == "<https://example.test/base/relative>")
     );
     assert_eq!(facts[0].quad.object, facts[1].quad.object);
+}
+
+#[test]
+fn volatile_rule_values_replay_by_context_call_and_solution() {
+    use mere::rules::{RuleReplayContext, evaluate_replay, materialize_replay};
+    use oxrdf::Term;
+
+    let source = r#"
+        RULE { ?s <urn:first> ?first ; <urn:second> ?second ;
+                  <urn:time> ?time ; <urn:blank> ?blank ; <urn:token> ?token }
+        WHERE {
+            ?s <urn:input> ?o
+            SET (?first := UUID())
+            SET (?second := IF(true, UUID(), IRI("not an iri")))
+            SET (?time := NOW())
+            SET (?blank := BNODE("two words"))
+            SET (?blankAgain := BNODE("two words"))
+            SET (?token := STRUUID())
+            FILTER(sameTerm(?blank, ?blankAgain))
+            FILTER(sameTerm(BNODE("two words"), BNODE("two words")))
+            FILTER(!sameTerm(BNODE(), BNODE()))
+        }
+    "#;
+    let rules = admit(source, None).unwrap();
+    assert!(rules.requires_replay_context());
+    let forward = mere::parse_turtle(
+        "<urn:a> <urn:input> <urn:x> . <urn:b> <urn:input> <urn:y> .",
+        None,
+    )
+    .unwrap();
+    let reverse = mere::parse_turtle(
+        "<urn:b> <urn:input> <urn:y> . <urn:a> <urn:input> <urn:x> .",
+        None,
+    )
+    .unwrap();
+    let original = RuleReplayContext::capture();
+    let decoded = serde_json::from_slice(&serde_json::to_vec(&original).unwrap()).unwrap();
+    assert_eq!(original, decoded);
+    let fixed_clock = RuleReplayContext::V1 {
+        unix_seconds: 0,
+        nanoseconds: 123,
+        seed: uuid::Uuid::nil(),
+    };
+    let at_epoch = evaluate_replay(&forward, &rules, &fixed_clock).unwrap();
+    assert!(at_epoch.iter().any(|fact| matches!(&fact.quad.object, Term::Literal(time)
+        if fact.quad.predicate.as_str() == "urn:time" && time.value() == "1970-01-01T00:00:00.000000123Z")));
+    let rows = |facts: Vec<mere::dataset::DerivedFact>| {
+        facts
+            .into_iter()
+            .map(|fact| fact.quad)
+            .collect::<HashSet<_>>()
+    };
+    let first = rows(evaluate_replay(&forward, &rules, &original).unwrap());
+    let admitted_again = admit(source, None).unwrap();
+    assert_eq!(
+        first,
+        rows(evaluate_replay(&reverse, &admitted_again, &decoded).unwrap())
+    );
+    assert_eq!(first.len(), 10);
+    let identifiers: HashSet<_> = first
+        .iter()
+        .filter(|quad| matches!(quad.predicate.as_str(), "urn:first" | "urn:second"))
+        .map(|quad| quad.object.clone())
+        .collect();
+    assert_eq!(identifiers.len(), 4);
+    assert!(
+        identifiers.iter().all(
+            |term| matches!(term, Term::NamedNode(iri) if iri.as_str().starts_with("urn:uuid:"))
+        )
+    );
+    let tokens: HashSet<_> = first
+        .iter()
+        .filter(|quad| quad.predicate.as_str() == "urn:token")
+        .map(|quad| quad.object.clone())
+        .collect();
+    assert_eq!(tokens.len(), 2);
+    assert!(tokens.iter().all(
+        |term| matches!(term, Term::Literal(token) if uuid::Uuid::parse_str(token.value()).is_ok())
+    ));
+    assert_eq!(
+        first
+            .iter()
+            .filter(|quad| quad.predicate.as_str() == "urn:blank")
+            .map(|quad| &quad.object)
+            .collect::<HashSet<_>>()
+            .len(),
+        2
+    );
+    assert_eq!(
+        first
+            .iter()
+            .filter(|quad| quad.predicate.as_str() == "urn:time")
+            .map(|quad| &quad.object)
+            .collect::<HashSet<_>>()
+            .len(),
+        1
+    );
+    let fresh = rows(evaluate_replay(&forward, &rules, &RuleReplayContext::capture()).unwrap());
+    assert!(fresh.iter().all(|quad| !identifiers.contains(&quad.object)));
+    assert_ne!(
+        rows(evaluate(&forward, &rules).unwrap()),
+        rows(evaluate(&forward, &rules).unwrap())
+    );
+
+    let other = admit(
+        &format!("{source}\nDATA {{ <urn:other> <urn:data> true }}"),
+        None,
+    )
+    .unwrap();
+    assert!(
+        evaluate_replay(&forward, &other, &original)
+            .unwrap()
+            .iter()
+            .all(|fact| !identifiers.contains(&fact.quad.object))
+    );
+
+    let cursor = Seq(2);
+    let mut pinned = IndexedDataset::for_graph_at(&mere::ResourceGraph::new(), cursor);
+    let key = DerivedKey {
+        cursor,
+        rule_digest: rules.digest().0,
+    };
+    assert!(matches!(
+        materialize(&mut pinned, key, &rules),
+        Err(RuleEvalError::MissingReplayContext)
+    ));
+    assert!(pinned.derived_view(&key).is_err());
+    materialize_replay(&mut pinned, key, &rules, &original).unwrap();
+    let invalid = RuleReplayContext::V1 {
+        unix_seconds: 1,
+        nanoseconds: 1_000_000_000,
+        seed: uuid::Uuid::nil(),
+    };
+    assert!(matches!(
+        materialize_replay(&mut pinned, key, &rules, &invalid),
+        Err(RuleEvalError::InvalidReplayTime)
+    ));
+    assert!(pinned.derived_view(&key).is_ok());
+    assert!(serde_json::from_str::<RuleReplayContext>(r#"{"version":"2"}"#).is_err());
+}
+
+#[test]
+fn replay_keeps_duplicate_path_occurrences_distinct_and_recursion_finite() {
+    use mere::rules::{RuleReplayContext, evaluate_replay};
+    let source = r#"
+        RULE { ?s <urn:connected> ?o }
+        WHERE {
+            ?s <urn:connected> ?mid . ?mid <urn:connected> ?o .
+            FILTER(isIRI(UUID()))
+        }
+        RULE { ?s <urn:ticket> ?id }
+        WHERE { ?s <urn:first>/<urn:second> <urn:z> SET (?id := UUID()) }
+    "#;
+    let data = r#"
+        <urn:a> <urn:connected> <urn:b> ; <urn:first> <urn:m1>, <urn:m2> .
+        <urn:b> <urn:connected> <urn:c> .
+        <urn:m1> <urn:second> <urn:z> .
+        <urn:m2> <urn:second> <urn:z> .
+    "#;
+    let dataset = mere::parse_turtle(data, None).unwrap();
+    let context = RuleReplayContext::capture();
+    let run = || {
+        let rules = admit(source, None).unwrap();
+        let facts = evaluate_replay(&dataset, &rules, &context).unwrap();
+        facts
+            .into_iter()
+            .map(|fact| (fact.quad, fact.support.premises))
+            .collect::<HashSet<_>>()
+    };
+    let first = run();
+    assert_eq!(first, run());
+    let tickets: HashSet<_> = first
+        .iter()
+        .filter(|(quad, _)| quad.predicate.as_str() == "urn:ticket")
+        .map(|(quad, _)| &quad.object)
+        .collect();
+    assert_eq!(tickets.len(), 2);
+    assert!(
+        first
+            .iter()
+            .any(|(quad, _)| quad.to_string() == "<urn:a> <urn:connected> <urn:c>")
+    );
 }

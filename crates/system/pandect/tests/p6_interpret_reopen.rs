@@ -21,6 +21,9 @@ use oxrdf::{Graph, GraphName, NamedNode, Quad, Triple};
 use pandect::{MereSessions, PinnedView};
 use uuid::Uuid;
 
+#[cfg(feature = "rule-replay")]
+mod replay_values;
+
 const RULES: &str = "urn:p6:rules";
 const SHAPES: &str = "urn:p6:shapes";
 const PAGE: &str = "https://example.org/page";

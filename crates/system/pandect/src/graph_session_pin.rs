@@ -11,6 +11,9 @@
 //! indexes on its first read. Its Resource digest (D190 to D192) is likewise
 //! computed on the first ask and kept.
 use super::*;
+#[cfg(feature = "rule-replay")]
+#[path = "graph_session/rule_replay.rs"]
+mod rule_replay;
 use mere::dataset::IndexedDataset;
 use mere::formats::canon::{SortedNQuadsError, sorted_nquads};
 use mere::projection::RdfSource;

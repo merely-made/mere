@@ -8,7 +8,8 @@ mod parse;
 mod validate;
 
 pub use evaluate::{
-    EvalOptions, RuleEvalError, evaluate, evaluate_with_options, materialize,
+    EvalOptions, RuleEvalError, RuleReplayContext, evaluate, evaluate_replay,
+    evaluate_with_options, materialize, materialize_replay, materialize_replay_with_options,
     materialize_with_options,
 };
 

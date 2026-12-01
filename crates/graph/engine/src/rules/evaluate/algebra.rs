@@ -1,31 +1,75 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use oxiri::Iri;
 use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Triple, Variable};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::Query;
-use spargebra::algebra::{
-    AggregateExpression, Expression, Function, GraphPattern, PropertyPathExpression,
-};
+use spargebra::algebra::{AggregateExpression, Expression, GraphPattern};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
+use super::path::path_edges;
+use super::replay::Site;
 use super::{Bindings, Relation, RuleEvalError, Solution, Supports};
 use crate::dataset::{IndexedDataset, View};
 
+#[derive(Clone)]
 pub(super) struct Context<'a> {
     pub current: &'a Relation,
     pub base: &'a Relation,
-    pub now: &'a OnceCell<Literal>,
+    pub replay: Option<Site<'a>>,
     pub base_iri: Option<Iri<String>>,
 }
 
 type Rows = Vec<Solution>;
 
-impl Context<'_> {
+impl<'a> Context<'a> {
+    fn step(&self, branch: u8) -> Self {
+        Self {
+            replay: self.replay.as_ref().map(|site| site.step(branch)),
+            ..self.clone()
+        }
+    }
+
+    fn nested(&self) -> Self {
+        Self {
+            replay: self.replay.as_ref().map(Site::nested),
+            ..self.clone()
+        }
+    }
+
+    // Use binding values, rather than iteration position, to identify each
+    // row. Only identical mappings need a local occurrence number.
+    fn row_contexts(&self, mut rows: Rows) -> impl Iterator<Item = (Solution, Self)> + use<'a> {
+        if self.replay.is_some() {
+            rows.sort_by_cached_key(|row| {
+                let mut supports = row.supports.0.clone();
+                supports.sort_unstable();
+                (row.bindings.replay_key(), supports)
+            });
+        }
+        let mut occurrences = HashMap::<String, u64>::new();
+        let context = self.clone();
+        rows.into_iter().map(move |mut row| {
+            let replay = context.replay.as_ref().map(|site| {
+                let key = row.bindings.replay_key();
+                let occurrence = occurrences.entry(key.clone()).or_default();
+                let site = site.mapping(&key, *occurrence, &mut row.blank_mapping);
+                *occurrence += 1;
+                site
+            });
+            (
+                row,
+                Self {
+                    replay,
+                    ..context.clone()
+                },
+            )
+        })
+    }
+
     pub(super) fn run(
         &self,
         pattern: &GraphPattern,
@@ -46,15 +90,15 @@ impl Context<'_> {
                         let mut bindings = seed.clone();
                         (match_term(subject, &from, &mut bindings)
                             && match_term(object, &to, &mut bindings))
-                        .then_some(Solution { bindings, supports })
+                        .then_some(Solution::new(bindings, supports))
                     })
                     .collect()
             },
             GraphPattern::Join { left, right } => {
-                let left = self.run(left, ground, seed)?;
+                let left = self.step(0).run(left, ground, seed)?;
                 if let GraphPattern::Group { variables, .. } = right.as_ref() {
                     let mut joined = Vec::new();
-                    for row in left {
+                    for (row, context) in self.step(1).row_contexts(left) {
                         let mut keys = Bindings::default();
                         keys.variables.extend(
                             row.bindings
@@ -64,14 +108,16 @@ impl Context<'_> {
                                 .map(|(key, term)| (key.clone(), term.clone())),
                         );
                         joined.extend(
-                            self.run(right, ground, &keys)?
+                            context
+                                .nested()
+                                .run(right, ground, &keys)?
                                 .iter()
                                 .filter_map(|group| merge(&row, group)),
                         );
                     }
                     joined
                 } else {
-                    let right = self.run(right, ground, seed)?;
+                    let right = self.step(1).run(right, ground, seed)?;
                     left.iter()
                         .flat_map(|left| right.iter().filter_map(|right| merge(left, right)))
                         .collect()
@@ -80,11 +126,16 @@ impl Context<'_> {
             GraphPattern::Graph {
                 name: NamedNodePattern::NamedNode(name),
                 inner,
-            } if name.as_str() == super::super::BASE_GRAPH => self.run(inner, true, seed)?,
+            } if name.as_str() == super::super::BASE_GRAPH => {
+                self.step(0).run(inner, true, seed)?
+            },
             GraphPattern::Filter { expr, inner } => {
                 let mut rows = Vec::new();
-                for row in self.run(inner, ground, seed)? {
-                    if self.filter(expr, ground, &row.bindings)? {
+                for (row, context) in self
+                    .step(1)
+                    .row_contexts(self.step(0).run(inner, ground, seed)?)
+                {
+                    if context.filter(expr, ground, &row.bindings)? {
                         rows.push(row);
                     }
                 }
@@ -96,17 +147,22 @@ impl Context<'_> {
                 expression,
             } => {
                 let mut rows = Vec::new();
-                for mut row in self.run(inner, ground, seed)? {
+                for (mut row, context) in self
+                    .step(1)
+                    .row_contexts(self.step(0).run(inner, ground, seed)?)
+                {
+                    let (expression, evaluator) = context.expression(expression);
                     let evaluate = GraphPattern::Extend {
                         inner: Box::new(unit()),
                         variable: variable.clone(),
-                        expression: self.expression(expression),
+                        expression,
                     };
                     if let Some(term) = scalar(
                         evaluate,
                         &row.bindings,
                         vec![variable.clone()],
                         self.base_iri.as_ref(),
+                        evaluator,
                     )?
                     .and_then(|mut row| row.remove(variable))
                         && bind(&mut row.bindings.variables, variable.clone(), term)
@@ -120,17 +176,21 @@ impl Context<'_> {
                 inner,
                 variables,
                 aggregates,
-            } => group(self.run(inner, ground, seed)?, variables, aggregates)?,
+            } => {
+                let mut rows = self.step(0).run(inner, ground, seed)?;
+                if self.replay.is_some() {
+                    // A stable input order also stabilizes inexact floating-point folds.
+                    rows.sort_by_cached_key(|row| row.bindings.replay_key());
+                }
+                group(rows, variables, aggregates)?
+            },
             _ => return Err(RuleEvalError::UnsupportedPattern),
         })
     }
 
     fn bgp(&self, patterns: &[TriplePattern], ground: bool, seed: &Bindings) -> Rows {
         let relation = if ground { self.base } else { self.current };
-        let mut solutions = vec![Solution {
-            bindings: seed.clone(),
-            supports: Supports::unit(),
-        }];
+        let mut solutions = vec![Solution::new(seed.clone(), Supports::unit())];
         for pattern in patterns {
             let mut joined = Vec::new();
             for solution in solutions {
@@ -152,10 +212,7 @@ impl Context<'_> {
                     for (triple, support) in bucket {
                         let mut bindings = solution.bindings.clone();
                         if match_triple(pattern, triple, &mut bindings) {
-                            joined.push(Solution {
-                                bindings,
-                                supports: solution.supports.join(support),
-                            });
+                            joined.push(Solution::new(bindings, solution.supports.join(support)));
                         }
                     }
                 }
@@ -178,130 +235,38 @@ impl Context<'_> {
                 let Expression::Exists(pattern) = inner.as_ref() else {
                     unreachable!()
                 };
-                return Ok(self.run(pattern, ground, bindings)?.is_empty());
+                return Ok(self
+                    .step(0)
+                    .nested()
+                    .run(pattern, ground, bindings)?
+                    .is_empty());
             },
             Expression::And(left, right) => {
-                return Ok(
-                    self.filter(left, ground, bindings)? && self.filter(right, ground, bindings)?
-                );
+                return Ok(self.step(0).filter(left, ground, bindings)?
+                    && self.step(1).filter(right, ground, bindings)?);
             },
             _ => {},
         }
+        let (expr, evaluator) = self.expression(expression);
         Ok(scalar(
             GraphPattern::Filter {
-                expr: self.expression(expression),
+                expr,
                 inner: Box::new(unit()),
             },
             bindings,
             Vec::new(),
             self.base_iri.as_ref(),
+            evaluator,
         )?
         .is_some())
     }
 
-    fn expression(&self, expression: &Expression) -> Expression {
-        let mut expression = expression.clone();
-        freeze_now(&mut expression, self.now);
-        expression
+    fn expression(&self, expression: &Expression) -> (Expression, QueryEvaluator) {
+        self.replay.as_ref().map_or_else(
+            || (expression.clone(), QueryEvaluator::new()),
+            |site| site.expression(expression),
+        )
     }
-}
-
-fn freeze_now(expression: &mut Expression, now: &OnceCell<Literal>) {
-    use Expression::*;
-    match expression {
-        FunctionCall(Function::Now, _) => {
-            let literal = now.get_or_init(|| {
-                let elapsed = web_time::SystemTime::now()
-                    .duration_since(web_time::UNIX_EPOCH)
-                    .expect("a current clock");
-                let nanos = i128::try_from(elapsed.as_nanos()).expect("timestamp fits i128");
-                let timestamp = time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
-                    .expect("current time is representable");
-                let lexical = timestamp
-                    .format(&time::format_description::well_known::Rfc3339)
-                    .expect("current UTC time formats as RFC 3339");
-                oxrdf::Literal::new_typed_literal(lexical, oxrdf::vocab::xsd::DATE_TIME)
-            });
-            *expression = Literal(literal.clone());
-        },
-        Or(a, b)
-        | And(a, b)
-        | Equal(a, b)
-        | SameTerm(a, b)
-        | Greater(a, b)
-        | GreaterOrEqual(a, b)
-        | Less(a, b)
-        | LessOrEqual(a, b)
-        | Add(a, b)
-        | Subtract(a, b)
-        | Multiply(a, b)
-        | Divide(a, b) => {
-            freeze_now(a, now);
-            freeze_now(b, now);
-        },
-        UnaryPlus(a) | UnaryMinus(a) | Not(a) => freeze_now(a, now),
-        In(term, list) => {
-            freeze_now(term, now);
-            for expression in list {
-                freeze_now(expression, now);
-            }
-        },
-        FunctionCall(_, list) | Coalesce(list) => {
-            for expression in list {
-                freeze_now(expression, now);
-            }
-        },
-        If(condition, yes, no) => {
-            freeze_now(condition, now);
-            freeze_now(yes, now);
-            freeze_now(no, now);
-        },
-        NamedNode(_) | Literal(_) | Variable(_) | Exists(_) | Bound(_) => {},
-    }
-}
-
-type PathEdges = Vec<(Term, Term, Supports)>;
-
-fn path_edges(
-    path: &PropertyPathExpression,
-    relation: &Relation,
-) -> Result<PathEdges, RuleEvalError> {
-    Ok(match path {
-        PropertyPathExpression::NamedNode(predicate) => relation
-            .0
-            .get(predicate)
-            .into_iter()
-            .flatten()
-            .map(|(triple, supports)| {
-                (
-                    triple.subject.clone().into(),
-                    triple.object.clone(),
-                    supports.clone(),
-                )
-            })
-            .collect(),
-        PropertyPathExpression::Reverse(inner) => path_edges(inner, relation)?
-            .into_iter()
-            .map(|(from, to, supports)| (to, from, supports))
-            .collect(),
-        PropertyPathExpression::Sequence(left, right) => {
-            let mut by_subject = HashMap::<_, Vec<_>>::new();
-            for (from, to, supports) in path_edges(right, relation)? {
-                by_subject.entry(from).or_default().push((to, supports));
-            }
-            path_edges(left, relation)?
-                .into_iter()
-                .flat_map(|(from, mid, left)| {
-                    by_subject
-                        .get(&mid)
-                        .into_iter()
-                        .flatten()
-                        .map(move |(to, right)| (from.clone(), to.clone(), left.join(right)))
-                })
-                .collect()
-        },
-        _ => return Err(RuleEvalError::UnsupportedPattern),
-    })
 }
 
 enum EitherBuckets<'a> {
@@ -373,10 +338,7 @@ fn merge(left: &Solution, right: &Solution) -> Option<Solution> {
             return None;
         }
     }
-    Some(Solution {
-        bindings,
-        supports: left.supports.join(&right.supports),
-    })
+    Some(Solution::new(bindings, left.supports.join(&right.supports)))
 }
 
 fn unit() -> GraphPattern {
@@ -390,6 +352,7 @@ fn scalar(
     input: &Bindings,
     outputs: Vec<Variable>,
     base_iri: Option<&Iri<String>>,
+    evaluator: QueryEvaluator,
 ) -> Result<Option<BTreeMap<Variable, Term>>, RuleEvalError> {
     let empty = IndexedDataset::from_quads([]);
     let variables = outputs
@@ -399,7 +362,6 @@ fn scalar(
         .into_iter()
         .collect();
     let query = select(pattern, variables, base_iri.cloned());
-    let evaluator = QueryEvaluator::new();
     let mut prepared = evaluator.prepare(&query);
     for (variable, term) in &input.variables {
         prepared = prepared.substitute_variable(variable.clone(), term.clone());
@@ -473,7 +435,7 @@ fn group(
         let supports = rows
             .iter()
             .fold(Supports::unit(), |all, row| all.join(&row.supports));
-        out.push(Solution { bindings, supports });
+        out.push(Solution::new(bindings, supports));
     }
     Ok(out)
 }

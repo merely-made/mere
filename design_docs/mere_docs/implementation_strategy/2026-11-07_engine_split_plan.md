@@ -802,6 +802,9 @@ shape violation, reopen the same revision with the same results.
   local rule-and-shape pack. Reopening the historical cursor reproduced the pack selection, the rule's
   supported conclusion and the canonical missing-title report. Fresh evaluation at the later cursor
   saw the added title and conformed. [Run and controls](../../../support/receipts/p6-rule-reopen-20261201.md)
+- D276 extends the same reopen guarantee to the clock and generated IDs. Pandect's
+  `materialize_pin_rules` retains their inputs under the journal revision. Two concurrent callers
+  and a fresh directory handle returned the same values. [Replay receipt](../../../support/receipts/p6-rule-replay-20261201.md)
 
 ### P7. The experience vocabulary as the first external pack
 
@@ -3371,6 +3374,15 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   and extends quad-index D5.
 
   Links: area The stack · draws on engine-split D143, quad-index D5, quad-index D6, linked-data-platform-lessons D25 · plans engine-split P6 · summary One quad index carries independent asserted and derived markers, and the combined read yields each quad once.
+
+- **D276. A journal pin replays its original rule time and generated identifiers (Mark, 2026-12-01):**
+  “Replay the original time and generated IDs for that pin.” Pandect retains the clock and generation
+  seed for the first successful evaluation that needs them at a given session, cursor and journal
+  digest. A reopened pin uses the same inputs. Different generator calls within one solution still
+  produce distinct UUIDs. A one-off evaluation takes a fresh context. The derived facts stay local
+  and rebuildable under D275.
+
+  Links: area The stack · draws on engine-split D143, engine-split D275, linked-data-platform-lessons D25 · plans engine-split P6 · summary A reopened journal pin reuses its original clock and generated identifiers for rule evaluation.
 
 ## Open questions
 

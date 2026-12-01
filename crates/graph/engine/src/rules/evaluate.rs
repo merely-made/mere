@@ -4,16 +4,19 @@
 //! Stratified rule evaluation with held-quad provenance.
 
 mod algebra;
+mod path;
+mod replay;
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term, Triple, Variable};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
 use super::ValidatedRuleSet;
 use crate::dataset::{DerivedError, DerivedFact, DerivedKey, DerivedSupport, IndexedDataset, View};
+pub use replay::RuleReplayContext;
 
 #[derive(Debug)]
 pub enum RuleEvalError {
@@ -22,6 +25,8 @@ pub enum RuleEvalError {
     UnsupportedPattern,
     Query(spareval::QueryEvaluationError),
     FixedPointLimit { stratum: usize, passes: usize },
+    MissingReplayContext,
+    InvalidReplayTime,
 }
 
 impl fmt::Display for RuleEvalError {
@@ -35,6 +40,10 @@ impl fmt::Display for RuleEvalError {
                 f.write_str("the checked rule contains unsupported evaluation algebra")
             },
             Self::Query(error) => error.fmt(f),
+            Self::MissingReplayContext => {
+                f.write_str("volatile rules require a retained replay context at a pinned revision")
+            },
+            Self::InvalidReplayTime => f.write_str("the rule replay timestamp is invalid"),
             Self::FixedPointLimit { stratum, passes } => write!(
                 f,
                 "rule stratum {stratum} did not converge within {passes} passes"
@@ -64,7 +73,8 @@ impl Default for EvalOptions {
 /// Publish the complete derived layer only after successful evaluation.
 ///
 /// # Errors
-/// Refuses mismatched digests, stale cursors, and evaluation failures.
+/// Refuses missing replay inputs for volatile rules, mismatched digests, stale
+/// cursors, and evaluation failures.
 pub fn materialize(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -76,12 +86,52 @@ pub fn materialize(
 /// Install a complete derivation with caller-selected evaluation options.
 ///
 /// # Errors
-/// Refuses mismatched digests, stale cursors, and evaluation failures.
+/// Refuses missing replay inputs for volatile rules, mismatched digests, stale
+/// cursors, and evaluation failures.
 pub fn materialize_with_options(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
     rules: &ValidatedRuleSet,
     options: &EvalOptions,
+) -> Result<(), RuleEvalError> {
+    if rules.requires_replay_context() {
+        return Err(RuleEvalError::MissingReplayContext);
+    }
+    materialize_inner(dataset, key, rules, options, None)
+}
+
+/// Materialize a pinned revision with its retained clock and generator seed.
+///
+/// # Errors
+/// Refuses invalid contexts, mismatched digests, stale cursors, and evaluation failures.
+pub fn materialize_replay(
+    dataset: &mut IndexedDataset,
+    key: DerivedKey,
+    rules: &ValidatedRuleSet,
+    context: &RuleReplayContext,
+) -> Result<(), RuleEvalError> {
+    materialize_replay_with_options(dataset, key, rules, context, &EvalOptions::default())
+}
+
+/// Materialize a pinned revision with retained inputs and caller-selected limits.
+/// # Errors
+/// Refuses invalid contexts, mismatched digests, stale cursors, and evaluation failures.
+pub fn materialize_replay_with_options(
+    dataset: &mut IndexedDataset,
+    key: DerivedKey,
+    rules: &ValidatedRuleSet,
+    context: &RuleReplayContext,
+    options: &EvalOptions,
+) -> Result<(), RuleEvalError> {
+    materialize_inner(dataset, key, rules, options, Some(context))
+}
+
+fn materialize_inner(
+    dataset: &mut IndexedDataset,
+    key: DerivedKey,
+    rules: &ValidatedRuleSet,
+    options: &EvalOptions,
+    context: Option<&RuleReplayContext>,
 ) -> Result<(), RuleEvalError> {
     if key.rule_digest != rules.digest().0 {
         return Err(RuleEvalError::DigestMismatch);
@@ -89,7 +139,7 @@ pub fn materialize_with_options(
     let derivation = dataset
         .begin_derivation(key)
         .map_err(RuleEvalError::Dataset)?;
-    let facts = evaluate_with_options(dataset, rules, options)?;
+    let facts = evaluate_inner(dataset, rules, options, context)?;
     dataset
         .replace_derived(derivation, facts)
         .map_err(RuleEvalError::Dataset)
@@ -117,6 +167,31 @@ pub fn evaluate_with_options(
     set: &ValidatedRuleSet,
     options: &EvalOptions,
 ) -> Result<Vec<DerivedFact>, RuleEvalError> {
+    let context = set
+        .requires_replay_context()
+        .then(RuleReplayContext::capture);
+    evaluate_inner(dataset, set, options, context.as_ref())
+}
+
+/// Evaluate a checked set with a previously captured clock and generator seed.
+///
+/// # Errors
+/// Returns an error for an invalid context or an evaluation failure.
+pub fn evaluate_replay(
+    dataset: &IndexedDataset,
+    set: &ValidatedRuleSet,
+    context: &RuleReplayContext,
+) -> Result<Vec<DerivedFact>, RuleEvalError> {
+    evaluate_inner(dataset, set, &EvalOptions::default(), Some(context))
+}
+
+fn evaluate_inner(
+    dataset: &IndexedDataset,
+    set: &ValidatedRuleSet,
+    options: &EvalOptions,
+    context: Option<&RuleReplayContext>,
+) -> Result<Vec<DerivedFact>, RuleEvalError> {
+    let clock = context.map(RuleReplayContext::clock).transpose()?;
     let mut held: Vec<_> = dataset
         .quads_matching(View::Live, None, None, None, Some(&GraphName::DefaultGraph))
         .collect();
@@ -167,7 +242,7 @@ pub fn evaluate_with_options(
             .push((index + 1, rule));
     }
 
-    let now = OnceCell::new();
+    let volatile_blanks = clock.as_ref().map(|_| Arc::new(reserved.clone()));
     for (level, stratum) in &mut strata {
         // The stratifier closes run-once dependencies at an earlier stratum.
         // Their conclusions are available to all general rules in this one.
@@ -182,7 +257,11 @@ pub fn evaluate_with_options(
                 let context = algebra::Context {
                     current: &working,
                     base: &base,
-                    now: &now,
+                    replay: clock.as_ref().zip(volatile_blanks.as_ref()).map(
+                        |((seed, now), blanks)| {
+                            replay::Site::new(*seed, now, blanks, &rule_digest, *index)
+                        },
+                    ),
                     base_iri: rule
                         .base_iri()
                         .map(|base| oxiri::Iri::parse(base.to_owned()).expect("admitted base IRI")),
@@ -262,6 +341,15 @@ pub fn evaluate_with_options(
         .collect())
 }
 
+impl ValidatedRuleSet {
+    /// Whether these rules use a clock or value generator that a pin must retain.
+    pub fn requires_replay_context(&self) -> bool {
+        self.rules()
+            .iter()
+            .any(|rule| replay::requires_replay(rule.body()))
+    }
+}
+
 fn fresh_blank(name: &str, reserved: &mut HashSet<BlankNode>) -> BlankNode {
     (0_u64..)
         .find_map(|salt| {
@@ -317,6 +405,20 @@ struct Bindings {
 }
 
 impl Bindings {
+    fn replay_key(&self) -> String {
+        let variables: Vec<_> = self
+            .variables
+            .iter()
+            .map(|(name, term)| (name.as_str(), term.to_string()))
+            .collect();
+        let anonymous: Vec<_> = self
+            .anonymous
+            .iter()
+            .map(|(name, term)| (name, term.to_string()))
+            .collect();
+        serde_json::to_string(&(variables, anonymous)).expect("serializing RDF term text")
+    }
+
     fn order_key(&self) -> (Vec<(String, String)>, Vec<String>) {
         let variables = self
             .variables
@@ -382,6 +484,17 @@ impl Relation {
 struct Solution {
     bindings: Bindings,
     supports: Supports,
+    blank_mapping: Option<uuid::Uuid>,
+}
+
+impl Solution {
+    fn new(bindings: Bindings, supports: Supports) -> Self {
+        Self {
+            bindings,
+            supports,
+            blank_mapping: None,
+        }
+    }
 }
 
 fn instantiate(
