@@ -11,6 +11,7 @@
 //! `graph.json`. Hosts choose the data root; this crate owns the typed shape
 //! and the small atomic file operation.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -134,6 +135,13 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omnibar_search_template: Option<String>,
+    /// A person's keyboard chords, by the host's command id, as chord text
+    /// such as `ctrl+l`. A missing entry means the host's shipped chord and
+    /// an empty one means unbound; the host owns the ids and the text form.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub key_chords: BTreeMap<String, String>,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -159,6 +167,7 @@ impl Default for ApplicationSettings {
             omnibar_enter_map: None,
             omnibar_search: None,
             omnibar_search_template: None,
+            key_chords: BTreeMap::new(),
         }
     }
 }
@@ -282,6 +291,7 @@ mod tests {
             omnibar_enter_map: Some(OmnibarEnter::Graph),
             omnibar_search: Some("custom".into()),
             omnibar_search_template: Some("https://search.example/?q=%s".into()),
+            key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
@@ -307,6 +317,20 @@ mod tests {
                 .unwrap();
         assert_eq!(chosen.omnibar_enter_page, Some(OmnibarEnter::Web));
         assert_eq!(chosen.omnibar_search.as_deref(), Some("kagi"));
+    }
+
+    #[test]
+    fn key_chords_default_empty_and_keep_an_unbound_entry() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.key_chords.is_empty());
+        assert!(!serde_json::to_string(&settings).unwrap().contains("key_chords"));
+        let bound: ApplicationSettings =
+            serde_json::from_str(r#"{"key_chords":{"browser.keep":"","browser.reload":"f5"}}"#)
+                .unwrap();
+        assert_eq!(bound.key_chords["browser.keep"], "");
+        let reread: ApplicationSettings =
+            serde_json::from_str(&serde_json::to_string(&bound).unwrap()).unwrap();
+        assert_eq!(reread.key_chords, bound.key_chords);
     }
 
     fn unique_suffix() -> u128 {
