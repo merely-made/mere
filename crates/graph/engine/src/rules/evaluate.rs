@@ -6,6 +6,7 @@
 mod algebra;
 mod path;
 mod replay;
+mod scope;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -17,6 +18,7 @@ use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 use super::ValidatedRuleSet;
 use crate::dataset::{DerivedError, DerivedFact, DerivedKey, DerivedSupport, IndexedDataset, View};
 pub use replay::RuleReplayContext;
+pub use scope::RuleGraphScope;
 
 #[derive(Debug)]
 pub enum RuleEvalError {
@@ -83,6 +85,24 @@ pub fn materialize(
     materialize_with_options(dataset, key, rules, &EvalOptions::default())
 }
 
+/// Materialize rules over the target and explicitly admitted schema graphs.
+/// Use a dedicated revision-bound index for each concurrent graph scope.
+///
+/// # Errors
+/// Refuses volatile rules, mismatched digests, stale cursors, and evaluation failures.
+pub fn materialize_scoped(
+    dataset: &mut IndexedDataset,
+    key: DerivedKey,
+    rules: &ValidatedRuleSet,
+    scope: &RuleGraphScope,
+    options: &EvalOptions,
+) -> Result<(), RuleEvalError> {
+    if rules.requires_replay_context() {
+        return Err(RuleEvalError::MissingReplayContext);
+    }
+    materialize_inner(dataset, key, rules, scope, options, None)
+}
+
 /// Install a complete derivation with caller-selected evaluation options.
 ///
 /// # Errors
@@ -94,10 +114,7 @@ pub fn materialize_with_options(
     rules: &ValidatedRuleSet,
     options: &EvalOptions,
 ) -> Result<(), RuleEvalError> {
-    if rules.requires_replay_context() {
-        return Err(RuleEvalError::MissingReplayContext);
-    }
-    materialize_inner(dataset, key, rules, options, None)
+    materialize_scoped(dataset, key, rules, &RuleGraphScope::default(), options)
 }
 
 /// Materialize a pinned revision with its retained clock and generator seed.
@@ -123,23 +140,31 @@ pub fn materialize_replay_with_options(
     context: &RuleReplayContext,
     options: &EvalOptions,
 ) -> Result<(), RuleEvalError> {
-    materialize_inner(dataset, key, rules, options, Some(context))
+    materialize_inner(
+        dataset,
+        key,
+        rules,
+        &RuleGraphScope::default(),
+        options,
+        Some(context),
+    )
 }
 
 fn materialize_inner(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
     rules: &ValidatedRuleSet,
+    scope: &RuleGraphScope,
     options: &EvalOptions,
     context: Option<&RuleReplayContext>,
 ) -> Result<(), RuleEvalError> {
-    if key.rule_digest != rules.digest().0 {
+    if key != scope.key(rules, key.cursor) {
         return Err(RuleEvalError::DigestMismatch);
     }
     let derivation = dataset
         .begin_derivation(key)
         .map_err(RuleEvalError::Dataset)?;
-    let facts = evaluate_inner(dataset, rules, options, context)?;
+    let facts = evaluate_inner(dataset, rules, scope, options, context)?;
     dataset
         .replace_derived(derivation, facts)
         .map_err(RuleEvalError::Dataset)
@@ -170,7 +195,13 @@ pub fn evaluate_with_options(
     let context = set
         .requires_replay_context()
         .then(RuleReplayContext::capture);
-    evaluate_inner(dataset, set, options, context.as_ref())
+    evaluate_inner(
+        dataset,
+        set,
+        &RuleGraphScope::default(),
+        options,
+        context.as_ref(),
+    )
 }
 
 /// Evaluate a checked set with a previously captured clock and generator seed.
@@ -182,18 +213,29 @@ pub fn evaluate_replay(
     set: &ValidatedRuleSet,
     context: &RuleReplayContext,
 ) -> Result<Vec<DerivedFact>, RuleEvalError> {
-    evaluate_inner(dataset, set, &EvalOptions::default(), Some(context))
+    evaluate_inner(
+        dataset,
+        set,
+        &RuleGraphScope::default(),
+        &EvalOptions::default(),
+        Some(context),
+    )
 }
 
 fn evaluate_inner(
     dataset: &IndexedDataset,
     set: &ValidatedRuleSet,
+    scope: &RuleGraphScope,
     options: &EvalOptions,
     context: Option<&RuleReplayContext>,
 ) -> Result<Vec<DerivedFact>, RuleEvalError> {
     let clock = context.map(RuleReplayContext::clock).transpose()?;
-    let mut held: Vec<_> = dataset
-        .quads_matching(View::Live, None, None, None, Some(&GraphName::DefaultGraph))
+    let graphs: HashSet<_> = std::iter::once(&scope.target)
+        .chain(&scope.schema)
+        .collect();
+    let mut held: Vec<_> = graphs
+        .into_iter()
+        .flat_map(|graph| dataset.quads_matching(View::Live, None, None, None, Some(graph)))
         .collect();
     held.sort_by_cached_key(ToString::to_string);
     let rule_digest = hex(&set.digest().0.to_multihash_bytes());
@@ -326,7 +368,7 @@ fn evaluate_inner(
         .into_iter()
         .flat_map(|((index, triple), supports)| {
             let method = methods[index].clone();
-            let quad = triple.in_graph(GraphName::DefaultGraph);
+            let quad = triple.in_graph(scope.target.clone());
             supports.0.into_iter().map({
                 let held = &held;
                 move |premise| DerivedFact {

@@ -348,3 +348,65 @@ fn rdfs_container_axioms_follow_the_finite_input_vocabulary() {
     let propagated = quad("urn:list", &format!("{RDFS}member"), "urn:member");
     assert!(facts.iter().any(|fact| fact.quad == propagated));
 }
+
+#[test]
+fn rdfs_named_scope_keeps_schema_premises_and_refuses_a_different_key() {
+    use mere::rules::{EvalOptions, RuleEvalError, RuleGraphScope, materialize_scoped};
+    let input = mere::parse_trig(r#"
+        <urn:target> { <urn:article> <urn:headline> <urn:title> }
+        <urn:schema> { <urn:headline> <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> <urn:heading> }
+        <urn:unrelated> { <urn:heading> <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> <urn:leak> }
+    "#, None).unwrap();
+    let named = |name| GraphName::NamedNode(NamedNode::new(name).unwrap());
+    let cursor = Seq(11);
+    let mut index =
+        IndexedDataset::from_quads_at(input.quads(View::Live).map(|q| (q, true)), cursor);
+    let selected = selection(LENS);
+    let rules = &selected.rules[0].set;
+    let scope = RuleGraphScope {
+        target: named("urn:target"),
+        schema: vec![named("urn:schema")],
+    };
+    let key = scope.key(rules, cursor);
+    let unadmitted = RuleGraphScope {
+        target: scope.target.clone(),
+        schema: vec![],
+    };
+    assert_ne!(unadmitted.key(rules, cursor), key);
+    assert!(matches!(
+        materialize_scoped(&mut index, key, rules, &unadmitted, &EvalOptions::default()),
+        Err(RuleEvalError::DigestMismatch)
+    ));
+    materialize_scoped(&mut index, key, rules, &scope, &EvalOptions::default()).unwrap();
+    let conclusion = Quad {
+        graph_name: scope.target.clone(),
+        ..quad("urn:article", "urn:heading", "urn:title")
+    };
+    let derived = index.derived_view(&key).unwrap();
+    let support = derived.supports(&conclusion);
+    assert!(support.iter().any(|s| {
+        s.method.as_str().ends_with("#rdfs7")
+            && s.premises
+                .iter()
+                .any(|q| q.graph_name == named("urn:schema"))
+            && s.premises.iter().any(|q| q.graph_name == scope.target)
+    }));
+    assert!(
+        !derived
+            .quads()
+            .any(|q| q.subject == conclusion.subject && q.predicate.as_str() == "urn:leak")
+    );
+    assert!(!index.quads(View::Live).any(|q| q == conclusion));
+    materialize_scoped(
+        &mut index,
+        unadmitted.key(rules, cursor),
+        rules,
+        &unadmitted,
+        &EvalOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        index.derived_view(&key).unwrap_err(),
+        DerivedError::Unavailable
+    );
+}

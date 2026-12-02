@@ -8,9 +8,9 @@ mod parse;
 mod validate;
 
 pub use evaluate::{
-    EvalOptions, RuleEvalError, RuleReplayContext, evaluate, evaluate_replay,
+    EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, evaluate, evaluate_replay,
     evaluate_with_options, materialize, materialize_replay, materialize_replay_with_options,
-    materialize_with_options,
+    materialize_scoped, materialize_with_options,
 };
 
 use eidetic::pack::Multihash;

@@ -192,6 +192,18 @@ impl IndexedDataset {
         }
     }
 
+    /// Index the supplied projection at its caller-verified journal cursor.
+    /// Each independently constructed index has its own derivation identity.
+    pub fn from_quads_at(
+        quads: impl IntoIterator<Item = (oxrdf::Quad, bool)>,
+        cursor: Seq,
+    ) -> Self {
+        Self {
+            bound: Some(derived::BoundRevision::new(cursor)),
+            ..Self::from_quads(quads)
+        }
+    }
+
     /// Index the graph's projection: the held quads, and the withdrawn
     /// assertions' reifiers in the reserved history graph as withdrawn rows.
     /// A graph whose projection splits by source is indexed source by
