@@ -46,6 +46,16 @@ pub enum ShellbarEdge {
     Bottom,
 }
 
+/// What Enter does with plain text typed into the Omnibar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OmnibarEnter {
+    /// Find among the graph's own nodes.
+    Graph,
+    /// Search the web through the chosen provider.
+    Web,
+}
+
 /// Typed application preferences.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -101,6 +111,29 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default)]
     pub recall_vector_weight: f32,
+    /// Enter on plain text when the Omnibar opened from a focused page.
+    /// Unset means the host's shipped default, as for the three below.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omnibar_enter_page: Option<OmnibarEnter>,
+    /// Enter on plain text when the Omnibar opened from the map or a pane.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omnibar_enter_map: Option<OmnibarEnter>,
+    /// The web-search provider's id, from the host's own preset table.
+    /// Unset means none: nothing is sent to a search service.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omnibar_search: Option<String>,
+    /// A search address with `%s` where the query goes, read when the
+    /// provider is the host's custom one.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omnibar_search_template: Option<String>,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -122,6 +155,10 @@ impl Default for ApplicationSettings {
             cascade_budget: default_cascade_budget(),
             recall_ngram_max_order: default_recall_ngram_max_order(),
             recall_vector_weight: 0.0,
+            omnibar_enter_page: None,
+            omnibar_enter_map: None,
+            omnibar_search: None,
+            omnibar_search_template: None,
         }
     }
 }
@@ -241,6 +278,10 @@ mod tests {
             cascade_budget: 2,
             recall_ngram_max_order: 3,
             recall_vector_weight: 1.5,
+            omnibar_enter_page: Some(OmnibarEnter::Web),
+            omnibar_enter_map: Some(OmnibarEnter::Graph),
+            omnibar_search: Some("custom".into()),
+            omnibar_search_template: Some("https://search.example/?q=%s".into()),
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
@@ -253,6 +294,19 @@ mod tests {
         let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings.recall_ngram_max_order, 2);
         assert_eq!(settings.recall_vector_weight, 0.0);
+    }
+
+    #[test]
+    fn unset_omnibar_settings_stay_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.omnibar_enter_page, None);
+        assert_eq!(settings.omnibar_search, None);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("omnibar"));
+        let chosen: ApplicationSettings =
+            serde_json::from_str(r#"{"omnibar_enter_page":"web","omnibar_search":"kagi"}"#)
+                .unwrap();
+        assert_eq!(chosen.omnibar_enter_page, Some(OmnibarEnter::Web));
+        assert_eq!(chosen.omnibar_search.as_deref(), Some("kagi"));
     }
 
     fn unique_suffix() -> u128 {
