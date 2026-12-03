@@ -45,9 +45,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::facet_store::{NODE_FACETS_FILE, NodeFacetStore};
-use crate::graph_placement::{
-    FrozenGraph, LegacyTranslationReceipt, PlacementProfile, SessionPlacement, source_digest,
-};
+use crate::graph_placement::{PlacementProfile, SessionPlacement};
 use crate::manifest::{GraphSessionManifest, Lineage, MergedMark, TrashMark};
 use crate::view_state::ViewState;
 
@@ -78,19 +76,15 @@ pub trait LegacyTransactionBackend: Backend {}
 impl<T: Backend + ?Sized> LegacyTransactionBackend for T {}
 
 mod page_claims;
-pub use legacy_hook::LegacyHook;
-mod legacy_hook;
 mod publication;
 pub use publication::{
     Publication, PublicationHook, PublicationWrites, PublishedGeneration, SessionBackend,
 };
 
-/// What a session's host installs on it: how it publishes its graph and how
-/// it reads a stored legacy translation (engine split D252, D257). The
-/// `_with` constructors install what their [`MereSessions`] carries, and a
-/// bare one none.
+/// What a session's host installs on it: how it publishes its graph and its
+/// codicils (engine split D257). The `_with` constructors install what their
+/// [`MereSessions`] carries, and a bare one none.
 struct SessionHooks<G: SessionGraph> {
-    legacy: Option<&'static LegacyHook<G>>,
     publication: Option<&'static PublicationHook<G>>,
     /// The schema ids and redaction of the graph's codicils (engine split
     /// D265, D266).
@@ -107,7 +101,6 @@ impl<G: SessionGraph> Copy for SessionHooks<G> {}
 
 impl<G: SessionGraph> SessionHooks<G> {
     const NONE: Self = Self {
-        legacy: None,
         publication: None,
         codicil: None,
     };
@@ -116,7 +109,16 @@ impl<G: SessionGraph> SessionHooks<G> {
 const MANIFEST: &str = "manifest.json";
 const BASELINE: &str = "baseline.json";
 const PLACEMENT: &str = "placement.json";
+/// A legacy translation receipt: an old form, refused by name (long-runs D78).
 const TRANSLATION: &str = "legacy-translation.json";
+
+/// The refusal of a stored file in an old form (long-runs D77): it names the
+/// file and the form, and the file is left as it is.
+fn old_form(key: &str, form: &str) -> SessionError {
+    SessionError::Corrupt(format!(
+        "{key} is in an old form this build does not read ({form}); it is left as it is"
+    ))
+}
 const PENDING_LINKS: &str = "pending-links.json";
 /// A merged session's mark (merge-in note, M6), kept beside its manifest so a
 /// target's undo of the merge can clear it without reading the source first.
@@ -401,8 +403,6 @@ struct Baseline<S> {
 #[derive(Serialize, Deserialize)]
 struct Checkpoint {
     cursor: Seq,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    translated_receipt_digest: Option<String>,
     /// The muniment digest (hex) of the journal's first `cursor` entries: what
     /// ties the checkpoint to the journal it was written beside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -416,8 +416,7 @@ struct Checkpoint {
     /// `facets.json` as this checkpoint wrote them: what ties the checkpoint to
     /// the files it summarizes with. Open reads a checkpoint only if it names
     /// both; one that names neither, or that the journal or the files no longer
-    /// match, is a cache the journal outranks and is replayed past. (A session
-    /// with a retained translation compares the files with it instead.)
+    /// match, is a cache the journal outranks and is replayed past.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     contents_digest: Option<String>,
     /// The core pack's digest the checkpoint's graph was written under
@@ -482,13 +481,11 @@ fn checkpoint_ops<G: SessionGraph>(
     digests: &Mutex<DigestChain>,
     journal: &SessionJournal<G>,
     cursor: Seq,
-    translated_receipt_digest: Option<String>,
 ) -> Result<[WriteOp; 3], SessionError> {
     let graph_bytes = pretty_bytes(&graph.to_snapshot())?;
     let facets_bytes = pretty_bytes(graph.facets())?;
     let record = Checkpoint {
         cursor,
-        translated_receipt_digest,
         journal_digest: journal_digest(digests, journal, cursor)?,
         journal_digest_version: Some(JOURNAL_DIGEST_VERSION),
         contents_digest: Some(contents_digest(&graph_bytes, &facets_bytes)),
@@ -596,22 +593,6 @@ fn baseline_of<G: SessionGraph>(graph: &G) -> Baseline<G::Snapshot> {
         facets: graph.facets().clone(),
         core_pack: Some(mere::profile::core::digest().to_owned()),
     }
-}
-
-async fn retained_source_digest<B: Backend>(
-    slots: &JsonSlots<B>,
-    keys: &Keys,
-    placement: &SessionPlacement,
-) -> Result<String, SessionError> {
-    let baseline = slots.backend().get(&keys.at(BASELINE)).await?;
-    let mut entries = Vec::new();
-    for index in 0..placement.cutoff().0 {
-        let key = muniment::journal::entry_key(&keys.at(JOURNAL), Seq(index));
-        entries.push(slots.backend().get(&key).await?.ok_or_else(|| {
-            SessionError::Corrupt(format!("{key}: missing retained legacy entry"))
-        })?);
-    }
-    source_digest(placement, baseline.as_deref(), &entries).map_err(SessionError::Corrupt)
 }
 
 async fn load_retained_source<B: Backend, G: SessionGraph>(
@@ -749,9 +730,8 @@ pub struct GraphSession<B, G: SessionGraph> {
     manifest: GraphSessionManifest,
     baseline: G,
     placement: Option<SessionPlacement>,
-    translation: Option<LegacyTranslationReceipt<G>>,
-    /// The host's hooks: the legacy translation's reads over `G`, and the
-    /// publication of `G` (engine split D252, D257).
+    /// The host's hooks: the publication of `G` and its codicils (engine
+    /// split D257).
     hooks: SessionHooks<G>,
     graph: G,
     journal: SessionJournal<G>,
@@ -771,7 +751,7 @@ pub struct GraphSession<B, G: SessionGraph> {
     checkpoint_v1: bool,
     /// Where a baseline replay stands at the stored checkpoint, which
     /// [`graph_at`](Self::graph_at) starts from (engine-split D161). A cache:
-    /// shared with a detached candidate, and none for a legacy translation.
+    /// shared with a detached candidate.
     replay_point: Option<Arc<HeldPoint<G>>>,
     checkpoint_interval: u64,
     revision: u64,
@@ -850,7 +830,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             manifest,
             baseline,
             placement,
-            translation: None,
             hooks: SessionHooks::NONE,
             graph,
             journal,
@@ -888,108 +867,63 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         session
     }
 
-    /// Open session `id` with no hooks: a session with a stored legacy
-    /// translation is refused, since only a legacy hook reads one.
+    /// Open session `id` with no hooks.
     pub async fn open_with(backend: B, id: SessionId) -> Result<Self, SessionError> {
         Self::open_inner(backend, id, SessionHooks::NONE).await
     }
 
-    /// Open session `id` with `hooks`, reading a stored legacy translation
-    /// through its legacy hook and refusing one without it (engine split
-    /// D252).
+    /// Open session `id` with `hooks`. A session holding a legacy translation
+    /// or its placement is refused by name and left as it is (long-runs D78).
     async fn open_inner(
         backend: B,
         id: SessionId,
         hooks: SessionHooks<G>,
     ) -> Result<Self, SessionError> {
-        let legacy = hooks.legacy;
         let slots = JsonSlots::new(backend);
         let keys = Keys::new(id);
         let mut manifest: GraphSessionManifest = read(&slots, &keys.at(MANIFEST))
             .await?
             .ok_or(SessionError::Missing(id))?;
+        if slots.backend().get(&keys.at(TRANSLATION)).await?.is_some() {
+            return Err(old_form(
+                &keys.at(TRANSLATION),
+                "a legacy translation receipt",
+            ));
+        }
         manifest.merged = read(&slots, &keys.at(MERGED)).await?;
         let placement: Option<SessionPlacement> = read(&slots, &keys.at(PLACEMENT)).await?;
-        let recorded = placement
-            .as_ref()
-            .is_some_and(|profile| profile.baseline == PlacementProfile::RecordedStrataV1);
-        let (baseline, journal) =
-            load_retained_source::<B, G>(&slots, &keys, &manifest, recorded).await?;
-        let changes = Journal::load_entries(&slots, &keys.at(CHANGES), None, None).await?;
-        let live = journal.live_cursor();
         if let Some(profile) = &placement {
-            if profile.cutoff() > live {
-                return Err(SessionError::Corrupt(format!(
-                    "{}: legacy cursor lies past the journal",
-                    keys.at(PLACEMENT)
-                )));
+            if profile.baseline == PlacementProfile::LegacySurfaceV1 {
+                return Err(old_form(
+                    &keys.at(PLACEMENT),
+                    "the legacy-surface-v1 placement",
+                ));
             }
-            if profile.baseline == PlacementProfile::RecordedStrataV1
-                && (profile.cutoff() != Seq(0) || !profile.origins.is_empty())
-            {
+            if profile.cutoff() != Seq(0) || !profile.origins.is_empty() {
                 return Err(SessionError::Corrupt(format!(
                     "{}: recorded placement has legacy history metadata",
                     keys.at(PLACEMENT)
                 )));
             }
         }
-
-        // A stored receipt is read only through the host's legacy hook, and
-        // refused before it is decoded without one.
-        if legacy.is_none() && slots.backend().get(&keys.at(TRANSLATION)).await?.is_some() {
-            return Err(SessionError::Corrupt(format!(
-                "{}: a legacy translation opens only through its graph's legacy hook",
-                keys.at(TRANSLATION)
-            )));
-        }
-        let translation = match slots.backend().get(&keys.at(TRANSLATION)).await? {
-            Some(bytes) => Some(LegacyTranslationReceipt::<G>::from_stored(&bytes).map_err(
-                |error| SessionError::Corrupt(format!("{}: {error}", keys.at(TRANSLATION))),
-            )?),
-            None => None,
-        };
-        let hook = legacy;
-        match (&placement, &translation) {
-            (Some(profile), Some(receipt))
-                if profile.baseline == PlacementProfile::LegacySurfaceV1 =>
-            {
-                let digest = retained_source_digest(&slots, &keys, profile).await?;
-                let hook = hook.expect("a receipt is read with its hook");
-                receipt
-                    .validate_with(hook, profile, &digest, journal.entries())
-                    .map_err(|error| {
-                        SessionError::Corrupt(format!("{}: {error}", keys.at(TRANSLATION)))
-                    })?;
-            },
-            (Some(profile), None) if profile.baseline == PlacementProfile::LegacySurfaceV1 => {
-                return Err(SessionError::Corrupt(format!(
-                    "{}: missing legacy translation receipt",
-                    keys.at(TRANSLATION)
-                )));
-            },
-            (_, Some(_)) => {
-                return Err(SessionError::Corrupt(format!(
-                    "{}: receipt has no legacy placement",
-                    keys.at(TRANSLATION)
-                )));
-            },
-            _ => {},
-        }
+        let recorded = placement.is_some();
+        let (baseline, journal) =
+            load_retained_source::<B, G>(&slots, &keys, &manifest, recorded).await?;
+        let changes = Journal::load_entries(&slots, &keys.at(CHANGES), None, None).await?;
+        let live = journal.live_cursor();
 
         let checkpoint: Option<Checkpoint> = read(&slots, &keys.at(CHECKPOINT)).await?;
         // A checkpoint is read only beside the journal prefix and the files it
         // names. Any other is a cache the journal outranks: it is replayed past,
-        // and the next checkpoint names what it was written with. A session with
-        // a retained translation compares its checkpoint with that translation
-        // below instead, and refuses a difference. A v1 digest is checked as
-        // v1; the session's chain gives v2 from here on (engine-split D154).
+        // and the next checkpoint names what it was written with. A v1 digest
+        // is checked as v1; the session's chain gives v2 from here on
+        // (engine-split D154).
         let digests = Mutex::new(DigestChain::of(journal.log())?);
         let checkpoint = match checkpoint {
             Some(checkpoint)
                 if checkpoint.cursor <= live
                     && names_journal(&checkpoint, &digests, &journal)?
-                    && (translation.is_some()
-                        || stored_contents_match(&slots, &keys, &checkpoint).await?) =>
+                    && stored_contents_match(&slots, &keys, &checkpoint).await? =>
             {
                 Some(checkpoint)
             },
@@ -999,81 +933,33 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             .as_ref()
             .is_some_and(|checkpoint| checkpoint.journal_digest_version.is_none());
         let (mut graph, checkpointed) = match checkpoint {
-            Some(checkpoint)
-                if checkpoint.cursor <= live
-                    && translation.as_ref().is_none_or(|receipt| {
-                        checkpoint.cursor >= receipt.placement.cutoff()
-                            && checkpoint.translated_receipt_digest.as_deref()
-                                == Some(receipt.translation_digest.as_str())
-                    }) =>
-            {
+            Some(checkpoint) => {
                 let snapshot: G::Snapshot = read(&slots, &keys.at(GRAPH))
                     .await?
                     .ok_or_else(|| SessionError::Corrupt(keys.at(GRAPH)))?;
                 let facets: NodeFacetStore = read(&slots, &keys.at(NODE_FACETS_FILE))
                     .await?
                     .unwrap_or_default();
-                // A translated or recorded checkpoint materializes by the
-                // recorded rules, as `FrozenGraph::materialize` does.
-                let graph = graph_of::<G>(&snapshot, facets, translation.is_some() || recorded)
-                    .map_err(|error| {
-                        SessionError::Corrupt(format!("{}: {error}", keys.at(GRAPH)))
-                    })?;
-                if let Some(receipt) = &translation {
-                    let hook = hook.expect("a receipt is read with its hook");
-                    let expected = receipt
-                        .graph_at(journal.entries(), checkpoint.cursor)
-                        .map_err(SessionError::Corrupt)?
-                        .ok_or_else(|| SessionError::Corrupt(keys.at(CHECKPOINT)))?;
-                    if !FrozenGraph::of(&graph).same(&FrozenGraph::of(&expected), hook) {
-                        return Err(SessionError::Corrupt(format!(
-                            "{}: checkpoint differs from retained translation",
-                            keys.at(CHECKPOINT)
-                        )));
-                    }
-                }
+                // A recorded checkpoint materializes by the recorded rules.
+                let graph = graph_of::<G>(&snapshot, facets, recorded).map_err(|error| {
+                    SessionError::Corrupt(format!("{}: {error}", keys.at(GRAPH)))
+                })?;
                 (graph, checkpoint.cursor)
             },
-            _ => (
-                match &translation {
-                    Some(receipt) => receipt
-                        .baseline
-                        .materialize()
-                        .map_err(SessionError::Corrupt)?,
-                    None => baseline.clone(),
-                },
-                Seq(0),
-            ),
+            None => (baseline.clone(), Seq(0)),
         };
         // The prefix replay that recovers attribution reaches the checkpoint's
         // replay point, which the session keeps for `graph_at`.
-        let replay_point = if let Some(receipt) = &translation {
-            let translated = receipt
-                .journal(journal.entries(), live)
-                .expect("receipt validated against journal");
-            let baseline = receipt
-                .baseline
-                .materialize()
-                .map_err(SessionError::Corrupt)?;
-            translated
-                .replay_from_with_baseline(
-                    receipt.effect_cursor(checkpointed),
-                    &mut graph,
-                    &baseline,
-                )
-                .map(|()| None)
-        } else {
-            journal
-                .replay_point_from(&baseline, checkpointed)
-                .and_then(|point| {
-                    let point = point.expect("an opened checkpoint lies within its journal");
-                    journal.replay_from_point(&point, &mut graph)?;
-                    Ok((checkpointed > Seq(0)).then_some(point))
-                })
-        }
-        .map_err(|error| {
-            SessionError::Corrupt(format!("{}: replayed graph: {error}", keys.at(JOURNAL)))
-        })?;
+        let replay_point = journal
+            .replay_point_from(&baseline, checkpointed)
+            .and_then(|point| {
+                let point = point.expect("an opened checkpoint lies within its journal");
+                journal.replay_from_point(&point, &mut graph)?;
+                Ok((checkpointed > Seq(0)).then_some(point))
+            })
+            .map_err(|error| {
+                SessionError::Corrupt(format!("{}: replayed graph: {error}", keys.at(JOURNAL)))
+            })?;
         let replay_point = match replay_point {
             Some(point) => Some(Arc::new(HeldPoint {
                 digest: journal_digest(&digests, &journal, point.cursor())?,
@@ -1108,11 +994,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             manifest,
             baseline,
             placement,
-            translation,
-            hooks: SessionHooks {
-                legacy: hook,
-                ..hooks
-            },
+            hooks,
             graph,
             journal,
             digests,
@@ -1507,9 +1389,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
                 &self.digests,
                 &self.journal,
                 journal,
-                self.translation
-                    .as_ref()
-                    .map(|receipt| receipt.translation_digest.clone()),
             )?);
         }
         for (source, mark) in &self.merge_marks {
@@ -1662,13 +1541,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     fn edits_in(&self, first: Seq, end: Seq) -> Vec<G::Delta> {
         self.journal.entries()[first.index()..end.index()]
             .iter()
-            .enumerate()
-            .flat_map(|(offset, entry)| {
-                self.translation
-                    .as_ref()
-                    .and_then(|receipt| receipt.entry_effects.get(first.index() + offset).cloned())
-                    .unwrap_or_else(|| vec![entry.delta.clone()])
-            })
+            .map(|entry| entry.delta.clone())
             .collect()
     }
 
@@ -1793,18 +1666,12 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     /// and its digest still names the journal there, and from the baseline
     /// otherwise, with the same result (engine-split D161).
     pub fn graph_at(&self, cursor: Seq) -> Option<G> {
-        let mut graph = match &self.translation {
-            Some(receipt) => receipt
-                .graph_at(self.journal.entries(), cursor)
-                .ok()
-                .flatten(),
-            None => match self.replay_point_for(cursor) {
-                Some(point) => self.journal.snapshot_at_from_point(point, cursor),
-                None => self.journal.snapshot_at_from(&self.baseline, cursor),
-            }
-            .ok()
-            .flatten(),
-        }?;
+        let mut graph = match self.replay_point_for(cursor) {
+            Some(point) => self.journal.snapshot_at_from_point(point, cursor),
+            None => self.journal.snapshot_at_from(&self.baseline, cursor),
+        }
+        .ok()
+        .flatten()?;
         graph.validate_handles().ok()?;
         graph.set_known_coverage(self.graph.known_coverage().clone());
         Some(graph)
@@ -1870,7 +1737,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     pub fn profiled_codicil_payload(&self) -> crate::graph_codicil::ProfiledGraphCodicil<G> {
         crate::graph_codicil::ProfiledGraphCodicil {
             codicil: self.codicil_payload(),
-            // A legacy profile is admitted only with its validated translation receipt.
             placement: self
                 .placement
                 .as_ref()
@@ -2158,7 +2024,7 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
     }
 
     /// [`open`](MereSessions::open) over any graph, refusing a stored legacy
-    /// translation.
+    /// translation by name (long-runs D78).
     pub async fn open_with(&self, id: SessionId) -> Result<GraphSession<B, G>, SessionError> {
         GraphSession::open_inner(self.backend.clone(), id, self.hooks).await
     }
@@ -3156,7 +3022,6 @@ mod tests {
                     keys.at(CHECKPOINT),
                     &Checkpoint {
                         cursor: Seq(0),
-                        translated_receipt_digest: None,
                         journal_digest: journal_digest(
                             &Mutex::default(),
                             &SessionJournal::<Surface>::default(),
@@ -3291,7 +3156,6 @@ mod tests {
                 let facet_bytes = pretty_bytes(checkpoint).unwrap();
                 let record = Checkpoint {
                     cursor: Seq(0),
-                    translated_receipt_digest: None,
                     journal_digest: journal_digest(
                         &Mutex::default(),
                         &SessionJournal::<Surface>::default(),

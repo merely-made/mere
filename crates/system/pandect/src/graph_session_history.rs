@@ -70,9 +70,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     /// none verifies. A failed replay holds none, so `graph_at` reads the
     /// baseline.
     pub(super) fn hold_replay_point(&mut self, cursor: Seq) {
-        if self.translation.is_some() {
-            return;
-        }
         let point = match self.replay_point.take() {
             Some(held) if held.point.cursor() <= cursor && self.verifies(&held) => {
                 let mut point = Arc::unwrap_or_clone(held).point;
