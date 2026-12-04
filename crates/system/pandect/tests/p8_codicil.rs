@@ -195,3 +195,71 @@ fn a_hook_stores_what_the_typed_layer_stored() {
         assert_ne!(contents(&later).await, contents(&typed).await);
     });
 }
+
+/// A bare-snapshot codicil under the hook's v1 schema is an old form
+/// (graphshell long-runs D88, C-M4): listed, refused by name on load and on
+/// open, and left in the store as it is.
+#[test]
+fn a_bare_snapshot_codicil_is_refused_by_name() {
+    use eidetic::{
+        ManifestId, PrivacyClass, ProvenanceOrigin, ProvenanceRecord, SchemaRef, TrustEnvelope,
+        TypedPayload, save_typed_sealed,
+    };
+    use muniment::Backend;
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(transparent)]
+    struct Bare(<Surface as SessionGraph>::Snapshot);
+
+    impl TypedPayload for Bare {
+        fn schema_ref() -> SchemaRef {
+            SchemaRef::from_id(ManifestId::of_blob(SURFACE.v1_schema))
+        }
+    }
+
+    pollster::block_on(async {
+        let mut graph = Surface::default();
+        graph.show(Uuid::from_u128(0xf3), "https://p8.test/bare-codicil");
+        let mut store = MemoryBackend::new();
+        let id = save_typed_sealed(
+            &mut store,
+            None,
+            &Bare(graph.to_snapshot()),
+            Vec::new(),
+            PrivacyClass::LocalOnly,
+            ProvenanceRecord {
+                origin: ProvenanceOrigin::Generated,
+                upstream: Vec::new(),
+                tooling: None,
+                generated_at: Timestamp(1),
+            },
+            TrustEnvelope::self_asserted(),
+            Timestamp(1),
+        )
+        .await
+        .unwrap();
+        let before = store.list("").await.unwrap();
+        let listed = list_graph_codicils_with(&mut store, &SURFACE)
+            .await
+            .unwrap();
+        assert_eq!(listed.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
+        let refused = load_profiled_graph_codicil_sealed_with(&mut store, None, &SURFACE, id)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains(&format!(
+                "codicil {id} is in an old form this build does not read ({}); it is left as it is",
+                pandect::graph_codicil::BARE_SNAPSHOT
+            )),
+            "{refused}"
+        );
+        assert!(
+            open_codicil_as_session_sealed_with(&mut store, None, &SURFACE, id)
+                .await
+                .is_err()
+        );
+        assert_eq!(store.list("").await.unwrap(), before, "left as it is");
+    });
+}

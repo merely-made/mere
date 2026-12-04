@@ -143,7 +143,7 @@ impl<G: SessionGraph> std::fmt::Debug for ProfiledGraphCodicil<G> {
 #[path = "graph_codicil_hook.rs"]
 mod hook;
 pub use hook::{
-    CodicilHook, list_graph_codicils_with, load_profiled_graph_codicil_sealed_with,
+    BARE_SNAPSHOT, CodicilHook, list_graph_codicils_with, load_profiled_graph_codicil_sealed_with,
     open_codicil_as_session_sealed_with, save_graph_snapshot_codicil_sealed_with,
     save_profiled_graph_codicil_sealed_with, save_profiled_session_codicil_checked_with,
 };
