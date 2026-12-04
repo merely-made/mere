@@ -143,8 +143,8 @@ pub enum PersonalGraphEvent {
         /// The relation by its predicate IRI (declared-lens D17).
         #[serde(flatten)]
         relation: RelationClaim,
-        /// `None` is the legacy assertion event shape. Version 1 adds exact
-        /// IDs and authored time for every relation family.
+        /// Version 1, exact IDs and authored time for every relation family.
+        /// `None`, the shape before it, is refused (graphshell long-runs D87).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         assertion_version: Option<u8>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -494,6 +494,12 @@ pub enum PersonalGraphWireError {
     NoKey,
     #[error("personal graph operation could not be unsealed: {0}")]
     Unsealable(String),
+    /// The operation's record is in a form signed before L7, which this build
+    /// does not read (graphshell long-runs D82, D87). It is left as it is.
+    #[error(
+        "personal graph operation {operation} is in an old form this build does not read ({form}); it is left as it is"
+    )]
+    OldForm { operation: String, form: String },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -810,10 +816,20 @@ pub fn from_operation(
         .as_ref()
         .ok_or(PersonalGraphWireError::MissingBody)?;
     let bytes = body.to_bytes();
+    // A record in a form signed before L7 is named, not called malformed.
+    let record = |bytes: &[u8]| {
+        decode_cbor_strict(bytes).map_err(|error| {
+            match mere::model::old_form::form_in(&error.to_string()) {
+                Some(form) => PersonalGraphWireError::OldForm {
+                    operation: hex32(operation.hash.as_bytes()),
+                    form: form.to_owned(),
+                },
+                None => PersonalGraphWireError::Malformed,
+            }
+        })
+    };
     match operation.header.extensions.encryption {
-        PersonalEncryption::Plaintext => {
-            decode_cbor_strict(bytes.as_slice()).map_err(|_| PersonalGraphWireError::Malformed)
-        },
+        PersonalEncryption::Plaintext => record(bytes.as_slice()),
         PersonalEncryption::GroupV1 => {
             let keyring = keyring.ok_or(PersonalGraphWireError::NoKey)?;
             let envelope: GroupCiphertext = decode_cbor_strict(bytes.as_slice())
@@ -821,7 +837,7 @@ pub fn from_operation(
             let plaintext = keyring
                 .open(&envelope)
                 .map_err(|error| PersonalGraphWireError::Unsealable(error.to_string()))?;
-            decode_cbor_strict(plaintext.as_slice()).map_err(|_| PersonalGraphWireError::Malformed)
+            record(plaintext.as_slice())
         },
     }
 }
@@ -2313,9 +2329,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn p1_sync_legacy_bytes_and_fallback_handles_are_stable() {
-        // An event signed before L7 named its relation by family and
-        // sub-kind; it reads as the IRI it meant, and new events write the IRI.
+    async fn p1_sync_an_event_signed_before_l7_is_refused_by_name() {
+        // Before L7 an event named its relation by family and sub-kind, or by
+        // IRI text alone. Each is refused by name, with the operation's hash
+        // (graphshell long-runs D82, D87).
         #[derive(Serialize)]
         enum OldAssertion {
             Semantic {
@@ -2331,71 +2348,62 @@ mod tests {
                 to: Uuid,
                 assertion: OldAssertion,
             },
-        }
-        let old = OldEvent::AssertRelation {
-            from: A,
-            to: B,
-            assertion: OldAssertion::Semantic {
-                sub_kind: "Cites",
-                label: None,
+            #[serde(rename = "assert_relation")]
+            AssertRelationText {
+                from: Uuid,
+                to: Uuid,
+                predicate: String,
             },
-        };
-        let legacy = PersonalGraphEvent::AssertRelation {
-            from: A,
-            to: B,
-            relation: relation(),
-            assertion_version: None,
-            statement_id: None,
-            asserted_at_ms: None,
-            basis: None,
-        };
-        let read: PersonalGraphEvent = decode_cbor_strict(&encode_cbor(&old).unwrap()[..]).unwrap();
-        assert_eq!(read, legacy);
-        let written = encode_cbor(&legacy).unwrap();
-        assert_ne!(
-            written,
-            encode_cbor(&old).unwrap(),
-            "new writes name the IRI"
-        );
-        assert_eq!(
-            decode_cbor_strict::<PersonalGraphEvent, _>(&written[..]).unwrap(),
-            legacy
-        );
-        let (replica, _, _) = assertion_fixture().await;
-        let operation = legacy_signed(
-            &replica,
-            vec![PersonalGraphEvent::AssertRelation {
-                relation: RelationClaim::new(core_pack::iri(ids::REL_SUPPORTS), None),
-                from: A,
-                to: B,
-                assertion_version: None,
-                statement_id: None,
-                asserted_at_ms: None,
-                basis: None,
-            }],
-        )
-        .await;
-        let first = assertion_statements(&replica.projection_with(&StatementFold).await.unwrap());
-        let expected = format!(
-            "urn:mere:statement:personal:{}:0",
-            hex32(operation.hash.as_bytes())
-        );
-        let legacy = first.iter().find(|s| s.statement_id == expected).unwrap();
-        assert_eq!(legacy.asserted_at_ms, None, "old logs recorded no time");
-        assert_eq!(
-            first.iter().filter(|s| s.asserted_at_ms.is_some()).count(),
-            2,
-            "positive control: both new signed assertions carry times"
-        );
-        assert_eq!(
-            assertion_statements(&replica.projection_with(&StatementFold).await.unwrap()),
-            first
-        );
-        assert_eq!(operation.header.hash(), operation.hash);
-        assert_eq!(
-            encode_cbor(&from_operation(&operation, None).unwrap()).unwrap(),
-            operation.body.as_ref().unwrap().to_bytes()
-        );
+        }
+        #[derive(Serialize)]
+        struct OldRecord {
+            events: Vec<OldEvent>,
+        }
+        let (mut replica, _, _) = assertion_fixture().await;
+        let mut operation = replica
+            .author(vec![statement_event(ids::REL_SUPPORTS, "urn:co-op:held", 100)])
+            .await
+            .unwrap();
+        // Control: as signed today, the operation reads.
+        assert!(from_operation(&operation, None).is_ok());
+        let cases = [
+            (
+                OldEvent::AssertRelation {
+                    from: A,
+                    to: B,
+                    assertion: OldAssertion::Semantic {
+                        sub_kind: "Cites",
+                        label: None,
+                    },
+                },
+                mere::model::old_form::FAMILY_NAMES,
+            ),
+            (
+                OldEvent::AssertRelationText {
+                    from: A,
+                    to: B,
+                    predicate: core_pack::iri(ids::REL_CITES).into(),
+                },
+                mere::model::old_form::PREDICATE_TEXT,
+            ),
+        ];
+        for (event, form) in cases {
+            let bytes = encode_cbor(&OldRecord {
+                events: vec![event],
+            })
+            .unwrap();
+            operation.body = Some(Body::from_bytes(&bytes));
+            match from_operation(&operation, None) {
+                Err(PersonalGraphWireError::OldForm {
+                    operation: hash,
+                    form: named,
+                }) => {
+                    assert_eq!(hash, hex32(operation.hash.as_bytes()));
+                    assert_eq!(named, form);
+                },
+                other => panic!("expected an old-form refusal, got {other:?}"),
+            }
+        }
     }
 
     #[tokio::test]

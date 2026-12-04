@@ -122,10 +122,12 @@ async fn checkpoint(session: &mut Session) {
         .unwrap();
 }
 
-/// A session whose journal mints a statement with no recorded source, drops
-/// it, and has another author restore it, with checkpoints between: replay
-/// keeps the minting author only if it carries attribution across them.
-async fn attributed_session(store: &MemoryBackend) -> (SessionId, Surface) {
+/// A session whose journal mints a statement, drops it, and has another
+/// author restore it, with checkpoints between. With `unattributed` the
+/// statement records no source, so replay keeps the minting author only if it
+/// carries attribution across them; such a row is an old form once stored
+/// (graphshell long-runs D85), so only the attributed one reopens.
+async fn attributed_session(store: &MemoryBackend, unattributed: bool) -> (SessionId, Surface) {
     let mere = Sessions::new_with(store.clone());
     let id = mere.mint(person(), None).await.unwrap().session_id;
     let mut session = mere.open_with(id).await.unwrap();
@@ -142,7 +144,11 @@ async fn attributed_session(store: &MemoryBackend) -> (SessionId, Surface) {
     session.head_stored = false;
     session.graph = template.clone();
     let source = Some("https://source.test/page");
-    let minted = [("kept", source), ("minted", None)];
+    let minter = person().asserter_iri();
+    let minted = [
+        ("kept", source),
+        ("minted", (!unattributed).then_some(minter.as_str())),
+    ];
     every_cursor_matches(&session);
 
     record(&mut session, person(), exact(&template, &minted));
@@ -166,11 +172,13 @@ async fn attributed_session(store: &MemoryBackend) -> (SessionId, Surface) {
     assert_eq!(point.cursor(), Seq(6));
     let mut bare = point.graph().clone();
     session.journal.replay_from(Seq(6), &mut bare).unwrap();
-    assert_ne!(
-        whole(&bare),
-        whole(&session.graph_at(Seq(7)).unwrap()),
-        "control: replay from the checkpoint without its attribution differs"
-    );
+    if unattributed {
+        assert_ne!(
+            whole(&bare),
+            whole(&session.graph_at(Seq(7)).unwrap()),
+            "control: replay from the checkpoint without its attribution differs"
+        );
+    }
     let edges = session
         .graph_at(Seq(7))
         .unwrap()
@@ -197,8 +205,24 @@ async fn attributed_session(store: &MemoryBackend) -> (SessionId, Surface) {
 #[test]
 fn graph_at_starts_from_the_held_checkpoint_and_equals_the_baseline_replay() {
     pollster::block_on(async {
+        // A journal row with no asserter is refused by name on reopen.
+        let unattributed = MemoryBackend::new();
+        let (id, _) = attributed_session(&unattributed, true).await;
+        let Some(SessionError::Corrupt(refused)) = Session::open_with(unattributed, id).await.err()
+        else {
+            panic!("an asserter-less journal row is refused");
+        };
+        assert_eq!(
+            refused,
+            format!(
+                "sessions/{}/journal.jsonl/0000000000000000 is in an old form this build \
+                 does not read (an assertion with no asserter); it is left as it is",
+                id.as_uuid()
+            )
+        );
+
         let store = MemoryBackend::new();
-        let (id, live) = attributed_session(&store).await;
+        let (id, live) = attributed_session(&store, false).await;
 
         // Reopen holds the stored checkpoint's replay point, read beside the
         // prefix replay open already makes for attribution.

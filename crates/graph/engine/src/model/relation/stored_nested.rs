@@ -7,9 +7,9 @@
 //! A predicate field nested in a stored record (declared-lens D28, D38): the
 //! UUIDv5 of the IRI, and the IRI text only when the core pack lacks the
 //! term, as `{"uuid": .., "iri": ..}`. In memory the field stays the IRI. A
-//! field stored before D28 holds the IRI text alone and still reads; a UUID
-//! that is not the IRI's, or one the core pack cannot resolve with no IRI
-//! beside it, is refused. The engine's own records are flat
+//! field stored before D28 holds the IRI text alone, an old form refused by
+//! name (graphshell long-runs D82); a UUID that is not the IRI's, or one the
+//! core pack cannot resolve with no IRI beside it, is refused too. The engine's own records are flat
 //! (`predicate_uuid`, `predicate`); hosts that nest the pair use this.
 //!
 //! `#[serde(with = "mere::model::relation::stored::nested")]` on a `String`,
@@ -37,25 +37,14 @@ pub fn serialize<S: Serializer>(predicate: &str, serializer: S) -> Result<S::Ok,
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    read(deserializer, |iri| iri)
-}
-
-/// Read a stored predicate; `old` turns text stored before D28 (an IRI, or
-/// for some fields an old name) into the IRI.
-pub fn read<'de, D: Deserializer<'de>>(
-    deserializer: D,
-    old: fn(String) -> String,
-) -> Result<String, D::Error> {
     if deserializer.is_human_readable() {
-        deserializer.deserialize_any(StoredVisitor { old })
+        deserializer.deserialize_any(StoredVisitor)
     } else {
-        deserializer.deserialize_struct("StoredPredicate", FIELDS, StoredVisitor { old })
+        deserializer.deserialize_struct("StoredPredicate", FIELDS, StoredVisitor)
     }
 }
 
-struct StoredVisitor {
-    old: fn(String) -> String,
-}
+struct StoredVisitor;
 
 impl<'de> Visitor<'de> for StoredVisitor {
     type Value = String;
@@ -64,12 +53,11 @@ impl<'de> Visitor<'de> for StoredVisitor {
         f.write_str("a predicate's UUID and IRI, or an IRI")
     }
 
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<String, E> {
-        Ok((self.old)(value.to_owned()))
-    }
-
-    fn visit_string<E: de::Error>(self, value: String) -> Result<String, E> {
-        Ok((self.old)(value))
+    /// Text alone, as fields before D28 stored it: refused by name.
+    fn visit_str<E: de::Error>(self, _: &str) -> Result<String, E> {
+        Err(crate::model::old_form::refuse(
+            crate::model::old_form::PREDICATE_TEXT,
+        ))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<String, A::Error> {

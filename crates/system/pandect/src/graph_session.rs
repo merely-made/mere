@@ -75,8 +75,10 @@ pub trait LegacyTransactionBackend: Backend {}
 #[cfg(target_arch = "wasm32")]
 impl<T: Backend + ?Sized> LegacyTransactionBackend for T {}
 
+mod old_forms;
 mod page_claims;
 mod publication;
+use old_forms::{journal_unreadable, old_form, unreadable};
 pub use publication::{
     Publication, PublicationHook, PublicationWrites, PublishedGeneration, SessionBackend,
 };
@@ -112,13 +114,6 @@ const PLACEMENT: &str = "placement.json";
 /// A legacy translation receipt: an old form, refused by name (long-runs D78).
 const TRANSLATION: &str = "legacy-translation.json";
 
-/// The refusal of a stored file in an old form (long-runs D77): it names the
-/// file and the form, and the file is left as it is.
-fn old_form(key: &str, form: &str) -> SessionError {
-    SessionError::Corrupt(format!(
-        "{key} is in an old form this build does not read ({form}); it is left as it is"
-    ))
-}
 const PENDING_LINKS: &str = "pending-links.json";
 /// A merged session's mark (merge-in note, M6), kept beside its manifest so a
 /// target's undo of the merge can clear it without reading the source first.
@@ -568,7 +563,7 @@ async fn read<B: Backend, T: DeserializeOwned>(
     key: &str,
 ) -> Result<Option<T>, SessionError> {
     match slots.load(key).await {
-        Err(StoreError::Codec(error)) => Err(SessionError::Corrupt(format!("{key}: {error}"))),
+        Err(StoreError::Codec(error)) => Err(unreadable(key, error)),
         loaded => Ok(loaded?),
     }
 }
@@ -607,15 +602,22 @@ async fn load_retained_source<B: Backend, G: SessionGraph>(
         .backend()
         .scan(&format!("{journal_prefix}/"), &format!("{journal_prefix}0"))
         .await?;
-    let mut writes = Vec::new();
+    let mut entries = Vec::new();
     for key in entry_keys {
         let value = slots
             .backend()
             .get(&key)
             .await?
             .ok_or_else(|| SessionError::Corrupt(format!("{key}: vanished retained entry")))?;
-        writes.push(WriteOp::Put { key, value });
+        entries.push((key, value));
     }
+    let writes: Vec<_> = entries
+        .iter()
+        .map(|(key, value)| WriteOp::Put {
+            key: key.clone(),
+            value: value.clone(),
+        })
+        .collect();
     let source = muniment::MemoryBackend::new();
     source.apply(&writes).await?;
     let journal = SessionJournal::from_log(
@@ -625,21 +627,22 @@ async fn load_retained_source<B: Backend, G: SessionGraph>(
             Some(LogId::new(manifest.session_id.as_uuid().to_string())),
             provenance(manifest),
         )
-        .await?,
+        .await
+        .map_err(|error| {
+            journal_unreadable::<Attributed<G::Delta>>(&journal_prefix, &entries, error)
+        })?,
     );
+    let baseline_key = keys.at(BASELINE);
     let graph = baseline
         .as_deref()
         .map(|bytes| {
             let baseline: Baseline<G::Snapshot> =
-                serde_json::from_slice(bytes).map_err(|error| {
-                    SessionError::Corrupt(format!("{}: {error}", keys.at(BASELINE)))
-                })?;
-            let mut graph = G::from_snapshot(&baseline.graph, recorded).map_err(|error| {
-                SessionError::Corrupt(format!("{}: {error}", keys.at(BASELINE)))
-            })?;
-            graph.install_facets(baseline.facets).map_err(|error| {
-                SessionError::Corrupt(format!("{}: {error}", keys.at(BASELINE)))
-            })?;
+                serde_json::from_slice(bytes).map_err(|error| unreadable(&baseline_key, error))?;
+            let mut graph = G::from_snapshot(&baseline.graph, recorded)
+                .map_err(|error| unreadable(&baseline_key, error))?;
+            graph
+                .install_facets(baseline.facets)
+                .map_err(|error| unreadable(&baseline_key, error))?;
             Ok::<_, SessionError>(graph)
         })
         .transpose()?
@@ -941,9 +944,8 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
                     .await?
                     .unwrap_or_default();
                 // A recorded checkpoint materializes by the recorded rules.
-                let graph = graph_of::<G>(&snapshot, facets, recorded).map_err(|error| {
-                    SessionError::Corrupt(format!("{}: {error}", keys.at(GRAPH)))
-                })?;
+                let graph = graph_of::<G>(&snapshot, facets, recorded)
+                    .map_err(|error| unreadable(&keys.at(GRAPH), error))?;
                 (graph, checkpoint.cursor)
             },
             None => (baseline.clone(), Seq(0)),

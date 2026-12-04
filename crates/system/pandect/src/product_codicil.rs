@@ -213,7 +213,17 @@ pub fn decode_profiled_codicil_with<G: SessionGraph>(
         from_node_id: String,
         to_node_id: String,
     }
-    let invalid = |error: serde_json::Error| InvalidCodicil(error.to_string());
+    // A record in an old form is refused by name (graphshell long-runs D85).
+    let invalid = |error: serde_json::Error| {
+        let error = error.to_string();
+        InvalidCodicil(match mere::model::old_form::form_in(&error) {
+            Some(form) => format!(
+                "the imported codicil is in an old form this build does not read ({form}); \
+                 it is left as it is"
+            ),
+            None => error,
+        })
+    };
     let Head { schema, placement } = serde_json::from_slice(bytes).map_err(invalid)?;
     if schema != PRODUCT_CODICIL_SCHEMA {
         return Err(InvalidCodicil(format!(

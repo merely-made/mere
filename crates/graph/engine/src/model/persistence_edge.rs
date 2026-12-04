@@ -6,10 +6,12 @@
 
 //! An edge as a snapshot and a journal store it: the pair and its assertion
 //! records, each naming its predicate by UUIDv5, and by IRI when the core
-//! pack lacks it (declared-lens D17, D28). The sidecars
-//! older engines wrote, by family and sub-kind name, are read and never
-//! written. A surface's own edge record wraps this one with what only the
-//! surface holds (D22).
+//! pack lacks it (declared-lens D17, D28). The sidecars older engines wrote,
+//! by family and sub-kind name, keep their slots in the positional shape but
+//! are never written, and an edge holding one is refused by name, as is a
+//! record with no asserter or with its predicate's IRI text alone
+//! (graphshell long-runs D82, D85). A surface's own edge record wraps this one
+//! with what only the surface holds (D22).
 
 use rkyv::{Archive, Deserialize, Serialize};
 
@@ -75,9 +77,9 @@ impl<'de> serde::Deserialize<'de> for PresentOptionU64 {
 
 impl<'de> serde::Deserialize<'de> for PersistedSemanticStatement {
     /// A record names its predicate by UUID, with the IRI when the core pack
-    /// lacks the term (D28). One written before L7 names the IRI alone and
-    /// also `recognized_sub_kind`, which the IRI already says, so the name is
-    /// not read (D17).
+    /// lacks the term (D28), and its asserter. One written before L7 names the
+    /// IRI alone, and an older one no asserter: both are refused by name
+    /// (graphshell long-runs D82, D85).
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
@@ -109,6 +111,11 @@ impl<'de> serde::Deserialize<'de> for PersistedSemanticStatement {
         let predicate =
             crate::model::relation::stored::read_predicate(fields.predicate_uuid, fields.predicate)
                 .map_err(serde::de::Error::custom)?;
+        if fields.provenance_iri.is_none() {
+            return Err(crate::model::old_form::refuse(
+                crate::model::old_form::NO_ASSERTER,
+            ));
+        }
         let basis = fields.basis.0.flatten().unwrap_or_else(|| AssertionBasis {
             note: fields.label.clone(),
             ..Default::default()
@@ -129,7 +136,8 @@ impl<'de> serde::Deserialize<'de> for PersistedSemanticStatement {
 }
 
 /// The semantic sidecar engines wrote before assertion records: sub-kind
-/// names, a label, an open predicate and an older statement bucket. Read only.
+/// names, a label, an open predicate and an older statement bucket. Its slot
+/// stays in the positional shape; one holding data is refused.
 #[derive(
     Archive,
     Serialize,
@@ -156,7 +164,7 @@ pub struct PersistedSemanticEdgeData {
 }
 
 /// A family's sidecar engines wrote before assertion records: sub-kind names.
-/// Read only.
+/// Its slot stays in the positional shape; one holding names is refused.
 #[derive(
     Archive,
     Serialize,
@@ -178,22 +186,58 @@ pub struct PersistedSubKinds {
 /// Persisted edge. Its JSON names the pair and the records only; a
 /// positional format keeps every field in place (`serialization.rs`).
 #[derive(Archive, Serialize, Deserialize, Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(try_from = "EdgeFields")]
 pub struct PersistedEdge {
     pub from_node_id: String,
     pub to_node_id: String,
-    /// Legacy sidecars, by family: read when `assertions` is absent, never written.
-    #[serde(default)]
+    /// Legacy sidecars, by family: never written, refused when they hold data.
     pub semantic: Option<PersistedSemanticEdgeData>,
-    #[serde(default)]
     pub containment: Option<PersistedSubKinds>,
-    #[serde(default)]
     pub imported: Option<PersistedSubKinds>,
-    #[serde(default)]
     pub provenance: Option<PersistedSubKinds>,
-    /// Canonical all-family records. None selects the legacy sidecar decoder;
-    /// Some(empty) is an explicitly empty list, never a request to infer facts.
-    #[serde(default)]
+    /// Canonical all-family records. Some(empty) is an explicitly empty list,
+    /// never a request to infer facts.
     pub assertions: Option<Vec<PersistedSemanticStatement>>,
+}
+
+/// [`PersistedEdge`]'s stored fields, in the positional order, before the
+/// old-form check.
+#[derive(serde::Deserialize)]
+struct EdgeFields {
+    from_node_id: String,
+    to_node_id: String,
+    #[serde(default)]
+    semantic: Option<PersistedSemanticEdgeData>,
+    #[serde(default)]
+    containment: Option<PersistedSubKinds>,
+    #[serde(default)]
+    imported: Option<PersistedSubKinds>,
+    #[serde(default)]
+    provenance: Option<PersistedSubKinds>,
+    #[serde(default)]
+    assertions: Option<Vec<PersistedSemanticStatement>>,
+}
+
+impl TryFrom<EdgeFields> for PersistedEdge {
+    type Error = String;
+
+    fn try_from(fields: EdgeFields) -> Result<Self, String> {
+        let edge = Self {
+            from_node_id: fields.from_node_id,
+            to_node_id: fields.to_node_id,
+            semantic: fields.semantic,
+            containment: fields.containment,
+            imported: fields.imported,
+            provenance: fields.provenance,
+            assertions: fields.assertions,
+        };
+        if edge.has_legacy_assertion_data() {
+            return Err(crate::model::old_form::message(
+                crate::model::old_form::FAMILY_NAMES,
+            ));
+        }
+        Ok(edge)
+    }
 }
 
 impl PersistedEdge {
@@ -214,23 +258,12 @@ impl PersistedEdge {
         }
     }
     pub fn retained_assertions(&self) -> &[PersistedSemanticStatement] {
-        self.assertions.as_deref().unwrap_or_else(|| {
-            self.semantic
-                .as_ref()
-                .map(|data| data.statements.as_slice())
-                .unwrap_or(&[])
-        })
+        self.assertions.as_deref().unwrap_or(&[])
     }
     pub fn retained_assertions_mut(&mut self) -> &mut [PersistedSemanticStatement] {
-        match self.assertions.as_mut() {
-            Some(records) => records.as_mut_slice(),
-            None => self
-                .semantic
-                .as_mut()
-                .map(|data| data.statements.as_mut_slice())
-                .unwrap_or(&mut []),
-        }
+        self.assertions.as_deref_mut().unwrap_or(&mut [])
     }
+    /// Whether a sidecar holds data: the old form a decode refuses.
     pub fn has_legacy_assertion_data(&self) -> bool {
         self.semantic.as_ref().is_some_and(|data| {
             !data.statements.is_empty()
@@ -240,17 +273,6 @@ impl PersistedEdge {
         }) || [&self.containment, &self.imported, &self.provenance]
             .into_iter()
             .any(|data| data.as_ref().is_some_and(|d| !d.sub_kinds.is_empty()))
-    }
-    /// Each legacy sidecar's family name and sub-kind names, in decode order.
-    pub fn legacy_sub_kinds(&self) -> [(&'static str, &[String]); 3] {
-        fn names(data: &Option<PersistedSubKinds>) -> &[String] {
-            data.as_ref().map_or(&[], |d| d.sub_kinds.as_slice())
-        }
-        [
-            ("Containment", names(&self.containment)),
-            ("Imported", names(&self.imported)),
-            ("Provenance", names(&self.provenance)),
-        ]
     }
 }
 

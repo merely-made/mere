@@ -6,6 +6,9 @@
 
 use super::*;
 
+/// The placeholder asserter older loaders stamped: now an ordinary IRI.
+const MARKER: &str = "https://mere.computer/ns/agent#unknown-legacy";
+
 fn cases() -> Vec<NodeProperty> {
     let mut plain = NodeProperty::new("urn:predicate:value".into(), "held value".into());
     plain.statement_id = "held\nproperty".into();
@@ -13,7 +16,7 @@ fn cases() -> Vec<NodeProperty> {
     let mut legacy = plain.clone();
     legacy.provenance_iri = None;
     let mut marker = plain.clone();
-    marker.provenance_iri = Some(crate::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into());
+    marker.provenance_iri = Some(MARKER.into());
     let mut rich = plain.clone();
     rich.statement_id = String::new();
     rich.datatype = Some("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString".into());
@@ -44,7 +47,7 @@ fn property_json_omits_absent_metadata_and_preserves_explicit_values() {
     let marker = serde_json::to_value(&cases[2]).unwrap();
     assert_eq!(
         marker["provenance_iri"],
-        crate::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI
+        MARKER
     );
     let rich = serde_json::to_value(&cases[3]).unwrap();
     assert_eq!(rich.as_object().unwrap().len(), 8);
