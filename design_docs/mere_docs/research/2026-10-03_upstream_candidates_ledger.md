@@ -1,11 +1,12 @@
 # Upstream Candidates Ledger
 
 **Date**: 2026-10-03
-**Status (2026-12-04)**: open; twenty-two items, none raised. Kept by ruling 46 of
+**Status (2026-12-04)**: open; twenty-four items, none raised. Kept by ruling 46 of
 the device pairing plan: noted for a later review, raised only after a
 release passes them by. Item 9 (argon2) comes from the vault lock plan's
 ruling 33; item 12 (parry) from the Conatus engine plan's ruling C4; items
-17 to 22 from Murm's murm_under_p2mere plan. Items 20 to 22 are watch only.
+17 to 24 from Murm's murm_under_p2mere plan (23 and 24 by Mark's ruling of
+2026-12-04). Items 20 to 22 are watch only.
 **Scope**: defects and rough edges found in the stack's fastest-moving
 dependencies (iroh and iroh-gossip, p2panda, and Burn's CubeCL) that the
 upstream projects may want to hear about, with what we carry meanwhile.
@@ -545,6 +546,62 @@ So, for each item:
 - **Last checked:** iroh 1.6.0 (2026-12-02); irpc 1.0.0 and `main`
   `f62bc7b7`; 2026-12-04.
 
+### 23. p2panda-net: a second LogSync on one endpoint silently takes the first one's sync
+
+- **What happens:** every `LogSync` registers the same protocol id,
+  `p2panda/log_sync/v1` (`p2panda-net/src/sync/log_sync/mod.rs:13`, used by
+  the builder at `log_sync/builder.rs:73`), and the endpoint keeps one
+  handler per protocol id with a plain map insert
+  (`iroh_endpoint/actors/endpoint.rs:237`). The last `LogSync` spawned gets
+  every inbound sync session; the earlier one stops converging. Neither
+  spawn returns an error, and the endpoint logs each registration at debug
+  level without noting that it replaced one.
+- **Test:** a scratch probe built against upstream `5c49a742`, using its
+  `test_utils` `TestNode`. Two nodes, Alice and Bob, each run TestNode's own
+  `LogSync`; Bob must receive Alice's operation on a topic of that instance,
+  with sessions started by gossip, within 30 s. Control (one `LogSync` per
+  node): delivered in 10 of 10 runs. Clash (each node then spawns a second
+  `LogSync` on the same endpoint, with its own store): the first instance
+  delivered in 0 of 10 runs, and the second, on its own topic, in 10 of 10.
+  Each run was its own process. The probe was deleted after the run; it is
+  not in any repository.
+- **Why it matters:** an app that runs two sync instances on one node, such
+  as several spaces with separate stores, loses all but the last with no
+  sign of it. The fork first met it in Mere's Moot lanes (2026-07-31), where
+  one host joined five sessions on one endpoint.
+- **What we carry:** the fork's `c880761e`, `Builder::protocol_id`, which
+  names each instance's protocol id, defaulting to the old constant. It
+  moved into `murm-overlay` with p2panda-net (murm_under_p2mere D26 kept it);
+  no test in `murm-overlay` or `murm-sync` detects its loss.
+- **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`, the same `p2panda-net`), 2026-12-04.
+
+### 24. p2panda-net: `e2e_log_sync` can hang waiting on the wrong session (test flake)
+
+- **What happens:** the test waits, with no timeout, for Alice's live
+  message to reach Bob on session 0
+  (`p2panda-net/src/sync/log_sync/tests.rs:176-187`). Gossip can start
+  further sync sessions between the same two peers; the live message then
+  arrives on whichever session delivers it first, and the others drop the
+  duplicate. When that is not session 0, the test hangs. The test's own note
+  says a second session can start (`:52-54`), but every wait still names
+  session 0. `e2e_three_party_sync` asserts that Bob's next event is the
+  live message (`:346-353`), so it fails when another session's event comes
+  first.
+- **Rate:** measured on the test as ported into `murm-overlay`, not on
+  upstream itself: 1 in 150 runs on upstream's sync rewrite and on the
+  build before it, and 17 in 150 once signing was made faster in debug
+  builds (murm_under_p2mere D30, D32).
+- **Why it matters:** a hang in upstream's own suite with no timeout to name
+  it, more often on faster machines or builds.
+- **What we carry:** Murm's copies wait up to 10 s until each expected event
+  has arrived from one of its expected peers, in any session and order
+  (D32, `ba9aef6`; `murm/crates/overlay/src/sync/log_sync/tests.rs:297`,
+  `:528`, helper `expect_all` at `:648`): 150 of 150 each on the faster
+  build.
+- **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`), 2026-12-04.
+
 ## 3. Progress
 
 **2026-10-03.** Opened with items 1 to 8 from the pairing plan and the Burn
@@ -590,3 +647,12 @@ iroh #4729 and #4645 closed, released in iroh 1.6.0). Items 6 and 11
 updated for the move of p2panda-net's modules into `murm-overlay` and the
 end of p2panda-net as a family dependency; item 10 extended with D18's
 bind-time stack copies. Not raised.
+
+**2026-12-04 (later).** By Mark's ruling, items 23 (two `LogSync` instances
+on one endpoint; a probe against upstream `5c49a742`: control 10 of 10,
+first instance 0 of 10 beside a second) and 24 (the `e2e_log_sync` flake)
+added. The fork's `sink` fix (`b6899c09`) was checked and not added:
+upstream `p2panda-sync` with `test_utils`, built alone at `5c49a742`,
+compiles, because `sqlx-sqlite`, reached through `p2panda-store`'s default
+`sqlite`, enables `futures-channel`'s `sink`. Why the fork's packaged build
+failed on 2026-11-05 was not traced. Not raised.
