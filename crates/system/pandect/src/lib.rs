@@ -152,7 +152,8 @@ pub use identity::StartupUnlockMode;
 pub use catchment::{GraphId, SessionId};
 pub use mere::model::author::{Author, AuthorKind};
 pub use manifest::{
-    CodicilId, GraphSessionManifest, LEGACY_HOST_KEYS, Lineage, MANIFEST_SCHEMA_VERSION,
+    CodicilId, GraphSessionManifest, HOST_FIELDS_AT_TOP_LEVEL, Lineage, MANIFEST_SCHEMA_VERSION,
+    OLD_HOST_KEYS,
     MergedMark, PersonaId, PickedFrom, TrashMark,
 };
 // The reservoir service is catchment's (engine split P4, D3, D9): every mere a
