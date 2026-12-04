@@ -1,10 +1,11 @@
 # Upstream Candidates Ledger
 
 **Date**: 2026-10-03
-**Status (2026-10-20)**: open; fourteen items, none raised. Kept by ruling 46 of
+**Status (2026-12-04)**: open; twenty-two items, none raised. Kept by ruling 46 of
 the device pairing plan: noted for a later review, raised only after a
 release passes them by. Item 9 (argon2) comes from the vault lock plan's
-ruling 33; item 12 (parry) from the Conatus engine plan's ruling C4.
+ruling 33; item 12 (parry) from the Conatus engine plan's ruling C4; items
+17 to 22 from Murm's murm_under_p2mere plan. Items 20 to 22 are watch only.
 **Scope**: defects and rough edges found in the stack's fastest-moving
 dependencies (iroh and iroh-gossip, p2panda, and Burn's CubeCL) that the
 upstream projects may want to hear about, with what we carry meanwhile.
@@ -22,6 +23,9 @@ engine plan's ruling C4 (2026-10-09).
   item 9 (its ruling 33).
 - [Conatus engine plan](../../archive_docs/2026-10-28/2026-08-22_conatus_engine_plan.md):
   item 12 (§1, the BodyWorld queries' assessment and ruling C4).
+- Murm's under-p2mere plan (`murm/design_docs/2026-12-01_murm_under_p2mere_plan.md`):
+  items 17 to 22, and the move behind the 2026-12-04 updates to items 6, 10
+  and 11 (its D2, D12, D18 to D26 and Findings).
 
 ---
 
@@ -139,16 +143,28 @@ So, for each item:
 
 - **What happens:** the address book recomputes topic watchers only when
   topics are written (`p2panda-net/src/address_book/actor.rs:131-145`, at
-  `0a54ab82`), not when a node's record or transport info is, which is where
+  `0a54ab82`; `:142-150` on upstream `main` today), not when a node's record or transport info is, which is where
   mDNS writes. A paired node tagged before any record existed is never
   joined: first contact by mDNS alone fails.
 - **Why it matters:** any app that pairs devices first and lets local
   discovery find them later.
-- **What we carry:** F1 in the `mark-ik/p2panda` fork, released as
-  `mere-p2panda-net-0.7.5` (pairing rulings 19 to 21; ruling 21 kept it out
-  of upstream "for now"), and M1 in mere-transport.
-- **Last checked:** p2panda upstream `main` as merged into 0.7.5
-  (`e11d590d`).
+- **What we carry:** the fix (fork commit `d532713f`, pairing rulings 19 to
+  21; ruling 21 kept it out of upstream "for now") now ships in Murm's
+  `murm-overlay`, the crate that took p2panda-net's address book, gossip,
+  discovery and mDNS when p2mere 0.13.0 dropped its net crate
+  (murm_under_p2mere D12, D24). `refresh_topics_of` re-evaluates a node's
+  topics on every record and transport write
+  (`murm/crates/overlay/src/address_book/actor.rs:163`, called at `:227` and
+  `:266`); `member_whose_address_arrives_after_subscribe_is_joined`
+  (`murm/crates/overlay/src/gossip/tests.rs:852`) is its test. No family
+  manifest names `p2mere-net`, `mere-p2panda-net` or the `mark-ik/p2panda`
+  fork any more.
+- **Last checked:** p2panda upstream `main` `5c49a742` (2026-11-30) and
+  v0.8.2 (tag `5c17446b`, the same `p2panda-net`), 2026-12-04. Unchanged:
+  watchers are recomputed in `set_topics`
+  (`p2panda-net/src/address_book/actor.rs:142-150`), and the
+  `InsertNodeInfo` and `InsertTransportInfo` arms (`:196`, `:217`) leave them
+  alone. Murm main `9d948a2`.
 
 ### 7. CubeCL: `persistence` cannot be turned off without a patch
 
@@ -210,9 +226,28 @@ So, for each item:
 - **Why it matters to us:** the vault lock (rulings 49 to 51) wants no
   key material left after a lock. These copies are freed, not live, but
   their contents survive until reused.
-- **What we carry:** nothing; we measure against an iroh-only baseline
-  (`murm/native/crates/transport/tests/seed_residue.rs`).
-- **Last checked:** iroh 1.3.0, iroh-gossip 0.101.0, portmapper 0.19.3.
+- **Bind-time copies on worker stacks (2026-12-02, murm_under_p2mere D18).**
+  - On iroh 1.5.0, `Endpoint::bind` leaves 43 to 44 copies of the seed in
+    the binding worker thread's dead stack, and one on another worker,
+    written by tasks iroh spawns during bind. Measured on Windows by
+    `murm/crates/transport/tests/bind_stack.rs`.
+  - Code that later boxes a message on those threads copies the stale bytes
+    into the heap. Murm's overlay residue test saw freed blocks of 280, 376
+    and 1,824 bytes holding the seed, which the carrier alone never shows:
+    1 in 120 idle runs, then 0 in 1,100; under load, 2 of 8 processes. The
+    boxing seen was ractor's, when a gossip handle drops. Item 11's
+    untraced 1824-byte block has the same shape.
+  - Neither binding on a short-lived thread nor wiping a stretch of stack
+    after bind reached zero copies (three runs of 20 binds each); the copy
+    on the second worker stays.
+- **What we carry:** nothing that clears them. Murm measures against an
+  iroh-only baseline (`murm/crates/transport/tests/seed_residue.rs`), and
+  `IrohTransportBuilder` has `bind_on_own_thread` and `wipe_after_bind`,
+  both off by default (D18; `murm/crates/transport/src/iroh_transport/builder.rs:209`,
+  `:217`).
+- **Last checked:** iroh 1.3.0, iroh-gossip 0.101.0, portmapper 0.19.3 for
+  the freed blocks; iroh 1.5.0 for the stack copies (2026-12-02). iroh 1.6.0
+  (2026-12-02) is not yet measured.
 
 ### 11. p2panda-net: the signing key moves through actor futures
 
@@ -230,10 +265,25 @@ So, for each item:
   bind (offsets 120 and 280). A 1824-byte block goes with it, untraced.
   Measured.
 - **Why it matters to us:** as item 10.
-- **What we carry:** mere's transport keeps iroh's endpoint handle from
-  bind and asks the actor nothing afterwards (vault lock rulings 52 and
-  54), so the 392 and 1824 blocks no longer appear in transport runs. The
-  other blocks are p2panda-net's own and remain.
+- **What we carry (to 2026-12-04):** mere's transport kept iroh's endpoint
+  handle from bind and asked the actor nothing afterwards (vault lock rulings
+  52 and 54), so the 392 and 1824 blocks no longer appeared in transport
+  runs. The other blocks were p2panda-net's own and remained.
+- **What we carry (from 2026-12-04):** p2panda-net is no longer a family
+  dependency. p2mere 0.13.0 dropped its net crate, no family manifest names
+  `p2mere-net`, and the modules Murm kept live in `murm-overlay`
+  (murm_under_p2mere D12, D24). That crate holds no key: address records are
+  signed through a closure the carrier builds over its own copy (D2;
+  `murm/crates/overlay/src/addrs.rs:467`, `sign_with`), and Murm's
+  `IrohTransport` replaces the endpoint actor that took the key. So the
+  blocks above no longer reach a family build. They were not re-measured on
+  upstream.
+- **Where the residue question sits now:** Murm's two halves of the seed
+  residue test, the carrier (`murm/crates/transport/tests/seed_residue.rs`)
+  and the overlay (`murm/crates/sync/tests/seed_residue.rs`, which fails on
+  a block in every overlay run and no baseline run). What the overlay half
+  still sees comes from iroh's bind (item 10). The overlay half does not
+  mount mDNS, so the mDNS shape below is unmeasured on `murm-overlay`.
 - **With mDNS on (2026-10-08, vault lock ruling 60).**
   - Spawning `MdnsDiscovery` (Active, after the endpoint and before gossip,
     as Mere's default host policy does) adds 4 more blocks freed
@@ -246,8 +296,11 @@ So, for each item:
     same ractor boxing of a key-bearing stack as above. That is inferred,
     not traced.
   - mere-transport's `seed_residue.rs` now runs this shape.
-- **Last checked:** mere-p2panda-net 0.7.5 and p2panda-core 0.7.1 (fork
-  tag `mere-p2panda-net-0.7.5`, `1bec457`), ractor 0.16.5.
+- **Last checked:** measured on mere-p2panda-net 0.7.5 and p2panda-core
+  0.7.1 (fork tag `mere-p2panda-net-0.7.5`, `1bec457`), ractor 0.16.5.
+  Read 2026-12-04 on p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`): the builder still takes the key by value
+  (`p2panda-net/src/iroh_endpoint/builder.rs:42`). Murm main `9d948a2`.
 
 ### 12. parry: voxel contacts honour less than half the prediction
 
@@ -368,6 +421,130 @@ So, for each item:
 - **Last checked:** iroh-blobs 0.104.1 (released 2026-11-04) and `main` at
   0.105.0; blake2_simd 1.0.5 and master; 2026-11-26.
 
+### 17. p2panda-net: a failed topic manager hangs the sync manager
+
+- **What happens:** when a topic manager actor fails, the sync manager's
+  supervision handler sends `ToSyncManager::Close` to itself and awaits the
+  reply (`p2panda-net/src/sync/actors/manager.rs:546-560`). The actor
+  handles one message at a time and is still inside that handler, so the
+  `Close` never runs and the manager handles nothing else again. The code
+  has been there since the modular net API (`a0e2f55b`, 2026-01-14), through
+  v0.8.0 and v0.8.2. Found by reading; no test, ours or upstream's, covers
+  it.
+- **Why it matters:** the handler's comment says a failed topic manager only
+  loses its own topic. Instead sync stops on every topic of that node, with
+  one warning in the log.
+- **What we carry:** `murm-overlay` drops the topic state directly in the
+  handler (`murm/crates/overlay/src/sync/actors/manager.rs:572-586`, since
+  `f6628cb`). Untested there too.
+- **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`, the same `p2panda-net`), 2026-12-04.
+
+### 18. p2panda-net: sync shutdown returns before the topic managers release the store
+
+- **What happens:** `LogSync` has no call that waits for shutdown. Dropping
+  its last handle stops the sync manager without waiting
+  (`p2panda-net/src/sync/log_sync/api.rs:123-128`). Closing a topic drains
+  its topic manager without waiting for it to end
+  (`sync/actors/manager.rs:161`), and the manager's `post_stop` waits for
+  each topic manager's `CloseAll` reply, not for its end (`:311-315`). Each
+  topic manager holds a store handle, so the store can still be held after
+  the caller is done with sync.
+- **Why it matters:** a single-writer store (redb, in the fork's case) stays
+  locked after the caller has let sync go, so reopening it fails. SQLite,
+  upstream's default, hides it.
+- **What we carry:** the fork's `157b3998` (a `LogSync::shutdown` that
+  waits), `3800c259` (shutdown joins the topic actor tasks) and `436da84f`
+  (closing a topic waits for its manager), re-ported onto upstream's sync
+  rewrite in `murm-overlay` (`ed0a5c5`;
+  `murm/crates/overlay/src/sync/log_sync/api.rs:135`). On the rewrite
+  without them, `shutdown_releases_topic_manager_store_immediately` passed 0
+  of 3 runs and `shutdown_waits_until_topic_managers_release_the_store` 2 of
+  3 (`murm/crates/overlay/src/sync/log_sync/tests.rs:172`, `:131`;
+  murm_under_p2mere D26 outcome). Both tests call the fork's `shutdown`,
+  which upstream lacks.
+- **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`), 2026-12-04.
+
+### 19. p2panda-net: a sync manager that joins an active gossip overlay never syncs with its current neighbours
+
+- **What happens:** a sync manager subscribes to gossip events, then joins
+  its topic's gossip overlay (`p2panda-net/src/sync/actors/manager.rs:193`,
+  `:198`), and starts sessions only on `Joined` and `NeighbourUp`
+  (`:213-217`). If the overlay is already active on that node, because
+  another `LogSync` holds the same topic or one is recreated before the old
+  overlay is left, `stream` reuses it and neither event comes. The new
+  manager never starts sync with the peers already in its active view.
+- **Why it matters:** data written before the second manager started
+  reaches it only when a neighbour changes. Turnstone's partition test hit
+  it when its host dropped and recreated its sync lanes (2026-09-11).
+- **What we carry:** the fork's `85f88345`, re-ported into `murm-overlay`
+  (`da2b93c`): a gossip call returns future events and the topic's current
+  neighbours from one actor turn, and the manager starts sync with each
+  (`murm/crates/overlay/src/sync/actors/manager.rs:224`, `:275`).
+  `late_manager_syncs_over_an_active_gossip_overlay`
+  (`murm/crates/overlay/src/sync/log_sync/tests.rs:387`) passed 0 of 3 runs
+  without it (D26 outcome). The test's late manager runs under a second
+  protocol id, a fork builder option upstream lacks; the fork's original
+  regression also covered recreation under the same id.
+- **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
+  `5c17446b`), 2026-12-04.
+
+### 20. iroh-blobs: one failed collection run ends collection (watch only)
+
+- **What happens:** `run_gc` logs an error from a collection run and leaves
+  its loop (`src/store/gc.rs:276-279` in 0.105.0, `:292-295` on `main`), so
+  nothing is collected again until the store is reopened.
+- **Why it matters:** a store that hits one transient error grows until
+  restart, with one log line to show for it.
+- **Upstream already has:** issue #291 (open since 2026-10-17, an outside
+  reporter, no fix). We read it in source and did not hit it, so there is
+  nothing of ours to add; the item tracks it as item 8 does.
+- **What we carry:** nothing. Murm adds no watchdog (murm_under_p2mere
+  Findings, 2026-12-02) and requires 0.105 for the collector race fix (D19).
+- **Last checked:** iroh-blobs 0.105.0 (2026-11-13, the newest release) and
+  `main` `b798eea7`, after the collector rewrite (#349); 2026-12-04.
+
+### 21. iroh: Windows replies lost with segmentation offload when peers connect both ways (watch only)
+
+- **What happens (reported):** on Windows with segmentation offload on,
+  iroh's default, replies on an accepted connection are lost when the two
+  endpoints also hold a connection the other way. The reporter's loopback
+  repro on iroh 1.5.0 (Windows build 26200) lost 246 of 300 rounds with
+  offload on and 0 with it off; Linux lost none.
+- **What we found:** not reproduced on Windows 11 build 26320. Murm's
+  `murm/crates/transport/tests/both_ways.rs` lost 0 of 300 replies in every
+  mode, release build, through `IrohTransport` and through the issue's own
+  bare-iroh setup. Whether Windows did segmented sends in those runs is
+  unknown: noq's I/O count read 0 throughout.
+- **Why it matters:** Murm's overlay connects both ways by design.
+- **Upstream already has:** issue #4708 (open, no comments, no fix in any
+  release). A note from us would add the non-reproduction on a newer build.
+- **What we carry:** `IrohTransportBuilder::segmentation_offload`, off by
+  default on Windows (murm_under_p2mere D23;
+  `murm/crates/transport/src/iroh_transport/builder.rs:225`).
+- **Last checked:** iroh 1.6.0 (2026-12-02; its notes name other offload
+  fixes, #4645 and #4736, not this one) and the issue, 2026-12-04. Our runs
+  were on 1.5.0.
+
+### 22. iroh and irpc: merged fixes waiting on release (watch only)
+
+- **What happens:** three upstream fixes, merged by the time of
+  murm_under_p2mere D22 (2026-12-02), which the family takes by release, not
+  by patch:
+  - iroh #4729, endpoint maps keyed with a random hasher. **Closed:**
+    released in iroh 1.6.0 (`6509803a`).
+  - iroh #4645, connections keep failing after the kernel refuses one
+    segmented send. **Closed:** released in iroh 1.6.0 (`c2f8338e`).
+  - irpc #180, a length prefix alone commits 16 MiB of receive buffer per
+    stream. Merged 2026-11-20 (`c0dd5ea1`), after irpc 1.0.0, the newest
+    release. Murm exposes no remote irpc channel.
+- **Why it matters:** these are upstream's own fixes, so there is nothing to
+  raise. The item records which release each arrives in.
+- **What we carry:** nothing (D22: no manifest changes).
+- **Last checked:** iroh 1.6.0 (2026-12-02); irpc 1.0.0 and `main`
+  `f62bc7b7`; 2026-12-04.
+
 ## 3. Progress
 
 **2026-10-03.** Opened with items 1 to 8 from the pairing plan and the Burn
@@ -404,3 +581,12 @@ skip row. Not raised.
 restructured the patched module, wasm build untested. Tracel archived
 `burn-lm` on 2026-09-04 and `tracel-ai/models` no longer holds `llama-burn`
 (Distillery's Burn shape brief, F4). Not raised.
+
+**2026-12-04.** Items 17 to 22 added from Murm's murm_under_p2mere plan:
+three p2panda-net sync defects that upstream `main` (`5c49a742`, v0.8.2)
+still has and `murm-overlay` carries fixes for (17 to 19), iroh-blobs #291
+(20), iroh #4708 with our non-reproduction (21), and D22's merged fixes (22;
+iroh #4729 and #4645 closed, released in iroh 1.6.0). Items 6 and 11
+updated for the move of p2panda-net's modules into `murm-overlay` and the
+end of p2panda-net as a family dependency; item 10 extended with D18's
+bind-time stack copies. Not raised.
