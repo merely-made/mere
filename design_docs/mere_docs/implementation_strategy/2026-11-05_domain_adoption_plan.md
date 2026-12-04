@@ -1,9 +1,10 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status:** 2026-11-05: opened as a draft for Mark's review. Nothing is
-scheduled. D1 to D8 are ruled, including reservoir custody of Knot's
-operation store. The domain contract every move depends on is not written
-yet (M0). Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
+**Status:** 2026-11-05: opened as a draft for Mark's review. D1 to D8 are
+ruled, including reservoir custody of Knot's operation store. The domain
+contract every move depends on was written and M0 closed on 2026-11-06
+([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
+M3 to M5 progress through 2026-11-30 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
 today.
 
 **For:** moving each family application's own data into a mere of the
