@@ -7,17 +7,17 @@
 //! A view's state as the session stores it: a schema id and a value that
 //! pandect keeps beside the journal without reading (engine split D44). The
 //! host defines and edits the value (Graphshell's `incipit::view::ViewIntent`
-//! is one, under `mere.view-intent/v1`).
+//! is one, under `mere.view-intent/v2`).
 //!
-//! Stored as `{"schema": …, "value": …}`. Entries written before the split
-//! are a bare view object with no schema; they read as
-//! [`UNTAGGED_VIEW_SCHEMA`], the schema every such entry had.
+//! Stored as `{"schema": …, "value": …}`. An entry written before the split,
+//! a bare view object with no schema, is an old form: refused by name and
+//! left as it is (graphshell long-runs D88, B-M2).
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// The schema of a view entry stored before view states carried one.
-pub const UNTAGGED_VIEW_SCHEMA: &str = "mere.view-intent/v1";
+/// The form a view entry stored before view states carried a schema is in.
+pub const UNTAGGED_VIEW_STATE: &str = "a view state with no schema";
 
 /// One view's state: the schema its value follows, and the value.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -61,7 +61,7 @@ impl<'de> Deserialize<'de> for ViewState {
         {
             return Ok(Self::new(schema.clone(), inner.clone()));
         }
-        Ok(Self::new(UNTAGGED_VIEW_SCHEMA, value))
+        Err(mere::model::old_form::refuse(UNTAGGED_VIEW_STATE))
     }
 }
 
@@ -82,14 +82,19 @@ mod tests {
     }
 
     #[test]
-    fn a_pre_split_entry_reads_under_the_untagged_schema() {
+    fn a_pre_split_entry_is_refused_by_name() {
         let legacy = r#"{"hidden_relations":[],"focus":"n1","mirror_tiles":false}"#;
-        let state: ViewState = serde_json::from_str(legacy).unwrap();
-        assert_eq!(state.schema, UNTAGGED_VIEW_SCHEMA);
-        assert_eq!(state.value["focus"], "n1");
-        let again: ViewState =
-            serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
-        assert_eq!(again, state);
+        let error = serde_json::from_str::<ViewState>(legacy)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            mere::model::old_form::form_in(&error),
+            Some(UNTAGGED_VIEW_STATE),
+            "{error}"
+        );
+        // A tagged state with a key besides the two is not a view state either.
+        let extra = r#"{"schema":"a/v1","value":{},"focus":"n1"}"#;
+        assert!(serde_json::from_str::<ViewState>(extra).is_err());
     }
 
     #[test]

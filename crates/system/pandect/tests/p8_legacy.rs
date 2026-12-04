@@ -3,7 +3,8 @@
 
 //! A session holding a legacy translation, or only its legacy placement, is
 //! an old form (long-runs D78), as is a manifest holding the host's fields at
-//! the top level (D88, B-M1): open refuses it by name, leaves its files as
+//! the top level (D88, B-M1) and a view state with no schema (B-M2): open
+//! refuses it by name, leaves its files as
 //! they are, and never reads it as empty.
 
 mod support;
@@ -134,5 +135,27 @@ fn a_manifest_with_host_fields_at_the_top_level_is_refused_by_name() {
                 pandect::HOST_FIELDS_AT_TOP_LEVEL
             )
         );
+    });
+}
+
+#[test]
+fn a_view_state_with_no_schema_is_refused_by_name() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let file = "views/p8/main.json";
+        let old = r#"{"hidden_relations":[],"focus":"n1"}"#;
+        let id = session_with(&backend, &[(file, old)]).await;
+        assert_eq!(
+            refusal(&backend, id, file, old).await,
+            format!(
+                "{} is in an old form this build does not read ({}); it is left as it is",
+                key(id, file),
+                pandect::UNTAGGED_VIEW_STATE
+            )
+        );
+        // Control: the same view tagged opens.
+        let tagged = r#"{"schema":"p8.view/v1","value":{"focus":"n1"}}"#;
+        let current = session_with(&backend, &[(file, tagged)]).await;
+        assert!(Sessions::new_with(backend).open_with(current).await.is_ok());
     });
 }

@@ -181,4 +181,4 @@ pub use saved_scene::{
     SavedSceneV2, SavedSceneV3,
 };
 pub use stored_theme::{FontStacks, StoredTheme};
-pub use view_state::{UNTAGGED_VIEW_SCHEMA, ViewState};
+pub use view_state::{UNTAGGED_VIEW_STATE, ViewState};

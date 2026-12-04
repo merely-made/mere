@@ -1037,9 +1037,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             };
             let view_key = ViewKey::new(app, view)?;
             let current = read(&self.slots, &key).await?.unwrap_or_default();
-            let log =
-                Journal::load_entries(&self.slots, &self.keys.view_log(&view_key), None, None)
-                    .await?;
+            let log_key = self.keys.view_log(&view_key);
+            let log = Journal::load_entries(&self.slots, &log_key, None, None)
+                .await
+                .map_err(|error| journal_unreadable::<ViewEntry>(&log_key, &[], error))?;
             let saved = log.next_seq();
             self.views.insert(
                 view_key,
