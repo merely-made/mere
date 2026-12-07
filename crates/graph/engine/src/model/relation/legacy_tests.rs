@@ -25,21 +25,22 @@ fn a_name_the_core_pack_lacks_keeps_its_minting_scheme() {
 }
 
 #[test]
-fn old_and_new_selectors_and_assertions_read_alike() {
-    let old: RelationSelector = serde_json::from_str(r#"{"Containment":"UserFolder"}"#).unwrap();
-    let new: RelationSelector =
-        serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
-    assert_eq!(old, new);
-    assert_eq!(
-        old,
-        RelationSelector::predicate(core::iri(ids::REL_CONTAINMENT_USER_FOLDER))
-    );
-    let family: RelationSelector = serde_json::from_str(r#"{"Family":"Provenance"}"#).unwrap();
-    assert_eq!(family, RelationSelector::family(ids::FAMILY_PROVENANCE));
-    let assertion: LegacyAssertion =
-        serde_json::from_str(r#"{"Semantic":{"sub_kind":"Cites","label":"why"}}"#).unwrap();
-    assert_eq!(assertion.predicate, core::iri(ids::REL_CITES));
-    assert_eq!(assertion.label.as_deref(), Some("why"));
+fn a_selector_reads_its_iri_form_and_refuses_names() {
+    let family = RelationSelector::family(ids::FAMILY_PROVENANCE);
+    let read: RelationSelector =
+        serde_json::from_str(&serde_json::to_string(&family).unwrap()).unwrap();
+    assert_eq!(read, family);
+    for old in [
+        r#"{"Containment":"UserFolder"}"#,
+        r#"{"Family":"Provenance"}"#,
+    ] {
+        let error = serde_json::from_str::<RelationSelector>(old).unwrap_err();
+        assert_eq!(
+            crate::model::old_form::form_in(&error.to_string()),
+            Some(crate::model::old_form::FAMILY_NAMES),
+            "{old}"
+        );
+    }
     // Negative control: two entries are refused, not merged.
     assert!(serde_json::from_str::<RelationSelector>(r#"{"Family":"a","Semantic":"b"}"#).is_err());
 }

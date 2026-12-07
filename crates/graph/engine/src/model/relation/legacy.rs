@@ -4,16 +4,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! The names engines before L7 stored, read as the IRIs they meant (D17).
+//! The names engines before L7 stored, as the IRIs they meant (D17). A stored
+//! record in that form is refused by name (graphshell long-runs D82); these
+//! conversions stay for the views' old ordinal tags and the link sidecar view,
+//! and for names views record today (a family's local name).
 //! Conversion, not dispatch (D21): a family name is its family term's local
 //! name, and a sub-kind name is the local name of the term in that family
 //! that matches it, compared without case or separators, so `FileSystem`
 //! finds `containment.filesystem`. A family the core pack does not hold (a
 //! workspace one) takes the scheme its IRIs were minted by, for the host's
 //! own table to recognise.
-
-use serde::Deserialize as _;
-use serde::de::{Deserializer, Error as _};
 
 use crate::profile::core::{self, ids};
 
@@ -87,48 +87,6 @@ pub fn predicate_iri(family: &str, sub_kind: &str) -> String {
         dotted.unwrap_or_default(),
         kebab(sub_kind)
     )
-}
-
-/// One externally tagged entry whose value is a string: `{"Family": "Semantic"}`.
-pub fn one_entry<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(String, String), D::Error> {
-    let map = std::collections::BTreeMap::<String, String>::deserialize(deserializer)?;
-    let mut entries = map.into_iter();
-    match (entries.next(), entries.next()) {
-        (Some(entry), None) => Ok(entry),
-        _ => Err(D::Error::custom("a selector holds exactly one entry")),
-    }
-}
-
-/// An assertion as engines before L7 stored it, `{"Containment": {"sub_kind":
-/// "UserFolder"}}`, read as its predicate IRI and label.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LegacyAssertion {
-    pub predicate: String,
-    pub label: Option<String>,
-}
-
-impl<'de> serde::Deserialize<'de> for LegacyAssertion {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(serde::Deserialize)]
-        struct Body {
-            sub_kind: String,
-            #[serde(default)]
-            label: Option<String>,
-            // Older semantic assertions carried a decay state; it is dropped.
-            #[serde(default)]
-            #[allow(dead_code)]
-            agent_decay_progress: Option<f32>,
-        }
-        let map = std::collections::BTreeMap::<String, Body>::deserialize(deserializer)?;
-        let mut entries = map.into_iter();
-        match (entries.next(), entries.next()) {
-            (Some((family, body)), None) => Ok(Self {
-                predicate: predicate_iri(&family, &body.sub_kind),
-                label: body.label,
-            }),
-            _ => Err(D::Error::custom("an assertion holds exactly one family")),
-        }
-    }
 }
 
 #[cfg(test)]

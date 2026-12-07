@@ -8,8 +8,6 @@ use crate::model::relation::stored::predicate_uuid;
 use crate::profile::core::{self, ids};
 use serde_json::json;
 
-use super::*;
-
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Record {
     #[serde(with = "super")]
@@ -58,16 +56,18 @@ fn a_core_predicate_stores_its_uuid_alone_and_an_open_one_its_iri_too() {
 }
 
 #[test]
-fn text_stored_before_d28_reads_and_a_record_that_does_not_resolve_is_refused() {
+fn text_stored_before_d28_and_a_record_that_does_not_resolve_are_refused() {
     let cites = core::iri(ids::REL_CITES);
-    let old = json!({ "predicate": cites, "maybe": null });
-    assert_eq!(
-        serde_json::from_value::<Record>(old).unwrap(),
-        Record {
-            predicate: cites.into(),
-            maybe: None,
-        }
-    );
+    for old in [
+        json!({ "predicate": cites, "maybe": null }),
+        json!({ "predicate": { "iri": cites } }),
+    ] {
+        let error = serde_json::from_value::<Record>(old).unwrap_err();
+        assert_eq!(
+            crate::model::old_form::form_in(&error.to_string()),
+            Some(crate::model::old_form::PREDICATE_TEXT)
+        );
+    }
     // The control reads; each break is refused.
     let good =
         json!({ "predicate": { "uuid": predicate_uuid("urn:test:open"), "iri": "urn:test:open" } });

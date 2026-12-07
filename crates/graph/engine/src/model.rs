@@ -28,6 +28,7 @@ pub mod frozen;
 pub mod frozen_rules;
 pub mod journal_delta;
 pub mod legacy;
+pub mod old_form;
 pub mod persistence_edge;
 #[cfg(test)]
 pub(crate) mod placement_table;
@@ -51,7 +52,7 @@ pub use author::{Author, AuthorKind, USER_AUTHOR};
 pub use coverage::{CoverageLayer, CoverageLimit, CoverageNote};
 pub use edge_data::{
     AssertionData, RelationAssertion, RelationAssertionSpec, SemanticData, SemanticStatement,
-    SemanticStatementSpec, StatementAssert, UNKNOWN_LEGACY_ASSERTER_IRI,
+    SemanticStatementSpec, StatementAssert,
 };
 pub use edge_payload::{EdgePayload, SemanticDataView};
 pub use frozen::{

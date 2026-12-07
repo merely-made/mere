@@ -18,10 +18,9 @@ fn cases() -> Vec<PersistedSemanticStatement> {
         withdrawn: None,
         basis: Default::default(),
     };
-    let mut legacy = plain.clone();
-    legacy.provenance_iri = None;
+    // The placeholder older loaders stamped reads as an ordinary asserter (D85).
     let mut marker = plain.clone();
-    marker.provenance_iri = Some(crate::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into());
+    marker.provenance_iri = Some(MARKER.into());
     let mut rich = plain.clone();
     rich.statement_id = String::new();
     rich.label = Some(String::new());
@@ -30,7 +29,13 @@ fn cases() -> Vec<PersistedSemanticStatement> {
     rich.asserted_at_ms = Some(0);
     rich.first_asserted_ms = Some(0);
     rich.basis.note = Some(String::new());
-    vec![plain, legacy, marker, rich]
+    vec![plain, marker, rich]
+}
+
+const MARKER: &str = "https://mere.computer/ns/agent#unknown-legacy";
+
+fn old_form(error: impl std::fmt::Display) -> Option<String> {
+    crate::model::old_form::form_in(&error.to_string()).map(str::to_owned)
 }
 
 #[test]
@@ -49,18 +54,20 @@ fn statement_json_omits_absent_metadata_and_preserves_explicit_values() {
     ] {
         assert!(plain.get(absent).is_none());
     }
-    let legacy = serde_json::to_value(&cases[1]).unwrap();
-    assert!(legacy.get("provenance_iri").is_none());
+    let mut unattributed = plain.clone();
+    unattributed.as_object_mut().unwrap().remove("provenance_iri");
+    let refused = serde_json::from_value::<PersistedSemanticStatement>(unattributed).unwrap_err();
     assert_eq!(
-        serde_json::from_value::<PersistedSemanticStatement>(legacy).unwrap(),
+        old_form(refused).as_deref(),
+        Some(crate::model::old_form::NO_ASSERTER)
+    );
+    let marker = serde_json::to_value(&cases[1]).unwrap();
+    assert_eq!(marker["provenance_iri"], MARKER);
+    assert_eq!(
+        serde_json::from_value::<PersistedSemanticStatement>(marker).unwrap(),
         cases[1]
     );
-    let marker = serde_json::to_value(&cases[2]).unwrap();
-    assert_eq!(
-        marker["provenance_iri"],
-        crate::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI
-    );
-    let rich = serde_json::to_value(&cases[3]).unwrap();
+    let rich = serde_json::to_value(&cases[2]).unwrap();
     assert_eq!(rich.as_object().unwrap().len(), 9);
     assert_eq!(rich["statement_id"], "");
     assert_eq!(rich["label"], "");
@@ -122,7 +129,9 @@ fn legacy_postcard_sequence_is_not_a_supported_store_format() {
 fn legacy_time_falls_back_only_when_first_time_is_absent() {
     let legacy = serde_json::json!({
         "statement_id": "legacy",
+        "predicate_uuid": crate::model::relation::stored::predicate_uuid("urn:p"),
         "predicate": "urn:p",
+        "provenance_iri": "urn:a",
         "asserted_at_ms": 42
     });
     let decoded: PersistedSemanticStatement = serde_json::from_value(legacy).unwrap();
@@ -131,7 +140,9 @@ fn legacy_time_falls_back_only_when_first_time_is_absent() {
 
     let explicit_unknown = serde_json::json!({
         "statement_id": "unknown-first",
+        "predicate_uuid": crate::model::relation::stored::predicate_uuid("urn:p"),
         "predicate": "urn:p",
+        "provenance_iri": "urn:a",
         "first_asserted_ms": null,
         "asserted_at_ms": 42
     });
@@ -144,33 +155,41 @@ fn legacy_time_falls_back_only_when_first_time_is_absent() {
 }
 
 #[test]
-fn a_record_written_before_l7_reads_without_its_sub_kind_name() {
+fn a_record_written_before_l7_is_refused_by_name() {
     let stored = r#"{"statement_id":"s","predicate":"https://mere.computer/ns/rel#cites",
         "recognized_sub_kind":"Cites","provenance_iri":"urn:a"}"#;
-    let record: PersistedSemanticStatement = serde_json::from_str(stored).unwrap();
-    assert_eq!(record.predicate, "https://mere.computer/ns/rel#cites");
-    let written = serde_json::to_string(&record).unwrap();
-    assert!(!written.contains("recognized_sub_kind"), "{written}");
+    let refused = serde_json::from_str::<PersistedSemanticStatement>(stored).unwrap_err();
+    assert_eq!(
+        old_form(refused).as_deref(),
+        Some(crate::model::old_form::PREDICATE_TEXT)
+    );
 }
 
 #[test]
-fn an_edge_writes_its_records_and_never_a_sidecar() {
+fn an_edge_writes_its_records_and_a_sidecar_is_refused() {
     let stored = r#"{"from_node_id":"a","to_node_id":"b","families":["Containment"],
         "containment":{"sub_kinds":["UserFolder"]},"traversal":null}"#;
-    let legacy: PersistedEdge = serde_json::from_str(stored).unwrap();
-    assert!(legacy.has_legacy_assertion_data());
-    assert_eq!(legacy.legacy_sub_kinds()[0].1, ["UserFolder".to_string()]);
+    let refused = serde_json::from_str::<PersistedEdge>(stored).unwrap_err();
+    assert_eq!(
+        old_form(refused).as_deref(),
+        Some(crate::model::old_form::FAMILY_NAMES)
+    );
+    let mut legacy = PersistedEdge::of("a".into(), "b".into(), Vec::new());
+    legacy.assertions = None;
+    legacy.containment = Some(PersistedSubKinds {
+        sub_kinds: vec!["UserFolder".into()],
+    });
+    let bytes = postcard::to_allocvec(&legacy).unwrap();
+    // Postcard drops a custom message, so only the refusal shows here.
+    assert!(postcard::from_bytes::<PersistedEdge>(&bytes).is_err());
     let edge = PersistedEdge::of("a".into(), "b".into(), cases());
     let json = serde_json::to_value(&edge).unwrap();
     let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
     keys.sort();
     assert_eq!(keys, ["assertions", "from_node_id", "to_node_id"]);
     assert_eq!(serde_json::from_value::<PersistedEdge>(json).unwrap(), edge);
-    let bytes = postcard::to_allocvec(&legacy).unwrap();
-    assert_eq!(
-        postcard::from_bytes::<PersistedEdge>(&bytes).unwrap(),
-        legacy
-    );
+    let bytes = postcard::to_allocvec(&edge).unwrap();
+    assert_eq!(postcard::from_bytes::<PersistedEdge>(&bytes).unwrap(), edge);
 }
 
 /// Declared-lens D28: a record names its predicate by UUIDv5, and by IRI too

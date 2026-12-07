@@ -15,9 +15,6 @@ use crate::model::types::{
 
 use super::relation::Vocabulary;
 
-/// Attribution for stored assertions whose original asserter is unknown.
-pub const UNKNOWN_LEGACY_ASSERTER_IRI: &str = "https://mere.computer/ns/agent#unknown-legacy";
-
 #[derive(Debug, Clone, PartialEq, Eq, Archive, Serialize, Deserialize, serde::Serialize)]
 pub struct SemanticStatement {
     pub statement_id: String,
@@ -71,15 +68,6 @@ impl SemanticStatement {
             self.basis.note = self.label.clone();
         }
         self.label = self.basis.note.clone();
-    }
-
-    /// Normalize missing attribution on a legacy record without inventing authorship.
-    pub fn normalize_legacy_asserter(&mut self) -> bool {
-        if self.provenance_iri.is_some() {
-            return false;
-        }
-        self.provenance_iri = Some(UNKNOWN_LEGACY_ASSERTER_IRI.to_string());
-        true
     }
 
     pub fn new(

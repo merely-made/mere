@@ -41,37 +41,15 @@ pub fn validate_retained_keys(
     Ok(())
 }
 
-/// The fields an edge written before L7 also carries: read, never written
-/// (declared-lens D17). A stored value is accepted as it stands.
-const LEGACY_EDGE_FIELDS: [&str; 7] = [
-    "families",
-    "semantic",
-    "traversal",
-    "containment",
-    "arrangement",
-    "imported",
-    "provenance",
-];
-
-/// Widen the re-serialized `statements` edges to every key a stored payload
-/// may carry, so a payload written by an older engine still validates.
-pub fn known_edge_keys(raw: &serde_json::Value, known: &mut serde_json::Value) {
-    let raw_edges = raw["statements"].as_array();
-    for (index, edge) in known["statements"]
+/// Accept the statement fields the human-readable form omits when default,
+/// so a stored payload validates against today's re-encoding. A payload in a
+/// form from before L7 does not decode, so no older field is widened
+/// (graphshell long-runs D82).
+pub fn known_edge_keys(known: &mut serde_json::Value) {
+    for edge in known["statements"]
         .as_array_mut()
         .expect("serialized edge array")
-        .iter_mut()
-        .enumerate()
     {
-        let stored = raw_edges.and_then(|edges| edges.get(index));
-        if let Some(object) = edge.as_object_mut() {
-            for field in LEGACY_EDGE_FIELDS {
-                let value = stored.and_then(|s| s.get(field)).cloned();
-                object
-                    .entry(field)
-                    .or_insert(value.unwrap_or(serde_json::Value::Null));
-            }
-        }
         if let Some(statements) = edge
             .get_mut("assertions")
             .and_then(serde_json::Value::as_array_mut)
@@ -87,8 +65,7 @@ pub fn normalize_statement_defaults(statements: &mut [serde_json::Value]) {
             .as_object_mut()
             .expect("serialized statement object");
         for field in [
-            "recognized_sub_kind",
-            // A record before D28 names a core predicate by IRI; after, by UUID.
+            // A core predicate is named by UUID alone; an open one by IRI too.
             "predicate",
             "predicate_uuid",
             "label",
@@ -122,7 +99,7 @@ pub fn selection_from_record(
     let mut known = serde_json::to_value(&selection).map_err(|e| e.to_string())?;
     // Human-readable statement serialization omits default metadata. Their
     // known fields are still accepted explicitly, including null/default values.
-    known_edge_keys(&raw, &mut known);
+    known_edge_keys(&mut known);
     validate_retained_keys(&raw, &known)?;
     if selection.version() != 1 {
         return Err("unsupported frozen selection version".into());
@@ -153,17 +130,6 @@ pub fn selection_from_record(
             || !members.contains(&to)
         {
             return Err("frozen statement endpoints must be member references".into());
-        }
-        if edge.assertions.is_some() && edge.has_legacy_assertion_data() {
-            return Err("frozen relation mixes canonical and legacy assertion data".into());
-        }
-        if edge.assertions.is_none() {
-            if let Some(semantic) = &edge.semantic
-                && semantic.statements.is_empty()
-                && (!semantic.sub_kinds.is_empty() || semantic.predicate.is_some())
-            {
-                return Err("frozen semantic statements require exact handles".into());
-            }
         }
         // Reject malformed family/payload combinations instead of normalizing away data.
         let payload = super::edge_decode::payload_from_persisted(edge);
@@ -198,7 +164,7 @@ pub fn validate_frozen_link_record(
     let link: FrozenLink = serde_json::from_value(raw.clone())
         .map_err(|error| format!("invalid frozen link: {error}"))?;
     let mut known = serde_json::to_value(&link).map_err(|error| error.to_string())?;
-    known_edge_keys(&raw, &mut known);
+    known_edge_keys(&mut known);
     validate_retained_keys(&raw, &known)?;
     if link.version() != 1 {
         return Err("unsupported frozen link version".into());

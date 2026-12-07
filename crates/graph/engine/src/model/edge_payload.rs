@@ -11,7 +11,6 @@
 
 use super::edge_data::{
     AssertionData, SemanticData, SemanticStatement, SemanticStatementSpec, StatementAssert,
-    UNKNOWN_LEGACY_ASSERTER_IRI,
 };
 use super::relation::{RelationSelector, Vocabulary};
 use crate::model::types::{AssertionWithdrawal, GraphScope};
@@ -121,14 +120,10 @@ impl EdgePayload {
         self.held_assertions().any(|s| s.predicate == predicate)
     }
 
-    /// Legacy membership ensure. A caller who has an independent reason uses
-    /// the statement-aware Graph writer and its exact returned assertion ID.
-    pub fn assert_relation(&mut self, predicate: &str) -> bool {
-        self.assert_relation_with_context(predicate, None, None, None)
-    }
-
     /// Hold `predicate` once: a non-semantic family's record is a membership,
-    /// so a second is no change; a semantic one dedups by content.
+    /// so a second is no change; a semantic one dedups by content. Every
+    /// writer names its asserter: a record with none is an old form that no
+    /// longer reads back (graphshell long-runs D85).
     pub fn assert_relation_with_context(
         &mut self,
         predicate: &str,
@@ -143,7 +138,7 @@ impl EdgePayload {
             .assert_statement(SemanticStatementSpec {
                 predicate: predicate.into(),
                 label,
-                provenance_iri: asserter.or_else(|| Some(UNKNOWN_LEGACY_ASSERTER_IRI.into())),
+                provenance_iri: asserter,
                 asserted_at_ms: at_ms,
                 ..Default::default()
             })

@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 /// predicate and, for a semantic one, its label. A new event names the
 /// predicate by UUIDv5, and by IRI too when the core pack lacks the term
 /// (declared-lens D28). An event signed before L7 names the IRI alone, or a
-/// family and sub-kind in `assertion`, which reads as the IRI it meant (D17).
+/// family and sub-kind in `assertion`: both are old forms, refused by name
+/// (graphshell long-runs D82, D87).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelationClaim {
     pub predicate: String,
@@ -61,22 +62,19 @@ impl<'de> Deserialize<'de> for RelationClaim {
             #[serde(default)]
             label: Option<String>,
             #[serde(default)]
-            assertion: Option<mere::model::relation::legacy::LegacyAssertion>,
+            assertion: Option<serde::de::IgnoredAny>,
         }
         let fields = Fields::deserialize(deserializer)?;
-        match (fields.predicate_uuid, fields.predicate, fields.assertion) {
-            (None, None, Some(old)) => Ok(Self {
-                predicate: old.predicate,
-                label: old.label,
-            }),
-            (uuid, iri, None) if uuid.is_some() || iri.is_some() => Ok(Self {
-                predicate: read_predicate(uuid, iri).map_err(serde::de::Error::custom)?,
-                label: fields.label,
-            }),
-            _ => Err(serde::de::Error::custom(
-                "a relation names one predicate or one legacy assertion",
-            )),
+        if fields.assertion.is_some() {
+            return Err(mere::model::old_form::refuse(
+                mere::model::old_form::FAMILY_NAMES,
+            ));
         }
+        Ok(Self {
+            predicate: read_predicate(fields.predicate_uuid, fields.predicate)
+                .map_err(serde::de::Error::custom)?,
+            label: fields.label,
+        })
     }
 }
 
@@ -106,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_that_does_not_resolve_is_refused_and_an_old_one_reads() {
+    fn a_claim_that_does_not_resolve_is_refused_and_an_old_one_by_name() {
         let off_core = json!({ "predicate_uuid": predicate_uuid("urn:mere:test:open") });
         assert!(serde_json::from_value::<RelationClaim>(off_core).is_err());
         let wrong = json!({
@@ -114,12 +112,19 @@ mod tests {
             "predicate": core::iri(ids::REL_CITES),
         });
         assert!(serde_json::from_value::<RelationClaim>(wrong).is_err());
-        let old = json!({ "predicate": core::iri(ids::REL_CITES) });
+        let form = |old| {
+            let error = serde_json::from_value::<RelationClaim>(old).unwrap_err();
+            mere::model::old_form::form_in(&error.to_string()).map(str::to_owned)
+        };
+        let text = json!({ "predicate": core::iri(ids::REL_CITES) });
         assert_eq!(
-            serde_json::from_value::<RelationClaim>(old)
-                .unwrap()
-                .predicate,
-            core::iri(ids::REL_CITES)
+            form(text).as_deref(),
+            Some(mere::model::old_form::PREDICATE_TEXT)
+        );
+        let names = json!({ "assertion": { "Semantic": { "sub_kind": "Cites" } } });
+        assert_eq!(
+            form(names).as_deref(),
+            Some(mere::model::old_form::FAMILY_NAMES)
         );
     }
 }

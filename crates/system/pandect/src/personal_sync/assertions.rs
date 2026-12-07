@@ -60,30 +60,24 @@ fn new_statement_id(relation: &RelationClaim) -> String {
 pub(super) fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
     let id = match event {
         PersonalGraphEvent::AssertRelation {
-            relation,
             assertion_version,
             statement_id,
             asserted_at_ms,
             ..
         } => {
-            if matches!(*assertion_version, Some(version) if version != 1) {
+            // An event with no version was signed before version 1, and so
+            // before L7 too: its relation is refused before it gets here
+            // (graphshell long-runs D87).
+            if *assertion_version != Some(1) {
                 return Err(Reject::new(
                     "unsupported-assertion-version",
                     "only exact assertion event version 1 is supported",
                 ));
             }
-            let paired = statement_id.is_some() && asserted_at_ms.is_some();
-            let unpaired = statement_id.is_none() && asserted_at_ms.is_none();
-            let valid = match *assertion_version {
-                Some(1) => paired,
-                Some(_) => false,
-                None if relation.is_semantic() => paired || unpaired,
-                None => unpaired,
-            };
-            if !valid {
+            if statement_id.is_none() || asserted_at_ms.is_none() {
                 return Err(Reject::new(
                     "invalid-assertion-metadata",
-                    "version 1 requires an assertion id and authored time; legacy events may omit both",
+                    "version 1 requires an assertion id and authored time",
                 ));
             }
             statement_id.as_deref()
@@ -131,16 +125,11 @@ impl IdentityIndex {
                 from,
                 to,
                 relation,
-                assertion_version,
                 statement_id,
                 asserted_at_ms,
                 basis,
                 ..
             } => {
-                if assertion_version.is_none() && statement_id.is_none() && !relation.is_semantic()
-                {
-                    return Ok(());
-                }
                 let id = statement_id.as_deref().unwrap_or(fallback);
                 let basis = basis.clone().unwrap_or_default();
                 let mut evidence_key = basis.evidence.clone();
@@ -261,7 +250,7 @@ mod lifecycle_tests {
     }
 
     #[test]
-    fn assertion_event_versions_preserve_legacy_and_reject_unknown_or_partial_v1() {
+    fn assertion_event_versions_reject_none_unknown_or_partial_v1() {
         let assertion = RelationClaim::new(core::iri(ids::REL_CONTAINMENT_COLLECTION_MEMBER), None);
         assert!(validate_event(&event(assertion.clone(), "exact", Some(1))).is_ok());
         assert!(validate_event(&event(assertion.clone(), "legacy-id", None)).is_err());
@@ -274,7 +263,7 @@ mod lifecycle_tests {
             asserted_at_ms: None,
             basis: None,
         };
-        assert!(validate_event(&legacy).is_ok());
+        assert!(validate_event(&legacy).is_err());
         assert!(validate_event(&event(assertion.clone(), "future", Some(9))).is_err());
         let partial = PersonalGraphEvent::AssertRelation {
             from: Uuid::from_u128(1),

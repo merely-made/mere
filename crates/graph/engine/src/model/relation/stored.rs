@@ -8,8 +8,9 @@
 //! D16, D28): always by the UUIDv5 of its IRI (RFC 9562 §5.5, the URL
 //! namespace), the identity sync and comparison use, and by the IRI text too
 //! when the predicate is not a term of the core pack, since a UUIDv5 cannot
-//! be reversed. Records written before L7 carry the IRI text alone and still
-//! read. The core pack is the one the engine embeds. [`nested`] is the
+//! be reversed. Records written before L7 carry the IRI text alone and are
+//! refused by name (graphshell long-runs D82). The core pack is the one the
+//! engine embeds. [`nested`] is the
 //! serde helper for a record that nests the pair as `{"uuid", "iri"}`.
 
 use std::fmt;
@@ -44,6 +45,8 @@ pub enum StoredPredicateError {
     Mismatch { uuid: Uuid, iri: String },
     /// The UUID names no term of the core pack, and no IRI says what it is.
     Unresolved(Uuid),
+    /// The IRI text alone, as records before L7 named it: an old form.
+    TextOnly(String),
 }
 
 impl fmt::Display for StoredPredicateError {
@@ -57,6 +60,11 @@ impl fmt::Display for StoredPredicateError {
                 f,
                 "predicate_uuid {uuid} names no core term and the record carries no IRI"
             ),
+            Self::TextOnly(iri) => write!(
+                f,
+                "{}: {iri}",
+                crate::model::old_form::message(crate::model::old_form::PREDICATE_TEXT)
+            ),
         }
     }
 }
@@ -66,15 +74,16 @@ impl std::error::Error for StoredPredicateError {}
 /// The predicate IRI a stored record names, from its UUID and IRI fields.
 ///
 /// # Errors
-/// A [`StoredPredicateError`]: neither field, a UUID that is not the IRI's,
-/// or a UUID the core pack does not resolve with no IRI beside it.
+/// A [`StoredPredicateError`]: neither field, the IRI alone (an old form), a
+/// UUID that is not the IRI's, or a UUID the core pack does not resolve with
+/// no IRI beside it.
 pub fn read_predicate(
     uuid: Option<Uuid>,
     iri: Option<String>,
 ) -> Result<String, StoredPredicateError> {
     match (uuid, iri) {
         (None, None) => Err(StoredPredicateError::Missing),
-        (None, Some(iri)) => Ok(iri),
+        (None, Some(iri)) => Err(StoredPredicateError::TextOnly(iri)),
         (Some(uuid), Some(iri)) if predicate_uuid(&iri) != uuid => {
             Err(StoredPredicateError::Mismatch { uuid, iri })
         },
@@ -125,14 +134,19 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_uuid_is_refused_and_an_old_record_reads() {
+    fn a_wrong_uuid_and_an_old_record_are_refused() {
         let cites = core::iri(ids::REL_CITES);
         let quotes = predicate_uuid(core::iri(ids::REL_QUOTES));
         assert!(matches!(
             read_predicate(Some(quotes), Some(cites.into())),
             Err(StoredPredicateError::Mismatch { .. })
         ));
-        assert_eq!(read_predicate(None, Some(cites.into())).unwrap(), cites);
+        let old = read_predicate(None, Some(cites.into())).unwrap_err();
+        assert_eq!(old, StoredPredicateError::TextOnly(cites.into()));
+        assert_eq!(
+            crate::model::old_form::form_in(&old.to_string()),
+            Some(crate::model::old_form::PREDICATE_TEXT)
+        );
         assert_eq!(
             read_predicate(None, None),
             Err(StoredPredicateError::Missing)

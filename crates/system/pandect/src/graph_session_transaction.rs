@@ -412,7 +412,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             manifest: self.manifest.clone(),
             baseline: self.baseline.clone(),
             placement: self.placement.clone(),
-            translation: self.translation.clone(),
             hooks: self.hooks,
             graph,
             pending,

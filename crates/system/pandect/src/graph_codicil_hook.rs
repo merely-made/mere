@@ -97,8 +97,16 @@ async fn load_payload<T: DeserializeOwned>(
     load_payload_sealed(store, &mut fetcher, sealer, schema(id), manifest)
         .await?
         .map(|bytes| {
-            serde_json::from_slice(&bytes)
-                .map_err(|e| Error::new(format!("typed deserialize: {e}")))
+            serde_json::from_slice(&bytes).map_err(|e| {
+                let e = e.to_string();
+                // A codicil in an old form is refused by name (long-runs D77).
+                Error::new(match mere::model::old_form::form_in(&e) {
+                    Some(form) => format!(
+                        "codicil {manifest} is in an old form this build does not read ({form}); it is left as it is"
+                    ),
+                    None => format!("typed deserialize: {e}"),
+                })
+            })
         })
         .transpose()
 }

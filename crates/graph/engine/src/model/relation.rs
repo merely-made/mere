@@ -9,7 +9,8 @@
 //! through the generated ids. [`Vocabulary`] is the table a payload classifies
 //! by, [`RelationSelector`] picks relations by family or predicate,
 //! [`stored`] is how a stored record names its predicate (D28), and
-//! [`legacy`] maps the names older engines stored to the IRIs they meant (D17).
+//! [`legacy`] maps the names older engines stored to the IRIs they meant (D17),
+//! which a stored record may no longer carry (graphshell long-runs D82).
 
 use std::fmt;
 
@@ -131,14 +132,21 @@ impl RelationSelector {
 }
 
 impl<'de> serde::Deserialize<'de> for RelationSelector {
-    /// Reads the IRI form, and the family and sub-kind names stored before L7.
+    /// Reads the IRI form. The family and sub-kind names stored before L7
+    /// are refused by name (graphshell long-runs D82).
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (key, value): (String, String) = legacy::one_entry(deserializer)?;
-        Ok(match key.as_str() {
-            "Predicate" => Self::Predicate(value),
-            "Family" if legacy::is_iri(&value) => Self::Family(value),
-            "Family" => Self::Family(legacy::family_iri(&value)),
-            family => Self::Predicate(legacy::predicate_iri(family, &value)),
-        })
+        use serde::de::Error as _;
+        let map = std::collections::BTreeMap::<String, String>::deserialize(deserializer)?;
+        let mut entries = map.into_iter();
+        let (Some((key, value)), None) = (entries.next(), entries.next()) else {
+            return Err(D::Error::custom("a selector holds exactly one entry"));
+        };
+        match key.as_str() {
+            "Predicate" => Ok(Self::Predicate(value)),
+            "Family" if legacy::is_iri(&value) => Ok(Self::Family(value)),
+            _ => Err(crate::model::old_form::refuse(
+                crate::model::old_form::FAMILY_NAMES,
+            )),
+        }
     }
 }

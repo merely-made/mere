@@ -4,12 +4,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! What a stored legacy translation names: the placement's endpoint choices,
-//! the source mere's identity and the content origins a migration keeps.
-//! These are the shapes mere-kernel's legacy migrations wrote, held here
-//! unchanged (engine split lane 4) so stored placements, receipts and their
-//! digests keep reading after the kernel leaves Mere. The migrations
-//! themselves are the surface graph's.
+//! The legacy shapes current files still store: a placement's endpoint
+//! choices, which `placement.json` writes as an empty list, and the content
+//! origins a resource merge carries. Held unchanged (engine split lane 4); the
+//! legacy translation receipt that also named the source mere is refused by
+//! name (long-runs D78).
 
 use super::Author;
 use serde::{Deserialize, Serialize};
@@ -21,12 +20,6 @@ pub struct LegacyResourceOriginResolution {
     pub statement_id: String,
     pub from_resource_id: Uuid,
     pub to_resource_id: Uuid,
-}
-
-/// Stable identity of the source mere, required only for unattributed tag concepts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LegacyContentContext {
-    pub original_mere_iri: String,
 }
 
 /// Where a legacy surface's content came from, kept on the resource it moved to.
@@ -48,9 +41,8 @@ pub struct LegacyContentOrigin {
 mod tests {
     use super::*;
 
-    /// The stored shapes, field for field: a placement's origins, a receipt's
-    /// content context and a resource's content origins are written and
-    /// hashed as these JSON objects.
+    /// The stored shapes, field for field: a placement's origins and a
+    /// resource's content origins are written as these JSON objects.
     #[test]
     fn the_stored_legacy_shapes_are_the_kernels() {
         let id = Uuid::from_u128(1);
@@ -65,13 +57,6 @@ mod tests {
             format!(
                 r#"{{"statement_id":"s","from_resource_id":"{one}","to_resource_id":"{one}"}}"#
             )
-        );
-        let context = LegacyContentContext {
-            original_mere_iri: "urn:mere:a".into(),
-        };
-        assert_eq!(
-            serde_json::to_string(&context).unwrap(),
-            r#"{"original_mere_iri":"urn:mere:a"}"#
         );
         let note = LegacyContentOrigin {
             kind: "tag".into(),
@@ -89,12 +74,13 @@ mod tests {
             )
         );
         // Control: the comparison sees a changed field.
-        let moved = LegacyContentContext {
-            original_mere_iri: "urn:mere:b".into(),
+        let moved = LegacyResourceOriginResolution {
+            statement_id: "t".into(),
+            ..origin.clone()
         };
         assert_ne!(
             serde_json::to_string(&moved).unwrap(),
-            serde_json::to_string(&context).unwrap()
+            serde_json::to_string(&origin).unwrap()
         );
     }
 }
