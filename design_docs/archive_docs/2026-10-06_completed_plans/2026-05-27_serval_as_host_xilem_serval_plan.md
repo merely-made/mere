@@ -521,7 +521,7 @@ local, so the pace is ours to set.
   Both are gated on the same Gap 2 (wiring the existing hit-test into
   native dispatch). The scripted tier's W0 (DOM surface, node-level
   `EventTarget`) is in
-  [2026-05-26_pluggable_engines_testharness_plan.md](../../../../genet/docs/2026-05-26_pluggable_engines_testharness_plan.md);
+  [2026-05-26_pluggable_engines_testharness_plan.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-26_pluggable_engines_testharness_plan.md);
   its capture/target/bubble `EventTarget` algorithm in
   [script-runtime-api/dom.rs](../components/script-runtime-api/dom.rs) *(historical citation)* <!-- doc-audit: historical-link --> is
   the JS twin of Gap 2's native dispatch, and the two must converge on one
@@ -529,10 +529,10 @@ local, so the pace is ours to set.
 - The **Blitz/serval convergence** thesis (serval as a Blitz-shaped
   modular engine) is what architecture (3) realizes; this doc is the
   authoring-layer half of that bet.
-- [2026-05-25_web_platform_api_shared_middle_plan.md](../../../../genet/docs/2026-05-25_web_platform_api_shared_middle_plan.md)
+- [2026-05-25_web_platform_api_shared_middle_plan.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-25_web_platform_api_shared_middle_plan.md)
   and the pluggable-engines plan own the DOM/JS surface `xilem_serval`
   mutates; this doc consumes that surface natively rather than through JS.
-- [2026-05-25_js_execution_strategy.md](../../../../genet/docs/2026-05-25_js_execution_strategy.md)
+- [2026-05-25_js_execution_strategy.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-25_js_execution_strategy.md)
   must be read alongside this, because "scripting" and "app UI" are
   different axes. `xilem_serval` is **Rust app-authoring**, independent of
   any JS engine; the engine axis stays native Nova-first with wasm moving

@@ -6,7 +6,7 @@
 `DocumentRenderPacket → netrender::Scene` walk. This is phase **P4** of the
 cross-repo PaintList-layer extraction; the master plan and the P1–P3
 receipts (the genet side + the new neutral crates) live at
-[`genet/docs/2026-05-20_paintlist_extraction_plan.md`](../../../../genet/docs/2026-05-20_paintlist_extraction_plan.md).
+[`genet/design_docs/archive_docs/2026-12-07/2026-05-20_paintlist_extraction_plan.md`](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-20_paintlist_extraction_plan.md).
 
 ## Why
 

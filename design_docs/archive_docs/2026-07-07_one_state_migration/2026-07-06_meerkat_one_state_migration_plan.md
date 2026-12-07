@@ -11,7 +11,7 @@ rebuild order) holds by construction — see its entry. Workspace toolchain bump
 `rust-toolchain.toml` pinned to 1.96).
 **Related**: [one_state_n_windows_design](../design/2026-07-05_one_state_n_windows_design.md)
 (the design this executes step 2's second half + steps 3-4 of),
-[movebefore plan](../../../../genet/docs/2026-07-05_movebefore_dom_standard_plan.md)
+[movebefore plan](../../../../genet/design_docs/archive_docs/2026-12-07/2026-07-05_movebefore_dom_standard_plan.md)
 (S1-S5 landed; `PortableKeyed` is the tile-move mechanism this eventually
 consumes), [multi_window_plan](2026-06-10_multi_window_plan.md) (built the
 N-runner shape this replaces).

@@ -1,7 +1,7 @@
 # Meerkat render-path refactor + GUI performance plan
 
 **Date:** 2026-06-24
-**Status:** plan. Spun out of the grand audit (`repos/genet/docs/2026-06-24_grand_audit.md` §3 + §4).
+**Status:** plan. Spun out of the grand audit (`repos/genet/design_docs/archive_docs/2026-12-07/2026-06-24_grand_audit.md` §3 + §4).
 **Thesis:** meerkat's hot path is a single ~1700-line `render()` method that violates Mere's 600-LOC ceiling, repaints unconditionally on every actor wake, and rebuilds per-frame scene/state/allocation work with no dirty-gating. The transform-motion relayout fear is retired (genet spike 2026-06-01, restyle stays RepaintOnly), so the budget is scene rebuilds, allocations, and redraw cadence, not layout. This plan splits the monolith, then closes the redraw/allocation hotspots, then lands per-surface scenes (which both fixes a correctness wart and unblocks multi-window-same-graph).
 **Related:** `2026-06-19_tearout_composability_plan.md` (multi-window fan-out folds there), `2026-06-23_render_ladder_and_extraction_plan.md` (HTML-lane parity folds there), the scrying tile plan (`2026-06-10_scrying_tile_plan.md`, the per-tile cache-flush this plan batches).
 

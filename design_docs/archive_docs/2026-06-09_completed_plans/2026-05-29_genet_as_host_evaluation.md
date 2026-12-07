@@ -5,7 +5,7 @@
 rendered by genet (one engine) rather than Masonry, the evidence, and the
 worked consequences for the two subsystems it touches hardest (the orrery and
 platen). Companion to the genet-side implementation doc
-[`genet/docs/2026-05-27_genet_as_host_xilem_serval_plan.md`](../../../../genet/docs/2026-05-27_genet_as_host_xilem_serval_plan.md),
+[`genet/design_docs/archive_docs/2026-12-07/2026-05-27_genet_as_host_xilem_serval_plan.md`](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-27_genet_as_host_xilem_serval_plan.md),
 which owns the `xilem_serval` backend mechanics; this doc owns the Mere-side
 architecture decision and adoption-plan relevance.
 **Related**: [composition spine](2026-05-21_mere_composition_spine.md),

@@ -22,7 +22,7 @@ owns the *call* and the §6/§7 worked consequences; this doc is the *execution*
 **Related**: [host architecture roadmap](2026-05-20_host_architecture_roadmap.md),
 [adoption roadmap](2026-05-27_adoption_roadmap.md),
 [scrying integration plan](2026-05-27_scrying_integration_plan.md),
-genet [`xilem_serval` plan](../../../../genet/docs/2026-05-27_genet_as_host_xilem_serval_plan.md).
+genet [`xilem_serval` plan](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-27_genet_as_host_xilem_serval_plan.md).
 
 ---
 
@@ -74,7 +74,7 @@ phases below. Chrome phases (2–4) can proceed in parallel since they are flex/
 not transform-animated.
 
 **Done (2026-06-01, genet `6bf33947f`; spike + writeup in
-[genet/docs/2026-06-01_orrery_transform_perf_spike.md](../../../../genet/docs/2026-06-01_orrery_transform_perf_spike.md)).**
+[genet/design_docs/archive_docs/2026-12-07/2026-06-01_orrery_transform_perf_spike.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-06-01_orrery_transform_perf_spike.md)).**
 The relayout worry is **retired**: a transform value change is paint-tier on
 genet's pinned stylo (`RECALCULATE_OVERFLOW` < `RELAYOUT`), so
 `IncrementalLayout::apply()` returns `RepaintOnly` — layout skipped, box geometry
@@ -213,7 +213,7 @@ Xilem + Masonry host is removed.
   second sequential `RepaintOnly` `apply()` drops the change; (C) paint doesn't fold
   the CSS transform into painted position. A + B are pinned as genet-layout
   tripwire tests. Writeup:
-  [genet/docs/2026-06-01_orrery_transform_perf_spike.md](../../../../genet/docs/2026-06-01_orrery_transform_perf_spike.md).
+  [genet/design_docs/archive_docs/2026-12-07/2026-06-01_orrery_transform_perf_spike.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-06-01_orrery_transform_perf_spike.md).
   So P0's measurement is done; the orrery flip (P1) is gated on A+B+C, all genet-side.
 
 - **2026-06-01** — **A+B+C resolved (genet-layout).** Implemented all three P0

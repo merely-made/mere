@@ -6,7 +6,7 @@ standards corpus for architectural, design, and feature recommendations
 across genet, xilem_serval, netrender, and mere/meerkat. Browser shipping
 statuses were web-verified 2026-07-05 (sources at the end); spec-shape
 claims are from the specs. Extends the method of
-`genet/docs/2026-06-12_viewport_root_standards_scope.md` (the viewport/root
+`genet/design_docs/archive_docs/2026-12-07/2026-06-12_viewport_root_standards_scope.md` (the viewport/root
 family: "when a rule turns up missing, look for its siblings") from one
 family to the whole platform.
 

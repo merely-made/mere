@@ -16,7 +16,7 @@ Turnstone; only genet-layout's `ForestDom` spike was retired (genet
 **Parent**: [one_state_n_windows_design](../design/2026-07-05_one_state_n_windows_design.md)
 — **step 4** (§8), the mechanism in §5, the trichotomy in §6.
 **Genet dependency (LANDED)**: the moveBefore engine
-([genet movebefore plan](../../../../genet/docs/2026-07-05_movebefore_dom_standard_plan.md),
+([genet movebefore plan](../../../../genet/design_docs/archive_docs/2026-12-07/2026-07-05_movebefore_dom_standard_plan.md),
 S1–S5): the `PortableKeyed` View wrapper, the `Moved` mutation, the ctx **nursery** (parks a
 departing keyed subtree until the target adopts it), and `(node, path)` handler
 reconciliation. A cross-parent keyed move already preserves element + DOM node + view state

@@ -8,7 +8,7 @@
 
 - Inherited: [`netrender/netrender-notes/2026-04-30_netrender_design_plan.md`](../../../../netrender/netrender-notes/2026-04-30_netrender_design_plan.md) — sole forward-looking netrender plan
 - Inherited: [`netrender/netrender-notes/2026-05-04_feature_roadmap.md`](../../../../netrender/netrender-notes/2026-05-04_feature_roadmap.md) — Phase B is "consumer-pull-imminent: things nematic and genet will surface"
-- Inherited: [`genet/docs/2026-05-05_genet_netrender_cut_plan.md`](../../../../genet/docs/2026-05-05_genet_netrender_cut_plan.md) — Genet's netrender adoption
+- Inherited: [`genet/docs/2026-05-05_genet_netrender_cut_plan.md`](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-05_serval_netrender_cut_plan.md) — Genet's netrender adoption
 - [`../implementation_strategy/2026-05-09_post_engine_layer_priorities.md`](../implementation_strategy/2026-05-09_post_engine_layer_priorities.md) — current forward plan
 
 ---

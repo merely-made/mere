@@ -1,7 +1,7 @@
 # Event-model convergence plan (2026-06-01)
 
 **Status (2026-10-28): superseded** by genet's native event dispatch plan
-(`genet/docs/2026-10-17_native_event_dispatch_plan.md`, ruling 9), whose Phase 2
+(`genet/design_docs/2026-10-17_native_event_dispatch_plan.md`, ruling 9), whose Phase 2
 landed today: Cambium's click, key and focus listeners register on `genet-events`
 and one dispatch walk replaces the two dispatchers this plan reconciled. The
 scenario table below stays as a permanent test, not a plan: the native column is
@@ -145,7 +145,7 @@ other is a visible inconsistency a reviewer (or a grep for the doc path) catches
 (`crates/cambium/cambium/src/tests.rs` and `crates/cambium/cambium/src/propagation.rs`).
 The JS twin, genet's `dom_node_events_work` (genet `dom/tests.rs`, lines
 1936-1940 at the pin), points at genet's own copy of this plan
-(`docs/2026-06-01_event_model_convergence_plan.md` in genet, 185 lines, no
+(`genet/design_docs/archive_docs/2026-12-07/2026-06-01_event_model_convergence_plan.md` in genet, 185 lines, no
 status line) and still names `xilem-serval`.
 
 **Open, raised by the S14 pass (2026-10-06):** genet still tracks its own copy

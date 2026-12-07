@@ -10,7 +10,7 @@ plan, kept for the design rationale.
 verified ([archived](../../archive_docs/2026-07-07_one_state_migration/)); its watch-items
 (§9 of the design doc) fold in here.
 **Genet dependency**: the moveBefore engine
-([genet movebefore plan](../../../../genet/docs/2026-07-05_movebefore_dom_standard_plan.md),
+([genet movebefore plan](../../../../genet/design_docs/archive_docs/2026-12-07/2026-07-05_movebefore_dom_standard_plan.md),
 S1–S5 landed: `PortableKeyed` + ctx nursery + `(node, path)` handler reconciliation) is what
 step 4 spends *after* this lands; the forest-dom-specific genet capabilities (F1–F2 below)
 are new and tracked here until/unless they earn a genet-doc home.

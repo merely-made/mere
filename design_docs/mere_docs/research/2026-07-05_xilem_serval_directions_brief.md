@@ -8,7 +8,7 @@ absorbed four of them into spec-shaped form and deliberately could not
 absorb the other three (they go beyond what the platform standardizes).
 Context: xilem_serval is the third `xilem_core` backend (beside Masonry and
 `xilem_web`), diffing typed view trees into genet's `ScriptedDom`; see
-`genet/docs/2026-05-27_genet_as_host_xilem_serval_plan.md` and the crate
+`genet/design_docs/archive_docs/2026-12-07/2026-05-27_genet_as_host_xilem_serval_plan.md` and the crate
 docs at `genet/components/xilem-serval/src/lib.rs` *(historical citation)* <!-- doc-audit: historical-path -->.
 
 What makes these compound: xilem_serval is a reactive layer that owns a
@@ -37,7 +37,7 @@ OS window, each window's view function a lens over shared state.
   one_state_n_windows_design (`graphshell/design_docs/graphshell_docs/design/2026-07-05_one_state_n_windows_design.md`),
   which resolves the divergence by dissolving it — one forest dom makes a
   cross-window move same-document, so the platform primitive covers it.
-  Engine side: `genet/docs/2026-07-05_movebefore_dom_standard_plan.md`,
+  Engine side: `genet/design_docs/archive_docs/2026-12-07/2026-07-05_movebefore_dom_standard_plan.md`,
   S1-S3 landed 2026-07-05 (`DomMutation::Moved` + `ScriptedDom::move_before`
   + splice-path verification + `Node.prototype.moveBefore`); S5 there is
   this idea's keyed-view half.

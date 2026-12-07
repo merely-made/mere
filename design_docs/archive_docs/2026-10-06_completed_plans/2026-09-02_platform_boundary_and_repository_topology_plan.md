@@ -337,7 +337,7 @@ stated point before the phase that touches their seam:
 | P1 | [Knot shared surface and port contribution plan](2026-08-24_knot_shared_surface_and_port_contribution_plan.md) | F0, or an explicit hold on the v1-frozen surface contract | the surface contract in `genet-host-api` is what P1 moves to Mere; it was frozen at v1 under this plan (Genet `001448d55`) |
 | P2 | [License sweep plan](../2026-10-28/2026-08-22_license_sweep_plan.md) | genet's P2-P7 headers and ledger, or a deliberate move-then-sweep ruling | invariant 5; each moved crate otherwise re-enters the sweep |
 | P2 | [Browser WebRTC carrier plan](../2026-10-28/2026-08-25_browser_webrtc_carrier_plan.md) | a quiet window, not completion | the lane commits to mere hourly and `git subtree` refuses a dirty tree (July finding) |
-| P3 | [Pelt host reconstruction plan](../../../../genet/docs/2026-08-22_pelt_host_reconstruction_execution_plan.md) | its stated immediate next lane closed | Pelt and Tabard move in P3 |
+| P3 | [Pelt host reconstruction plan](../../../../genet/design_docs/archive_docs/2026-12-07/2026-08-22_pelt_host_reconstruction_execution_plan.md) | its stated immediate next lane closed | Pelt and Tabard move in P3 |
 | P3 | [Knot editor repository extraction plan](../../../../knot-editor/design_docs/2026-09-01_knot_editor_repository_extraction_plan.md) | E1 and E2 consumer PRs merged | P3 reconciles Knot around its standalone authority |
 | P4 | Turnstone [browser surface](../../../../turnstone/design_docs/archive_docs/2026-11-02/2026-08-25_browser_surface_implementation_plan.md) and [page capture](../../../../turnstone/design_docs/2026-08-28_page_capture_plan.md) plans | their clean-source compile gates | both pin genet at exact revisions; a repoint before their gates close cannot be receipted |
 | P7 | [Doc policy consolidation plan](2026-08-24_doc_policy_consolidation_plan.md) | phase D3 | docs travel with code onto a settled tree |
@@ -1603,7 +1603,7 @@ matter of picking the hour; the Workbench W4 receipts are on genet main.
   under its "cambium" heading saying where they went, and its now-empty
   "workspace composition" heading was dropped with the Workbench entry.
   Cambium's own `components/cambium/docs/` *(historical citation)* <!-- doc-audit: historical-path --> travelled inside the exported tree.
-  `docs/2026-08-09_cambium_desktop_host_g1_receipt.md` **stays in genet** —
+  `genet/design_docs/archive_docs/2026-12-07/2026-08-09_cambium_desktop_host_g1_receipt.md` **stays in genet** —
   `genet-livery`'s `src/lib.rs` and `tests/deep_nesting.rs` still cite it —
   but the moving zoom plan cites it too, so a copy is in the scratch folder
   and mere's copy of that plan will need its link repointed at genet.
@@ -1801,7 +1801,7 @@ matter of picking the hour; the Workbench W4 receipts are on genet main.
   by `git mv` into the new `design_docs/cambium_docs/` (`implementation_strategy/`,
   `technical_architecture/`, `testing/`); see `DOC_README.md`'s
   `cambium_docs/` section and `DOC_POLICY.md`'s area-root list. The zoom plan's link to
-  `docs/2026-08-09_cambium_desktop_host_g1_receipt.md`, which stays in genet
+  `genet/design_docs/archive_docs/2026-12-07/2026-08-09_cambium_desktop_host_g1_receipt.md`, which stays in genet
   because `genet-livery` still cites it, became the cross-repo path citation
   `genet/docs/...`; its `mere/design_docs/...` citation of the configuration
   ownership plan became a relative link, now that the plan is a neighbour.

@@ -14,7 +14,7 @@ waveforms, graph canvases) live as first-class serval elements without a second
 UI engine. Sits beside the reactive backend from
 [2026-05-27_serval_as_host_xilem_serval_plan.md](../../archive_docs/2026-10-06_completed_plans/2026-05-27_serval_as_host_xilem_serval_plan.md)
 and rides the paint seams from
-[2026-05-17_paintlist_polyglot_renderer.md](../../../../genet/docs/2026-05-17_paintlist_polyglot_renderer.md).
+[2026-05-17_paintlist_polyglot_renderer.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-17_paintlist_polyglot_renderer.md).
 Working crate name **`chisel`** (needs a crates.io check before reservation).
 
 Code samples are **illustrative** unless marked implementation-ready.
@@ -440,10 +440,10 @@ sheds the bespoke host-composite branch.
 - [2026-05-27_serval_as_host_xilem_serval_plan.md](../../archive_docs/2026-10-06_completed_plans/2026-05-27_serval_as_host_xilem_serval_plan.md)
   — the reactive backend chisel leaves are authored through. chisel is the leaf
   layer that plan's views wrap.
-- [2026-05-17_paintlist_polyglot_renderer.md](../../../../genet/docs/2026-05-17_paintlist_polyglot_renderer.md)
+- [2026-05-17_paintlist_polyglot_renderer.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-17_paintlist_polyglot_renderer.md)
   — the paint seam. Path A emits its common `PaintCmd`s; Path B uses its
   `DrawExternalTexture` lowering. chisel adds no new `PaintCmd` variant.
-- [2026-05-16_layout_dom_api_design.md](../../../../genet/docs/2026-05-16_layout_dom_api_design.md)
+- [2026-05-16_layout_dom_api_design.md](../../../../genet/design_docs/archive_docs/2026-12-07/2026-05-16_layout_dom_api_design.md)
   — the DOM seam a leaf attaches to as a replaced element.
 
 ---

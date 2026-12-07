@@ -79,7 +79,7 @@ quota-exceeded returns a clean error; persistence survives reload after
 **Dependencies**: Phases 1-2 shipped (the OPFS impl is at Layer 1).
 
 **Trigger now emerging (2026-06-24).** Genet's Nova-on-Memory64 browser engine
-lane landed (`genet/docs/2026-06-24_nova_memory64_browser_lane_plan.md`): an
+lane landed (`genet/design_docs/archive_docs/2026-12-07/2026-06-24_nova_memory64_browser_lane_plan.md`): an
 in-browser script engine running in a dedicated Web Worker. That is the browser
 runtime a browser-side eidetic consumer needs, and its profile fits Phase 7 hand in
 glove — the engine lane is **single-worker with no SharedArrayBuffer/Atomics/COOP/

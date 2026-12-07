@@ -27,14 +27,14 @@ Two sibling directories under `Code/`:
     redirects `boa_engine`/`boa_gc` to it via `[patch.crates-io]` (same pattern as
     `nova`). Owned so it can later be restructured for weval-based AOT (the real reason
     to fork — the icu fix was free along the way). See
-    [`genet/docs/2026-05-20_genet_script_engine_plan.md`](../../genet/docs/2026-05-20_genet_script_engine_plan.md).
+    [`genet/design_docs/archive_docs/2026-12-07/2026-05-20_genet_script_engine_plan.md`](../../genet/design_docs/archive_docs/2026-12-07/2026-05-20_genet_script_engine_plan.md).
   - **`piccolo`** (noted 2026-06-11; v0.3.3, MIT) — fork of kyren's stackless Lua
     VM. Two intended dividends: a `ScriptEngine` seam backend (the modding-Lua
     *option*, not a third first-party substrate — the Rust+JS decision stands)
     and gc-arena technique/dependency for the `genet-scripted-dom` refit.
     Consumes `gc-arena` as a git dep pinned to kyren's `5a7534b`; when genet
     takes gc-arena directly, align both on one deliberate workspace pin. Plan:
-    [`genet/docs/2026-06-11_gc_arena_dom_plan.md`](../../genet/docs/2026-06-11_gc_arena_dom_plan.md).
+    [`genet/design_docs/2026-06-11_gc_arena_dom_plan.md`](../../genet/design_docs/2026-06-11_gc_arena_dom_plan.md).
 - **`Code/repos/`** — Mark's own projects: `mere`, `genet`, `netrender`,
   `netfetcher`, `errand`, `strophe`, `woodshed`, `wgpu-graft`, `wgpu-scry`,
   `wgpu-weld`. (**`graphshell`** was here until 2026-05-27, when it was
@@ -216,4 +216,4 @@ clone or a machine without it installed, `merge=weave` is a dangling pointer and
 git **silently falls back** to its default merge. New clones need the driver
 installed + the local config set before weave actually engages.
 
-Origin / first evaluation: [`genet/docs/2026-05-23_sem_weave_smoke_test.md`](../../genet/docs/2026-05-23_sem_weave_smoke_test.md).
+Origin / first evaluation: [`genet/design_docs/archive_docs/2026-12-07/2026-05-23_sem_weave_smoke_test.md`](../../genet/design_docs/archive_docs/2026-12-07/2026-05-23_sem_weave_smoke_test.md).

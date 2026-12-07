@@ -13,7 +13,7 @@ figure open (see Progress). Current consumer adoption remains a separate
 check. Founded when isometry's host migration exposed a panel laid out for
 820 logical pixels on a display that offers 752.
 
-**Related:** `genet/docs/2026-08-09_cambium_desktop_host_g1_receipt.md` (the host
+**Related:** `genet/design_docs/archive_docs/2026-12-07/2026-08-09_cambium_desktop_host_g1_receipt.md` (the host
 this plan extends); mere's configuration ownership plan
 ([2026-08-06_configuration_ownership_settings_projection_plan.md](2026-08-06_configuration_ownership_settings_projection_plan.md),
 which already names a `ui_zoom` application setting that turnstone persists

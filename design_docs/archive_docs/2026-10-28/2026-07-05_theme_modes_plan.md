@@ -15,7 +15,7 @@ records configurable themes with varied defaults, Emblem/Pictograph iconography,
 and user-selected installed fonts with openly licensed bundled defaults. It
 does not establish implementation or consumer adoption of those preferences.
 
-**Related**: `repos/genet/docs/2026-07-05_w3c_mechanism_adoption_plan.md` (P3 engine half landed:
+**Related**: `repos/genet/design_docs/archive_docs/2026-12-07/2026-07-05_w3c_mechanism_adoption_plan.md` (P3 engine half landed:
 `IncrementalLayout::set_prefers_color_scheme`), `repos/tincture` *(historical citation)* <!-- doc-audit: historical-path --> (tinct seed-to-palette
 derivation), `crates/meerkat/src/theme_sheets.rs` *(historical citation)* <!-- doc-audit: historical-path --> + `theme_edit.rs` (current sheet baking +
 switch path).

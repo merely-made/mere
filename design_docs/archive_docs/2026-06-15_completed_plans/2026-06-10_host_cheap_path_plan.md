@@ -16,10 +16,10 @@ the session/query seam; meerkat adopts it.
 **Related**: the archived
 [genet-as-host flip plan](../../archive_docs/2026-06-10_completed_plans/2026-06-01_genet_host_flip_plan.md)
 (this plan picks up the perf story the flip deferred);
-genet's [layout infrastructure scope](../../../../genet/docs/2026-06-07_genet_layout_infrastructure_scope.md)
+genet's [layout infrastructure scope](../../../../genet/design_docs/archive_docs/2026-12-07/2026-06-07_genet_layout_infrastructure_scope.md)
 (§1 interaction state is what makes `:hover`/`:focus` styling work under
 sessions; §2's shared-font-collection note merges with C2 here);
-genet's [orrery transform perf spike](../../../../genet/docs/2026-06-01_orrery_transform_perf_spike.md)
+genet's [orrery transform perf spike](../../../../genet/design_docs/archive_docs/2026-12-07/2026-06-01_orrery_transform_perf_spike.md)
 (the proof the session's `RepaintOnly` path holds at N=1000);
 the [window composition plan](2026-06-11_window_composition_plan.md)
 (its P2+ pane-heavy phases build on C6's composition-enabling subset and benefit from

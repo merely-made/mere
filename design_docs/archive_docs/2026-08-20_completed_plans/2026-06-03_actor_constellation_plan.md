@@ -263,7 +263,7 @@ in `card.rs`); Nova is a later phase, and `!Send` from the day it lands.
    microtask checkpoints. Keep an atomic task atomic: the sub-steps run inside one
    delivered message, not as a fan-out. (Borrowed from formal-web; this is the
    exact bug Terzian fixed twice in Servo's event loop. See
-   `repos/genet/docs/2026-06-24_formal_web_lessons.md`.)
+   `repos/genet/design_docs/archive_docs/2026-12-07/2026-06-24_formal_web_lessons.md`.)
 6. **Coalesced cross-owner work is scoped per owner, never one global flag.** When
    a shared scheduler batches work across independently-lifetimed owners
    (documents, tiles, scenes, agents), a single global batching flag strands the
@@ -899,7 +899,7 @@ what is most likely to break, the mitigation, and a pointer.
   contributions are graph-stamped under the window-composition orrery pool. The
   constellation's actor scenes remain the texture lane of pelt V6's mixed-content
   tiles — this plan's outputs plug into the pane contract unchanged.
-- **2026-06-24. Harvested gterzian/formal-web** (`repos/genet/docs/2026-06-24_formal_web_lessons.md`).
+- **2026-06-24. Harvested gterzian/formal-web** (`repos/genet/design_docs/archive_docs/2026-12-07/2026-06-24_formal_web_lessons.md`).
   Two load-bearing **invariants** added (5: an atomic spec task is one message, not
   decomposed into several; 6: coalesced cross-owner work is scoped per owner, never
   one global flag) — both are event-loop bugs Terzian fixed in Servo that this
@@ -924,7 +924,7 @@ I/O actors, off-thread content, the plural self-healing pooled constellation),
 and the two big features that remained were re-homed rather than abandoned:
 P3 was re-scoped 2026-06-12 into the scripted tier's isolated lane, with the
 event-loop rigor thread continued and finished in genet
-(`docs/2026-07-05_event_loop_rigor_followups.md` carries its residuals), and
+(`genet/design_docs/archive_docs/2026-12-07/2026-07-05_event_loop_rigor_followups.md` carries its residuals), and
 P6 was reframed 2026-06-something as the local case of the mesh, whose
 successor is the mesh host lanes plan (2026-08-09) and the live `crates/mesh`
 family. Nothing in this plan still waits on this plan.

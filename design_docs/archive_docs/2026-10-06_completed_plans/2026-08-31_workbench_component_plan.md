@@ -173,7 +173,7 @@ persistence, or stable pane identity." Mark's reading of that sentence is the
 thesis of this phase: those three are the stack's to own, and the list is a
 list of what the stack is missing. It also fires the revisit trigger the
 frisket direction note left standing
-(`genet/docs/2026-07-24_frisket_pane_component_direction.md`, follow-on §2:
+(`genet/design_docs/archive_docs/2026-12-07/2026-07-24_frisket_pane_component_direction.md`, follow-on §2:
 "Revisit only if turnstone ever wants tabs"). Turnstone wants tabs.
 
 **What the stack has, read 2026-09-04.** `workbench::TileTree` is N-ary

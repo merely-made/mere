@@ -414,7 +414,7 @@ bypass through `set_text_content -> release_subtree -> drop_subtree` when
 observers are disabled. This began as a source-review hypothesis; the pinned
 Rust experiment below now reproduces it without involving a JS backend.
 The existing G5 section in
-`genet/docs/2026-06-11_gc_arena_dom_plan.md` owns this investigation and any
+`genet/design_docs/2026-06-11_gc_arena_dom_plan.md` owns this investigation and any
 arena fix; this lane adds the cross-stack comparison.
 
 Compare an opaque document-scoped boundary handle (arena instance plus local
@@ -645,7 +645,7 @@ observers on or off) until pin-aware collection decides reclamation; ordinary
 detachment and 1,000-cycle churn return to baseline without aliasing.
 
 **Owner:** Genet `components/genet-scripted-dom` (production fix landed;
-`genet/docs/2026-06-11_gc_arena_dom_plan.md` G5 owns the investigation).
+`genet/design_docs/2026-06-11_gc_arena_dom_plan.md` G5 owns the investigation).
 
 **Consumers:** `components/genet-documents/src/browsing_context.rs`;
 `components/shared/document-session-api/src/page_capture.rs`; Genet's
@@ -682,7 +682,7 @@ node of the same raw id; the boundary representation must refuse foreign or
 stale handles on every supported target, not only native debug.
 
 **Owner:** Genet `components/genet-scripted-dom` (`NodeId`/`ReflectorData`),
-G5 S3/S4 in `genet/docs/2026-06-11_gc_arena_dom_plan.md`.
+G5 S3/S4 in `genet/design_docs/2026-06-11_gc_arena_dom_plan.md`.
 
 **Consumers:** ~70 runtime conversion sites narrowing `ReflectorData` via
 `as usize` (S3 receipt); Boa/Nova reflector caches
@@ -721,7 +721,7 @@ not merely until a timer fires.
 
 **Owner:** Genet `components/shared/document-session-api` (session
 API/contract) and `components/script-runtime-api` (worker mechanism);
-`genet/design_docs/2026-09-07_worker_plan.md` (dedicated-worker
+`genet/design_docs/archive_docs/2026-12-07/2026-09-07_worker_plan.md` (dedicated-worker
 implementation, landed `6155c8ab4ff`).
 
 **Consumers:** `genet/ports/ortet/src/shell.rs` (drives `pump`/`settled` before

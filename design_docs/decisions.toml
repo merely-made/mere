@@ -32,6 +32,21 @@ summary = "begin with portable links and the browser companion using existing st
 draws_on = ["release-log D9", "release-log D10", "release-log D11"]
 plans = ["application-experience"]
 
+[decisions."autodiff-lora-trainer D1"]
+title = "request shape"
+source = "design_docs/archive_docs/2026-10-06_completed_plans/2026-09-02_autodiff_lora_trainer_plan.md"
+archived = true
+
+[decisions."autodiff-lora-trainer D2"]
+title = "first-slice objective"
+source = "design_docs/archive_docs/2026-10-06_completed_plans/2026-09-02_autodiff_lora_trainer_plan.md"
+archived = true
+
+[decisions."autodiff-lora-trainer D3"]
+title = "optimizer"
+source = "design_docs/archive_docs/2026-10-06_completed_plans/2026-09-02_autodiff_lora_trainer_plan.md"
+archived = true
+
 [decisions."capability-door D1"]
 title = "OS channels on one device"
 source = "design_docs/mere_docs/implementation_strategy/2026-10-30_capability_door_plan.md"
@@ -3195,6 +3210,26 @@ source = "design_docs/mere_docs/implementation_strategy/2026-11-09_iconography_p
 area = "Faces"
 summary = "A Knot link's face keys on the canonical file address of the document it resolves to."
 plans = ["iconography"]
+
+[decisions."orrery-element-phase1 D4"]
+title = "— Composition seam"
+source = "design_docs/archive_docs/2026-06-09_completed_plans/2026-06-02_orrery_element_phase1_plan.md"
+archived = true
+
+[decisions."orrery-element-phase1 D5"]
+title = "— Camera type"
+source = "design_docs/archive_docs/2026-06-09_completed_plans/2026-06-02_orrery_element_phase1_plan.md"
+archived = true
+
+[decisions."orrery-element-phase1 D6"]
+title = "— Demoted-node glyph"
+source = "design_docs/archive_docs/2026-06-09_completed_plans/2026-06-02_orrery_element_phase1_plan.md"
+archived = true
+
+[decisions."orrery-element-phase1 D7"]
+title = "— Navigation"
+source = "design_docs/archive_docs/2026-06-09_completed_plans/2026-06-02_orrery_element_phase1_plan.md"
+archived = true
 
 [decisions."quad-index D1"]
 title = "Reifier metadata rows are stored as tuples (Mark, 2026-11-09)"
