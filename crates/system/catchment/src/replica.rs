@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use stickleback::{
     Admission, CausalEntry, CausalLimits, GroupCiphertext, MunimentStore, OperationPolicy,
-    OperationProcessor, Reject, StoreTarget, author_head, observed_frontier, stable_writer_subject,
-    validate_causal_metadata,
+    OperationProcessor, Reject, StoreTarget, author_head, observed_frontier, sign_elsewhere,
+    stable_writer_subject, validate_causal_metadata,
 };
 
 #[path = "replica_signer.rs"]
@@ -300,25 +300,26 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         let writer = identity.attest(&salt)?;
         let checked = writer.check(&salt).map_err(|e| e.to_string())?;
         let public = VerifyingKey::from_bytes(checked.derived()).map_err(|e| e.to_string())?;
-        let key = signer::SigningRequest::new(public, identity, &salt);
         let (seq, back) =
             author_head(history, *public.as_bytes(), &LOG).map_err(|e| e.to_string())?;
         let parents = observed_frontier(history).map_err(|e| e.to_string())?;
         let bytes = encode_cbor(sealed).map_err(|e| e.to_string())?;
-        let header = Header::builder()
+        let builder = Header::builder()
             .body(&bytes)
             .seq_num(seq)
-            .backlink(back.map(Hash::from))
-            .build(
-                &key,
-                DomainHeader {
-                    topic: self.topic,
-                    device,
-                    parents,
-                    writer,
-                },
-            );
-        key.finish(&header)?;
+            .backlink(back.map(Hash::from));
+        let extensions = DomainHeader {
+            topic: self.topic,
+            device,
+            parents,
+            writer,
+        };
+        // Custody signs; a refusal, or a signature that is not the attested
+        // writer's, leaves no operation (stickleback checks it).
+        let header = sign_elsewhere(builder, extensions, *public.as_bytes(), |message| {
+            identity.sign_message(&salt, message)
+        })
+        .map_err(|refusal| refusal.to_string())?;
         Ok(Operation {
             hash: header.hash(),
             header,
