@@ -307,6 +307,8 @@ Handler continuation (2026-10-12): [Retention and hosting handlers](https://gith
 
 Root-level briefs that span multiple area-docs (not required reading).
 
+- [code_hallmarks_brief](2026-12-08_code_hallmarks_brief.md): **ruled 2026-12-08 (code-hallmarks D1 to D4)**: testable code hallmarks suited to the stack. Shared workspace and member lint inheritance checked by house (adding `unreachable_pub`, `unsafe_op_in_unsafe_fn`, `dbg_macro`, `todo`, and `unimplemented` to `house-style D6`), authored TOML and Livery datasheet checks, sans-IO core `clippy.toml` bans along Stack 9's root anatomy, table rebuild/replay/four-integer telemetry laws, four-outcome seam tests with deliberate-violation controls, and units-last configurable wing budgets recorded locally under `Code/testing/<repo>/`. Rollout: [code_hallmarks_plan](mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md).
+
 - [burn_ecosystem_survey_brief](2026-11-22_burn_ecosystem_survey_brief.md) — **research brief (2026-11-22); nothing adopted or scheduled**: outside Burn, CubeCL and wgpu projects judged for fit. Source reads of Watershed (BS-RoFormer stem separation, tempo/key/chord estimators), bunsen (timed speech, model catalog, group optimizer), voxtral-mini-realtime-rs and demucs-rs; a wider unread list from crates.io. Sorts candidates by the Burn 0.22 device API; open questions for `esp`, Woodshed and Hocket.
 
 - [own_device_serving_brief](2026-10-29_own_device_serving_brief.md) — **research brief (2026-10-29, digesting a chat chain with Mark)**: keeping a published site up across your own devices. Serving rotates among whichever devices are awake; snapshots are replicated whole; serving devices hold no signing authority; publishing completes once N devices hold the version; a "last one out" check before sleep; phones are authors. Voluntary hosting is the fallback when every device sleeps. Includes a primary-source reading of Beaker's 2022 post-mortem (correcting the chain's guessed causes), applications as modules against the contribution kinds, and vocabulary alignment for *mesh* and *device resident*. Sidequests only; nothing scheduled. Knot-facing half: [writer ergonomics brief](https://github.com/merely-made/knot-editor/blob/main/design_docs/2026-10-29_knot_writer_ergonomics_brief.md).
@@ -332,6 +334,7 @@ Root-level briefs that span multiple area-docs (not required reading).
 
 ## mere_docs/implementation_strategy/ — dated plans
 
+- [code_hallmarks_plan](mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md): **plan 2026-12-08; D1 to D4 ruled; doctrine updates and H1-H11 archive cut landed; phases C1 to C6 open**: succeeds the [archived house-style plan](archive_docs/2026-12-08/2026-10-30_house_style_plan.md). Phases C1 to C6 carry out house workspace/member lint inheritance, pack/config JSON rejection and Livery datasheet checks, sans-IO core `clippy.toml` bans, table parity/replay/telemetry and wire-header gates, four-outcome seam matrices with deliberate-violation controls, and units-last wing workload records.
 - [declared_lens_plan](mere_docs/implementation_strategy/2026-11-12_declared_lens_plan.md) — **in progress; D1 to D15 ruled; L0 to L3 done by 2026-11-13, L4 shapes verified in native Turnstone with rule sets open**: packs and declared lenses, the pack format on the wire with the spec and metric for each mechanism, the loader's contract in `mere::profile`, homes in Eidetic, `mere` and the host, how P6's thin slice and P7 consume it, and the forks and conflicts for Mark.
 - [one_version_plan](mere_docs/implementation_strategy/2026-11-13_one_version_plan.md) — **in progress, status 2026-11-17; P1 started outside Mere, no fork yet**: one version of every crate, the latest, across the family; how a duplicate is removed, the fork rules, phases P0 to P5 with done-conditions.
 - [quad_index_plan](mere_docs/implementation_strategy/2026-11-09_quad_index_plan.md) — **D1 to D10 ruled; P1 and P2 landed 2026-11-10, P4 done 2026-11-12, P3 open**: P1 chartulary::quads in Eidetic (dictionary, six orderings, live and history views), P2 the IndexedDataset seam in Mere replacing the borrowed adapter, P3 measurement and refinement, P4 incremental maintenance (one edit at 100k nodes refreshes in under 2 ms on both measured machines).
@@ -817,9 +820,10 @@ is historical evidence, not the current path or ownership inventory. For the wor
   the approved repository Cargo target before both direct gates and Git
   commands that invoke hooks. Do not mutate a repository's index during a
   full hook run: prek can report those concurrent changes as hook output.
-  The [house-style plan](mere_docs/implementation_strategy/2026-10-30_house_style_plan.md)
+  The [archived house-style plan](archive_docs/2026-12-08/2026-10-30_house_style_plan.md)
   records the completed 25-repository rollout, receiving boundaries and
-  the H5-H11 source-split passes.
+  the H5-H11 source-split passes; the [code hallmarks plan](mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md)
+  carries the C1-C6 follow-on gates.
   Cargo-deny 0.20.2 always prefetches, including with `--frozen` or
   `--metadata-path`; cached metadata does not avoid its shared Cargo-cache
   lock. Keep graph inputs stable for a complete gate, and wait for other

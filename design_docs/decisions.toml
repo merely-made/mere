@@ -263,6 +263,32 @@ area = "Stack"
 summary = "An application declares its retained-content seal scope and the grant pins it; Turnstone keeps its string; the label table goes after S2."
 draws_on = ["stack.2"]
 
+[decisions."code-hallmarks D1"]
+title = "Document form and successor plan (Mark, 2026-12-08)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md"
+summary = "Record the cross-cutting code hallmarks brief at design_docs/ alongside this rollout plan and archive the completed 2026-10-30 house-style plan."
+draws_on = ["house-style D4", "stack.7"]
+
+[decisions."code-hallmarks D2"]
+title = "Doctrine consolidation and future budget headroom (Mark, 2026-12-08)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md"
+summary = "Refine Stack 7 and Stack 8 in place and tighten Stack 3 within 18 body lines; keep the Stack budget at 8 today with room to raise to 9 if a future core statement warrants it."
+draws_on = ["house-style D15"]
+amends = ["stack.3", "stack.7", "stack.8"]
+
+[decisions."code-hallmarks D3"]
+title = "Shared workspace lint baseline and sans-IO core bans (Mark, 2026-12-08)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md"
+summary = "Expand shared workspace lints with unreachable_pub, unsafe_op_in_unsafe_fn, dbg_macro, todo, and unimplemented (warn first, deny once clean), verified across root, nested, and member manifests by house alongside sans-IO clippy.toml bans."
+draws_on = ["house-style D5", "stack.3", "stack.9"]
+amends = ["house-style D6", "stack.7"]
+
+[decisions."code-hallmarks D4"]
+title = "Active-tree D2 judgment coverage (Mark, 2026-12-08)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md"
+summary = "Audit the new brief, this plan, and the two uncovered November briefs in Batch 136 so house doc-audit reports full active coverage."
+draws_on = ["stack.7"]
+
 [decisions."cycle-breaks D1"]
 title = "Mere↔Knot and Mere↔Cleromancy: the resident stops depending (Mark, 2026-11-06)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md"
@@ -3078,105 +3104,122 @@ plans = ["engine-split"]
 
 [decisions."house-style D1"]
 title = "Abstraction timing (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Reserve a seam for a consumer named today; never abstract for a speculative one."
 amends = ["stack.1"]
 
 [decisions."house-style D2"]
 title = "Crate inflation (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "A component is a module, not a crate; a reserved home receives its capability."
 amends = ["stack.1"]
 
 [decisions."house-style D3"]
 title = "First checks (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "The shared check starts as the 600-line ceiling plus `responsa check`, locally and in CI."
 draws_on = ["isocosm:592"]
 
 [decisions."house-style D4"]
 title = "Where the principles live (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Adopted principles refine existing stack statements within budget; new ones only where nothing fits."
 governs = ["stack.1", "stack.3", "stack.5", "stack.6"]
 
 [decisions."house-style D5"]
 title = "Patron style (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "House style takes rust-analyzer's guide as its base and TigerStyle's bounds and units-last naming; divergences are recorded."
 
 [decisions."house-style D6"]
 title = "Shared lint set (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Owned Rust repositories share the API-contract lints and an advisory function-length lint."
 amends = ["house-style D3"]
 
 [decisions."house-style D7"]
 title = "Existing systems first (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Checks run on existing tools where one meets the requirement; custom code only for the gap."
 amends = ["house-style D3"]
 
 [decisions."house-style D8"]
 title = "Hook runner (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "prek runs every repository's checks, locally and in CI, from pre-commit's config format."
 draws_on = ["house-style D7"]
 
 [decisions."house-style D9"]
 title = "Line-ceiling home (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "The line ceiling is a separate Rust binary in eidetic, exposed as a pinned hook."
 draws_on = ["house-style D7"]
 
 [decisions."house-style D10"]
 title = "The ceiling is stack doctrine (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "The 600-line ceiling becomes stack.7, the area's last budget slot."
 draws_on = ["isocosm:592"]
 
 [decisions."house-style D11"]
 title = "Local only (Mark, 2026-10-30)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "The shared checks run at commit and in each repository's full local gate; no CI."
 amends = ["house-style D3", "house-style D8", "stack.7"]
 
 [decisions."house-style D12"]
 title = "Extraction timing (Mark, 2026-10-31)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Extraction proceeds once a second host is planned in its own repository's plan; it is done when the code has moved and the first host builds on it."
 amends = ["stack.1"]
 
 [decisions."house-style D13"]
 title = "One source-size statement (Mark, 2026-11-02)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Isocosm retires its duplicate Method 3 source-size statement and cites Mere stack.7."
 draws_on = ["stack.7"]
 governs = ["isocosm:1160"]
 
 [decisions."house-style D14"]
 title = "Reuse order (Mark, 2026-11-02)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Try use, configure, compose and extend before implementing the gap; a dependency still earns its cost."
 amends = ["stack.1"]
 
 [decisions."house-style D15"]
 title = "Consolidate before adding principles (Mark, 2026-11-02)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Consolidate related Stack statements within seven slots for bounded work and distinguishable failure; refine ownership and capability routing in place."
 amends = ["stack.3", "stack.6"]
 governs = ["H4"]
 
 [decisions."house-style D16"]
 title = "Preserve reference coefficients (Mark, 2026-11-03)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Preserve the VSOP87D coefficients with a module-only approximate-constant lint allowance."
 draws_on = ["stack.7"]
 governs = ["H1"]
 
 [decisions."house-style D17"]
 title = "Repair receiving graphs (Mark, 2026-11-03)"
-source = "design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-30_house_style_plan.md"
+archived = true
 summary = "Repair the necessary receiving cohorts to qualify the local lint gates."
 draws_on = ["stack.7"]
 governs = ["H3"]
@@ -3491,7 +3534,7 @@ title = "Seams and formats"
 source = "design_docs/doctrine.md"
 area = "The stack"
 summary = "Open contracts separate producers, hosts and runners; open formats first, useful cheap drafts included and labeled by status; capabilities name supplier, grant and lifetime owner; extension follows data (packs hold all recognition as open names over axes the core observes, compiled as enums that carry the rest), scripts, components and native crates by call cost."
-draws_on = ["engine-split D1", "house-style D15", "linked-data-platform-lessons D2", "linked-data-platform-lessons D4", "linked-data-platform-lessons D6", "linked-data-platform-lessons D7", "linked-data-platform-lessons D31", "linked-data-platform-lessons D32", "distillery:distillery-extraction D8", "distillery:distillery-extraction D9", "distillery:distillery-extraction D15", "isocosm:27", "isocosm:77", "isocosm:78", "isocosm:1000"]
+draws_on = ["code-hallmarks D2", "engine-split D1", "house-style D15", "linked-data-platform-lessons D2", "linked-data-platform-lessons D4", "linked-data-platform-lessons D6", "linked-data-platform-lessons D7", "linked-data-platform-lessons D31", "linked-data-platform-lessons D32", "distillery:distillery-extraction D8", "distillery:distillery-extraction D9", "distillery:distillery-extraction D15", "isocosm:27", "isocosm:77", "isocosm:78", "isocosm:1000"]
 replaces = ["stack.5"]
 
 [statements."stack.4"]
@@ -3512,15 +3555,15 @@ draws_on = ["house-style D15", "graphshell:node-body-face-model D1"]
 title = "Source size"
 source = "design_docs/doctrine.md"
 area = "The stack"
-summary = "No source file over 600 lines without a listed reason; splits follow existing responsibilities; one shared check at commit and in each local gate."
-draws_on = ["house-style D10", "house-style D11", "house-style D13", "isocosm:592", "isocosm:1160"]
+summary = "Source files stay under 600 lines, splits widen zero visibility, workspaces and members inherit one shared lint and authored-format baseline, and local house checks enforce them with stale-failing exceptions."
+draws_on = ["code-hallmarks D2", "code-hallmarks D3", "house-style D6", "house-style D10", "house-style D11", "house-style D13", "isocosm:592", "isocosm:1160"]
 
 [statements."stack.8"]
 title = "Bound work and distinguish its outcomes"
 source = "design_docs/doctrine.md"
 area = "The stack"
-summary = "Background work has an owner, configurable limits, cancellation and joined completion; refusal, failure, cancellation and success remain distinguishable."
-draws_on = ["house-style D15", "stack.6"]
+summary = "Work has an owner, units-last configurable limits, cancellation and joined completion; seam tests exercise refusal, failure, cancellation and success, and invariant gates carry deliberate-violation controls."
+draws_on = ["code-hallmarks D2", "house-style D5", "house-style D15", "stack.6"]
 
 [statements."stack.9"]
 title = "Two roots, by nature"

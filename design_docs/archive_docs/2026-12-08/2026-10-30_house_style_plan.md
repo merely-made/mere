@@ -1,7 +1,7 @@
 # House Style Plan
 
 **Date:** 2026-10-30
-**Status (2026-11-04):** H1-H11 complete. Seventeen rulings recorded (D1 to D17).
+**Status (2026-12-08):** H1-H11 complete (2026-11-04); archived 2026-12-08, succeeded by [2026-12-08_code_hallmarks_plan](../../mere_docs/implementation_strategy/2026-12-08_code_hallmarks_plan.md) (`code-hallmarks D1`). Seventeen rulings recorded (D1 to D17).
 H1-H4 and Eidetic's E1-E4 are complete. All 25 owned repositories have
 published local-check adoption, reviewed inventories and passing positive
 and deliberate-violation gates. Qualification uses the native package and

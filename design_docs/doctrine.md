@@ -61,38 +61,28 @@ Links: draws on isocosm:962 · summary Identity and admitted connections come fr
 
 Seams stay clean even at some cost in speed: a missing boundary bites later,
 and hardware improves. Renderers swap behind a scene contract. Open formats
-come first, drafts and community reports included where we have a use and
-they are cheap, each claim labeled by its status; a product makes its own
-only where none holds the thing. Applications meet at the contract too. A
-producer offers surfaces or datagraphs, widgets and utilities included, and
-endpoints a host dials; a host owns a graph and loads producers at runtime,
-Graphshell its reference; a runner carries either or both and owns no graph.
-An installable app is a frame, a host with producers fixed at build. The
-producer's graph core is contract tier, published like scene crates; the
-host consumes producers, never the reverse, and graph-owning producers compile
-in lockstep with it until published. Each capability names its supplier, who
-grants its use and who owns its lifetime. Extension follows four rungs: data
-(vocabulary packs hold all recognition: predicates and classes are open names,
-each a row of axes the core dispatches on; it observes a finite set of values
-per axis, compiled as enums that carry the rest, and an unobserved value is
-kept and degrades by the pack's fallback chain, then the axis default; the
-predicate enums are owed to a core pack), scripts (authored rules and packs
-lowered by digest), components (outside code on Wasmtime where supported),
-native crates (first-party cores). By call frequency times data volume,
-cold and narrow may be pluggable components; hot or wide stays native.
+come first, cheap useful drafts and community reports included and labeled by
+status; a product makes its own only where none holds the thing. Producers
+offer surfaces, widgets, datagraphs and dialable endpoints; a host (Graphshell
+its reference) owns a graph and loads producers at runtime; a runner carries
+either without a graph; a frame fixes a host's producers at build. Producer
+graph cores are contract tier: hosts consume producers, never the reverse, in
+lockstep until published. Each capability names its supplier, grant and
+lifetime owner. Extension follows four rungs: data (vocabulary packs hold all
+recognition: predicates and classes are open names over axes the core observes
+as enums carrying the rest; unobserved values degrade along the pack's fallback
+chain to the axis default; predicate enums are owed to a core pack), scripts
+(authored rules and packs lowered by digest), components (outside code on
+Wasmtime where supported), and native crates (first-party cores). By call
+frequency times data volume, cold and narrow may be pluggable components; hot
+or wide stays native.
 
-Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1 · replaces stack.5 · summary Open contracts separate producers, hosts and runners; open formats first, useful cheap drafts included and labeled by status; capabilities name supplier, grant and lifetime owner; extension follows data (packs hold all recognition as open names over axes the core observes, compiled as enums that carry the rest), scripts, components and native crates by call cost.
+Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1, code-hallmarks D2 · replaces stack.5 · summary Open contracts separate producers, hosts and runners; open formats first, useful cheap drafts included and labeled by status; capabilities name supplier, grant and lifetime owner; extension follows data (packs hold all recognition as open names over axes the core observes, compiled as enums that carry the rest), scripts, components and native crates by call cost.
 
-*Refined 2026-11-06 (linked-data-platform-lessons D2, D4, D6, D7, D31,
-D32): "1, but check isocosm's efforts, genet's efforts… for consistency and
-making it consistent where that helps"; "i actually think we should just
-support community drafts if we have a reason to use them. And we clearly do!
-If it's cheap."; "Axes closed, names open (Recommended)"; "Same model for
-both (Recommended)"; then, on "i don't see why 'closed' is necessary, as
-opposed to 'observed' or 'utilized'": "Observed, not closed (Recommended)";
-"Both: chain first, core default last". Refined 2026-11-07 (engine-split D1):
-"I agree with the overall split"; the host, not Mere, consumes producers.
-House-style D15 and distillery-extraction D8, D9 and D15 continue to apply.*
+*Refined 2026-12-08 (code-hallmarks D2): "1, but we can raise the stack budget
+to 9 if needed in the future." Consolidated from 21 to 17 lines with substance
+unchanged; linked-data-platform-lessons D2, D4, D6, D7, D31, D32, engine-split
+D1, house-style D15 and distillery-extraction D8, D9 and D15 continue to apply.*
 
 ### Stack 4. Platforms and the web
 
@@ -138,31 +128,43 @@ Tests, scripts and shaders count; generated files and imported upstream
 sources are excluded by declared path, never by size. An oversize file splits
 along responsibilities the code already has, not into arbitrary fragments,
 and the split widens no visibility. Docs are outside the ceiling and are
-deduplicated instead. One shared check enforces it at commit and over the
-whole tree in each repository's local gate; files over it today are listed as exceptions and leave the list through named
-cleanup slices.
+deduplicated instead. Workspaces and their member crates inherit one shared
+contract, visibility, safety and zero-stub lint set, and pack, config and
+datasheet directories hold authored TOML with provenance rather than
+hand-edited JSON. Shared house checks enforce these locally at commit and
+across the full tree, with reasoned exceptions that fail when stale and leave
+through named cleanup slices; the lint-inheritance and format hooks are owed
+to the code-hallmarks plan.
 
-Links: draws on isocosm:592, isocosm:1160, house-style D10, house-style D11, house-style D13 · summary No source file over 600 lines without a listed reason; splits follow existing responsibilities; one shared check at commit and in each local gate.
+Links: draws on isocosm:592, isocosm:1160, house-style D6, house-style D10, house-style D11, house-style D13, code-hallmarks D2, code-hallmarks D3 · summary Source files stay under 600 lines, splits widen zero visibility, workspaces and members inherit one shared lint and authored-format baseline, and local house checks enforce them with stale-failing exceptions.
 
-*Latest outcome 2026-11-02, applies (house-style D13): "Retire it and cite
-stack.7 (Recommended)". D11's "Local only" continues to apply.*
+*Refined 2026-12-08 (code-hallmarks D2, code-hallmarks D3): "1, but we can
+raise the stack budget to 9 if needed in the future."; "(Recommended) D6 +
+unreachable_pub, unsafe_op_in_unsafe_fn, dbg_macro, todo, unimplemented (warn
+first, deny per repo once clean), house inheritance check, and per-crate
+clippy.toml ambient-OS bans on sans-IO cores". House-style D11 and D13
+continue to apply.*
 
 ### Stack 8. Bound work and distinguish its outcomes
 
 Background work names its owner, admission bound, cancellation path and
-completion condition. Queues, concurrency, retained bytes and retries have
-explicit limits supplied through configuration; a deadline bounds waiting
-where the operation can stall. The owner joins completion before retiring
-the resources the work can touch. Callers can distinguish refusal, failure,
-cancellation and success, with enough context to decide what to do next.
-Fallback and retry are explicit policy; they preserve the cause and cannot
-turn missing authority or structurally invalid input into accepted work.
+completion condition. Queues, concurrency, retained bytes, frame pacing and
+retries have explicit units-last limits supplied through configuration; a
+deadline bounds waiting where the operation can stall. The owner joins
+completion before retiring the resources the work can touch. Callers can
+distinguish refusal, failure, cancellation and success, with enough context to
+decide what to do next. Fallback and retry are explicit policy; they preserve
+the cause and cannot turn missing authority or structurally invalid input into
+accepted work. Boundary tests exercise all four outcomes, and invariant,
+custody and budget gates carry deliberate-violation controls proving broken
+states fail (seam matrices and wing budget records owed to code-hallmarks).
 
-Links: draws on house-style D15, stack.6 · summary Background work has an owner, configurable limits, cancellation and joined completion; refusal, failure, cancellation and success remain distinguishable.
+Links: draws on house-style D5, house-style D15, stack.6, code-hallmarks D2 · summary Work has an owner, units-last configurable limits, cancellation and joined completion; seam tests exercise refusal, failure, cancellation and success, and invariant gates carry deliberate-violation controls.
 
-*Added 2026-11-02, outcome new (house-style D15): "Consolidate within the
-seven-statement budget (Recommended)". Stack 5 first folded into stack.3;
-its key is retired, not reused.*
+*Refined 2026-12-08 (code-hallmarks D2): "1, but we can raise the stack budget
+to 9 if needed in the future." Folds four-outcome seam tests, units-last limits
+and deliberate-violation controls into Stack 8; house-style D15 continues to
+apply.*
 
 ### Stack 9. Two roots, by nature
 
