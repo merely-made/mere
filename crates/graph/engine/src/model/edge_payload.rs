@@ -15,7 +15,7 @@ use super::edge_data::{
 use super::relation::{RelationSelector, Vocabulary};
 use crate::model::types::{AssertionWithdrawal, GraphScope};
 use crate::profile::intern::TermId;
-use portolan::{Classified, Predicated, RelationClass};
+use periplus::{Classified, Predicated, RelationClass};
 use rkyv::{Archive, Deserialize, Serialize};
 use std::collections::BTreeSet;
 

@@ -50,7 +50,7 @@ murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.gi
 personae = { version = ">=0.3.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 notochord = { version = ">=0.1.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 hodograph = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-portolan = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+periplus = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 quadstore = { version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 sporran = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 blake3 = "1"

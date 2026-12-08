@@ -44,7 +44,7 @@ eidetic.workspace = true
 # metadata). session-runtime persists a `FacetStore<Uuid>` beside the session
 # graph — the durable home the per-node sidecars (browser/participant) converge onto.
 hodograph.workspace = true
-portolan.workspace = true
+periplus.workspace = true
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

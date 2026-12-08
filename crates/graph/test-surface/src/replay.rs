@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mere::model::{Author, JournalDelta, NodeProperty, PersistedEdge, ResourceDelta};
 use mere::session::{OnRefusal, ReplayRefused};
-use portolan::{FacetId, FacetStore};
+use periplus::{FacetId, FacetStore};
 use uuid::Uuid;
 
 use super::{Delta, PartKey, SURFACE_PROPERTIES, Surface, SurfaceDelta};

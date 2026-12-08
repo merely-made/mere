@@ -2253,7 +2253,7 @@ mod tests {
     };
     use mere::model::{JournalDelta, NodeProperty, ResourceDelta, ResourceNode};
     use muniment::{DirectoryBackend, MemoryBackend};
-    use portolan::FacetId;
+    use periplus::FacetId;
 
     type Sessions<B = MemoryBackend> = MereSessions<B, Surface>;
     type Session<B = MemoryBackend> = GraphSession<B, Surface>;
@@ -2844,7 +2844,7 @@ mod tests {
                             Uuid::from_u128(1),
                             FacetId::new("unlogged.truth"),
                             serde_json::json!(true),
-                            &portolan::AcceptAll,
+                            &periplus::AcceptAll,
                         )
                         .unwrap();
                 }),
@@ -3148,7 +3148,7 @@ mod tests {
                     surface,
                     FacetId::new(SURFACE_PROPERTIES),
                     serde_json::to_value(vec![literal("owned-handle")]).unwrap(),
-                    &portolan::AcceptAll,
+                    &periplus::AcceptAll,
                 )
                 .unwrap();
             // The files a faulty writer would leave: the checkpoint names the

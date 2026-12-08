@@ -142,7 +142,7 @@ Done when: each `deny.toml` header states the two tiers in place of D144's stopg
 - **one-version D4** (reader, listed to Mark). Dropping a holder is tried before forking it.
   Links: applies engine-split D144.
 - **one-version D5** (Mark, 2026-11-16). Mere's `hashbrown` 0.15.5, held only by `petgraph 0.8.3` (for `mere`,
-  `mere-kernel` and Eidetic's `portolan`), whose master is 0.9.0 on `hashbrown` 0.17 without the `serde-1` feature
+  `mere-kernel` and Eidetic's `periplus`), whose master is 0.9.0 on `hashbrown` 0.17 without the `serde-1` feature
   all three use: "Measure upstream master first (Recommended)", the no-patch default when upstream main has moved,
   with a 0.8 port the alternative if the migration is too wide; against porting the 0.8 line and waiting. Mark
   added: "My preference, of course, remains the newest versions." Evidence:
@@ -161,8 +161,8 @@ Done when: each `deny.toml` header states the two tiers in place of D144's stopg
   (also taking `rkyv_derive`, `bytecheck_derive` and `ptr_meta_derive` off `syn` 3); `zeroize_derive` and `strum` stay. Against
   dropping `rkyv` and `zeroize_derive`, and all three. Revises D6. Links: applies engine-split D144, data-formats F3.
 - **one-version D8** (Mark, 2026-11-18). `petgraph`: the three consumers request `serde-1`, which master (0.9) lacks, and
-  `portolan` stores `StableGraph`'s serde form; Mark: "They're in mere! We own it!" and, of staying on 0.8.3, "This also seems
-  daffy". "Own the format, take master (Recommended)": `portolan` writes its own versioned graph records (old bytes still read),
+  `periplus` stores `StableGraph`'s serde form; Mark: "They're in mere! We own it!" and, of staying on 0.8.3, "This also seems
+  daffy". "Own the format, take master (Recommended)": `periplus` writes its own versioned graph records (old bytes still read),
   `serde-1` is dropped, and all three crates take petgraph master by git, clearing `hashbrown` 0.15 on native and wasm. Against
   owning the format and waiting for 0.9, and dropping petgraph. Revises D5. Links: applies engine-split D144.
 - **one-version D9** (Mark, 2026-11-18). `curve25519-dalek-derive` (x86_64 only, absent under the `serial` or `fiat` backend) and

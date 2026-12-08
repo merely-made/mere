@@ -13,7 +13,7 @@ use eidetic::{
     save_schema, save_typed_sealed,
 };
 use muniment::Backend;
-use portolan::FacetError;
+use periplus::FacetError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

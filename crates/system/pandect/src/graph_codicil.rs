@@ -203,7 +203,7 @@ impl RedactionPolicy {
         let nodes = facets.iter().map(|(node, _)| *node).collect::<Vec<_>>();
         for node in nodes {
             for facet in private_runtime_facets {
-                facets.remove(&node, &portolan::FacetId::new(facet));
+                facets.remove(&node, &periplus::FacetId::new(facet));
             }
         }
     }

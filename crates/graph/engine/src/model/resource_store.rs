@@ -84,7 +84,7 @@ impl ResourceStore {
             let stored = self
                 .graph
                 .facets()
-                .get(&id, &portolan::FacetId::new(super::FROZEN_SELECTION));
+                .get(&id, &periplus::FacetId::new(super::FROZEN_SELECTION));
             let incoming = record
                 .facets
                 .iter()
@@ -112,7 +112,7 @@ impl ResourceStore {
             let stored = self
                 .graph
                 .facets()
-                .get(&id, &portolan::FacetId::new(super::FROZEN_LINK));
+                .get(&id, &periplus::FacetId::new(super::FROZEN_LINK));
             let incoming = record
                 .facets
                 .iter()
@@ -140,7 +140,7 @@ impl ResourceStore {
                 return None;
             };
             if facets
-                .insert(portolan::FacetId::new(facet.facet), value)
+                .insert(periplus::FacetId::new(facet.facet), value)
                 .is_some()
             {
                 return None;
@@ -152,7 +152,7 @@ impl ResourceStore {
     fn write(
         &mut self,
         resource: ResourceNode,
-        facets: BTreeMap<portolan::FacetId, serde_json::Value>,
+        facets: BTreeMap<periplus::FacetId, serde_json::Value>,
     ) -> Option<ResourceDelta> {
         let id = resource.id();
         let held: BTreeMap<_, _> = self
@@ -280,8 +280,8 @@ impl ResourceStore {
     /// holds and write the rest in place. Taking the node out and putting it
     /// back would rebalance the persistent store twice per record (engine
     /// split D168); the store ends the same either way.
-    fn write_facets(&mut self, id: Uuid, facets: BTreeMap<portolan::FacetId, serde_json::Value>) {
-        let dropped: Vec<portolan::FacetId> = self
+    fn write_facets(&mut self, id: Uuid, facets: BTreeMap<periplus::FacetId, serde_json::Value>) {
+        let dropped: Vec<periplus::FacetId> = self
             .graph
             .facets()
             .facets_of(&id)
@@ -300,7 +300,7 @@ impl ResourceStore {
         }
         for (facet, value) in facets {
             store
-                .set(id, facet, value, &portolan::AcceptAll)
+                .set(id, facet, value, &periplus::AcceptAll)
                 .expect("permissive facet validator");
         }
     }

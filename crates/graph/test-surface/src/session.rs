@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use mere::model::{Attributed, Author, CoverageNote, JournalDelta, ResourceDelta, ResourceStore};
 use mere::session::{OnRefusal, Recorder, ReplayRefused, SessionGraph};
-use portolan::FacetStore;
+use periplus::FacetStore;
 use uuid::Uuid;
 
 use super::replay::{attributed, check_records, edges_edit, remember};

@@ -12,7 +12,7 @@ use mere::model::{JournalDelta, ResourceDelta};
 use mere::session::{MergeGraph, MergePart, MergeTouch, OnRefusal};
 use uuid::Uuid;
 
-use portolan::FacetId;
+use periplus::FacetId;
 
 use super::{COPIED_FROM, Delta, Part, PartKey, Surface, SurfaceDelta};
 /// A surface merges by its bindings: a surface is the node a merge moves
