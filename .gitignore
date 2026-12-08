@@ -97,7 +97,8 @@ __pycache__/
 .cargo-*/
 
 # Claude Code agent worktrees (machine-local)
-.claude/
+.claude/*
+!.claude/settings.json
 
 # Installed JavaScript tooling dependencies are reproducible local output.
 node_modules/
