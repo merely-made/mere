@@ -33,7 +33,7 @@ Read 2026-11-25 at Mere `abdca5845`, Turnstone `c97fc8504`, Woodshed `09873b1b1`
   that arrives anyway is refused in words." So the audio note on a podcast, from Turnstone, is the
   one part of Mark's example that does not work today. Text notes do.
 - **The vocabularies are already written, as Rust traits.**
-  - Playback: Genet's `components/media/player/controller.rs` has `PlaybackCommand` (`Load`,
+  - Playback: Genet's `components/media/controller/lib.rs` has `PlaybackCommand` (`Load`,
     `Play`, `Pause`, `Stop`, `Seek`, `SetRate`), `MediaSource` (`Local`, `Http`, `HostBlob`) and a
     `PlaybackSink` whose doc says "the host-owned sink supplies the presentation clock used for
     persisted timed targets".
