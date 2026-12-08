@@ -191,15 +191,18 @@ pub fn put_bare<G: SessionGraph>(graph: &mut G, iri: &str) -> Result<(), String>
 
 /// State `predicate` from `from` to `to` with handle `id`, keeping every
 /// statement the pair already holds. Restating it is a no-op; a different
-/// statement under the same handle is refused.
+/// statement under the same handle is refused. `asserter` is who states it
+/// (long-runs D85): a statement with none is an old form the engine refuses.
 pub fn put_statement<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     from: &str,
     to: &str,
     id: &str,
     predicate: TermId,
 ) -> Result<(), String> {
     let predicate = vocab::iri(predicate);
+    crate::require_asserter(asserter)?;
     let (source, target) = (
         ResourceNode::for_term(from).id(),
         ResourceNode::for_term(to).id(),
@@ -221,7 +224,7 @@ pub fn put_statement<G: SessionGraph>(
         predicate: predicate.to_owned(),
         label: None,
         graph_scope: GraphScope::Default,
-        provenance_iri: None,
+        provenance_iri: Some(asserter.to_owned()),
         asserted_at_ms: None,
         first_asserted_ms: None,
         withdrawn: None,

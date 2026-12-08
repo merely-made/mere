@@ -16,6 +16,9 @@ use std::sync::{Arc, Mutex};
 #[path = "statements_tests.rs"]
 mod statements_tests;
 
+/// Who states the test statements.
+const ASSERTER: &str = "urn:test:asserter";
+
 /// The shared test graph (engine split D272).
 type Graph = Surface;
 
@@ -121,19 +124,19 @@ fn recording(g: &mut Graph) -> Arc<Mutex<Vec<Delta>>> {
 fn corrections_keep_prior_revision_and_its_subject_association() {
     let mut g = Graph::default();
     let original = facts(profile());
-    let first = save_birth(&mut g, &original).unwrap();
+    let first = save_birth(&mut g, ASSERTER, &original).unwrap();
     let mut changed = original.clone();
     changed.time = dramatis::birth::BirthTime::Known {
         hour: 13,
         minute: 0,
         second: 0,
     };
-    let second = save_birth(&mut g, &changed).unwrap();
+    let second = save_birth(&mut g, ASSERTER, &changed).unwrap();
     assert_ne!(first.resource, second.resource);
     assert_eq!(births(&g).unwrap().len(), 2);
     assert!(births(&g).unwrap().contains(&first));
     assert_eq!(associations(&g).unwrap().len(), 2);
-    save_birth(&mut g, &original).unwrap();
+    save_birth(&mut g, ASSERTER, &original).unwrap();
     assert_eq!(births(&g).unwrap().len(), 2);
 }
 #[test]
@@ -141,23 +144,39 @@ fn a_keyless_subject_is_shared_and_persona_scoped() {
     let mut g = Graph::default();
     let subject = create_contact(
         &mut g,
+        ASSERTER,
         "persona-a",
         LocalId::from_random([1; 16]),
         "Someone else",
     )
     .unwrap();
-    save_birth(&mut g, &facts(subject.clone())).unwrap();
+    save_birth(&mut g, ASSERTER, &facts(subject.clone())).unwrap();
     assert_eq!(contacts(&g).unwrap()[0].subject, subject);
     validate_for_persona(&g, "persona-a").unwrap();
     assert!(validate_for_persona(&g, "persona-b").is_err());
     let mut missing = Graph::default();
-    assert!(save_birth(&mut missing, &facts(subject)).is_err());
+    assert!(save_birth(&mut missing, ASSERTER, &facts(subject)).is_err());
     assert_eq!(missing.resources().resource_nodes().count(), 0);
+}
+#[test]
+fn every_statement_names_its_asserter_and_none_is_refused() {
+    let mut g = Graph::default();
+    assert!(save_birth(&mut g, " ", &facts(profile())).is_err());
+    save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
+    let resources = g.resources();
+    let asserters: Vec<_> = resources
+        .resource_edges()
+        .flat_map(|(a, b, _)| resources.persisted_edges_between(a.id(), b.id()))
+        .flat_map(|edge| edge.retained_assertions().to_vec())
+        .map(|statement| statement.provenance_iri)
+        .collect();
+    assert!(!asserters.is_empty());
+    assert!(asserters.iter().all(|a| a.as_deref() == Some(ASSERTER)));
 }
 #[test]
 fn association_subject_revision_or_dangling_target_is_refused_without_mutation() {
     let mut g = Graph::default();
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     let before = records(&g);
     for bad in [
         SubjectResourceAssociation::about(
@@ -182,7 +201,7 @@ fn association_subject_revision_or_dangling_target_is_refused_without_mutation()
             },
         ),
     ] {
-        assert!(save_association(&mut g, &bad).is_err());
+        assert!(save_association(&mut g, ASSERTER, &bad).is_err());
         assert_eq!(records(&g), before);
     }
 }
@@ -192,12 +211,13 @@ fn journal_replay_preserves_exact_inputs_and_links() {
     let edits = recording(&mut g);
     let subject = create_contact(
         &mut g,
+        ASSERTER,
         "persona-a",
         LocalId::from_random([2; 16]),
         "Replay person",
     )
     .unwrap();
-    let expected = save_birth(&mut g, &facts(subject)).unwrap();
+    let expected = save_birth(&mut g, ASSERTER, &facts(subject)).unwrap();
     let bytes = serde_json::to_vec(&*edits.lock().unwrap()).unwrap();
     let replayed = replay_captured_deltas(&bytes);
     validate_for_persona(&replayed, "persona-a").unwrap();
@@ -208,7 +228,7 @@ fn journal_replay_preserves_exact_inputs_and_links() {
 #[test]
 fn tampering_cannot_reuse_an_existing_birth_revision() {
     let mut g = Graph::default();
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     let date = dramatis("birthDate");
     // Control: the same rewrite with the saved date stays valid.
     forge_literal(&mut g, &record.resource.id, &date, "2000-01-01");
@@ -223,10 +243,10 @@ fn tampering_cannot_reuse_an_existing_birth_revision() {
 fn a_record_restating_another_revision_at_its_own_address_is_refused() {
     let mut g = Graph::default();
     let original = facts(profile());
-    let old = save_birth(&mut g, &original).unwrap();
+    let old = save_birth(&mut g, ASSERTER, &original).unwrap();
     let mut changed = original;
     changed.date.day = 2;
-    save_birth(&mut g, &changed).unwrap();
+    save_birth(&mut g, ASSERTER, &changed).unwrap();
     forge_literal(
         &mut g,
         &old.resource.id,
@@ -262,6 +282,7 @@ fn external_resource_links_are_explicit_and_can_concern_multiple_subjects() {
     for who in ["first", "second"] {
         save_association(
             &mut g,
+            ASSERTER,
             &SubjectResourceAssociation::about(
                 SubjectRef::Profile {
                     id: personae_id(who),
@@ -286,7 +307,7 @@ fn unknown_time_remains_unknown_and_retired_facets_refuse() {
     let mut g = Graph::default();
     let mut original = facts(profile());
     original.time = dramatis::birth::BirthTime::Unknown;
-    let record = save_birth(&mut g, &original).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &original).unwrap();
     assert_eq!(
         births(&g).unwrap()[0].facts.time,
         dramatis::birth::BirthTime::Unknown
@@ -312,7 +333,7 @@ fn external_target() -> ResourceRef {
 fn external_contact_associations_refuse_foreign_or_dangling_subject_without_mutation() {
     let mut graph = Graph::default();
     let id = LocalId::from_random([7; 16]);
-    let local = create_contact(&mut graph, "persona-a", id, "Local subject").unwrap();
+    let local = create_contact(&mut graph, ASSERTER, "persona-a", id, "Local subject").unwrap();
     let edits = recording(&mut graph);
     let before = records(&graph);
     for invalid in [
@@ -326,7 +347,7 @@ fn external_contact_associations_refuse_foreign_or_dangling_subject_without_muta
         },
     ] {
         let association = SubjectResourceAssociation::about(invalid, external_target());
-        assert!(save_association(&mut graph, &association).is_err());
+        assert!(save_association(&mut graph, ASSERTER, &association).is_err());
         assert_eq!(records(&graph), before);
         assert!(
             edits.lock().unwrap().is_empty(),
@@ -336,12 +357,13 @@ fn external_contact_associations_refuse_foreign_or_dangling_subject_without_muta
         // Direct graph candidates must not bypass the public save check.
         let mut forged = graph.clone();
         forged.set_recorder(None);
-        put_association(&mut forged, &association).unwrap();
+        put_association(&mut forged, ASSERTER, &association).unwrap();
         assert!(validate(&forged).is_err());
         assert!(validate_for_persona(&forged, "persona-a").is_err());
     }
     save_association(
         &mut graph,
+        ASSERTER,
         &SubjectResourceAssociation::about(local, external_target()),
     )
     .unwrap();
@@ -354,13 +376,14 @@ fn external_association_to_retained_foreign_contact_still_requires_owner_scope_o
     let edits = recording(&mut graph);
     let subject = create_contact(
         &mut graph,
+        ASSERTER,
         "persona-b",
         LocalId::from_random([9; 16]),
         "Retained subject",
     )
     .unwrap();
     let association = SubjectResourceAssociation::about(subject, external_target());
-    save_association(&mut graph, &association).unwrap();
+    save_association(&mut graph, ASSERTER, &association).unwrap();
     validate(&graph).unwrap();
     assert!(validate_for_persona(&graph, "persona-a").is_err());
 
@@ -375,7 +398,7 @@ fn external_association_to_retained_foreign_contact_still_requires_owner_scope_o
 fn newly_introduced_birth_profile_requires_positive_lookup_without_mutation() {
     let before = Graph::default();
     let mut after = before.clone();
-    save_birth(&mut after, &facts(profile())).unwrap();
+    save_birth(&mut after, ASSERTER, &facts(profile())).unwrap();
     let before_records = records(&after);
     let edits = recording(&mut after);
     assert!(validate_new_profile_subjects(&before, &after, |_| Ok(false)).is_err());
@@ -406,6 +429,7 @@ fn association_only_profile_introduction_also_requires_lookup() {
     let mut after = before.clone();
     save_association(
         &mut after,
+        ASSERTER,
         &SubjectResourceAssociation::about(profile(), external_target()),
     )
     .unwrap();
@@ -418,10 +442,11 @@ fn association_only_profile_introduction_also_requires_lookup() {
 fn historical_profiles_survive_unavailable_lookup_and_unrelated_edits() {
     let mut before = Graph::default();
     let original = facts(profile());
-    save_birth(&mut before, &original).unwrap();
+    save_birth(&mut before, ASSERTER, &original).unwrap();
     let mut after = before.clone();
     create_contact(
         &mut after,
+        ASSERTER,
         "persona-a",
         LocalId::from_random([10; 16]),
         "Unrelated contact",
@@ -429,9 +454,10 @@ fn historical_profiles_survive_unavailable_lookup_and_unrelated_edits() {
     .unwrap();
     let mut corrected = original;
     corrected.date.day = 2;
-    save_birth(&mut after, &corrected).unwrap();
+    save_birth(&mut after, ASSERTER, &corrected).unwrap();
     save_association(
         &mut after,
+        ASSERTER,
         &SubjectResourceAssociation::about(profile(), external_target()),
     )
     .unwrap();
@@ -445,7 +471,7 @@ fn historical_profiles_survive_unavailable_lookup_and_unrelated_edits() {
     new_facts.subject = SubjectRef::Profile {
         id: personae_id("new-profile"),
     };
-    save_birth(&mut after, &new_facts).unwrap();
+    save_birth(&mut after, ASSERTER, &new_facts).unwrap();
     let calls = std::cell::RefCell::new(Vec::new());
     validate_new_profile_subjects(&before, &after, |id| {
         calls.borrow_mut().push(id.clone());
@@ -458,7 +484,7 @@ fn historical_profiles_survive_unavailable_lookup_and_unrelated_edits() {
 #[test]
 fn invalid_before_or_after_shape_refuses_before_any_profile_lookup() {
     let mut valid = Graph::default();
-    let birth = save_birth(&mut valid, &facts(profile())).unwrap();
+    let birth = save_birth(&mut valid, ASSERTER, &facts(profile())).unwrap();
     let mut invalid = valid.clone();
     forge_literal(
         &mut invalid,
@@ -480,7 +506,7 @@ fn invalid_before_or_after_shape_refuses_before_any_profile_lookup() {
 fn records_are_statements_and_place_no_node() {
     let mut g = Graph::default();
     let edits = recording(&mut g);
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     assert_eq!(g.surface_count(), 0, "placing a node is the host's job");
     let resource = ResourceNode::for_term(&record.resource.id);
     let stored = g.resources().resource_record(resource.id()).unwrap();
@@ -518,7 +544,7 @@ fn a_node_facet_record_is_refused_with_no_legacy_reader() {
     assert!(births(&legacy).is_err());
     // Control: a host may still show a record with a bare node at its address.
     let mut shown = Graph::default();
-    let record = save_birth(&mut shown, &facts).unwrap();
+    let record = save_birth(&mut shown, ASSERTER, &facts).unwrap();
     node_at(&mut shown, &record.resource.id);
     validate(&shown).unwrap();
     assert_eq!(births(&shown).unwrap(), vec![record]);

@@ -78,7 +78,7 @@ fn every_birth_shape_reads_back_exactly_under_its_content_address() {
     let mut g = Graph::default();
     let mut expected = Vec::new();
     for f in &shapes {
-        let saved = save_birth(&mut g, f).unwrap();
+        let saved = save_birth(&mut g, ASSERTER, f).unwrap();
         assert_eq!(saved, birth_resource(f).unwrap(), "blake3 of the JSON");
         expected.push(saved);
     }
@@ -117,9 +117,18 @@ fn a_contact_with_lists_reads_back_exactly() {
         2,
         "the two non-empty lists, one rdf:JSON each"
     );
-    put_personal(&mut g, &resource.id, ids::CONTACT, &fields, &subject).unwrap();
+    put_personal(
+        &mut g,
+        ASSERTER,
+        &resource.id,
+        ids::CONTACT,
+        &fields,
+        &subject,
+    )
+    .unwrap();
     put_association(
         &mut g,
+        ASSERTER,
         &SubjectResourceAssociation::about(subject, resource),
     )
     .unwrap();
@@ -131,12 +140,13 @@ fn every_statement_is_under_a_declared_term_and_none_is_a_facet() {
     let mut g = Graph::default();
     let subject = create_contact(
         &mut g,
+        ASSERTER,
         "persona-a",
         LocalId::from_random([5; 16]),
         "Declared",
     )
     .unwrap();
-    save_birth(&mut g, &facts(subject)).unwrap();
+    save_birth(&mut g, ASSERTER, &facts(subject)).unwrap();
     let held = Held::of(&g);
     let mut predicates = BTreeSet::new();
     for resource in held.resources.iter().filter(|r| r.iri.starts_with(PREFIX)) {
@@ -168,7 +178,7 @@ fn every_statement_is_under_a_declared_term_and_none_is_a_facet() {
 #[test]
 fn a_personal_record_with_an_undeclared_predicate_is_refused() {
     let mut g = Graph::default();
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     validate(&g).unwrap();
     for predicate in ["https://schema.org/name".to_owned(), dramatis("undeclared")] {
         let mut forged = g.clone();
@@ -191,7 +201,7 @@ fn a_personal_record_with_an_undeclared_predicate_is_refused() {
 #[test]
 fn a_noncanonical_spelling_of_a_record_is_refused() {
     let mut g = Graph::default();
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     // The same date, spelled otherwise: one record has one spelling.
     forge_literal(
         &mut g,
@@ -205,7 +215,7 @@ fn a_noncanonical_spelling_of_a_record_is_refused() {
 #[test]
 fn facts_export_and_a_json_ld_literal_still_exports() {
     let mut g = Graph::default();
-    let record = save_birth(&mut g, &facts(profile())).unwrap();
+    let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     // An undeclared literal on an ordinary resource, as JSON-LD ingest writes one.
     forge_literal(
         &mut g,
@@ -257,7 +267,7 @@ fn old_facet_records_are_refused_and_not_read() {
     assert!(validate(&elsewhere).is_err());
     // Control: the statement form of the same facts reads.
     let mut current = Graph::default();
-    save_birth(&mut current, &f).unwrap();
+    save_birth(&mut current, ASSERTER, &f).unwrap();
     assert_eq!(births(&current).unwrap(), vec![birth]);
 }
 

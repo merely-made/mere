@@ -97,11 +97,13 @@ fn contact_resource(record: &ContactResource) -> Result<ResourceRef, String> {
 /// No key/login is minted and no other contact is merged or copied by name.
 pub fn create_contact<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     scope: &str,
     id: LocalId,
     label: &str,
 ) -> Result<SubjectRef, String> {
     validate(graph)?;
+    require_asserter(asserter)?;
     if scope.trim().is_empty() || label.trim().is_empty() {
         return Err("contact scope and name are required".into());
     }
@@ -116,9 +118,17 @@ pub fn create_contact<G: SessionGraph>(
     };
     let resource = contact_resource(&record)?;
     let fields = contact_fields(&record.contact)?;
-    put_personal(graph, &resource.id, ids::CONTACT, &fields, &subject)?;
+    put_personal(
+        graph,
+        asserter,
+        &resource.id,
+        ids::CONTACT,
+        &fields,
+        &subject,
+    )?;
     put_association(
         graph,
+        asserter,
         &SubjectResourceAssociation::about(subject.clone(), resource),
     )?;
     validate(graph)?;
@@ -128,13 +138,16 @@ pub fn create_contact<G: SessionGraph>(
 /// A correction creates a new revision. Existing records are unchanged.
 pub fn save_birth<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     facts: &BirthFacts,
 ) -> Result<BirthResource, String> {
     validate(graph)?;
+    require_asserter(asserter)?;
     let value = birth_resource(facts)?;
     require_contact(&Held::of(graph), &facts.subject)?;
     put_personal(
         graph,
+        asserter,
         &value.resource.id,
         ids::BIRTH_FACTS,
         &birth_fields(&value.facts),
@@ -142,6 +155,7 @@ pub fn save_birth<G: SessionGraph>(
     )?;
     put_association(
         graph,
+        asserter,
         &SubjectResourceAssociation::about(facts.subject.clone(), value.resource.clone()),
     )?;
     validate(graph)?;
@@ -149,13 +163,15 @@ pub fn save_birth<G: SessionGraph>(
 }
 pub fn save_association<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     value: &SubjectResourceAssociation,
 ) -> Result<(), String> {
     validate(graph)?;
+    require_asserter(asserter)?;
     value.validate().map_err(err)?;
     validate_subject(&value.subject)?;
     check_binding(&Held::of(graph), value)?;
-    put_association(graph, value)?;
+    put_association(graph, asserter, value)?;
     validate(graph)
 }
 pub fn births<G: SessionGraph>(graph: &G) -> Result<Vec<BirthResource>, String> {
@@ -459,6 +475,7 @@ fn check_binding(held: &Held, value: &SubjectResourceAssociation) -> Result<(), 
 /// subject edge.
 fn put_personal<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     address: &str,
     class: TermId,
     fields: &[Field],
@@ -469,6 +486,7 @@ fn put_personal<G: SessionGraph>(
     put_bare(graph, &subject)?;
     put_statement(
         graph,
+        asserter,
         address,
         &subject,
         &subject_handle(address),
@@ -480,6 +498,7 @@ fn put_personal<G: SessionGraph>(
 /// (declared-lens D50 (1)).
 fn put_association<G: SessionGraph>(
     graph: &mut G,
+    asserter: &str,
     value: &SubjectResourceAssociation,
 ) -> Result<(), String> {
     let predicate = match value.relationship {
@@ -493,7 +512,14 @@ fn put_association<G: SessionGraph>(
     }
     put_bare(graph, &subject)?;
     let handle = format!("{ASSOCIATION_PREFIX}{}", digest(value)?);
-    put_statement(graph, &target, &subject, &handle, predicate)
+    put_statement(graph, asserter, &target, &subject, &handle, predicate)
+}
+/// A personal statement names who states it (long-runs D85).
+fn require_asserter(asserter: &str) -> Result<(), String> {
+    if asserter.trim().is_empty() {
+        return Err("a personal statement needs its asserter".into());
+    }
+    Ok(())
 }
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()

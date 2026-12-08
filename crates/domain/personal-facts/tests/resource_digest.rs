@@ -15,6 +15,8 @@ use mere_test_surface::{Surface, Uuid};
 use muniment::MemoryBackend;
 use pandect::{MereSessions, RESOURCE_DIGEST_VERSION};
 
+const ASSERTER: &str = "urn:test:asserter";
+
 fn person() -> Author {
     Author::person("persona-a").via("turnstone")
 }
@@ -43,7 +45,9 @@ fn a_session_holding_a_birth_has_another_resource_digest() {
             .unwrap();
         let without = session.pin(session.journal().live_cursor()).unwrap();
         let (saved, _) = session
-            .edit_now(person(), |graph| facts::save_birth(graph, &birth()))
+            .edit_now(person(), |graph| {
+                facts::save_birth(graph, ASSERTER, &birth())
+            })
             .unwrap();
         let saved = saved.unwrap();
         let with = session.pin(session.journal().live_cursor()).unwrap();
