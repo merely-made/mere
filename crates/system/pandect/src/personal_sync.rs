@@ -42,6 +42,8 @@ use uuid::Uuid;
 mod assertions;
 #[path = "personal_sync/authoring.rs"]
 mod authoring;
+#[path = "personal_sync/door.rs"]
+mod door;
 #[path = "personal_sync/drops.rs"]
 mod drops;
 #[path = "personal_sync/listed.rs"]
@@ -50,6 +52,9 @@ mod listed;
 mod relation;
 #[path = "personal_sync/writers.rs"]
 mod writers;
+pub use door::{
+    MAX_PERSONAL_GRAPH_PROOF_BYTES, personal_graph_proof, personal_graph_proof_admits,
+};
 pub use drops::{LeftOut, WRITER_DROPPED};
 pub use listed::{
     MAX_PRESENTED_TEXT_BYTES, PERSONAL_GRAPH_LABEL_PREFIX, personal_graph_device_label,
