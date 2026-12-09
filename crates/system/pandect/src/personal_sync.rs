@@ -351,6 +351,12 @@ impl SyncRoster {
     pub fn admits(&self, subject: &[u8; 32]) -> bool {
         self.subjects.contains(subject)
     }
+
+    /// The admitted roots, for a space beside the graph that takes the same
+    /// personas (persona document D57).
+    pub fn subjects(&self) -> impl Iterator<Item = &[u8; 32]> + '_ {
+        self.subjects.iter()
+    }
 }
 
 /// One class of synthetic node: a node that exists only to carry a facet.
