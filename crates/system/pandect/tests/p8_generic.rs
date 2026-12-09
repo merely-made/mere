@@ -372,12 +372,12 @@ mod personal_sync {
     #[test]
     fn a_host_fold_materializes_the_personal_graph_into_its_own_graph() {
         pollster::block_on(async {
-            let identity = InMemoryProvider::from_seed([0x8c; 32]);
+            let identity = Arc::new(InMemoryProvider::from_seed([0x8c; 32]));
             let roster = SyncRoster::new([identity.master_public_key().to_bytes()]);
             let mut replica = PersonalGraphReplica::for_identity(
                 MemoryBackend::new(),
                 GRAPH,
-                &identity,
+                identity.clone(),
                 roster,
                 SyncSelection::default().with_access_records(true),
             )

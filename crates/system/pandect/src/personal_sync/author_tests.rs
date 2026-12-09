@@ -7,6 +7,7 @@
 //! Authoring through the writer handle (persona document D75), the
 //! presentation, the device label, and several local device names.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use identity::{IdentityProvider, InMemoryProvider};
@@ -28,12 +29,12 @@ fn pin_event() -> PersonalGraphEvent {
 /// before the persona field and the writer handle (captured at `287fbdc10`).
 #[tokio::test]
 async fn attested_and_legacy_headers_keep_their_hashes() {
-    let identity = InMemoryProvider::from_seed([0xa1; 32]);
+    let identity = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
     let roster = SyncRoster::new([identity.master_public_key().to_bytes()]);
     let mut attested = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        &identity,
+        identity.clone(),
         roster,
         SyncSelection::default(),
     )

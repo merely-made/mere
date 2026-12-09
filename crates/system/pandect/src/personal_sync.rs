@@ -1248,26 +1248,28 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         self.roster = roster;
     }
 
-    pub fn for_identity<P: IdentityProvider + ?Sized>(
+    /// A replica writing under the graph's derived key, signed where
+    /// `identity` keeps it (dramatis persona document D92).
+    pub fn for_identity(
         backend: B,
         graph: [u8; 32],
-        identity: &P,
+        identity: Arc<dyn IdentityProvider>,
         roster: SyncRoster,
         selection: SyncSelection,
     ) -> Result<Self, PersonalGraphIdentityError> {
         let salt = personal_graph_identity_salt(graph);
-        let keypair = identity.derive_keypair(&salt)?;
         let attestation = identity.attest_derived_key(&salt)?;
+        let writer = Writer::derived(identity, &salt)?;
         let checked = attestation
             .check(&salt)
             .map_err(PersonalGraphIdentityError::InvalidAttestation)?;
-        if *checked.derived() != keypair.public_key().to_bytes() {
+        if *checked.derived() != writer.public_key() {
             return Err(PersonalGraphIdentityError::WriterMismatch);
         }
         Ok(Self {
             store: MunimentStore::new(backend),
             graph,
-            writer: Writer::in_process(&keypair),
+            writer,
             writer_attestation: Some(attestation),
             roster,
             selection,
@@ -1888,8 +1890,8 @@ mod tests {
     }
 
     async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
-        let alice = InMemoryProvider::from_seed([0xa1; 32]);
-        let bob = InMemoryProvider::from_seed([0xb2; 32]);
+        let alice = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
+        let bob = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
         let roots = [
             alice.master_public_key().to_bytes(),
             bob.master_public_key().to_bytes(),
@@ -1898,7 +1900,7 @@ mod tests {
         let mut replica = PersonalGraphReplica::for_identity(
             MemoryBackend::new(),
             GRAPH,
-            &alice,
+            alice.clone(),
             roster.clone(),
             selection(),
         )
@@ -1906,7 +1908,7 @@ mod tests {
         let mut peer = PersonalGraphReplica::for_identity(
             MemoryBackend::new(),
             GRAPH,
-            &bob,
+            bob.clone(),
             roster,
             selection(),
         )
@@ -2162,7 +2164,7 @@ mod tests {
     async fn p6_legacy_selector_retracts_only_source_authored_nonsemantic_records() {
         let (mut replica, alice, bob) = assertion_fixture().await;
         let alice_identity = InMemoryProvider::from_seed([0xa1; 32]);
-        let bob_identity = InMemoryProvider::from_seed([0xb2; 32]);
+        let bob_identity = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
         let roster = SyncRoster::new([
             alice_identity.master_public_key().to_bytes(),
             bob_identity.master_public_key().to_bytes(),
@@ -2184,7 +2186,7 @@ mod tests {
         let mut bob_replica = PersonalGraphReplica::for_identity(
             MemoryBackend::new(),
             GRAPH,
-            &bob_identity,
+            bob_identity.clone(),
             roster,
             selection(),
         )
