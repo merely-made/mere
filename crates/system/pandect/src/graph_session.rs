@@ -1037,9 +1037,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             };
             let view_key = ViewKey::new(app, view)?;
             let current = read(&self.slots, &key).await?.unwrap_or_default();
-            let log =
-                Journal::load_entries(&self.slots, &self.keys.view_log(&view_key), None, None)
-                    .await?;
+            let log_key = self.keys.view_log(&view_key);
+            let log = Journal::load_entries(&self.slots, &log_key, None, None)
+                .await
+                .map_err(|error| journal_unreadable::<ViewEntry>(&log_key, &[], error))?;
             let saved = log.next_seq();
             self.views.insert(
                 view_key,
@@ -2253,7 +2254,7 @@ mod tests {
     };
     use mere::model::{JournalDelta, NodeProperty, ResourceDelta, ResourceNode};
     use muniment::{DirectoryBackend, MemoryBackend};
-    use portolan::FacetId;
+    use periplus::FacetId;
 
     type Sessions<B = MemoryBackend> = MereSessions<B, Surface>;
     type Session<B = MemoryBackend> = GraphSession<B, Surface>;
@@ -2844,7 +2845,7 @@ mod tests {
                             Uuid::from_u128(1),
                             FacetId::new("unlogged.truth"),
                             serde_json::json!(true),
-                            &portolan::AcceptAll,
+                            &periplus::AcceptAll,
                         )
                         .unwrap();
                 }),
@@ -3148,7 +3149,7 @@ mod tests {
                     surface,
                     FacetId::new(SURFACE_PROPERTIES),
                     serde_json::to_value(vec![literal("owned-handle")]).unwrap(),
-                    &portolan::AcceptAll,
+                    &periplus::AcceptAll,
                 )
                 .unwrap();
             // The files a faulty writer would leave: the checkpoint names the

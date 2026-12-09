@@ -20,7 +20,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use portolan::FacetStore;
+use periplus::FacetStore;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;

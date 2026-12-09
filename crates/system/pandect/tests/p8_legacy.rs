@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! A session holding a legacy translation, or only its legacy placement, is
-//! an old form (long-runs D78): open refuses it by name, leaves its files as
+//! an old form (long-runs D78), as is a manifest holding the host's fields at
+//! the top level (D88, B-M1) and a view state with no schema (B-M2): open
+//! refuses it by name, leaves its files as
 //! they are, and never reads it as empty.
 
 mod support;
@@ -111,5 +113,49 @@ fn a_legacy_placement_without_its_receipt_is_refused_by_name() {
                 key(id, PLACEMENT)
             )
         );
+    });
+}
+
+#[test]
+fn a_manifest_with_host_fields_at_the_top_level_is_refused_by_name() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let id = session_with(&backend, &[]).await;
+        let file = "manifest.json";
+        let stored = backend.get(&key(id, file)).await.unwrap().unwrap();
+        let mut manifest: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+        manifest["engine_profile"] = "SessionScoped".into();
+        let old = serde_json::to_string(&manifest).unwrap();
+        backend.put(&key(id, file), old.as_bytes()).await.unwrap();
+        assert_eq!(
+            refusal(&backend, id, file, &old).await,
+            format!(
+                "{} is in an old form this build does not read ({}); it is left as it is",
+                key(id, file),
+                pandect::HOST_FIELDS_AT_TOP_LEVEL
+            )
+        );
+    });
+}
+
+#[test]
+fn a_view_state_with_no_schema_is_refused_by_name() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let file = "views/p8/main.json";
+        let old = r#"{"hidden_relations":[],"focus":"n1"}"#;
+        let id = session_with(&backend, &[(file, old)]).await;
+        assert_eq!(
+            refusal(&backend, id, file, old).await,
+            format!(
+                "{} is in an old form this build does not read ({}); it is left as it is",
+                key(id, file),
+                pandect::UNTAGGED_VIEW_STATE
+            )
+        );
+        // Control: the same view tagged opens.
+        let tagged = r#"{"schema":"p8.view/v1","value":{"focus":"n1"}}"#;
+        let current = session_with(&backend, &[(file, tagged)]).await;
+        assert!(Sessions::new_with(backend).open_with(current).await.is_ok());
     });
 }

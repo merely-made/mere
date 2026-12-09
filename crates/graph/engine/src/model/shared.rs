@@ -10,7 +10,7 @@
 //! clones of one graph then differ only in entries written since, and a walk
 //! comparing pointers ([`Shared::ptr_eq`]) finds them. Serde, `Debug` and
 //! comparisons see the entry itself.
-use portolan::{Address, Addressed, Classified, Identified, Labeled, Predicated, RelationClass};
+use periplus::{Address, Addressed, Classified, Identified, Labeled, Predicated, RelationClass};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 

@@ -7,7 +7,7 @@
 //! The resource graph: resources by canonical IRI, the assertion-bearing edges
 //! between them, and their facet store (engine split P5 L3).
 //!
-//! It is a [`portolan::Graph`] of [`ResourceNode`]s and [`EdgePayload`]s (it
+//! It is a [`periplus::Graph`] of [`ResourceNode`]s and [`EdgePayload`]s (it
 //! dereferences to one) plus the facets that hold resource content. A host that
 //! journals its writes, such as Graphshell's incipit-graph, owns one privately and never
 //! hands out `&mut`, so its recorded write path stays the only way in.
@@ -36,8 +36,8 @@ fn fresh_version() -> u64 {
 /// Resources, the edges between them, and their facets.
 #[derive(Clone)]
 pub struct ResourceGraph {
-    graph: portolan::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>,
-    facets: portolan::FacetStore<Uuid>,
+    graph: periplus::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>,
+    facets: periplus::FacetStore<Uuid>,
     /// Advanced by every mutable access; not persisted.
     version: u64,
 }
@@ -59,7 +59,7 @@ impl Default for ResourceGraph {
 }
 
 impl Deref for ResourceGraph {
-    type Target = portolan::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>;
+    type Target = periplus::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>;
 
     fn deref(&self) -> &Self::Target {
         &self.graph
@@ -76,8 +76,8 @@ impl DerefMut for ResourceGraph {
 impl ResourceGraph {
     pub fn new() -> Self {
         Self {
-            graph: portolan::Graph::new(),
-            facets: portolan::FacetStore::new(),
+            graph: periplus::Graph::new(),
+            facets: periplus::FacetStore::new(),
             version: fresh_version(),
         }
     }
@@ -88,11 +88,11 @@ impl ResourceGraph {
     }
 
     /// Resource metadata, separate from surface metadata.
-    pub fn facets(&self) -> &portolan::FacetStore<Uuid> {
+    pub fn facets(&self) -> &periplus::FacetStore<Uuid> {
         &self.facets
     }
 
-    pub fn facets_mut(&mut self) -> &mut portolan::FacetStore<Uuid> {
+    pub fn facets_mut(&mut self) -> &mut periplus::FacetStore<Uuid> {
         self.version = fresh_version();
         &mut self.facets
     }
@@ -141,7 +141,7 @@ impl ResourceGraph {
 
     /// Every resource with its facets, in [`resource_nodes`](Self::resource_nodes)
     /// order.
-    pub fn resources_with_facets(&self) -> Vec<(&ResourceNode, Option<&portolan::NodeFacets>)> {
+    pub fn resources_with_facets(&self) -> Vec<(&ResourceNode, Option<&periplus::NodeFacets>)> {
         let resources: Vec<&ResourceNode> = self.resource_nodes().collect();
         let ids: Vec<Uuid> = resources.iter().map(|resource| resource.id()).collect();
         let facets = facets_of_each(&self.facets, &ids);
@@ -150,7 +150,7 @@ impl ResourceGraph {
 
     /// One typed facet of a resource, when present and well formed.
     pub fn resource_content<T: DeserializeOwned>(&self, id: Uuid, facet: &str) -> Option<T> {
-        let value = self.facets.get(&id, &portolan::FacetId::new(facet))?;
+        let value = self.facets.get(&id, &periplus::FacetId::new(facet))?;
         T::deserialize(value).ok()
     }
 
@@ -188,17 +188,17 @@ impl ResourceGraph {
 /// `store`'s facets for each of `ids`, in the order given: a lookup each in
 /// the store's hash trie (engine split D170).
 pub fn facets_of_each<'a>(
-    store: &'a portolan::FacetStore<Uuid>,
+    store: &'a periplus::FacetStore<Uuid>,
     ids: &[Uuid],
-) -> Vec<Option<&'a portolan::NodeFacets>> {
+) -> Vec<Option<&'a periplus::NodeFacets>> {
     ids.iter().map(|id| store.facets_of(id)).collect()
 }
 
 /// The literal properties `facets` hold, as
 /// [`resource_properties`](ResourceGraph::resource_properties) reads them.
-pub fn properties_in(facets: Option<&portolan::NodeFacets>) -> Vec<NodeProperty> {
+pub fn properties_in(facets: Option<&periplus::NodeFacets>) -> Vec<NodeProperty> {
     facets
-        .and_then(|facets| facets.get(&portolan::FacetId::new(RESOURCE_PROPERTIES)))
+        .and_then(|facets| facets.get(&periplus::FacetId::new(RESOURCE_PROPERTIES)))
         .and_then(|value| <Vec<NodeProperty> as serde::Deserialize>::deserialize(value).ok())
         .unwrap_or_default()
 }
@@ -206,7 +206,7 @@ pub fn properties_in(facets: Option<&portolan::NodeFacets>) -> Vec<NodeProperty>
 /// A resource and its facets as their persisted record.
 fn record_of(
     resource: &ResourceNode,
-    facets: Option<&portolan::NodeFacets>,
+    facets: Option<&periplus::NodeFacets>,
 ) -> PersistedResourceRecord {
     let facets = facets
         .into_iter()

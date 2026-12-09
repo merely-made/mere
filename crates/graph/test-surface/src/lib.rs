@@ -20,7 +20,7 @@ use mere::model::{
     PersistedResourceRecord, ResourceDelta, ResourceNode, ResourceStore, SemanticStatementSpec,
 };
 use mere::session::Recorder;
-use portolan::{AcceptAll, FacetId, FacetStore};
+use periplus::{AcceptAll, FacetId, FacetStore};
 use serde::{Deserialize, Serialize};
 
 mod held;
