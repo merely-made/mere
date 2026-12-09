@@ -18,7 +18,15 @@ description = "Session manifests, graph and view sidecars, worker declarations, 
 rule-replay = ["mere/query"]
 # The personal graph's device synchronization (engine split D69): the
 # Stickleback and p2panda closure, off by default so the default stays light.
-personal-sync = ["dep:p2panda-core", "dep:p2panda-store", "dep:stickleback", "dep:thiserror"]
+# Listed writers check persona and device documents (persona document D53, D75).
+personal-sync = [
+    "dep:p2panda-core",
+    "dep:p2panda-store",
+    "dep:stickleback",
+    "dep:thiserror",
+    "stickleback/directory",
+    "insigne/document",
+]
 
 [dependencies]
 async-trait = "0.1"

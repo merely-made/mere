@@ -10,13 +10,12 @@
 //! supplies the shared causal authoring helpers, policy-before-insert storage,
 //! and LogSync join/drain used by Commons and Knot.
 
-use identity::AttestationKeys;
 use insigne::CheckFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use eidetic::PrivacyClass;
-use identity::{IdentityError, IdentityProvider};
+use identity::{Ed25519Keypair, IdentityError, IdentityProvider};
 use insigne::DerivedKeyAttestation;
 use mere::model::author::Author;
 use mere::model::{AssertionBasis, RelationSelector};
@@ -24,23 +23,52 @@ use mere::profile::core::{self as core_pack, ids};
 use mere::session::SessionGraph;
 use muniment::Backend;
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
-use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
+#[cfg(test)]
+use p2panda_core::SigningKey;
+use p2panda_core::{Body, Hash, Header, Operation, Topic, VerifyingKey};
 use p2panda_store::topics::TopicStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use stickleback::{
     Admission, CausalEntry, CausalError, CausalIndex, CausalLimits, DataKeyring, GroupCiphertext,
     GroupPrekeyBundle, GroupSessionDispatch, MunimentStore, OperationPolicy, OperationProcessor,
-    PendingCausalOperation, ProcessError, Reject, StoreTarget, author_head, causal_projection,
-    observed_frontier, stable_writer_subject, validate_causal_metadata,
+    PendingCausalOperation, ProcessError, Reject, SigningRefusal, StoreTarget, Writer,
+    author_head, causal_projection, observed_frontier, stable_writer_subject,
+    validate_causal_metadata,
 };
 use uuid::Uuid;
 
 #[path = "personal_sync/assertions.rs"]
 mod assertions;
+#[path = "personal_sync/authoring.rs"]
+mod authoring;
+#[path = "personal_sync/drops.rs"]
+mod drops;
+#[path = "personal_sync/listed.rs"]
+mod listed;
 #[path = "personal_sync/relation.rs"]
 mod relation;
+#[path = "personal_sync/writers.rs"]
+mod writers;
+pub use drops::{LeftOut, WRITER_DROPPED};
+pub use listed::{
+    MAX_PRESENTED_TEXT_BYTES, PERSONAL_GRAPH_LABEL_PREFIX, personal_graph_device_label,
+};
 pub use relation::RelationClaim;
+pub use writers::{GraphWriters, graph_writers};
+
+#[cfg(test)]
+#[path = "personal_sync/listed_fixtures.rs"]
+mod listed_fixtures;
+#[cfg(test)]
+#[path = "personal_sync/listed_tests.rs"]
+mod listed_tests;
+#[cfg(test)]
+#[path = "personal_sync/drop_tests.rs"]
+mod drop_tests;
+#[cfg(test)]
+#[path = "personal_sync/author_tests.rs"]
+mod author_tests;
 
 use crate::access::{ACCESS_HISTORY_FACET, AccessHistory, AccessRecord};
 use crate::{SAVED_SCENE_FACET_V2, SAVED_SCENE_FACET_V3, SavedSceneV2};
@@ -111,6 +139,16 @@ pub struct PersonalGraphExt {
     /// signed by that key in the clear regardless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writer_attestation: Option<DerivedKeyAttestation>,
+    /// The persona master key a listed writer acts for (persona document
+    /// D53). Never beside an attestation; absent, the header keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<[u8; 32]>,
+}
+
+impl stickleback::NamesPersona for PersonalGraphExt {
+    fn persona_key(&self) -> Option<[u8; 32]> {
+        self.persona
+    }
 }
 
 /// The bounded, secret-free events Graphshell can place on its generic lane.
@@ -234,6 +272,14 @@ pub enum PersonalGraphEvent {
         /// `stickleback::GroupSessionDispatch::to_bytes`.
         dispatch: Vec<u8>,
     },
+    /// A listed writer's two signed documents (persona document D73): its
+    /// log opens with one and carries another when they change. Alone in
+    /// its operation, in the clear, each text at most
+    /// [`MAX_PRESENTED_TEXT_BYTES`].
+    PresentDevice {
+        persona_document: String,
+        device_document: String,
+    },
 }
 
 impl PersonalGraphEvent {
@@ -250,6 +296,12 @@ impl PersonalGraphEvent {
                 | Self::AdmitReader { .. }
                 | Self::RetireReader { .. }
         )
+    }
+
+    /// Whether this event may not be sealed: key agreement, and a
+    /// presentation, which a device with no key reads to know its writers.
+    pub fn travels_in_clear(&self) -> bool {
+        self.is_key_agreement() || matches!(self, Self::PresentDevice { .. })
     }
 }
 
@@ -324,7 +376,7 @@ pub struct SyntheticAddressRule {
 pub struct SyncSelection {
     facets: BTreeSet<String>,
     synthetic: Vec<SyntheticAddressRule>,
-    local_device: Option<String>,
+    local_devices: Vec<String>,
     pub access_records: bool,
     pub saved_scenes: bool,
     /// Opt-in persona preference lane. Disabled by default, so a device can
@@ -370,7 +422,17 @@ impl SyncSelection {
     /// Tell this replica its own device key, so device-scoped carriers
     /// addressed elsewhere stay out of the projection.
     pub fn with_local_device(mut self, device: impl Into<String>) -> Self {
-        self.local_device = Some(device.into());
+        self.local_devices = vec![device.into()];
+        self
+    }
+
+    /// Tell this replica every name this device goes by; a device-scoped
+    /// carrier projects when any of its segments is any of them.
+    pub fn with_local_devices(
+        mut self,
+        devices: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.local_devices = devices.into_iter().map(Into::into).collect();
         self
     }
 
@@ -404,12 +466,14 @@ impl SyncSelection {
         if !self.facets.contains(&rule.facet) {
             return false;
         }
-        let Some(local) = self.local_device.as_deref().filter(|_| rule.device_scoped) else {
+        if !rule.device_scoped || self.local_devices.is_empty() {
             return true;
-        };
-        address[rule.prefix.len()..]
-            .split('/')
-            .any(|segment| segment.eq_ignore_ascii_case(local))
+        }
+        address[rule.prefix.len()..].split('/').any(|segment| {
+            self.local_devices
+                .iter()
+                .any(|local| segment.eq_ignore_ascii_case(local))
+        })
     }
 }
 
@@ -477,6 +541,12 @@ pub struct SyncProjection<G: mere::session::SessionGraph> {
     pub pending: Vec<PendingCausalOperation>,
     pub conflicts: Vec<SyncConflict>,
     pub writers: Vec<WriterReceipt>,
+    /// Who writes this graph by its presented documents, as
+    /// [`graph_writers`] reads them.
+    pub graph_writers: GraphWriters,
+    /// Stored operations left out of this projection, by operation hash
+    /// (persona document D74).
+    pub left_out: Vec<LeftOut>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -522,6 +592,12 @@ pub enum PersonalGraphError {
     WriterNotAdmitted,
     #[error("personal graph operation could not be sealed: {0}")]
     Seal(String),
+    /// A listed writer authors after it presents its documents.
+    #[error("this listed writer has not presented its documents in this graph")]
+    NotPresented,
+    /// The writer's signer made no signature; nothing was written.
+    #[error(transparent)]
+    Signing(#[from] SigningRefusal),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -542,6 +618,8 @@ struct PersonalGraphPolicy {
     /// cannot be admitted without the key. Absent, a sealed operation is
     /// refused with a reason rather than stored unvalidated.
     keyring: Option<Arc<DataKeyring>>,
+    /// Listed authors' opening verdicts, read before admission (D73).
+    openings: listed::Openings,
 }
 
 impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
@@ -561,7 +639,10 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
         // this device cannot open is still attributable and still bounded,
         // and refusing it would lose it: LogSync does not offer twice, so a
         // device keyed later would carry a permanent hole.
-        let subject = header_subject(operation)?;
+        let subject = match listed::listed_subject(&self.openings, operation)? {
+            Some(master) => Some(master),
+            None => header_subject(operation)?,
+        };
         let record = match from_operation(operation, self.keyring.as_deref()) {
             Ok(record) => record,
             Err(PersonalGraphWireError::NoKey) => {
@@ -625,14 +706,21 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
             && record
                 .events
                 .iter()
-                .any(PersonalGraphEvent::is_key_agreement)
+                .any(PersonalGraphEvent::travels_in_clear)
         {
+            if !record.events.iter().any(PersonalGraphEvent::is_key_agreement) {
+                return Err(Reject::new(
+                    "sealed-presentation",
+                    "a presentation travels in the clear; a device with no key reads it",
+                ));
+            }
             return Err(Reject::new(
                 "sealed-key-agreement",
                 "key agreement must travel in the clear; sealing it would need the key it carries",
             ));
         }
-        let subject = match subject {
+        let presented = listed::check_record(self.graph, &self.roster, operation, &record)?;
+        let subject = match subject.or(presented) {
             Some(subject) => subject,
             None => stable_subject(operation, &record)?,
         };
@@ -717,6 +805,10 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
                 .map(|_| ())
                 .map_err(|error| Reject::new("invalid-group-dispatch", error.to_string()))
         },
+        PersonalGraphEvent::PresentDevice {
+            persona_document,
+            device_document,
+        } => listed::validate_presentation(persona_document, device_document),
         _ => Ok(()),
     }
 }
@@ -789,10 +881,15 @@ pub fn personal_graph_identity_salt(graph: [u8; 32]) -> Vec<u8> {
     salt
 }
 
+/// A listed writer's subject is the persona its header names, which
+/// admission has checked against its opening (D53).
 fn stable_subject(
     operation: &Operation<PersonalGraphExt>,
     record: &PersonalGraphRecord,
 ) -> Result<[u8; 32], Reject> {
+    if let Some(persona) = operation.header.extensions.persona {
+        return Ok(persona);
+    }
     stable_writer_subject(
         *operation.header.verifying_key.as_bytes(),
         record.writer_attestation.as_ref(),
@@ -849,22 +946,22 @@ pub fn from_operation(
 /// would simply stop being able to read the graph. Until keys are distributed,
 /// no keyring means no sealing means nothing breaks.
 fn to_operation(
-    signing_seed: [u8; 32],
+    writer: &Writer,
     graph: [u8; 32],
     record: &PersonalGraphRecord,
     seq_num: u32,
     backlink: Option<[u8; 32]>,
     keyring: Option<&DataKeyring>,
 ) -> Result<Operation<PersonalGraphExt>, PersonalGraphError> {
-    let signing_key = SigningKey::from_bytes(&signing_seed);
     let record_bytes = encode_cbor(record).expect("a personal graph record always CBOR-encodes");
-    // Key agreement stays in the clear even here. A device with no key reads
-    // this operation to get one, so sealing it would be a lock whose only key
-    // is inside the box. Admission refuses a sealed one for the same reason.
+    // Key agreement and presentations stay in the clear even here. A device
+    // with no key reads them to get one and to know its writers, so sealing
+    // them would be a lock whose only key is inside the box. Admission
+    // refuses a sealed one for the same reason.
     let carries_keys = record
         .events
         .iter()
-        .any(PersonalGraphEvent::is_key_agreement);
+        .any(PersonalGraphEvent::travels_in_clear);
     let (body_bytes, encryption) = match keyring.filter(|_| !carries_keys) {
         Some(keyring) => {
             let envelope = keyring
@@ -881,19 +978,21 @@ fn to_operation(
     // and folded signing into the builder: `build` encodes, signs and
     // caches the digest in one step, so the struct-literal + `sign` pair
     // has no equivalent. `body` sets payload_size and payload_hash.
-    let header = Header::builder()
+    // Signed through the writer handle, wherever its key is (D75).
+    let builder = Header::builder()
         .body(&body_bytes)
         .seq_num(seq_num)
-        .backlink(backlink.map(Hash::from))
-        .build(
-            &signing_key,
-            PersonalGraphExt {
-                graph,
-                encryption,
-                parents: record.parents.clone(),
-                writer_attestation: record.writer_attestation.clone(),
-            },
-        );
+        .backlink(backlink.map(Hash::from));
+    let header = writer.header(
+        builder,
+        PersonalGraphExt {
+            graph,
+            encryption,
+            parents: record.parents.clone(),
+            writer_attestation: record.writer_attestation.clone(),
+            persona: writer.persona(),
+        },
+    )?;
     let hash = header.hash();
     Ok(Operation {
         hash,
@@ -966,12 +1065,14 @@ pub async fn accept_into<B: Backend + Clone + Send + Sync + 'static>(
     keyring: Option<&Arc<DataKeyring>>,
     operation: &Operation<PersonalGraphExt>,
 ) -> Result<bool, ProcessError> {
+    let openings = listed::opening_of(store, graph, roster, operation).await?;
     let processor = OperationProcessor::new(
         store.clone(),
         PersonalGraphPolicy {
             graph,
             roster: roster.clone(),
             keyring: keyring.map(Arc::clone),
+            openings,
         },
     );
     processor.preflight(operation)?;
@@ -1069,7 +1170,7 @@ fn causal_entry_index(entries: &[CausalEntry<u64>]) -> BTreeMap<[u8; 32], &Causa
 pub struct PersonalGraphReplica<B: Backend + Clone + Send + Sync + 'static> {
     store: MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],
-    signing_seed: [u8; 32],
+    writer: Writer,
     writer_attestation: Option<DerivedKeyAttestation>,
     roster: SyncRoster,
     selection: SyncSelection,
@@ -1087,10 +1188,23 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         roster: SyncRoster,
         selection: SyncSelection,
     ) -> Self {
+        let writer = Writer::in_process(&Ed25519Keypair::from_seed(signing_seed));
+        Self::for_writer(backend, graph, writer, roster, selection)
+    }
+
+    /// A replica writing as `writer`. A writer that names a persona is a
+    /// listed writer (D53): it presents its documents before it authors.
+    pub fn for_writer(
+        backend: B,
+        graph: [u8; 32],
+        writer: Writer,
+        roster: SyncRoster,
+        selection: SyncSelection,
+    ) -> Self {
         Self {
             store: MunimentStore::new(backend),
             graph,
-            signing_seed,
+            writer,
             writer_attestation: None,
             roster,
             selection,
@@ -1142,7 +1256,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         Ok(Self {
             store: MunimentStore::new(backend),
             graph,
-            signing_seed: keypair.to_seed(),
+            writer: Writer::in_process(&keypair),
             writer_attestation: Some(attestation),
             roster,
             selection,
@@ -1193,45 +1307,10 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
                 return Err(PersonalGraphError::NotSelected(event_target(event)));
             }
         }
-
-        let (records, _) = load_records(&self.store, self.graph, self.keyring.as_ref()).await?;
-        let entries = causal_entries(&records);
-        let causal = causal_projection(&entries)?;
-        if !causal.pending.is_empty() {
-            return Err(PersonalGraphError::PendingHistory(causal.pending.len()));
+        if self.writer.persona().is_some() && !self.has_presented().await? {
+            return Err(PersonalGraphError::NotPresented);
         }
-        let parents = observed_frontier(&entries)?;
-        let signing_key = SigningKey::from_bytes(&self.signing_seed);
-        let subject = if let Some(attestation) = self.writer_attestation.as_ref() {
-            attestation
-                .master_public_key()
-                .map(|key| key.to_bytes())
-                .map_err(|_| PersonalGraphError::WriterNotAdmitted)?
-        } else {
-            *signing_key.verifying_key().as_bytes()
-        };
-        if !self.roster.admits(&subject) {
-            return Err(PersonalGraphError::WriterNotAdmitted);
-        }
-        let (seq_num, backlink) = author_head(
-            &entries,
-            *signing_key.verifying_key().as_bytes(),
-            &PERSONAL_GRAPH_LOG,
-        )?;
-        let operation = to_operation(
-            self.signing_seed,
-            self.graph,
-            &PersonalGraphRecord {
-                events,
-                parents,
-                writer_attestation: self.writer_attestation.clone(),
-            },
-            seq_num,
-            backlink,
-            self.keyring.as_deref(),
-        )?;
-        self.accept(&operation).await?;
-        Ok(operation)
+        self.write(events).await
     }
 
     pub async fn accept(
@@ -1359,9 +1438,22 @@ where
         graph: graph_id,
         roster: roster.clone(),
         keyring: keyring.map(Arc::clone),
+        openings: listed::openings(graph_id, roster, &records),
     };
     let processor = OperationProcessor::new(store.clone(), policy);
-    let conflicts = collect_conflicts(&records, &entries, &causal.order, selection);
+    let graph_writers = GraphWriters::from_presentations(
+        graph_id,
+        records.iter().map(|stored| (&stored.operation, &stored.record)),
+    );
+    // D74: a dropped writer's operations the drop had not seen fold nothing.
+    let left_out = drops::left_out(graph_id, &records, &causal.order, &entries_by_hash);
+    let order: Vec<usize> = causal
+        .order
+        .iter()
+        .copied()
+        .filter(|index| !left_out.contains_key(index))
+        .collect();
+    let conflicts = collect_conflicts(&records, &entries, &order, selection);
     let mut graph = G::default();
     let mut access = BTreeMap::<Uuid, AccessRecord>::new();
     let mut scenes = BTreeMap::new();
@@ -1374,6 +1466,9 @@ where
     for &index in &causal.order {
         let stored = &records[index];
         processor.preflight(&stored.operation)?;
+        if left_out.contains_key(&index) {
+            continue;
+        }
         let subject = stable_subject(&stored.operation, &stored.record)
             .map_err(|error| PersonalGraphError::Excluded(error.to_string()))?;
         let asserter_iri = Author::person(hex32(&subject)).asserter_iri();
@@ -1499,12 +1594,14 @@ where
         handler_preferences: handlers,
         blob_availability,
         available_blobs,
-        readers: fold_readers(&records, &causal.order),
+        readers: fold_readers(&records, &order),
         unreadable,
         key_agreement,
         pending: causal.pending,
         conflicts,
         writers,
+        graph_writers,
+        left_out: drops::by_operation(left_out),
     })
 }
 
@@ -1567,7 +1664,8 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
         PersonalGraphEvent::PublishPrekey { .. }
         | PersonalGraphEvent::GroupDispatch { .. }
         | PersonalGraphEvent::AdmitReader { .. }
-        | PersonalGraphEvent::RetireReader { .. } => {},
+        | PersonalGraphEvent::RetireReader { .. }
+        | PersonalGraphEvent::PresentDevice { .. } => {},
         _ => fold.apply(graph, asserter_iri, fallback_id, event)?,
     }
     Ok(())
@@ -1731,6 +1829,10 @@ fn event_target(event: &PersonalGraphEvent) -> String {
         | PersonalGraphEvent::RetireReader { root } => {
             format!("reader/{}", hex32(root))
         },
+        // Two devices presenting at once is ordinary, not a conflict.
+        PersonalGraphEvent::PresentDevice {
+            device_document, ..
+        } => format!("presentation/{}", Hash::digest(device_document.as_bytes())),
     }
 }
 
@@ -2015,7 +2117,7 @@ mod tests {
         let receiver = PersonalGraphReplica::new(
             MemoryBackend::new(),
             GRAPH,
-            replica.signing_seed,
+            [0x5e; 32],
             replica.roster.clone(),
             selection(),
         );
@@ -2184,15 +2286,10 @@ mod tests {
             .await
             .unwrap();
         let entries = causal_entries(&records);
-        let signer = SigningKey::from_bytes(&replica.signing_seed);
-        let (seq_num, backlink) = author_head(
-            &entries,
-            *signer.verifying_key().as_bytes(),
-            &PERSONAL_GRAPH_LOG,
-        )
-        .unwrap();
+        let (seq_num, backlink) =
+            author_head(&entries, replica.writer.public_key(), &PERSONAL_GRAPH_LOG).unwrap();
         let operation = to_operation(
-            replica.signing_seed,
+            &replica.writer,
             GRAPH,
             &PersonalGraphRecord {
                 events,
@@ -2268,7 +2365,7 @@ mod tests {
         let receiver = PersonalGraphReplica::new(
             MemoryBackend::new(),
             GRAPH,
-            replica.signing_seed,
+            [0x5e; 32],
             replica.roster.clone(),
             selection(),
         );
@@ -2477,6 +2574,7 @@ mod tests {
             encryption: PersonalEncryption::Plaintext,
             parents: Vec::new(),
             writer_attestation: None,
+            persona: None,
         })
         .unwrap();
         assert_eq!(
@@ -2491,6 +2589,7 @@ mod tests {
             encryption: PersonalEncryption::GroupV1,
             parents: Vec::new(),
             writer_attestation: None,
+            persona: None,
         })
         .unwrap();
         assert_ne!(before, sealed);
@@ -2504,6 +2603,7 @@ mod tests {
             encryption: PersonalEncryption::Plaintext,
             parents: vec![[0x01; 32]],
             writer_attestation: None,
+            persona: None,
         })
         .unwrap();
         assert_ne!(before, with_parents);
