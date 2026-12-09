@@ -84,9 +84,8 @@ pub struct GraphSessionManifest {
     /// The host's own fields, which pandect stores and round-trips without
     /// reading (engine split D43): worker declarations, the engine profile
     /// binding and session policy live here under keys their owners name.
-    /// Files written before the split carried them as the top-level keys
-    /// `active_workers`, `engine_profile` and `policy`; reading folds those
-    /// in under the same names (see [`LEGACY_HOST_KEYS`]).
+    /// A file holding them at the top level, as files before the split did,
+    /// is refused by name (see [`OLD_HOST_KEYS`]).
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub extension: serde_json::Map<String, serde_json::Value>,
     /// On-disk root for this session's data. Stored explicitly so
@@ -228,14 +227,13 @@ impl GraphSessionManifest {
 }
 
 /// The top-level keys the host's fields had before the extension slot
-/// (engine split D43), and the value each held by default. A legacy file's
-/// non-default values are folded into [`GraphSessionManifest::extension`]
-/// under the same key; defaults are dropped, since the host defaults them.
-pub const LEGACY_HOST_KEYS: [(&str, &str); 3] = [
-    ("active_workers", "[]"),
-    ("engine_profile", "\"PersonaScoped\""),
-    ("policy", "{\"overrides\":[]}"),
-];
+/// (engine split D43). A manifest holding any of them is an old form, refused
+/// by name and left as it is (graphshell long-runs D88, B-M1).
+pub const OLD_HOST_KEYS: [&str; 3] = ["active_workers", "engine_profile", "policy"];
+
+/// The form a manifest holding [`OLD_HOST_KEYS`] is in.
+pub const HOST_FIELDS_AT_TOP_LEVEL: &str =
+    "host fields at the top level, before the extension slot";
 
 impl GraphSessionManifest {
     /// A host field from the extension slot, if present and of type `T`.
@@ -266,28 +264,9 @@ impl Serialize for GraphSessionManifest {
 impl<'de> Deserialize<'de> for GraphSessionManifest {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error;
-        let mut object = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
-        let mut folded = serde_json::Map::new();
-        for (key, default) in LEGACY_HOST_KEYS {
-            let Some(value) = object.remove(key) else {
-                continue;
-            };
-            let default: serde_json::Value =
-                serde_json::from_str(default).expect("legacy default is JSON");
-            if value != default && !value.is_null() {
-                folded.insert(key.to_owned(), value);
-            }
-        }
-        if !folded.is_empty() {
-            let slot = object
-                .entry("extension")
-                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
-            let serde_json::Value::Object(slot) = slot else {
-                return Err(D::Error::custom("manifest extension is not an object"));
-            };
-            for (key, value) in folded {
-                slot.entry(key).or_insert(value);
-            }
+        let object = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        if OLD_HOST_KEYS.iter().any(|key| object.contains_key(*key)) {
+            return Err(mere::model::old_form::refuse(HOST_FIELDS_AT_TOP_LEVEL));
         }
         GraphSessionManifest::deserialize(serde_json::Value::Object(object))
             .map_err(D::Error::custom)
@@ -447,60 +426,24 @@ mod tests {
     }
 
     #[test]
-    fn legacy_host_keys_fold_into_the_extension_and_are_not_written_back() {
-        // A manifest as written before D43: every host field at the top level,
-        // two with values and one at its default.
-        let legacy = format!(
-            r#"{{
-                "schema_version": 1,
-                "session_id": "{}",
-                "root_graph_id": "{}",
-                "created_at": {{ "secs_since_epoch": 0, "nanos_since_epoch": 0 }},
-                "updated_at": {{ "secs_since_epoch": 0, "nanos_since_epoch": 0 }},
-                "active_workers": ["FetcherPool"],
-                "engine_profile": "SessionScoped",
-                "policy": {{ "overrides": [] }}
-            }}"#,
-            fixture_session().as_uuid(),
-            fixture_graph().as_uuid(),
-        );
-        let restored: GraphSessionManifest = serde_json::from_str(&legacy).unwrap();
-        assert_eq!(
-            restored.extension_get::<Vec<String>>("active_workers"),
-            Some(vec!["FetcherPool".to_string()])
-        );
-        assert_eq!(
-            restored
-                .extension_get::<String>("engine_profile")
-                .as_deref(),
-            Some("SessionScoped")
-        );
-        assert!(
-            !restored.extension.contains_key("policy"),
-            "a default is dropped"
-        );
-
-        let written = serde_json::to_value(&restored).unwrap();
-        for (key, _) in LEGACY_HOST_KEYS {
-            assert!(
-                written.get(key).is_none(),
-                "{key} is not written at the top level"
+    fn a_manifest_with_host_fields_at_the_top_level_is_refused_by_name() {
+        let manifest = GraphSessionManifest::new(fixture_session(), fixture_graph());
+        let current = serde_json::to_value(&manifest).unwrap();
+        assert!(serde_json::from_value::<GraphSessionManifest>(current.clone()).is_ok());
+        for key in OLD_HOST_KEYS {
+            let mut old = current.clone();
+            old.as_object_mut()
+                .unwrap()
+                .insert(key.into(), serde_json::json!([]));
+            let error = serde_json::from_value::<GraphSessionManifest>(old)
+                .unwrap_err()
+                .to_string();
+            assert_eq!(
+                mere::model::old_form::form_in(&error),
+                Some(HOST_FIELDS_AT_TOP_LEVEL),
+                "{key}: {error}"
             );
         }
-        let again: GraphSessionManifest = serde_json::from_value(written).unwrap();
-        assert_eq!(again.extension, restored.extension);
-    }
-
-    #[test]
-    fn a_pre_split_file_with_only_defaults_reads_with_an_empty_extension() {
-        let manifest = GraphSessionManifest::new(fixture_session(), fixture_graph());
-        let mut value = serde_json::to_value(&manifest).unwrap();
-        let object = value.as_object_mut().unwrap();
-        for (key, default) in LEGACY_HOST_KEYS {
-            object.insert(key.into(), serde_json::from_str(default).unwrap());
-        }
-        let restored: GraphSessionManifest = serde_json::from_value(value).unwrap();
-        assert!(restored.extension.is_empty());
     }
 
     #[test]

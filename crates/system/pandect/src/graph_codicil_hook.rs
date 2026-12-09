@@ -26,13 +26,18 @@ pub struct CodicilHook<G: SessionGraph> {
     pub graph_schema: &'static [u8],
     /// The schema a codicil with an explicit placement is saved and read under.
     pub profiled_schema: &'static [u8],
-    /// Input adapters: the v3 profiled, v2 and bare-snapshot v1 schemas.
+    /// Input adapters: the v3 profiled and v2 schemas.
     pub v3_profiled_schema: &'static [u8],
     pub v2_schema: &'static [u8],
+    /// The bare-snapshot v1 schema, named only to refuse it (graphshell
+    /// long-runs D88, C-M4).
     pub v1_schema: &'static [u8],
     /// Strip what `policy` excludes from a snapshot, in place.
     pub redact: fn(&RedactionPolicy, &mut G::Snapshot),
 }
+
+/// The form a codicil under [`CodicilHook::v1_schema`] is in.
+pub const BARE_SNAPSHOT: &str = "a bare snapshot, codicil version 1";
 
 fn schema(id: &[u8]) -> SchemaRef {
     SchemaRef::from_id(ManifestId::of_blob(id))
@@ -304,22 +309,10 @@ pub async fn load_profiled_graph_codicil_sealed_with<G: SessionGraph>(
         }
     }
     if manifest.schema == schema(hook.v1_schema) {
-        let legacy: Option<G::Snapshot> = load_payload(store, sealer, hook.v1_schema, id).await?;
-        return legacy
-            .map(|snapshot| {
-                let graph = G::from_snapshot(&snapshot, false).map_err(|error| {
-                    Error::new(format!("invalid legacy graph codicil snapshot: {error}"))
-                })?;
-                Ok(ProfiledGraphCodicil {
-                    codicil: GraphCodicil {
-                        snapshot: graph.to_snapshot(),
-                        facets: graph.facets().clone(),
-                        sessions: Vec::new(),
-                    },
-                    placement: None,
-                })
-            })
-            .transpose();
+        return Err(Error::new(format!(
+            "codicil {id} is in an old form this build does not read ({BARE_SNAPSHOT}); \
+             it is left as it is"
+        )));
     }
     Err(Error::new(format!(
         "manifest {} is not a graph codicil",
