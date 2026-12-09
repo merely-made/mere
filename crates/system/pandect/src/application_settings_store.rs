@@ -142,6 +142,19 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub key_chords: BTreeMap<String, String>,
+    /// How wide the host's side drawer of tools is when docked, in layout
+    /// pixels. Unset means the host's shipped width; the host bounds it.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawer_width: Option<u32>,
+    /// The least width the host's main area keeps beside a docked drawer, in
+    /// layout pixels; a window that cannot keep it shows the drawer over the
+    /// main area instead. Unset means the host's shipped floor.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_floor: Option<u32>,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -168,6 +181,8 @@ impl Default for ApplicationSettings {
             omnibar_search: None,
             omnibar_search_template: None,
             key_chords: BTreeMap::new(),
+            drawer_width: None,
+            stage_floor: None,
         }
     }
 }
@@ -292,6 +307,8 @@ mod tests {
             omnibar_search: Some("custom".into()),
             omnibar_search_template: Some("https://search.example/?q=%s".into()),
             key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
+            drawer_width: Some(360),
+            stage_floor: Some(640),
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
@@ -331,6 +348,22 @@ mod tests {
         let reread: ApplicationSettings =
             serde_json::from_str(&serde_json::to_string(&bound).unwrap()).unwrap();
         assert_eq!(reread.key_chords, bound.key_chords);
+    }
+
+    #[test]
+    fn unset_drawer_settings_stay_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.drawer_width, None);
+        assert_eq!(settings.stage_floor, None);
+        let written = serde_json::to_string(&settings).unwrap();
+        assert!(!written.contains("drawer_width") && !written.contains("stage_floor"));
+        let chosen: ApplicationSettings =
+            serde_json::from_str(r#"{"drawer_width":360,"stage_floor":640}"#).unwrap();
+        assert_eq!(chosen.drawer_width, Some(360));
+        assert_eq!(chosen.stage_floor, Some(640));
+        let reread: ApplicationSettings =
+            serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(reread, chosen);
     }
 
     fn unique_suffix() -> u128 {
