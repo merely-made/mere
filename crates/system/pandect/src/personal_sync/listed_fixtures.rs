@@ -183,6 +183,55 @@ pub(super) fn add_node(id: u128, address: &str) -> PersonalGraphEvent {
     }
 }
 
+pub(super) fn keyring() -> Arc<DataKeyring> {
+    let mut keyring = DataKeyring::new();
+    keyring.rotate_random().expect("a fresh secret");
+    Arc::new(keyring)
+}
+
+pub(super) fn plain_record(events: Vec<PersonalGraphEvent>) -> PersonalGraphRecord {
+    PersonalGraphRecord {
+        events,
+        parents: Vec::new(),
+        writer_attestation: None,
+    }
+}
+
+/// An operation by `writer` with `extensions` as given, over `body`.
+pub(super) fn signed(
+    writer: &Writer,
+    extensions: PersonalGraphExt,
+    body: &[u8],
+    seq_num: u32,
+    backlink: Option<[u8; 32]>,
+) -> Operation<PersonalGraphExt> {
+    let builder = Header::builder()
+        .body(body)
+        .seq_num(seq_num)
+        .backlink(backlink.map(Hash::from));
+    let header = writer.header(builder, extensions).unwrap();
+    Operation {
+        hash: header.hash(),
+        header,
+        body: Some(Body::from_bytes(body)),
+    }
+}
+
+pub(super) fn sealed_body(keyring: &DataKeyring, record: &PersonalGraphRecord) -> Vec<u8> {
+    let envelope = keyring
+        .seal_random(&encode_cbor(record).unwrap())
+        .unwrap();
+    encode_cbor(&envelope).unwrap()
+}
+
+pub(super) fn listed_ext(master: u8) -> PersonalGraphExt {
+    PersonalGraphExt {
+        graph: GRAPH,
+        persona: Some(public(master)),
+        ..PersonalGraphExt::default()
+    }
+}
+
 /// The refusal code of an accept, or of a write that accepted.
 pub(super) fn code(error: &ProcessError) -> &'static str {
     match error {

@@ -1354,52 +1354,40 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
 ///
 /// Skipping is safe here and nowhere else. Key agreement is plaintext by
 /// construction and admission refuses a sealed one, so a sealed operation
-/// cannot be a step this pass needs.
+/// cannot be a step this pass needs. What the projection leaves out a
+/// dropped writer, this leaves out too (persona document D81).
 pub async fn key_agreement<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],
 ) -> Result<Vec<KeyAgreementStep>, PersonalGraphError> {
-    let by_author: BTreeMap<VerifyingKey, Vec<u64>> =
-        TopicStore::<Topic, VerifyingKey, u64>::resolve(store, &Topic::from(graph)).await?;
+    let (records, left_out) = drops::keyless(store, graph).await?;
     let mut steps = Vec::new();
-    for (author, mut logs) in by_author {
-        logs.sort_unstable();
-        logs.dedup();
-        for log_id in logs {
-            let entries = store
-                .get_log_entries(&author, &log_id, None, None)
-                .await?
-                .unwrap_or_default();
-            for (operation, _) in entries {
-                if operation.header.extensions.encryption != PersonalEncryption::Plaintext {
-                    continue;
-                }
-                let Ok(record) = from_operation(&operation, None) else {
-                    continue;
-                };
-                let Ok(subject) = stable_subject(&operation, &record) else {
-                    continue;
-                };
-                for event in &record.events {
-                    let step = match event {
-                        PersonalGraphEvent::PublishPrekey { bundle } => {
-                            KeyAgreementEvent::Prekey(bundle.clone())
-                        },
-                        PersonalGraphEvent::GroupDispatch { dispatch } => {
-                            KeyAgreementEvent::Dispatch(dispatch.clone())
-                        },
-                        _ => continue,
-                    };
-                    steps.push((
-                        operation.header.seq_num,
-                        KeyAgreementStep {
-                            operation: *operation.hash.as_bytes(),
-                            author_root: subject,
-                            step,
-                        },
-                    ));
-                }
-            }
+    for (index, stored) in records.iter().enumerate() {
+        if left_out.contains_key(&index) {
+            continue;
+        }
+        let (operation, record) = (&stored.operation, &stored.record);
+        let Ok(subject) = stable_subject(operation, record) else {
+            continue;
+        };
+        for event in &record.events {
+            let step = match event {
+                PersonalGraphEvent::PublishPrekey { bundle } => {
+                    KeyAgreementEvent::Prekey(bundle.clone())
+                },
+                PersonalGraphEvent::GroupDispatch { dispatch } => {
+                    KeyAgreementEvent::Dispatch(dispatch.clone())
+                },
+                _ => continue,
+            };
+            steps.push((
+                operation.header.seq_num,
+                KeyAgreementStep {
+                    operation: *operation.hash.as_bytes(),
+                    author_root: subject,
+                    step,
+                },
+            ));
         }
     }
     // Causal order needs every operation, which this pass deliberately does not
@@ -1441,12 +1429,27 @@ where
         openings: listed::openings(graph_id, roster, &records),
     };
     let processor = OperationProcessor::new(store.clone(), policy);
+    // D82: an operation the check refuses folds nothing and is named.
+    let refused = drops::refused(&records, &causal.order, |operation| {
+        processor.preflight(operation).map(|_| ())
+    })?;
+    let checked: Vec<usize> = causal
+        .order
+        .iter()
+        .copied()
+        .filter(|index| !refused.contains_key(index))
+        .collect();
     let graph_writers = GraphWriters::from_presentations(
         graph_id,
-        records.iter().map(|stored| (&stored.operation, &stored.record)),
+        records
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !refused.contains_key(index))
+            .map(|(_, stored)| (&stored.operation, &stored.record)),
     );
     // D74: a dropped writer's operations the drop had not seen fold nothing.
-    let left_out = drops::left_out(graph_id, &records, &causal.order, &entries_by_hash);
+    let mut left_out = drops::left_out(graph_id, &records, &checked, &entries_by_hash);
+    left_out.extend(refused);
     let order: Vec<usize> = causal
         .order
         .iter()
@@ -1465,7 +1468,6 @@ where
 
     for &index in &causal.order {
         let stored = &records[index];
-        processor.preflight(&stored.operation)?;
         if left_out.contains_key(&index) {
             continue;
         }

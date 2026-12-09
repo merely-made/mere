@@ -4,8 +4,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! A dropped device's operations stay up to the drop (persona document D74).
+//! A dropped device's operations stay up to the drop (persona document D74),
+//! the keyless read of key agreement too (D81), and an operation the check
+//! refuses is left out and named (D82).
 
+use identity::InMemoryProvider;
 use muniment::MemoryBackend;
 
 use super::listed_fixtures::*;
@@ -138,4 +141,72 @@ async fn a_device_listed_again_is_kept_from_its_own_presentation() {
     let on_b_side = on_b.projection_with(&StatementFold).await.unwrap();
     assert_eq!(shown_nodes(&on_b_side, &nodes), [true, false, false, true]);
     assert_eq!(on_b_side.left_out, projection.left_out);
+}
+
+async fn prekey(replica: &mut PersonalGraphReplica<MemoryBackend>, seed: u8) -> Op {
+    let identity = InMemoryProvider::from_seed([seed; 32]);
+    let (_, bundle) =
+        stickleback::GroupSession::new(stickleback::GroupSessionId(GRAPH), &identity).unwrap();
+    let event = PersonalGraphEvent::PublishPrekey {
+        bundle: bundle.to_bytes().unwrap(),
+    };
+    replica.author(vec![event]).await.unwrap()
+}
+
+/// D81: a pre-key a dropped device publishes after its drop is not read,
+/// with or without a key; one it published before still is.
+#[tokio::test]
+async fn a_dropped_devices_later_pre_key_is_not_read() {
+    let first = persona(1, CREATED, &[DEVICE_A, DEVICE_B]);
+    let without_b = persona(1, LATER, &[DEVICE_A]);
+    let (mut on_a, mut on_b) = (replica(&first[0]), replica(&first[1]));
+    let a_opening = present(&mut on_a, &first[0]).await;
+    let b_opening = present(&mut on_b, &first[1]).await;
+    take(&on_b, &[&a_opening]).await;
+    let before = prekey(&mut on_b, 0x61).await;
+    take(&on_a, &[&b_opening, &before]).await;
+    present(&mut on_a, &without_b[0]).await;
+    let after = prekey(&mut on_b, 0x62).await;
+    take(&on_a, &[&after]).await;
+
+    let steps = key_agreement(&on_a.sync_store(), GRAPH).await.unwrap();
+    let read: Vec<[u8; 32]> = steps.iter().map(|step| step.operation).collect();
+    assert_eq!(read, [*before.hash.as_bytes()]);
+    let projection = on_a.projection_with(&StatementFold).await.unwrap();
+    assert_eq!(projection.left_out, left_out(&[&after]));
+    let folded: Vec<[u8; 32]> = projection.key_agreement.iter().map(|step| step.operation).collect();
+    assert_eq!(folded, read);
+}
+
+/// D82: a sealed presentation a keyless device stored is left out under its
+/// code once the key arrives, and the rest of the graph still folds.
+#[tokio::test]
+async fn an_operation_the_check_refuses_is_left_out_and_named() {
+    let device = persona(1, CREATED, &[DEVICE_A]).remove(0);
+    let mut on_a = replica(&device);
+    let opening = present(&mut on_a, &device).await;
+    let writer = device.writer();
+    let ring = keyring();
+    let sealed_ext = PersonalGraphExt {
+        encryption: PersonalEncryption::GroupV1,
+        ..listed_ext(1)
+    };
+    let body = sealed_body(&ring, &plain_record(vec![device.event()]));
+    let sealed = signed(&writer, sealed_ext, &body, 1, Some(*opening.hash.as_bytes()));
+    let address = "https://after.test/";
+    let body = encode_cbor(&plain_record(vec![add_node(0xa2, address)])).unwrap();
+    let after = signed(&writer, listed_ext(1), &body, 2, Some(*sealed.hash.as_bytes()));
+
+    let mut reader = observer(1);
+    take(&reader, &[&opening, &sealed, &after]).await;
+    reader.set_keyring(ring);
+    let projection = reader.projection_with(&StatementFold).await.unwrap();
+    let named = LeftOut {
+        operation: *sealed.hash.as_bytes(),
+        author: public(DEVICE_A.author),
+        reason: "sealed-presentation",
+    };
+    assert_eq!(projection.left_out, [named]);
+    assert_eq!(shown_nodes(&projection, &[0xa2]), [true]);
+    assert!(projection.graph_writers.is_listed(&public(DEVICE_A.author)));
 }
