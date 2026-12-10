@@ -155,6 +155,14 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage_floor: Option<u32>,
+    /// This machine's name for custody. It names the device identity the
+    /// first time an app asks; until one is set, what needs a device key
+    /// says so (persona document D97).
+    ///
+    /// scope=application; movement=local-only; mutability=restart-required;
+    /// security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_label: Option<String>,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -183,6 +191,7 @@ impl Default for ApplicationSettings {
             key_chords: BTreeMap::new(),
             drawer_width: None,
             stage_floor: None,
+            device_label: None,
         }
     }
 }
@@ -309,6 +318,7 @@ mod tests {
             key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
             drawer_width: Some(360),
             stage_floor: Some(640),
+            device_label: Some("o-pc".into()),
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));

@@ -7,6 +7,7 @@
 //! Listed writers in a personal graph: admission, projection, and the
 //! writers folded from the log (persona document D53, D58, D72, D73).
 
+use std::sync::Arc;
 use identity::{IdentityProvider, InMemoryProvider};
 use muniment::MemoryBackend;
 
@@ -95,11 +96,11 @@ async fn two_listed_devices_of_one_persona_fold_one_graph() {
 /// graph; both are read, under one asserter.
 #[tokio::test]
 async fn an_attested_and_a_listed_device_assert_as_one_persona() {
-    let master = InMemoryProvider::from_seed([1; 32]);
+    let master = Arc::new(InMemoryProvider::from_seed([1; 32]));
     assert_eq!(master.master_public_key().to_bytes(), public(1));
     let roster = SyncRoster::new([public(1)]);
     let mut attested =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, &master, roster, selection())
+        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, master.clone(), roster, selection())
             .unwrap();
     let devices = persona(1, CREATED, &[DEVICE_A]);
     let mut listed = replica(&devices[0]);
