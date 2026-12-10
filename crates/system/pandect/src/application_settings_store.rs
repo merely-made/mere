@@ -155,6 +155,13 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage_floor: Option<u32>,
+    /// Label every node on the Map while no more than this many are in view;
+    /// more than that, the Map labels only the nodes it is attending to. Zero
+    /// never labels them all. Unset means the host's shipped number.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_label_limit: Option<u32>,
     /// This machine's name for custody. It names the device identity the
     /// first time an app asks; until one is set, what needs a device key
     /// says so (persona document D97).
@@ -191,6 +198,7 @@ impl Default for ApplicationSettings {
             key_chords: BTreeMap::new(),
             drawer_width: None,
             stage_floor: None,
+            map_label_limit: None,
             device_label: None,
         }
     }
@@ -318,6 +326,7 @@ mod tests {
             key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
             drawer_width: Some(360),
             stage_floor: Some(640),
+            map_label_limit: Some(25),
             device_label: Some("o-pc".into()),
         };
         save_application_settings(&root, &original).unwrap();
@@ -371,6 +380,18 @@ mod tests {
             serde_json::from_str(r#"{"drawer_width":360,"stage_floor":640}"#).unwrap();
         assert_eq!(chosen.drawer_width, Some(360));
         assert_eq!(chosen.stage_floor, Some(640));
+        let reread: ApplicationSettings =
+            serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(reread, chosen);
+    }
+
+    #[test]
+    fn an_unset_map_label_limit_stays_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.map_label_limit, None);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("map_label_limit"));
+        let chosen: ApplicationSettings = serde_json::from_str(r#"{"map_label_limit":0}"#).unwrap();
+        assert_eq!(chosen.map_label_limit, Some(0), "zero is a choice, not unset");
         let reread: ApplicationSettings =
             serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
         assert_eq!(reread, chosen);
