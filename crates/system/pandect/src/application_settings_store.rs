@@ -162,6 +162,13 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map_label_limit: Option<u32>,
+    /// Whether a newly opened Overview goes on the host's main area (the
+    /// Stage) instead of its side drawer. False, the default, is left out of
+    /// the file and means the drawer.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub overview_on_stage: bool,
     /// This machine's name for custody. It names the device identity the
     /// first time an app asks; until one is set, what needs a device key
     /// says so (persona document D97).
@@ -199,6 +206,7 @@ impl Default for ApplicationSettings {
             drawer_width: None,
             stage_floor: None,
             map_label_limit: None,
+            overview_on_stage: false,
             device_label: None,
         }
     }
@@ -327,6 +335,7 @@ mod tests {
             drawer_width: Some(360),
             stage_floor: Some(640),
             map_label_limit: Some(25),
+            overview_on_stage: true,
             device_label: Some("o-pc".into()),
         };
         save_application_settings(&root, &original).unwrap();
@@ -392,6 +401,19 @@ mod tests {
         assert!(!serde_json::to_string(&settings).unwrap().contains("map_label_limit"));
         let chosen: ApplicationSettings = serde_json::from_str(r#"{"map_label_limit":0}"#).unwrap();
         assert_eq!(chosen.map_label_limit, Some(0), "zero is a choice, not unset");
+        let reread: ApplicationSettings =
+            serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(reread, chosen);
+    }
+
+    #[test]
+    fn an_unset_overview_placement_stays_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.overview_on_stage);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("overview_on_stage"));
+        let chosen: ApplicationSettings =
+            serde_json::from_str(r#"{"overview_on_stage":true}"#).unwrap();
+        assert!(chosen.overview_on_stage);
         let reread: ApplicationSettings =
             serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
         assert_eq!(reread, chosen);
