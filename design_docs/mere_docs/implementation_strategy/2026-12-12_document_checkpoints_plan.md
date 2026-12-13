@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-12):** Plan. D1–D4 ruled; implementation and qualification open.
+**Status (2026-12-13):** Plan. D1–D8 ruled; implementation and qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -40,17 +40,55 @@ Mark, 2026-12-12: “Yeah, 1A, 2C, 3A, retire .knot outright. Let's write this u
 
   Links: area Surfaces · draws on stack.3, graphshell:long-runs D70, graphshell:long-runs D77 · plans document-checkpoints P5 · summary Native files for writing and codicils for contextual exchange replace the Knot file format outright.
 
+Mark, 2026-12-13: “Yeah, 1A, 2A, 3A, 4A.” The letters below refer to
+the second round, in answer order.
+
+- **D5. Eidetic-wide manifest v2 (1A).** Separate immutable content and its
+  typed custody from physical copies and attributable acts. Keep v1 readable.
+  This applies across Eidetic, not just to checkpoint bundles. Outcome: applies
+  Surfaces 5 to storage. Eidetic owns the representation and migration checks.
+
+  Links: area Surfaces · draws on document-checkpoints D2, document-checkpoints D4 · plans document-checkpoints P3 · summary Use Eidetic-wide v2 manifest identity and distinct physical copies and operations while reading v1.
+
+- **D6. A kept version guarantees reconstruction (2A).** The owner retains
+  the exact source, any distinct saved base, matching context and every
+  required dependency. A reference records a revision but is not a kept
+  version. Outcome: refines Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D1, document-checkpoints D2 · plans document-checkpoints P1 · summary Reserve kept version for reconstructible history and distinguish reference-only observations.
+
+- **D7. Keep selected recorded interpretations (3A).** Freeze designated
+  outputs with their inputs and method as immutable evidence. Ordinary
+  inference stays local and rebuildable. Recording an interpretation does
+  not assert its conclusions. Outcome: refines Surfaces 5 and applies the
+  [local derivation rule](../research/2026-11-06_linked_data_platform_lessons_brief.md#decisions-2026-11-06) D25.
+
+  Links: area Surfaces · amends document-checkpoints D3 · draws on engine-split D275, engine-split D276, linked-data-platform-lessons D25 · plans document-checkpoints P2 · summary Keep selected interpretations as evidence apart from assertions and local inference.
+
+- **D8. Restore source and document-owned facets together (4A).** Compare
+  relationships separately for explicit reconciliation. Preserve independent
+  changes by other actors. Historical visibility conveys no write authority.
+  Outcome: refines Surfaces 5.
+
+  Links: area Surfaces · draws on document-checkpoints D3, document-checkpoints D6, document-checkpoints D7 · plans document-checkpoints P3 · summary Restore the source and its own facets together and reconcile relationship differences explicitly.
+
 ## What the writer sees
 
 | Action | Result |
 | --- | --- |
 | Edit or undo | Change the working state. The editor owns undo, selection and recovery. |
 | Save | The owner saves the named revision. With on-save enabled, checkpoint **that accepted revision**, even if the buffer has advanced. |
-| Checkpoint | Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
-| Inspect history | Open the retained source and matching context together, read-only. Return to live without changing either version. |
+| Keep version | Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
+| Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
-| Restore | Apply a new owner-authorized change after checking the current source and affected graph state. Show conflicts. Never rewind the shared log. |
+| Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
 | Export file / Export with context | Write the selected native revision alone, or assemble the chosen disclosed contents. Neither action publishes or grants access to the live document. |
+
+A **kept version** is a document checkpoint. A **recorded revision** may
+have only a digest and a local locator. It can identify matching bytes if
+found, but cannot promise history. Show “source not kept” in that case.
+This differs from an uncached replica of a kept version: the latter has an
+origin holding the bytes and may still need to fetch them before offline use.
 
 The live buffer is an editing mode. An owner-accepted graph mutation enters
 the journal as a direct attributed commit from trusted UI. A servitor, peer
@@ -86,6 +124,7 @@ must be discoverable through members, including children of nested bundles.
 | `working` | One exact native source, or a complete named part set with an entry point. A vault revision must remain resolvable under retention. A graph-native producer can supply its own immutable snapshot. |
 | `saved-baseline` | Required when distinct. The header distinguishes **same as working**, **distinct** and **never saved**. Missing evidence of a known base is an error, not a scratch document. |
 | `context` | The materialized P2 selection at the bound revision. An empty selection is explicit. A graph cursor or hash alone cannot reconstruct it offline. |
+| Recorded interpretations | D7 evidence members bound to exact inputs, output and method. List the selection explicitly; a designated result is required for that version. |
 | Assets and evidence | Named, typed members with explicit required/optional status and dependencies. An external reference is not a promise to retain its target. |
 
 Validate member roles, cardinality, schema, ordering and part names before use.
@@ -102,7 +141,8 @@ its saved base and all required parts, and can reopen that representation.
 Bind it to the current showing and the context revision at capture. Recheck
 the binding and permission before committing. A changed binding or unavailable
 version causes a visible refusal, never substitution of the latest state.
-Serialize saves per document. Preserve invalid drafts, unknown content and
+Serialize saves per document owner without assuming exclusive authorship
+across devices. Concurrent heads remain subject to C2. Preserve invalid drafts, unknown content and
 original line endings; parsing and admission of domain changes stay separate.
 
 Expose on-save, periodic, before destructive edits or macros, and on-close
@@ -112,6 +152,12 @@ retain the bytes loaded or last accepted, not a fresh disk read masquerading
 as the base. Disk is the third input when comparing or restoring. If Save
 succeeds but retention fails, report **saved, checkpoint failed** and retry
 against that exact pair; do not repeat the write or certify a newer buffer.
+
+When a domain records only a reference, keep it outside the checkpoint
+profile. Never downgrade a requested checkpoint to a reference on quota,
+custody or permission failure. An immutable vault revision under a retention
+lease qualifies without a second physical copy. A path or refetch URL alone
+does not. Prove the distinction after deleting or changing the original.
 
 **Done when:** a first dirty checkpoint survives an external overwrite and
 restart with base, draft and disk all distinguishable. Exercise scratch, clean,
@@ -140,9 +186,21 @@ refuses blank nodes. Require a versioned, deterministic, lossless encoding
 before fixing the profile. Keep attention (focus, selection, scroll, camera)
 local. A saved arrangement is a separate deliberate selection.
 
+For each selected interpretation bind the exact source or graph revision,
+input member references and digests, extractor identity and version, settings
+and any additional rule, vocabulary, model or runtime inputs needed to
+interpret the recorded output. Keep the output itself and its schema.
+The historical view reads that output even if the extractor changed or is
+absent. Preserve unknown outputs as evidence without executing them. Label
+a fresh evaluation separately. Rebuildable local derivations do not enter the
+bundle; promotion to an assertion remains a separate attributed act with basis.
+A replica receiving recorded evidence must not import it as an asserted quad.
+
 Reuse context only with evidence that the selection is unchanged. Invalidate
 on incoming as well as outgoing changes, withdrawals, endpoint labels,
-selectors, showing changes, authorization or profile changes. Without reliable
+selectors, showing changes, authorization or profile changes. Check a recorded
+interpretation against its own inputs before reuse. A source-only edit can
+invalidate it even when the one-hop graph is unchanged. Without reliable
 change coverage, reselect rather than reuse stale context.
 
 **Done when:** compare cached and uncached selections after each mutation.
@@ -150,9 +208,20 @@ Two showings of one Resource keep their own document attributes; two asserters
 of one fact remain distinguishable. A second-hop secret stays out. A tag-only
 change reuses source bytes; a text-only save can reuse context; scrolling
 does not dirty either. Restart after deleting the original file and advancing
-the graph: the old tile and inspector agree without a live lookup.
+the graph: the old tile and inspector agree without a live lookup. Change the extractor
+version, remove it and reopen on a second device. The recorded result stays
+identical, an unselected local inference stays out, and an independently
+asserted fact with the same value retains its own attribution.
 
 ### P3. Retain, publish and reopen (Eidetic and the resident)
+
+Apply D5 through Eidetic P6. Manifest identity binds content hash, schema and
+custody including scope, not the sealing epoch or retention event. A physical
+copy records its location, seal format and epoch separately. Keep acquisition
+and derivation provenance with the relevant act or evidence, and subsequent
+attestations and moderation as independently attributable records. A key
+rotation must not change a historical root. Distinguish the checkpoint
+profile version from the underlying manifest version.
 
 Stage and flush required bytes and manifests under the owning custody policy.
 Reuse an existing saved member only when its content and custody match.
@@ -171,22 +240,40 @@ copy live relations into that line to fill gaps in the historical view.
 Replicas may know the operation before fetching bodies under
 [domain adoption M5](2026-11-05_domain_adoption_plan.md). Distinguish recorded,
 retrievable and verified offline. Recheck authorization on open; a missing or
-inaccessible part does not license falling back to the current file. Restoration
-uses guarded owner writes for the selected document and its own records. A
-neighbor stub never authorizes overwriting that neighbor. If source and context cannot commit together, persist
-the pending outcome and finish or report the partial restore on restart.
+inaccessible part does not license falling back to the current file.
+
+**Restore (D8).** Ask the owner for a diff against the current source, working
+base and live facets. Group by write authority, not graph distance:
+
+- Restore the retained working source and document-owned facets as one logical
+  change. The saved baseline is comparison evidence, not a second file write.
+  Preserve conflicting live work until explicitly resolved. Refuse incomplete
+  required inputs or lost authority before changing either side.
+- Present incoming, outgoing and passage relationship differences separately.
+  Only explicit, authorized choices create reconciliation operations. Preserve
+  other actors' independent assertions, including matching values. Neither an
+  endpoint stub nor a recorded interpretation authorizes a write. Leave an
+  ambiguous or displaced selector unresolved rather than silently retargeting it.
+- Recheck the reviewed revisions before apply. Across stores, persist a
+  recoverable intent before the first write and reconcile by request identity
+  after interruption. Report partial state until source and owned facets both
+  commit. Do not require a relationship change for that success.
 
 **Done when:** interrupt after each write and before acknowledgement, retry,
 reopen and collect. No duplicate event, false success or lost shared member.
 An uncached replica can fetch later; a locked or corrupted member cannot pass
-offline verification. Editing a historical copy preserves the original.
+offline verification. Editing a historical copy preserves the original. Restore with
+a newer owned tag, a concurrent external edit and a withdrawn incoming link.
+Verify conflict handling, one recoverable source-plus-facets result after
+interruption, and unchanged relationships until a separate accepted choice.
 
 ### P4. Disclose a selection (Eidetic, Turnstone and publishers)
 
 Derive a separate export from the retained revision. Show what is included,
 omitted and external. Never automatically send a dirty baseline, private paths,
-drafts, evidence, neighboring identities or the full journal. Rebuild references
-after filtering. A required omission blocks the requested completeness claim;
+drafts, evidence, neighboring identities or the full journal. Treat a recorded interpretation and its inputs as a disclosure unit.
+A reduced export must not leak omitted inputs through output or provenance.
+Rebuild references after filtering. A required omission blocks the requested completeness claim;
 a reduced export must accurately declare its scope. Keep an authorized local
 freeze distinct from permission to disclose it. Reuse existing redaction checks.
 Write disclosed manifests into a separate outgoing archive or namespace.
@@ -229,10 +316,20 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-The four decisions stand. The manifest identity scheme (separate namespaces
-or independently addressed metadata), exact context encoding, native directive
-spelling and optional trigger settings are not ruled. Resolve those choices
-with their owners before committing incompatible storage or syntax changes.
+D1–D8 stand. The following are open, not defaults:
+
+- How does a file acquire or retain document identity on first edit, move,
+  replacement, Save As or relinking? What can be kept automatically?
+- Which automatic versions may be released, who can release them, and what
+  happens at quota? Local cache eviction is separate from releasing custody.
+- Who designates recorded interpretations? Which outputs and dependencies
+  qualify for inclusion under a domain's grants and storage limits?
+- When does Save report success relative to retention, and what must survive
+  a crash while capture is pending? Pandect's `live_revision()` identifies a
+  revision, whereas `pin()` reconstructs the graph; see [D169](2026-11-07_engine_split_plan.md).
+- Owners still owe the canonical v2 identity and context encodings, compatible
+  schema references, native directive spelling, optional trigger settings,
+  and review and key-retention policies. These are not new file syntax.
 
 ## Findings
 
@@ -255,6 +352,9 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: D5–D8 recorded; v2, reconstruction, interpretation and restore
+  requirements added to the receiving plans. Implementation remains open.
 
 - 2026-12-12: D1–D4 recorded and receiving responsibilities mapped. All five
   implementation phases remain open.

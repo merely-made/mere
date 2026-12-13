@@ -5,6 +5,9 @@
 **Status:**
 
 - 2026-12-12: [document checkpoints](mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md) owns durable capture and reopening across processes. This brief still governs working source and save conflicts.
+- 2026-12-13: under that plan's D6 and D8, a reference cannot replace a
+  retained base. Compare live disk, saved base and working source before
+  restoring a kept version. Guard the associated owned-facet revision too.
 
 - Rowan 0.17 is the working direction for retained authored documents.
 - Isocosm has a private, optional `pack-author` CLI on the

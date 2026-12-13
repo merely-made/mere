@@ -268,11 +268,15 @@ document.*
 Every editable document in a tile can be checkpointed. Save does this by
 default; automatic triggers are configurable per domain. A manual checkpoint
 can retain a dirty draft and its exact saved base without writing the file.
-Keep the document's own information and immediate relationships at the same
-revision, including passage targets and enough to identify their neighbors.
-Attention stays local. The native document remains usable outside its mere.
-Knot is an application; the .knot format is retired outright.
+A kept version guarantees reconstruction. A recorded reference alone does
+not. Keep the document's own information and immediate relationships at the
+same revision, including passage targets and enough to identify neighbors.
+Keep selected interpretations as evidence; ordinary inference and attention
+stay local. Restore the source and its own facets together. Reconcile links
+separately and preserve other actors' changes. The native document remains
+usable outside its mere. Knot is an application; the .knot format is retired
+outright.
 
-Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, stack.3 · summary Reopen native document and immediate context together, including a dirty draft's saved base.
+Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, document-checkpoints D5, document-checkpoints D6, document-checkpoints D7, document-checkpoints D8, stack.3 · summary Keep reconstructible documents and historical context; restore owned facets with source and reconcile links separately.
 
-*Added 2026-12-12, outcome new. Mark: “Yeah, 1A, 2C, 3A, retire .knot outright.”*
+*Refined 2026-12-13, document checkpoints D5–D8. Mark: “Yeah, 1A, 2A, 3A, 4A.”*

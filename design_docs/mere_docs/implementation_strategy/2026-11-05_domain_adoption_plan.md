@@ -267,12 +267,18 @@ session, view and archive vocabulary is a separate cutover requirement.
 
 ### M5. Blobs fetched on demand
 
-**Document consumer (2026-12-12):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md)
+**Document consumer (2026-12-13):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md)
 P3 applies C8. At origin, durably stage and protect the complete required
 bundle before admitting the attributed reference operation. A replica may
 receive the operation first. Prove that it reports recorded but unavailable,
 then verifies the entire required set before promising offline reopen. A
 source write or an observed file revision alone does not imply retention.
+Under D5–D7, follow v2 manifest references under the correct custody scope.
+Test a cold peer fetching selected interpretation evidence and a distinct
+saved base, eviction and refetch, and a reference-only observation with
+no origin lease. Only the complete retained set qualifies as a kept version.
+Verify an authorized new physical copy can replace an old seal without
+changing any historical reference.
 
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.

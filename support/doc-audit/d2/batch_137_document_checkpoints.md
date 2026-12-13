@@ -9,10 +9,15 @@ Written 2026-12-12 against Mere 670848dd5 and the sibling sources named below.
 ## mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md
 
 - disposition: current
-- status line: "Plan. D1–D4 ruled; implementation and qualification open." - accurate: yes
+- status line: "Plan. D1–D8 ruled; implementation and qualification open." - accurate: yes
 - claims checked: 8 - holds: 8, stale: 0, unverifiable: 0
 
 ### Notes
+
+2026-12-13: D5–D8 extend the plan. The eight checks below describe the
+existing implementation, not v2. Rechecked the identity dependency in
+Eidetic retention.rs:51-59 and the distinction between identifying and
+reconstructing a graph revision in Pandect graph_session_pin.rs:206-228.
 
 1. Pandect graph revision fields: graph_session_pin.rs:93-98.
 2. GraphCodicil scope and redaction: graph_codicil.rs:64-71,151-182.

@@ -46,11 +46,15 @@ No application keeps a mere view of its own. Knot's step 8 and Cleromancy's C1 e
 
 ### V3. The Eidetic archive: consumer actions
 
-**Scope (2026-12-12):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md) P1–P4
+**Scope (2026-12-13):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md) P1–P4
 retain a single document and selected context under C8. They neither start
 a whole-session archive nor depend on the replay checkpoint interval.
 Keep existing graph codicil redaction intact. A private retained revision
 and an export derived for another reader have different disclosure rules.
+D8's document restore is not a session rewind or whole-graph import. The
+resident coordinates one recoverable source-and-owned-facets outcome and
+records separately authorized relationship changes. An archived neighbor
+does not become writable just because it is visible.
 Save a session as a codicil, open a codicil as a session, fork on edit, compose; the resident contract is qualified by route and real-process fixtures. Consumer UI must expose these actions, and installed or product acceptance is separate. The expanded personal-sync reopen test hung for over two minutes in the V3 lane and its cause is unresolved, so the expanded Graphshell gate is not complete.
 - Done when: a session saved as a codicil reopens byte-for-byte as a new session; browsing a codicil is read-only; editing a thawed codicil produces a fork; composing two codicils records both in the lineage; a consumer UI exposes the actions.
 - Needs: a consumer UI that exposes the actions.
