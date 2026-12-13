@@ -47,6 +47,8 @@ pub struct IndexedDataset {
     derived: Option<derived::Materialization>,
     /// What each source contributed, when the graph's projection splits.
     parts: Option<Parts>,
+    /// Empty graph blocks supplied by declaration-aware dataset readers.
+    declared_empty: Vec<TermId>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -189,6 +191,7 @@ impl IndexedDataset {
             bound: None,
             derived: None,
             parts: None,
+            declared_empty: Vec::new(),
         }
     }
 
@@ -270,6 +273,7 @@ impl IndexedDataset {
             bound: None,
             derived: None,
             parts: Some(parts),
+            declared_empty: Vec::new(),
         }
     }
 
@@ -365,17 +369,28 @@ impl IndexedDataset {
             })
     }
 
+    pub(crate) fn declare_empty(&mut self, graph: &GraphName) {
+        let term = match graph {
+            GraphName::DefaultGraph => return,
+            GraphName::BlankNode(n) => Term::from(n.clone()),
+            GraphName::NamedNode(n) => Term::from(n.clone()),
+        };
+        self.declared_empty.push(self.terms.intern(term));
+    }
+
     #[cfg(feature = "query")]
     pub(crate) fn graph_names(&self, view: ReadView) -> impl Iterator<Item = TermId> {
         self.index
             .graph_names(view.index_view())
             .filter(move |&graph| self.graph_has_visible_quad(graph, view))
+            .chain(self.declared_empty.iter().copied())
     }
 
     #[cfg(feature = "query")]
     pub(crate) fn contains_graph(&self, graph: TermId, view: ReadView) -> bool {
-        self.index.contains_graph(graph, view.index_view())
-            && self.graph_has_visible_quad(graph, view)
+        self.declared_empty.contains(&graph)
+            || self.index.contains_graph(graph, view.index_view())
+                && self.graph_has_visible_quad(graph, view)
     }
 
     #[cfg(feature = "query")]

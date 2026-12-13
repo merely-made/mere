@@ -176,6 +176,8 @@ impl Default for RedactionPolicy {
     }
 }
 
+const PRIVATE_RUNTIME_FACETS:&[&str]=&["web.scroll","web.form_draft","web.viewer","web.compat","web.content","web.page_scale"];
+
 impl RedactionPolicy {
     /// Include everything — no redaction. For a local, trusted freeze where the
     /// heavy / private fields are wanted; never for a shareable codicil.
@@ -187,22 +189,19 @@ impl RedactionPolicy {
         }
     }
 
+    pub(crate) fn allows_facet(&self,facet:&str)->bool{
+        self.include_session_state || !PRIVATE_RUNTIME_FACETS.contains(&facet)
+    }
+
     /// Drop the private runtime facets unless session state is kept.
     fn apply_facets(&self, facets: &mut NodeFacetStore) {
         if self.include_session_state {
             return;
         }
-        let private_runtime_facets = [
-            "web.scroll",
-            "web.form_draft",
-            "web.viewer",
-            "web.compat",
-            "web.content",
-            "web.page_scale",
-        ];
+
         let nodes = facets.iter().map(|(node, _)| *node).collect::<Vec<_>>();
         for node in nodes {
-            for facet in private_runtime_facets {
+            for &facet in PRIVATE_RUNTIME_FACETS {
                 facets.remove(&node, &periplus::FacetId::new(facet));
             }
         }

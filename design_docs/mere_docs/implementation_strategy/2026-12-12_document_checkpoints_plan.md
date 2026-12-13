@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** Plan. D1–D22 ruled; implementation and qualification open.
+**Status (2026-12-13):** In progress. D1–D27 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -184,12 +184,37 @@ configurable defaults. D14's key retirement follows the obligations in P3.
 
   Links: area Surfaces · amends document-checkpoints D12 · draws on document-checkpoints D7, document-checkpoints D15 · plans document-checkpoints P2 · summary Preserve deliberate evidence by default and leave incidental readings local.
 
+Mark, 2026-12-13, implementation rulings:
+
+- **D23. Inline RDF terms.** “Typed CBOR graph inventory and sorted rows with inline recursive RDF terms, including reifier quads”. Use a versioned inventory and row set. Reuse the RDF term model. Outcome: refines D16.
+
+  Links: area Surfaces · amends document-checkpoints D16 · plans document-checkpoints P2 · summary Encode sorted rows with typed inline RDF terms and an explicit graph inventory.
+
+- **D24. Calendar sampling.** “UTC calendar buckets, Monday weeks, newest by recorded time then event ID”. Protect manual and under-24-hour captures independently. Outcome: refines D21.
+
+  Links: area Surfaces · amends document-checkpoints D21 · plans document-checkpoints P3 · summary Choose the newest event in each UTC calendar bucket with weeks starting Monday.
+
+- **D25. Scoped manifest transition.** “Keep the old API readable, use an explicit versioned custody record and canonical CBOR identity for scoped writes”. Reject mismatched identity and scope. Outcome: refines D5.
+
+  Links: area Surfaces · amends document-checkpoints D5 · plans document-checkpoints P3 · summary Preserve v1 reads alongside explicitly scoped v2 canonical identities.
+
+- **D26. Intent spellings.** “Native per format (Recommended): Djot attributes like {eval=\"true\"} on a lua fence, Markdown info like lua eval. Both retain language highlighting; plain lua stays inert.” Use the same distinction for guest blocks and includes. Outcome: refines D15.
+
+  Links: area Surfaces · amends document-checkpoints D15 · plans document-checkpoints P5 · summary Use native Djot attributes and Markdown fence info to distinguish intent from inert examples.
+
+Mark, 2026-12-13, locked personal custody:
+
+- **D27. Save while locked.** “Allow the existing guarded file save and report ‘Saved, version not kept’ (Recommended). Keep version still refuses while locked.” This applies to existing file authority only. A vault requiring an unlocked key remains unavailable. Outcome: refines D18.
+
+  Links: area Surfaces · amends document-checkpoints D18 · plans document-checkpoints P1 · summary Keep guarded file writes available when history custody is locked and report the partial outcome.
+
 ## What the writer sees
 
 | Action | Result |
 | --- | --- |
 | Open / edit | Reading does not enroll a file. First accepted edit establishes identity. The editor owns undo, selection and recovery. |
 | Save | With on-save enabled, show **Saved, keeping version** once the file and capture inputs are durable. Show **Version kept** only after verification and admission of that exact revision. |
+| Save while personal custody is locked | With on-save enabled, report **Saved, version not kept** if the guarded file write succeeds. Manual Keep requires unlocking. |
 | Save at retention quota | If the guarded native write succeeds but retention cannot, show **Saved, version not kept** and offer recovery. |
 | Save As | Create a distinct document linked to the source revision. Leave the original and its history intact. |
 | Keep version | Establish identity if unbound, even before an edit. Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
@@ -688,13 +713,10 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D22 stand. Remaining technical work includes petition proof transport,
-grant representation, portable filesystem identity evidence, exact Djot
-and Markdown directive spellings, v2 manifest framing and schema references,
-D16 CBOR fields and conformance vectors. Keep absence of a manifest version
-fixed at v1. D16's fidelity requirement still applies. Periodic cadence,
-storage budgets and the precise bucketing and tie-breaking rules within
-D21's age bands are not fixed by these defaults.
+D1–D27 stand. Remaining technical work includes petition proof transport,
+grant representation, portable filesystem identity evidence and conformance
+vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
+requirement still applies. Periodic cadence and storage budgets are configurable.
 
 ## Findings
 
@@ -728,6 +750,24 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: The engine and Pandect library suites passed with the local
+  Eidetic custody changes (97 engine, one ignored; 109 Pandect). The
+  directory-backed check reopens the multipart source, saved base, owned
+  facets and dependencies without the live file. Other checks cover
+  interrupted writes and admission, scoped export, independent withdrawals,
+  review conflicts, quota refusal and calendar thinning. These exercise
+  owner APIs and fixtures. They do not establish paired delivery, native
+  restore, device convergence or coverage of every producer.
+- D27 applies to a guarded native write that is already authorized when
+  personal history is locked. Keep version still requires custody. A
+  disabled on-save trigger reports just the native result.
+
+- 2026-12-13: D23–D26 settled the representation, UTC sampling, custody
+  transition and markup conventions. The new engine tests exercise both
+  RDF syntaxes, fresh blank-node scope, scoped joins, current attribution,
+  empty graph inventory and refusal of a lossy route. These are engine
+  checks, not qualification of a complete tile.
 
 - 2026-12-13: D17–D22 record continuity, retention quota, independent claims,
   concurrent review and configurable presets. D14 retirement follows active

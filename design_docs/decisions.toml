@@ -1087,6 +1087,46 @@ draws_on = ["document-checkpoints D7", "document-checkpoints D15"]
 amends = ["document-checkpoints D12"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D23"]
+title = "Inline RDF terms"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Encode sorted rows with typed inline RDF terms and an explicit graph inventory."
+amends = ["document-checkpoints D16"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D24"]
+title = "Calendar sampling"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Choose the newest event in each UTC calendar bucket with weeks starting Monday."
+amends = ["document-checkpoints D21"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D25"]
+title = "Scoped manifest transition"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Preserve v1 reads alongside explicitly scoped v2 canonical identities."
+amends = ["document-checkpoints D5"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D26"]
+title = "Intent spellings"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Use native Djot attributes and Markdown fence info to distinguish intent from inert examples."
+amends = ["document-checkpoints D15"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D27"]
+title = "Save while locked"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Keep guarded file writes available when history custody is locked and report the partial outcome."
+amends = ["document-checkpoints D18"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"

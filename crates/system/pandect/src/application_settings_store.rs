@@ -64,6 +64,9 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default = "default_tab_cap")]
     pub tab_cap: usize,
+    /// scope=application; movement=local-only; mutability=restart-required; security=ordinary.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub document_history: BTreeMap<String, crate::document::Settings>,
     /// The chosen theme, stored as `theme_id`, `theme_mode` and `fonts` with
     /// the same bytes Tabard's `ThemeChoice` writes; the host converts (engine
     /// split D79). scope=application; movement=persona-synced opt-in;
@@ -160,6 +163,7 @@ impl Default for ApplicationSettings {
     fn default() -> Self {
         Self {
             tab_cap: default_tab_cap(),
+            document_history: BTreeMap::new(),
             theme: None,
             shellbar_edge: ShellbarEdge::default(),
             shellbar_hidden: false,
@@ -285,6 +289,13 @@ mod tests {
         ));
         let original = ApplicationSettings {
             tab_cap: 24,
+            document_history: BTreeMap::from([(
+                "turnstone.personal".into(),
+                crate::document::Settings {
+                    quota_bytes: Some(1_048_576),
+                    ..Default::default()
+                },
+            )]),
             theme: Some(StoredTheme::new("theme:dark", Some("dark".into()))),
             shellbar_edge: ShellbarEdge::Right,
             shellbar_hidden: true,
@@ -321,7 +332,11 @@ mod tests {
         let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings.omnibar_enter_page, None);
         assert_eq!(settings.omnibar_search, None);
-        assert!(!serde_json::to_string(&settings).unwrap().contains("omnibar"));
+        assert!(
+            !serde_json::to_string(&settings)
+                .unwrap()
+                .contains("omnibar")
+        );
         let chosen: ApplicationSettings =
             serde_json::from_str(r#"{"omnibar_enter_page":"web","omnibar_search":"kagi"}"#)
                 .unwrap();
@@ -333,7 +348,11 @@ mod tests {
     fn key_chords_default_empty_and_keep_an_unbound_entry() {
         let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
         assert!(settings.key_chords.is_empty());
-        assert!(!serde_json::to_string(&settings).unwrap().contains("key_chords"));
+        assert!(
+            !serde_json::to_string(&settings)
+                .unwrap()
+                .contains("key_chords")
+        );
         let bound: ApplicationSettings =
             serde_json::from_str(r#"{"key_chords":{"browser.keep":"","browser.reload":"f5"}}"#)
                 .unwrap();
