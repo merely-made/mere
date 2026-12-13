@@ -796,6 +796,32 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+
+- 2026-12-13: Native Markdown and Djot, D28–D30. The tile tests exercise
+  Compare, Restore, undo, redo and a separate guarded Save in each format
+  with custody unlocked and locked. The owner check covers identical text,
+  explicit facet removal, Save with automatic keeping disabled, reopening
+  and recovery after an interrupted write. A prepared same-byte change
+  without a writer acknowledgement is not evidence of a successful Save.
+  The export checks review reduced and exact selections, refuse changed
+  choices and reopen public members separately from the private store.
+- D31: Two local Graphshell residents with separate sealed wallets exchanged
+  a proposal, decision and owner receipt over the personal route. The peer
+  reopened the receipt with the origin stopped. Admission and wrong-device
+  controls refused. Turnstone separately tested the guarded owner edit and
+  receipt retry without saving. A paired decision alone never writes a file.
+- D32–D33: Three local Place participants exchanged signed Moot changes on
+  live lanes. The offer, prekey, sealed delivery and replacement receipt
+  are explicit file exchanges. Keep the publisher's signed offer to locate
+  a withdrawal after releasing personal history. It confers no grant.
+  The test verified ordinary Place key separation, withdrawal, refusal of
+  the old receipt, retained decryption until replacement verification and
+  retirement afterward. This is loopback evidence, not a physical fleet run.
+- These checks supersede the earlier gaps below for native file tiles.
+  Other producer families, every custody interruption and reconciliation
+  boundary, and the full fresh-receiver P4 matrix remain separate
+  qualification requirements.
+
 - 2026-12-13: D28 checks on the local supplier changes exercise a real
   Markdown and Djot tile, Restore after Compare, Ctrl+Z and Ctrl+Shift+Z,
   Save after custody locks, and another undo against the new saved base.
