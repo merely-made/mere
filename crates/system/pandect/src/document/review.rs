@@ -10,6 +10,8 @@
 use super::*;
 use std::collections::BTreeSet;
 
+pub mod signed;
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Proposal {
     pub id: Uuid,
@@ -60,12 +62,23 @@ impl Proposal {
     }
 }
 
+impl Decision {
+    pub fn digest(&self) -> Result<String, String> {
+        Ok(
+            Hash::of(&eidetic::pack::to_canonical(&("mere.decision/v1", self)).map_err(err)?)
+                .to_hex(),
+        )
+    }
+}
+
 impl Review {
     pub fn hold(
         proposal: Proposal,
         authenticate: impl FnOnce(&Proposal) -> bool,
     ) -> Result<Self, String> {
-        if proposal.proof.is_empty()
+        if proposal.id.is_nil()
+            || proposal.document.is_nil()
+            || proposal.proof.is_empty()
             || proposal.change.is_empty()
             || proposal.revision.is_empty()
             || proposal.petitioner.is_empty()
@@ -85,6 +98,11 @@ impl Review {
     }
     pub fn receipts(&self) -> impl Iterator<Item = &Applied> {
         self.receipts.values()
+    }
+    pub fn decisions(&self) -> impl Iterator<Item = (&str, &Decision)> {
+        self.decisions
+            .iter()
+            .map(|(id, decision)| (id.as_str(), decision))
     }
     pub fn heads(&self) -> BTreeSet<String> {
         let mut heads: BTreeSet<_> = self.decisions.keys().cloned().collect();
@@ -108,6 +126,57 @@ impl Review {
         }
         result
     }
+    /// Build a local vote or an explicit reconciliation. An unseen remote
+    /// decision still remains a separate head when the replicas merge.
+    pub fn plan_decision(&self, accept: bool) -> Result<Decision, String> {
+        let parents = match self.outcome() {
+            Outcome::Pending => BTreeSet::new(),
+            Outcome::Conflict => self.heads(),
+            _ => return Err("review is already decided".into()),
+        };
+        Ok(Decision {
+            proposal: self.proposal.digest()?,
+            approver: String::new(),
+            signer: String::new(),
+            accept,
+            parents,
+        })
+    }
+
+    fn valid_parents(&self, parents: &BTreeSet<String>) -> bool {
+        if parents.is_empty() {
+            return true;
+        }
+        let Some(votes) = parents
+            .iter()
+            .map(|p| self.decisions.get(p).map(|d| d.accept))
+            .collect::<Option<BTreeSet<_>>>()
+        else {
+            return false;
+        };
+        if votes.len() != 2 {
+            return false;
+        }
+        // A reconciliation names concurrent observations, not an old vote
+        // that had already been resolved on that same causal branch.
+        let mut seen = BTreeSet::new();
+        let mut ancestors: Vec<_> = parents
+            .iter()
+            .flat_map(|p| self.decisions[p].parents.iter())
+            .collect();
+        while let Some(id) = ancestors.pop() {
+            if parents.contains(id) {
+                return false;
+            }
+            if seen.insert(id) {
+                let Some(decision) = self.decisions.get(id) else {
+                    return false;
+                };
+                ancestors.extend(decision.parents.iter());
+            }
+        }
+        true
+    }
     /// Parents must already be admitted. Replay in causal order, not wall time.
     pub fn record(
         &mut self,
@@ -117,13 +186,12 @@ impl Review {
         if d.approver.is_empty()
             || d.signer.is_empty()
             || d.proposal != self.proposal.digest()?
-            || d.parents.iter().any(|p| !self.decisions.contains_key(p))
+            || !self.valid_parents(&d.parents)
             || !verify(&d)
         {
             return Err("unverified, mismatched or causally incomplete review decision".into());
         }
-        let key = Hash::of(&eidetic::pack::to_canonical(&("mere.decision/v1", &d)).map_err(err)?)
-            .to_hex();
+        let key = d.digest()?;
         self.decisions.insert(key.clone(), d);
         Ok(key)
     }
@@ -144,36 +212,44 @@ impl Review {
     }
     /// The owner gate rechecks the grant, proposer proof and expected revision
     /// atomically with committing, deduplicating by proposal digest even across
-    /// a lost acknowledgement. An existing applied receipt survives reconciliation.
+    /// a lost acknowledgement. Recover an existing application before checking
+    /// the current vote: a later conflict must not conceal an already committed
+    /// change, and a recovered receipt must not trigger a second write.
     pub fn admit(&mut self, gate: &mut impl MutationGate) -> Result<Hash, String> {
-        if self.outcome() != Outcome::Accepted {
-            return Err("review is not resolved to acceptance".into());
-        }
         if let Some(a) = self.receipts.values().next() {
             return Ok(a.operation);
         }
-        let decision = self.heads().pop_first().ok_or("missing decision")?;
         let proposal = self.proposal.digest()?;
-        let operation = gate.commit_once(proposal, &self.proposal, &self.decisions[&decision])?;
-        self.observe(
-            Applied {
-                proposal,
-                decision,
-                operation,
-            },
-            |_| true,
-        )?;
+        if let Some(applied) = gate.applied(proposal, &self.proposal)? {
+            let operation = applied.operation;
+            self.observe(applied, |_| true)?;
+            return Ok(operation);
+        }
+        if self.outcome() != Outcome::Accepted {
+            return Err("review is not resolved to acceptance".into());
+        }
+        let decision = self.heads().pop_first().ok_or("missing decision")?;
+        let applied = gate.commit_once(proposal, &self.proposal, &self.decisions[&decision])?;
+        let operation = applied.operation;
+        self.observe(applied, |_| true)?;
         Ok(operation)
     }
 }
 
 pub trait MutationGate {
+    /// Look up the exact verified durable receipt without attempting a write.
+    /// This is owner recovery, not a claim from the proposer or a replica.
+    fn applied(&mut self, key: Hash, proposal: &Proposal) -> Result<Option<Applied>, String>;
+
+    /// Commit and record the resulting receipt atomically, including the
+    /// exact decision used. A repeated request must return that receipt,
+    /// not certify that a different decision admitted the earlier change.
     fn commit_once(
         &mut self,
         key: Hash,
         proposal: &Proposal,
         decision: &Decision,
-    ) -> Result<Hash, String>;
+    ) -> Result<Applied, String>;
 }
 
 /// Merge authenticated personal journal disclosures, preserving the original

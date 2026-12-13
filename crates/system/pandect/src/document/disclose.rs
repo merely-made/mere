@@ -122,43 +122,49 @@ impl Historical {
         )
         .await
         .map_err(err)?;
-        let closure = verify_bundle_closure(
-            outgoing,
-            &mut NoFetcher,
-            None,
-            root,
-            BundleLimits::default(),
-            &|m| {
-                if m.custody_scope()? == Some(CustodyScope::Public)
-                    && m.privacy == PrivacyClass::PublicPortable
-                {
-                    Ok(())
-                } else {
-                    Err(eidetic::Error::new("expected a public outgoing member"))
-                }
-            },
-        )
-        .await
-        .map_err(err)?;
-        let mut bodies = BTreeMap::new();
-        for m in closure.members {
-            bodies.insert(
-                m.manifest.id.store_key(),
-                Part {
-                    schema: m.manifest.schema,
-                    bytes: m.bytes,
-                },
-            );
-        }
-        let verified = profile::open(
-            bodies
-                .get(&root.store_key())
-                .ok_or("missing outgoing root")?,
-            &bodies,
-        )?;
+        let verified = verify_public(outgoing, root, BundleLimits::default(), &|_| Ok(())).await?;
         if verified != selected {
             return Err("outgoing checkpoint differs from selection".into());
         }
         Ok(root)
     }
+}
+
+/// Open an exported bundle from a fresh store. No producer, decryption key,
+/// private locator or network fallback is required. Recipient policy applies
+/// to every member, including nested dependencies, before returning a capture.
+/// This authenticates the contents against the supplied root, not its issuer.
+pub async fn verify_public(
+    outgoing: &mut dyn Store,
+    root: ManifestId,
+    limits: BundleLimits,
+    authorize: &dyn Fn(&eidetic::BlobManifest) -> eidetic::Result<()>,
+) -> Result<Capture, String> {
+    let closure = verify_bundle_closure(outgoing, &mut NoFetcher, None, root, limits, &|m| {
+        if m.custody_scope()? == Some(CustodyScope::Public)
+            && m.privacy == PrivacyClass::PublicPortable
+        {
+            authorize(m)
+        } else {
+            Err(eidetic::Error::new("expected a public outgoing member"))
+        }
+    })
+    .await
+    .map_err(err)?;
+    let mut bodies = BTreeMap::new();
+    for m in closure.members {
+        bodies.insert(
+            m.manifest.id.store_key(),
+            Part {
+                schema: m.manifest.schema,
+                bytes: m.bytes,
+            },
+        );
+    }
+    profile::open(
+        bodies
+            .get(&root.store_key())
+            .ok_or("missing outgoing root")?,
+        &bodies,
+    )
 }

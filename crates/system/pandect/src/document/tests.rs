@@ -4,7 +4,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use super::owner::*;
+use super::{owner::*, *};
+use eidetic::{MemoryBackend, PrivacyClass, custody::CustodyScope};
+use mere::checkpoint::{Scope, Syntax};
+use std::sync::Arc;
 
 #[test]
 fn export_authority_is_distinct_from_open_and_public_bytes_are_independent() {
@@ -37,29 +40,47 @@ fn export_authority_is_distinct_from_open_and_public_bytes_are_independent() {
         let historical = service.historical(retained.root).await.unwrap();
         assert!(historical.rdf(Syntax::TriG, &Allow(false)).is_err());
         assert_eq!(historical.native(&Allow(true)).unwrap(), c.working);
-        let mut public = MemoryBackend::default();
+        let dir = tempfile::tempdir().unwrap();
+        let store = muniment::DirectoryBackend::open(dir.path()).unwrap();
         assert!(
             historical
-                .disclose(&mut public, BTreeMap::new(), &Allow(false))
+                .disclose(&mut &store, BTreeMap::new(), &Allow(false))
                 .await
                 .is_err()
         );
         let id = historical
-            .disclose(&mut public, BTreeMap::new(), &Allow(true))
+            .disclose(&mut &store, BTreeMap::new(), &Allow(true))
             .await
             .unwrap();
         assert_ne!(id, retained.root);
-        let mut reader = owner(&mut public);
-        reader.scope = CustodyScope::Public;
-        reader.privacy = PrivacyClass::PublicPortable;
-        assert_eq!(reader.open(id).await.unwrap(), c);
         assert_eq!(service.open(retained.root).await.unwrap(), c);
+        drop(store);
+        drop(db);
+        let receiver = muniment::DirectoryBackend::open(dir.path()).unwrap();
+        let limits = eidetic::bundle::BundleLimits::default;
+        let opened = disclose::verify_public(&mut &receiver, id, limits(), &|_| Ok(()))
+            .await
+            .unwrap();
+        assert_eq!(opened, c);
+        let deny_leaf = |m: &eidetic::BlobManifest| {
+            if m.id == id {
+                Ok(())
+            } else {
+                Err(eidetic::Error::new("recipient refuses leaf"))
+            }
+        };
+        assert!(
+            disclose::verify_public(&mut &receiver, id, limits(), &deny_leaf)
+                .await
+                .is_err()
+        );
+        assert!(
+            disclose::verify_public(&mut &receiver, retained.root, limits(), &|_| Ok(()))
+                .await
+                .is_err()
+        );
     })
 }
-use super::*;
-use eidetic::{MemoryBackend, PrivacyClass, custody::CustodyScope};
-use mere::checkpoint::{Scope, Syntax};
-use std::sync::Arc;
 
 fn sample() -> Capture {
     let native = profile::schema("text/markdown");
