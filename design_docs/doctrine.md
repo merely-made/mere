@@ -262,3 +262,17 @@ Links: draws on stack.2 · summary A surface projects a node set under scope, ri
 authorities from the stack on 2026-10-26 and left their home unruled; Mark
 ruled on 2026-10-28 that the rules live here and the inventory stays in a
 document.*
+
+### Surfaces 5. A document checkpoint reopens the source and its context together
+
+Every editable document in a tile can be checkpointed. Save does this by
+default; automatic triggers are configurable per domain. A manual checkpoint
+can retain a dirty draft and its exact saved base without writing the file.
+Keep the document's own information and immediate relationships at the same
+revision, including passage targets and enough to identify their neighbors.
+Attention stays local. The native document remains usable outside its mere.
+Knot is an application; the .knot format is retired outright.
+
+Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, stack.3 · summary Reopen native document and immediate context together, including a dirty draft's saved base.
+
+*Added 2026-12-12, outcome new. Mark: “Yeah, 1A, 2C, 3A, retire .knot outright.”*

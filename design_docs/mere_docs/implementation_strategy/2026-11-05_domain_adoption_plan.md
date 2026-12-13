@@ -266,6 +266,13 @@ session, view and archive vocabulary is a separate cutover requirement.
 
 ### M5. Blobs fetched on demand
 
+**Document consumer (2026-12-12):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md)
+P3 applies C8. At origin, durably stage and protect the complete required
+bundle before admitting the attributed reference operation. A replica may
+receive the operation first. Prove that it reports recorded but unavailable,
+then verifies the entire required set before promising offline reopen. A
+source write or an observed file revision alone does not imply retention.
+
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
 The explicit route exposes `djinn.mere/v1/media`. A recording application

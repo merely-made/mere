@@ -4,6 +4,8 @@
 
 **Status:**
 
+- 2026-12-12: [document checkpoints](mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md) owns durable capture and reopening across processes. This brief still governs working source and save conflicts.
+
 - Rowan 0.17 is the working direction for retained authored documents.
 - Isocosm has a private, optional `pack-author` CLI on the
   [merely-made/taplo](https://github.com/merely-made/taplo) fork (Rowan 0.17,
@@ -198,7 +200,7 @@ Isocosm resolves on cargo 1.97.1. Details are in the
 
 ## Open decisions
 
-- Durable document identity and history across processes.
+- Supply the named working revision and loaded or last saved baseline to [document checkpoints](mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md) P1, including when disk has changed.
 - Product-wide policy for unknown content and canonical domain encoding.
 - Which history strategy to keep, and the byte budget's value, once both
   strategies are measured.
