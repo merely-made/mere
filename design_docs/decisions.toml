@@ -1170,6 +1170,14 @@ draws_on = ["document-checkpoints D19"]
 amends = ["document-checkpoints D14"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D33"]
+title = "Isolate each kept version"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Rotate a separate reader group for each shared version without joining the ordinary Place history."
+amends = ["document-checkpoints D32"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"

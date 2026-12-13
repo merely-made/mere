@@ -51,6 +51,12 @@ fn export_authority_is_distinct_from_open_and_public_bytes_are_independent() {
             .unwrap();
         assert_ne!(id, retained.root);
         assert_eq!(service.open(retained.root).await.unwrap(), c);
+        assert!(historical.group_copy(&Allow(false)).is_err());
+        let (digest, mut copy) = historical.group_copy(&Allow(true)).unwrap();
+        assert_eq!(disclose::open_group_copy(&copy, digest).unwrap(), c);
+        assert!(disclose::open_group_copy(&copy, Hash::of(b"another version")).is_err());
+        copy[0] ^= 1;
+        assert!(disclose::open_group_copy(&copy, digest).is_err());
         let new_doc = Uuid::new_v4();
         let reduced = historical.portable_document(new_doc, &Allow(true)).unwrap();
         assert_ne!(reduced.binding.document, c.binding.document);

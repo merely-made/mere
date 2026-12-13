@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** In progress. D1–D32 ruled; qualification open.
+**Status (2026-12-13):** In progress. D1–D33 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -227,6 +227,10 @@ Mark, 2026-12-13, locked personal custody:
 - **D32. Person and version history grant.** Mark, 2026-12-13: “Use Moot authority scoped to the person and version, with a separately sealed copy. Retain old keys until surviving copies verify.” Outcome: refines D14.
 
   Links: area Surfaces · amends document-checkpoints D14 · draws on document-checkpoints D19 · plans document-checkpoints P3 · summary Authorize historical reads with an exact Moot grant and verify surviving copies before key retirement.
+
+- **D33. Isolate each kept version.** Mark, 2026-12-13: “Use one isolated group-key scope per version. Only its authorized readers join it, and it reuses Place’s rotation machinery.” Outcome: refines D32.
+
+  Links: area Surfaces · amends document-checkpoints D32 · plans document-checkpoints P3 · summary Rotate a separate reader group for each shared version without joining the ordinary Place history.
 
 ## What the writer sees
 
@@ -631,6 +635,14 @@ offline peer, duplicate release, concurrent manual keep, shared dirty base and
 a late automatic completion. Require convergence on the same surviving claims
 and successful reopen of each before declaring thinning safe.
 
+**History grants (D32–D33).** Check current Read membership and the exact
+Moot, person, version and capture digest. A prefix, a different version
+or an earlier vote is not sufficient authority. Seal the disclosed copy
+under that version's own reader group. Never attach those keys to an
+ordinary Place welcome. Rotate after a withdrawal, verify every surviving
+authorized copy, and respect pending and independent holds before retiring
+keys. Withdrawal cannot recall already disclosed plaintext.
+
 **Historical access (D14).** Seal new shared content for the current group
 epoch. Check current authorization and the history grant at each open and
 transfer. Do not give a new member blanket access through an old epoch key.
@@ -742,7 +754,7 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D32 stand. A signature alone cannot establish the current file base.
+D1–D33 stand. A signature alone cannot establish the current file base.
 The ordinary Stickleback session welcome distributes earlier epoch keys,
 so it cannot admit a new document reader as-is. A broad grant prefix is
 not an exact historical grant.

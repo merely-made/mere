@@ -32,7 +32,48 @@ pub trait Disclosure {
     fn member(&self, role: &str, part: &Part) -> bool;
 }
 
+/// Reconstruct a self-contained document *after* a caller has authorized
+/// and decrypted a version-specific group envelope. The externally bound
+/// digest commits to every role, schema and byte. It is not an access grant.
+pub fn open_group_copy(bytes: &[u8], digest: Hash) -> Result<Capture, String> {
+    let limits = BundleLimits::default();
+    if bytes.len() as u64 > limits.max_bytes || Hash::of(bytes) != digest {
+        return Err("wrong or oversized document copy".into());
+    }
+    let (version, parts): (String, BTreeMap<String, Part>) =
+        eidetic::pack::from_canonical(bytes).map_err(err)?;
+    if version != "mere.group-document/v1" || parts.len() > limits.max_members {
+        return Err("unsupported document copy or member limit exceeded".into());
+    }
+    profile::restore_members(parts, BTreeMap::new())
+}
+
 impl Historical {
+    /// Exact disclosure into a private group. The returned bytes are clear
+    /// input to the version sealer, never an offer or a public manifest.
+    pub fn group_copy(&self, policy: &impl Disclosure) -> Result<(Hash, Vec<u8>), String> {
+        let c = self.capture();
+        if !c.dependencies.is_empty()
+            || !policy.header(&c.binding, c.context.scope())
+            || c.context.quads().iter().any(|q| !policy.statement(q))
+            || c.owned_facets
+                .keys()
+                .any(|name| !policy.redaction().allows_facet(name))
+        {
+            return Err("document is not authorized and self-contained".into());
+        }
+        let parts = c.members()?;
+        if !parts.iter().all(|(role, part)| policy.member(role, part)) {
+            return Err("required private member".into());
+        }
+        let bytes = eidetic::pack::to_canonical(&("mere.group-document/v1", parts)).map_err(err)?;
+        let digest = Hash::of(&bytes);
+        if &open_group_copy(&bytes, digest)? != c {
+            return Err("copy differs from reviewed selection".into());
+        }
+        Ok((digest, bytes))
+    }
+
     /// Derive a new, explicitly reduced selection, never a replacement for
     /// the original root. No historical links survive an identity change.
     /// A caller must review the native text and each requested facet; this
