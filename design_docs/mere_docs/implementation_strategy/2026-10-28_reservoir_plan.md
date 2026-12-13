@@ -57,7 +57,9 @@ records separately authorized relationship changes. Under D10–D11
 the resident resumes durable capture requests after restart without the
 original tile. Keep staging holds through verified admission. Fold releases
 against individual retention events, never the replay interval or a whole
-archive. An automatic release cannot discard a surviving manual claim. An archived neighbor
+archive. An automatic release cannot discard a surviving manual claim. D14 also
+protects the epochs needed by surviving claims. Require verified replacement
+copies or retain their keys. A shared archive is not a grant to prior history. An archived neighbor
 does not become writable just because it is visible.
 Save a session as a codicil, open a codicil as a session, fork on edit, compose; the resident contract is qualified by route and real-process fixtures. Consumer UI must expose these actions, and installed or product acceptance is separate. The expanded personal-sync reopen test hung for over two minutes in the V3 lane and its cause is unresolved, so the expanded Graphshell gate is not complete.
 - Done when: a session saved as a codicil reopens byte-for-byte as a new session; browsing a codicil is read-only; editing a thawed codicil produces a fork; composing two codicils records both in the lineage; a consumer UI exposes the actions.

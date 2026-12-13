@@ -9,12 +9,12 @@ Written 2026-12-12 against Mere 670848dd5 and the sibling sources named below.
 ## mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md
 
 - disposition: current
-- status line: "Plan. D1–D12 ruled; implementation and qualification open." - accurate: yes
+- status line: "Plan. D1–D16 ruled; implementation and qualification open." - accurate: yes
 - claims checked: 8 - holds: 8, stale: 0, unverifiable: 0
 
 ### Notes
 
-2026-12-13: D5–D12 extend the plan. The eight checks below describe the
+2026-12-13: D5–D16 extend the plan. The eight checks below describe the
 existing implementation, not v2 or the new capture and release policies. Rechecked the identity dependency in
 Eidetic retention.rs:51-59 and the distinction between identifying and
 reconstructing a graph revision in Pandect graph_session_pin.rs:206-228.
@@ -27,6 +27,10 @@ reconstructing a graph revision in Pandect graph_session_pin.rs:206-228.
 6. Knot fb233fe file observation distinct from vault write and retention: knot-sync sync.rs:116-169,840-863.
 7. Knot has an independent format writer: knot-document writer.rs:464,546-581.
 8. Turnstone 71a82677 local suffix test omits Markdown: knot_authoring/is_knot_address.rs:4-9.
+
+The D16 feasibility finding covers the two dataset serializers in
+crates/graph/engine/src/formats/serialize.rs and the independent comparison
+described in Findings. Full checkpoint round trips remain open.
 
 ### Stale claims
 

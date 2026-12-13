@@ -1,6 +1,15 @@
 # Linked-data standards: the engine's stance per standard
 
 **Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day.
+**Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
+uses canonical CBOR internally for an attributed RDF dataset. This does not
+adopt CBOR-LD or replace RDF canonicalization for proofs. Preserve RDF 1.2
+terms and named graphs under the [dataset comparison rule](https://www.w3.org/TR/rdf12-concepts/).
+Use [TriG](https://www.w3.org/TR/rdf12-trig/) or [N-Quads](https://www.w3.org/TR/rdf12-n-quads/)
+where the selected writer and reader preserve the dataset. A graph-only
+syntax is not a full export of a scoped dataset. Verify the graph inventory
+separately where a quad stream cannot express empty graphs.
+
 The draft and its round are in `Code/testing/engine-split/standards_stance_draft.md`. Each row takes
 one of four stances:
 

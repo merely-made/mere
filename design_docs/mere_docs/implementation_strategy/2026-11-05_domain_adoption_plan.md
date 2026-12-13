@@ -288,6 +288,12 @@ releases and a concurrent manual keep in different arrival orders. The
 surviving root still fetches. Preserve the recorded selection even when the
 receiving device has different profile settings.
 
+D13–D14: replicate pending document review within the persona, separately
+from the document and its sharing scope. Recheck grants and revision when
+deciding. Verify that joining a group cannot reveal the personal queue or
+old history by default. Exercise a narrow history grant after rotation, loss
+of current access and recovery for an authorized offline device.
+
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
 The explicit route exposes `djinn.mere/v1/media`. A recording application

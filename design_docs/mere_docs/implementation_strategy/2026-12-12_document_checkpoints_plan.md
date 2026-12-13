@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** Plan. D1–D12 ruled; implementation and qualification open.
+**Status (2026-12-13):** Plan. D1–D16 ruled; implementation and qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -104,6 +104,39 @@ address identity, Save acknowledgement, retention and interpretation selection.
 
   Links: area Surfaces · amends document-checkpoints D7 · plans document-checkpoints P2 · summary Select evidence by domain profile with user overrides and explicit additions.
 
+Mark, 2026-12-13, fourth round: “i'll take the recommendations so long as
+we can faithfully export rdf and manage graph semantics with 4a.” D16's
+fidelity requirement is a condition of acceptance, not a claim of delivery.
+
+- **D13. Personal replicated review queue (1A).** Hold proposals for review
+  across the person's paired devices before submission to the mutation gate.
+  Recheck the grant and revision at acceptance. A pending proposal is neither
+  a committed document change nor part of its kept context. Outcome: applies
+  Surfaces 5 and domain adoption D2.
+
+  Links: area Surfaces · draws on document-checkpoints D8 · plans document-checkpoints P1 · summary Review held petitions on paired devices and revalidate them at admission.
+
+- **D14. Preserve authorized historical access (2A).** Use the current epoch
+  for new shared content. Preserve required prior keys or reseal and verify
+  surviving copies before retiring them. New members require explicit grants
+  for prior history. Outcome: applies Surfaces 5 and D6.
+
+  Links: area Surfaces · draws on document-checkpoints D5, document-checkpoints D6, document-checkpoints D11 · plans document-checkpoints P3 · summary Maintain authorized history through rotation without rewriting document identity.
+
+- **D15. Native source carries intent (3A).** Use supported Djot and Markdown
+  constructs for intentional includes, computations and guest blocks. The
+  mere supplies permissions, configuration and retained results. Content
+  alone never grants execution. Outcome: refines D4 under Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D4 · draws on document-checkpoints D12 · plans document-checkpoints P5 · summary Author intent in native markup and keep authority and recorded results separate.
+
+- **D16. Canonical CBOR for an attributed RDF dataset (4A, conditional on fidelity).** RDF remains the semantic model. Use canonical CBOR internally
+  only with faithful RDF dataset export, fresh reimport and equivalent graph
+  behavior. Preserve attribution and graph boundaries, not just readable
+  triples. Outcome: refines Surfaces 5 and D3.
+
+  Links: area Surfaces · amends document-checkpoints D3 · draws on document-checkpoints D7, engine-split D190, engine-split D209, engine-split D275 · plans document-checkpoints P2 · summary Store attributed RDF as canonical CBOR subject to dataset and graph behavior round trips.
+
 ## What the writer sees
 
 | Action | Result |
@@ -111,11 +144,12 @@ address identity, Save acknowledgement, retention and interpretation selection.
 | Open / edit | Reading does not enroll a file. First accepted edit establishes identity. The editor owns undo, selection and recovery. |
 | Save | With on-save enabled, show **Saved, keeping version** once the file and capture inputs are durable. Show **Version kept** only after verification and admission of that exact revision. |
 | Save As | Create a distinct document linked to the source revision. Leave the original and its history intact. |
-| Keep version | Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
+| Keep version | Establish identity if unbound, even before an edit. Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
 | Release version | Remove this retention claim, not the live file. Manual versions never age out automatically. |
 | Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
 | Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
+| Export RDF | Disclose the selected dataset and its RDF statement metadata under D16. State the scope and any unsupported features. |
 | Export file / Export with context | Write the selected native revision alone, or assemble the chosen disclosed contents. Neither action publishes or grants access to the live document. |
 
 A **kept version** is a document checkpoint. A **recorded revision** may
@@ -170,9 +204,12 @@ request is idempotent; a deliberate second checkpoint can record a second event.
 
 ### P1. Capture the right revision (document owners and Graphshell)
 
-**Identity (D9).** Resolve existing identity before minting one. Two tiles
-editing the same binding use the same document ID. A refused first edit leaves
-no binding. Defer local path association for a scratch document until it has a
+**Identity (D9, including explicit Keep before first edit).** Opening alone
+never enrolls a file. An accepted Keep version is also sufficient to
+establish identity without editing or saving. Reuse it on the first edit.
+Test a refused Keep without creating a binding. Resolve existing identity
+before minting one. Two tiles editing the same binding use the same document
+ID. A refused first edit creates no binding. Defer local path association for a scratch document until it has a
 file. Save As records the parent ID and revision or working generation on the
 new lineage only after success. Identical content, a path hint or a second
 showing cannot prove lineage. A plain export does not enroll the destination.
@@ -233,6 +270,27 @@ restart after each persistence boundary. Advance the graph, edit the file
 again and close the tile immediately after Save returns. Recover the accepted
 version exactly once even if a later job completes first.
 
+#### D13. Review before submission
+
+The personal review queue follows [domain adoption D2](2026-11-05_domain_adoption_plan.md).
+Keep the proposal ID, authenticated proposer evidence, document identity,
+expected revision, requested change, claimed grant and disposition under
+personal custody. A queued receipt is not an applied edit. Preserve the
+direct trusted path and the existing gate for already authorized actions.
+
+At acceptance recheck current authority, grant, scope, target and revision.
+Keep original petitioner, authorizing principal and signing device distinct.
+An owner's signature cannot stand in for an unverified petitioner. Require
+verifiable authority before attributing a replicated assertion to another
+principal. Link the durable result to the proposal; never export private
+queue entries as document context.
+
+**Done when:** submit on one device, restart and decide on another. Exercise
+revocation, stale source, duplicate delivery, concurrent offline decisions
+and interrupted acknowledgement. A proposal applies at most once, conflicts
+are visible and retry cannot manufacture a second change. Test that queued
+content is absent from RDF, checkpoint and ordinary file exports.
+
 ### P2. Select one historical context (Mere and the domain owner)
 
 Pin the graph by domain, session, cursor and digest where Pandect supplies
@@ -249,8 +307,7 @@ Preserve necessary typed producer data that the graph cannot express. Treat
 unknown records as inert. Follow [the standards stance](../technical_architecture/2026-11-12_standards_stance.md)
 and [engine-split D190](2026-11-07_engine_split_plan.md): bare quad text loses
 metadata; RDFC-1.0 cannot encode triple terms and the sorted Resource digest
-refuses blank nodes. Require a versioned, deterministic, lossless encoding
-before fixing the profile. Keep attention (focus, selection, scroll, camera)
+refuses blank nodes. Neither alone encodes this profile. Apply D16 below. Keep attention (focus, selection, scroll, camera)
 local. A saved arrangement is a separate deliberate selection.
 
 **Selection (D12).** Each producer declares stable output kinds, schemas
@@ -288,6 +345,74 @@ the graph: the old tile and inspector agree without a live lookup. Change the ex
 version, remove it and reopen on a second device. The recorded result stays
 identical, an unselected local inference stays out, and an independently
 asserted fact with the same value retains its own attribution.
+
+#### D16. Reversible context, not another graph model
+
+The **selected RDF dataset** is the unit of fidelity. Apply D3 selection and
+P4 disclosure first. Preserve the resulting dataset, not the entire originating
+mere. Keep exact native source separately: graph equality does not require
+the original prefixes, whitespace or blank node labels.
+
+Proposed logical fields for the versioned context member, not a frozen wire
+layout. Use the family [CBOR codec, D209](2026-11-07_engine_split_plan.md).
+Decode to the same RDF terms and statement model the engine uses for live
+reads. Do not serialize process-local dictionary IDs or index layouts.
+
+| Field | Required semantics |
+| --- | --- |
+| Profile and revision | Context profile, selection scope, revision witness and applicable vocabulary or shapes references. |
+| Terms | IRIs, blank nodes, literals preserving lexical form, datatype, language and direction where present, and recursively structured RDF 1.2 triple terms. A mentioned triple is not asserted by being mentioned. |
+| Graphs | Explicit default graph and named graph inventory, including selected empty named graphs. Share one blank-node identity map across the entire dataset, including graph names and nested terms. Scope it afresh on each independent import. |
+| Quads | Subject, predicate, object and graph references. Retain set semantics per graph; never flatten graph boundaries. |
+| Assertions | Separate stable statement identities, asserters, graph scope, provenance and status for each contribution. Preserve parallel assertions of one quad. Explicit history can carry withdrawals without reasserting their base triples. |
+| Other members | Bind typed evidence and non-RDF producer records by reference. A recorded interpretation does not become an assertion. Apply declared vocabulary mappings only. |
+
+Require deterministic term assignment for a fixed captured identity map,
+ordering, encoding vectors and bounded decoding. Reject dangling references,
+invalid term positions and conflicting statement IDs. Canonical CBOR makes
+a given representation reproducible. It does not canonicalize an RDF graph
+under arbitrary blank-node relabeling. Keep the content hash, journal witness,
+Resource digest and any RDF proof distinct. Never substitute a CBOR hash
+for a signature's prescribed canonicalization.
+
+**Export and reimport contract.** Use the [engine's dataset formats](../../../crates/graph/engine/src/formats/serialize.rs)
+and [statement metadata](../../../crates/graph/engine/src/statement_metadata.rs).
+Emit standard TriG or N-Quads at the required RDF version, including the
+RDF 1.2 reifiers and provenance needed to distinguish contributions. Keep
+the vocabulary alignment graph identifiable and compare it separately from
+instance data. A plain RDF consumer must recover the disclosed RDF without
+a CBOR reader. A Mere-aware importer must also recover the declared statement
+semantics. Check RDF equality before any host skolemization or normalization;
+if internal IDs change, retain a reversible mapping.
+
+Require at least one lossless standard RDF export and fresh reimport route
+for every supported context. Refusing every route fails D16. Choose a
+capable writer **and** reader. N-Quads alone cannot express an
+empty named graph; a TriG graph block can, but quad-only readers may discard
+it. Track graph declarations through the round trip, including an explicit
+TriG block and declaration-aware import when the graph has no rows. Where an offered route
+cannot preserve the selection, name the missing capability and refuse that
+faithfulness claim. A reduced export requires explicit selection. Never
+flatten to a single graph, stringify triple terms, invent assertions or
+silently lose metadata. A complete retained document including non-RDF
+members still travels as a disclosed bundle, not as a bare RDF file.
+
+**Done when:** compare the pinned selection, decoded CBOR, independently
+parsed RDF and a fresh Mere import after stopping the source services.
+
+1. Require [dataset isomorphism](https://www.w3.org/TR/rdf12-concepts/)
+   (§4.1) with one blank-node mapping across graphs and nested terms. Exercise
+   default, named, blank-named and empty graphs; lexical variants, language,
+   direction, nested triple terms and parallel statements. Test both formats
+   on their common domain and refusal on unsupported combinations.
+2. Compare scoped SPARQL bindings, including joins across graphs, and SHACL
+   findings by focus, path and source constraint under the same pinned inputs.
+   Verify statement IDs, asserters and provenance independently of quad counts.
+   In an authorized fresh copy withdraw one of two actors' assertions and
+   confirm the other survives. The historical view must remain unchanged.
+3. Reject controls that flatten a graph, split a shared blank node, drop an
+   asserter, change a literal, promote a derived result or resurrect a
+   withdrawn triple. Verify both current-only and explicit-history profiles.
 
 ### P3. Retain, publish and reopen (Eidetic and the resident)
 
@@ -333,6 +458,20 @@ offline peer, duplicate release, concurrent manual keep, shared dirty base and
 a late automatic completion. Require convergence on the same surviving claims
 and successful reopen of each before declaring thinning safe.
 
+**Historical access (D14).** Seal new shared content for the current group
+epoch. Check current authorization and the history grant at each open and
+transfer. Do not give a new member blanket access through an old epoch key.
+Deliver only explicitly granted historical material under an appropriate
+scope. Removal stops future access through the service and future keys; it
+cannot recall old keys or plaintext already delivered.
+
+Before retiring a key, account for surviving versions, pending work, other
+roots and offline recovery obligations. Preserve required keys or reseal
+each affected copy, verify it and switch the physical binding durably before
+releasing the old one. D5 logical identities stay fixed through rotation.
+Test restart at each transition, a missing epoch, a removed member and a
+new member granted one old version but denied another from the same epoch.
+
 **Restore (D8).** Ask the owner for a diff against the current source, working
 base and live facets. Group by write authority, not graph distance:
 
@@ -359,6 +498,10 @@ Verify conflict handling, one recoverable source-plus-facets result after
 interruption, and unchanged relationships until a separate accepted choice.
 
 ### P4. Disclose a selection (Eidetic, Turnstone and publishers)
+
+Apply D16 to every RDF disclosure. Compare with the **authorized selection**,
+not the full private graph. Rebuild disclosed reifiers and check that excluded
+facts cannot leak via provenance, nested terms or a graph name.
 
 Derive a separate export from the retained revision. Show what is included,
 omitted and external. Never automatically send a dirty baseline, private paths,
@@ -389,6 +532,14 @@ sidecar to make plain export work. Preserve guarded includes,
 evaluation, editable guest blocks and semantic link readings through native
 constructs and opt-in interpretations. A checkpoint never executes content.
 
+D15 keeps the declaration in ordinary source, not solely in an external
+binding. Each native parser must recover the intended kind, target or language,
+authored fallback and source span. Require an explicit authoring convention
+distinguishable from an ordinary code example. Keep the request inert without
+host authorization. Test a native file copied outside the mere: another editor
+can read it, and an independent capable host can recognize the intent without
+inheriting any permissions, credentials, results or private paths.
+
 **Done when:** both native formats open, edit, save, checkpoint, export and
 reopen in real tiles. Refuse old inputs explicitly without rewriting them.
 A Markdown file with frontmatter stays Markdown. Replace the old effect fixture
@@ -407,23 +558,26 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D12 stand. The following remain open, not additional defaults:
-
-- Review: where does a held petition survive, and what evidence supports
-  petitioner attribution separately from the authorizing writer?
-- Custody: which historical epochs must remain readable across membership
-  changes, and when should retained copies be resealed?
-- Native authoring: which native block conventions or external bindings
-  express guarded effects? Historical evidence never executes them.
-- Encoding: define versioned manifest framing and schema references and a
-  lossless attributed context encoding, including blank nodes and triple terms.
-- File binding edge cases: explicit Keep before a first edit, relocation and
-  replacement at an existing path. D9 already distinguishes Save As.
-- Operational settings: optional trigger defaults, thinning bands and quota
-  handling, release authority and concrete producer profile contents. D10
-  fixes the durability boundary regardless of scheduling.
+D1–D16 stand. Remaining details are implementation and policy choices:
+queue conflict resolution and proof transport, grant representation and
+epoch retirement schedules, exact Djot and Markdown spellings, v2 manifest
+framing and schema references, D16 CBOR field assignments and conformance
+vectors, file relocation and replacement, trigger and thinning presets,
+quota behavior, release authority and concrete interpretation profiles.
+The RDF fidelity requirement cannot be relaxed by a codec choice.
 
 ## Findings
+
+2026-12-13: Mere's serializers already project TriG and N-Quads, with
+separate explicit-history paths. The ordinary contribution importer can
+skolemize blank nodes and removes the alignment graph. A quad iterator
+alone cannot retain an empty named graph. An independent in-memory CBOR
+probe with PyOxigraph 0.5.14 preserved ten quads and two asserters through
+both syntaxes; flattening or dropping an asserter failed comparison. This
+checks feasibility, not the proposed Mere codec or the full D16 gate.
+The probe's default TriG store load and dump both lost an empty named graph;
+restoring the explicit graph inventory preserved it. A successful parse
+alone is insufficient.
 
 Verified 2026-12-12 by source inspection:
 
@@ -444,6 +598,9 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: D13–D16 and explicit Keep before editing recorded. Faithful RDF
+  export and graph behavior are required for D16; qualification remains open.
 
 - 2026-12-13: D9–D12 recorded and receiving plans aligned. The Save recovery,
   thinning and evidence-selection checks are requirements, not test results.

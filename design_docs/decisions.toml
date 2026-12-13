@@ -1001,6 +1001,40 @@ summary = "Select evidence by domain profile with user overrides and explicit ad
 amends = ["document-checkpoints D7"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D13"]
+title = "Personal replicated review queue (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Review held petitions on paired devices and revalidate them at admission."
+draws_on = ["document-checkpoints D8"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D14"]
+title = "Preserve authorized historical access (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Maintain authorized history through rotation without rewriting document identity."
+draws_on = ["document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D15"]
+title = "Native source carries intent (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Author intent in native markup and keep authority and recorded results separate."
+draws_on = ["document-checkpoints D12"]
+amends = ["document-checkpoints D4"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D16"]
+title = "Canonical CBOR for an attributed RDF dataset (4A, conditional on fidelity)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Store attributed RDF as canonical CBOR subject to dataset and graph behavior round trips."
+draws_on = ["document-checkpoints D7", "engine-split D190", "engine-split D209", "engine-split D275"]
+amends = ["document-checkpoints D3"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
@@ -3707,5 +3741,5 @@ draws_on = ["stack.2"]
 title = "A document checkpoint reopens the source and its context together"
 source = "design_docs/doctrine.md"
 area = "Surfaces"
-summary = "Keep reconstructible documents and historical context; restore owned facets with source and reconcile links separately."
-draws_on = ["document-checkpoints D1", "document-checkpoints D2", "document-checkpoints D3", "document-checkpoints D4", "document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D7", "document-checkpoints D8", "document-checkpoints D9", "document-checkpoints D10", "document-checkpoints D11", "document-checkpoints D12", "stack.3"]
+summary = "Reopen native documents with historical context and preserve RDF meaning through storage and exchange."
+draws_on = ["document-checkpoints D1", "document-checkpoints D2", "document-checkpoints D3", "document-checkpoints D4", "document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D7", "document-checkpoints D8", "document-checkpoints D9", "document-checkpoints D10", "document-checkpoints D11", "document-checkpoints D12", "document-checkpoints D13", "document-checkpoints D14", "document-checkpoints D15", "document-checkpoints D16", "stack.3"]

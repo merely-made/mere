@@ -8,7 +8,7 @@
 - 2026-12-13: under that plan's D6 and D8, a reference cannot replace a
   retained base. Compare live disk, saved base and working source before
   restoring a kept version. Guard the associated owned-facet revision too.
-- D9–D10: keep opening observational. Bind identity on first accepted edit;
+- D9–D10: keep opening observational. Bind identity on first accepted edit or explicit Keep;
   Save As creates a descendant. Guarded file replacement and durable capture
   inputs precede normal on-save acknowledgement. A newer working generation
   remains dirty even as the older one finishes retention in the background.

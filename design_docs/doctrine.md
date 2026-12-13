@@ -265,21 +265,21 @@ document.*
 
 ### Surfaces 5. A document checkpoint reopens the source and its context together
 
-Every editable document in a tile can be checkpointed. Opening a file is
-observational. First accepted edit establishes identity; Save As creates a
-descendant. Save keeps a version by default. Secure the write and exact
-capture inputs before acknowledging it; finish retention asynchronously.
-A kept version guarantees reconstruction. A reference alone does not.
-Keep the source, a dirty draft's saved base and immediate context together,
-including passage targets and enough to identify neighbors. Manual capture
-does not save. Manual versions stay until explicitly released. Domains can
-configure triggers and thin automatic history; releases replicate.
-Domain profiles with user overrides select recorded interpretations as
-evidence. Ordinary inference and attention stay local. Restore owned facets
-with source. Reconcile links separately and preserve other actors' changes.
-Keep native files usable outside the mere. Knot is the application; the
-.knot format is retired outright.
+Every editable document in a tile can be checkpointed. Open observes;
+first accepted edit or explicit Keep establishes identity. Save As creates
+a descendant. Save keeps a version by default: secure the write and capture
+inputs before acknowledging; finish retention asynchronously. Manual Keep
+does not save. Keep manual versions until explicit release. Domains configure
+triggers and thin automatic history; releases replicate.
+A kept version reconstructs source, a dirty draft's base and immediate
+context, including passages and neighbor identities. Profiles and user
+choices select evidence. Inference and attention stay local. Restore owned
+facets with source and reconcile links separately. Review held petitions
+across paired devices. Preserve authorized history through key rotation.
+RDF governs graph meaning. Canonical CBOR must preserve faithful RDF export,
+reimport and graph behavior. Native files carry guarded authoring intent;
+the host controls execution. Knot is the application; retire .knot outright.
 
-Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, document-checkpoints D5, document-checkpoints D6, document-checkpoints D7, document-checkpoints D8, document-checkpoints D9, document-checkpoints D10, document-checkpoints D11, document-checkpoints D12, stack.3 · summary Keep reconstructible documents and historical context; restore owned facets with source and reconcile links separately.
+Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, document-checkpoints D5, document-checkpoints D6, document-checkpoints D7, document-checkpoints D8, document-checkpoints D9, document-checkpoints D10, document-checkpoints D11, document-checkpoints D12, document-checkpoints D13, document-checkpoints D14, document-checkpoints D15, document-checkpoints D16, stack.3 · summary Reopen native documents with historical context and preserve RDF meaning through storage and exchange.
 
-*Refined 2026-12-13, document checkpoints D9–D12 (third round). Mark: “Yeah, 1A, 2A, 3A, 4A.”*
+*Refined 2026-12-13, document checkpoints D13–D16. Mark: “i'll take the recommendations so long as we can faithfully export rdf and manage graph semantics with 4a.”*
