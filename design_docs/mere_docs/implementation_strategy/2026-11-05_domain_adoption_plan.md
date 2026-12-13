@@ -4,7 +4,7 @@
 ruled, including reservoir custody of Knot's operation store. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
-M3 to M5 progress through 2026-11-30 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
+M3 to M5 progress through 2026-12-12 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
 today.
 
 **For:** moving each family application's own data into a mere of the
@@ -245,7 +245,8 @@ D2 makes this a requirement, not a nicety. It is listed in the reservoir plan
 as "Sync, branch and merge of meres across the identity's devices, which rides
 Stickleback personal sync and codicil lineage (tracked, not scheduled)". When this plan opened,
 personal sync served only `mere.graphshell/personal-graph/v1` and its expanded reopen
-test hung. The local personal-sync reopen regression now passes. The D1 and D2 real-machine receipts remain open.
+test hung. The local personal-sync reopen regression now passes. The isolated
+two-machine run below checks domain replication, not the D1 directory or D2 installed fleet.
 The resident's daemon and embedded owner can serve a registered graph from a
 fresh signed log on its usual `mere/<domain>` route. A product declares this storage in its domain registration with
 `with_causal_history()`. A device owner may also select the first cutover through
@@ -421,3 +422,23 @@ its data reaches a second device.
   through the app route, a second streamed take appeared in the other graph
   and opened by reference. Both devices reconstructed identical graph material.
   The two-machine fleet run and the full Cleromancy vocabulary cutover remain open.
+- 2026-12-12: M4/M5 crossed two machines, T-PC and Y-PC (Fedora 45), in
+  temporary profiles. Each resident had a fresh identity, a separate store
+  and a custodian serving Djinn's signing policy over a Unix socket. The
+  controller exchanged public pairing material, synchronized the two edit
+  attempts and compared the resolved heads. Group key distribution, signed
+  changes and recording bytes used the residents' own paired connections.
+  The reader had no copy of the 600,000-byte take, fetched and compared it,
+  evicted it, waited for physical collection and fetched it again. Two edits
+  of the same base left two heads on each host. Both accepted the same
+  explicit resolution. The first run missed the reader's key update and
+  timed out. After driving that update, both host directions passed.
+  Reproduce with Graphshell's `host/scripts/domain_fleet.py` and the ignored
+  `paired_domain_peer` test.
+- The separate loopback test exercises the optional vault lock, reopen and
+  roster withdrawal. An ungated domain lane failed the withdrawal control.
+  Domain reconciliation now checks the personal graph's roster on entry
+  and closes active sessions on removal; the removed peer's redial was
+  refused. A locked signing custodian refused the first edit without
+  appending it. These runs use a synthetic music validator. They do not
+  exercise Woodshed's product grammar or migrate existing applications.
