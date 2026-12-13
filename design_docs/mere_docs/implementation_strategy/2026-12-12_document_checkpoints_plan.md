@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** In progress. D1–D28 ruled; qualification open.
+**Status (2026-12-13):** In progress. D1–D32 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -211,6 +211,22 @@ Mark, 2026-12-13, locked personal custody:
 - **D28. Restore to draft.** Mark, 2026-12-13: “restore should be an undoable edit to the working draft and its facets. Save to disk separately.” Restore the retained working source and owned facets together. Preserve the live saved baseline; never replay a historical effect or change relationships through this command. Outcome: refines D8.
 
   Links: area Surfaces · amends document-checkpoints D8 · plans document-checkpoints P3 · summary Apply a reviewed version as one undoable draft edit and leave the file alone until Save.
+
+- **D29. Save the owned facet edit.** Mark, 2026-12-13: “Save publishes the owned facet edit through the document owner, independently of automatic history. If custody is locked, save the file and leave those facets dirty.” Outcome: refines D27 and D28.
+
+  Links: area Surfaces · amends document-checkpoints D28 · draws on document-checkpoints D27 · plans document-checkpoints P3 · summary Save the guarded facet edit independently of keeping a version.
+
+- **D30. Two context export choices.** Mark, 2026-12-13: “Offer both a portable, explicitly reduced selection and a reviewed exact export. Show omissions or private identifiers before writing either.” Outcome: refines D16.
+
+  Links: area Surfaces · amends document-checkpoints D16 · plans document-checkpoints P4 · summary Review omissions or private identifiers before disclosing a portable selection or an exact bundle.
+
+- **D31. Apply on the owning device.** Mark, 2026-12-13: “The owning device applies it as a guarded edit. Other devices can decide and show ‘Accepted, awaiting owner’ until it arrives.” Outcome: refines D13.
+
+  Links: area Surfaces · amends document-checkpoints D13 · draws on document-checkpoints D20 · plans document-checkpoints P1 · summary An accepted proposal awaits the guarded edit and receipt from the owning device.
+
+- **D32. Person and version history grant.** Mark, 2026-12-13: “Use Moot authority scoped to the person and version, with a separately sealed copy. Retain old keys until surviving copies verify.” Outcome: refines D14.
+
+  Links: area Surfaces · amends document-checkpoints D14 · draws on document-checkpoints D19 · plans document-checkpoints P3 · summary Authorize historical reads with an exact Moot grant and verify surviving copies before key retirement.
 
 ## What the writer sees
 
@@ -647,6 +663,10 @@ base and live facets. Group by write authority, not graph distance:
   replacement in one editor history entry. Refusal leaves both draft parts
   intact. Save, separately, follows the guarded writer's recovery protocol.
   Undo after Save edits the draft against the newly accepted baseline.
+- D29: keep a recoverable owner intent for changed facets even with automatic
+  retention disabled. Acknowledge only the submitted facet baseline. Preserve
+  explicit deletions and restore the accepted facets on reopening. A conflict
+  or lost custody must leave unacknowledged facets dirty.
 
 **Done when:** interrupt after each write and before acknowledgement, retry,
 reopen and collect. No duplicate event, false success or lost shared member.
@@ -658,6 +678,10 @@ identical text, Save and restart, and unchanged relationships until a
 separate accepted choice.
 
 ### P4. Disclose a selection (Eidetic, Turnstone and publishers)
+
+D30 offers two reviewed context outputs. A portable selection reissues
+identifiers, lists its omissions and excludes private locators. The exact
+choice shows the private identifiers and all required inputs before writing.
 
 Apply D16 to every RDF disclosure. Compare with the **authorized selection**,
 not the full private graph. Rebuild disclosed reifiers and check that excluded
@@ -718,21 +742,10 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D28 stand. D28 settles the editor transaction. Four decisions remain
-separate from it:
-
-- Should the guarded Save also publish changed owned facets through the
-  document owner, or should that be a separate action? Under D27 the file
-  may save while locked. Never report unwritten facets as saved.
-- Should complete, reviewed disclosure also offer a reduced portable context?
-  An exact bundle can disclose a file IRI, the distinct saved base and inputs.
-  A reduced selection must not claim to be the complete original dataset.
-- May a paired device accept a proposal for a local file and await owner
-  application, or must that file's owner also decide? A signature alone
-  cannot establish the writer's current base or file authority.
-- Which exact person-and-version authorization covers historical reads?
-  The current Stickleback session welcome distributes earlier epoch keys.
-  A broad capability prefix does not establish an exact grant.
+D1–D32 stand. A signature alone cannot establish the current file base.
+The ordinary Stickleback session welcome distributes earlier epoch keys,
+so it cannot admit a new document reader as-is. A broad grant prefix is
+not an exact historical grant.
 
 Remaining technical work includes petition proof transport, grant representation,
 portable filesystem identity evidence and conformance vectors. Absence of a manifest version stays fixed at v1. D16's fidelity

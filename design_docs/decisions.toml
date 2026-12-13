@@ -1135,6 +1135,41 @@ summary = "Apply a reviewed version as one undoable draft edit and leave the fil
 amends = ["document-checkpoints D8"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D29"]
+title = "Save the owned facet edit"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Save the guarded facet edit independently of keeping a version."
+draws_on = ["document-checkpoints D27"]
+amends = ["document-checkpoints D28"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D30"]
+title = "Two context export choices"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Review omissions or private identifiers before disclosing a portable selection or an exact bundle."
+amends = ["document-checkpoints D16"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D31"]
+title = "Apply on the owning device"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "An accepted proposal awaits the guarded edit and receipt from the owning device."
+draws_on = ["document-checkpoints D20"]
+amends = ["document-checkpoints D13"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D32"]
+title = "Person and version history grant"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Authorize historical reads with an exact Moot grant and verify surviving copies before key retirement."
+draws_on = ["document-checkpoints D19"]
+amends = ["document-checkpoints D14"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
