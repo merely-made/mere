@@ -1127,6 +1127,14 @@ summary = "Keep guarded file writes available when history custody is locked and
 amends = ["document-checkpoints D18"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D28"]
+title = "Restore to draft"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Apply a reviewed version as one undoable draft edit and leave the file alone until Save."
+amends = ["document-checkpoints D8"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"

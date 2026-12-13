@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** In progress. D1–D27 ruled; qualification open.
+**Status (2026-12-13):** In progress. D1–D28 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -208,6 +208,10 @@ Mark, 2026-12-13, locked personal custody:
 
   Links: area Surfaces · amends document-checkpoints D18 · plans document-checkpoints P1 · summary Keep guarded file writes available when history custody is locked and report the partial outcome.
 
+- **D28. Restore to draft.** Mark, 2026-12-13: “restore should be an undoable edit to the working draft and its facets. Save to disk separately.” Restore the retained working source and owned facets together. Preserve the live saved baseline; never replay a historical effect or change relationships through this command. Outcome: refines D8.
+
+  Links: area Surfaces · amends document-checkpoints D8 · plans document-checkpoints P3 · summary Apply a reviewed version as one undoable draft edit and leave the file alone until Save.
+
 ## What the writer sees
 
 | Action | Result |
@@ -221,7 +225,7 @@ Mark, 2026-12-13, locked personal custody:
 | Release version | Remove only your retention claim, not the live file or anyone else’s claim. Manual versions never age out automatically. |
 | Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
-| Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
+| Restore to draft | After Compare, replace the working source and its owned facets in one undo step, including facet-only changes. Undo and redo leave disk, the saved baseline and independent relationships alone. Use Save separately. |
 | Export RDF | Disclose the selected dataset and its RDF statement metadata under D16. State the scope and any unsupported features. |
 | Export file / Export with context | Write the selected native revision alone, or assemble the chosen disclosed contents. Neither action publishes or grants access to the live document. |
 
@@ -639,18 +643,19 @@ base and live facets. Group by write authority, not graph distance:
   other actors' independent assertions, including matching values. Neither an
   endpoint stub nor a recorded interpretation authorizes a write. Leave an
   ambiguous or displaced selector unresolved rather than silently retargeting it.
-- Recheck the reviewed revisions before apply. Across stores, persist a
-  recoverable intent before the first write and reconcile by request identity
-  after interruption. Report partial state until source and owned facets both
-  commit. Do not require a relationship change for that success.
+- Recheck the reviewed revisions and authority before apply. D28 keeps the
+  replacement in one editor history entry. Refusal leaves both draft parts
+  intact. Save, separately, follows the guarded writer's recovery protocol.
+  Undo after Save edits the draft against the newly accepted baseline.
 
 **Done when:** interrupt after each write and before acknowledgement, retry,
 reopen and collect. No duplicate event, false success or lost shared member.
 An uncached replica can fetch later; a locked or corrupted member cannot pass
 offline verification. Editing a historical copy preserves the original. Restore with
 a newer owned tag, a concurrent external edit and a withdrawn incoming link.
-Verify conflict handling, one recoverable source-plus-facets result after
-interruption, and unchanged relationships until a separate accepted choice.
+Verify stale review refusal, paired source and facet undo/redo even with
+identical text, Save and restart, and unchanged relationships until a
+separate accepted choice.
 
 ### P4. Disclose a selection (Eidetic, Turnstone and publishers)
 
@@ -713,16 +718,10 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D27 stand. Remaining technical work includes petition proof transport,
+D1–D28 stand. Remaining technical work includes petition proof transport,
 grant representation, portable filesystem identity evidence and conformance
 vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
 requirement still applies. Periodic cadence and storage budgets are configurable.
-
-**Restore command (D8, open):** Does applying a reviewed version replace
-the working draft and its owned facets as an undoable edit, leaving the
-file alone until Save, or does the same action also perform a guarded file
-save? Both require a fresh authority and conflict check. The current tile
-stops at comparison. Neither choice authorizes changing relationships.
 
 ## Findings
 
