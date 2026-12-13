@@ -718,9 +718,24 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D28 stand. Remaining technical work includes petition proof transport,
-grant representation, portable filesystem identity evidence and conformance
-vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
+D1–D28 stand. D28 settles the editor transaction. Four decisions remain
+separate from it:
+
+- Should the guarded Save also publish changed owned facets through the
+  document owner, or should that be a separate action? Under D27 the file
+  may save while locked. Never report unwritten facets as saved.
+- Should complete, reviewed disclosure also offer a reduced portable context?
+  An exact bundle can disclose a file IRI, the distinct saved base and inputs.
+  A reduced selection must not claim to be the complete original dataset.
+- May a paired device accept a proposal for a local file and await owner
+  application, or must that file's owner also decide? A signature alone
+  cannot establish the writer's current base or file authority.
+- Which exact person-and-version authorization covers historical reads?
+  The current Stickleback session welcome distributes earlier epoch keys.
+  A broad capability prefix does not establish an exact grant.
+
+Remaining technical work includes petition proof transport, grant representation,
+portable filesystem identity evidence and conformance vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
 requirement still applies. Periodic cadence and storage budgets are configurable.
 
 ## Findings
@@ -756,6 +771,19 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+- 2026-12-13: D28 checks on the local supplier changes exercise a real
+  Markdown and Djot tile, Restore after Compare, Ctrl+Z and Ctrl+Shift+Z,
+  Save after custody locks, and another undo against the new saved base.
+  The owner checks include a facet-only removal with identical text, keeping
+  the resulting draft, and stale source, baseline, graph, disk, or released
+  event rejection. These are component tests with test identities.
+- Mere `bfba0287b` verified a public export from a reopened directory without
+  the source store, including recipient refusal. Signed review tests distinguish
+  the petitioner and listed device, recover a lost application acknowledgement
+  and preserve conflicting decisions. Eidetic `0f207a3a` inventories held seals
+  across restart and verified retirement. These checks do not establish paired
+  delivery, production grant enforcement or rotation of a live group.
+
 - 2026-12-13: The published custody and engine implementations passed 268
   Eidetic tests and 207 Mere tests (97 engine and 110 Pandect, one engine
   test ignored). The engine checks include an independent parse of each RDF
@@ -770,8 +798,7 @@ Verified 2026-12-12 by source inspection:
   synthesis plan, “Checking the authoring tiles,” for the commands.
 - Qualification still requires producer coverage beyond these file routes,
   live resident evidence and custody lifecycle checks, paired review and
-  reconciliation, applying D8, and a disclosed selection verified by a
-  fresh receiver. The local signed retention log does not demonstrate
+  reconciliation, Save of changed owned facets and completion of P4. The local signed retention log does not demonstrate
   cross-device delivery. The source-only file export does not qualify P4.
 
 - 2026-12-13: The engine and Pandect library suites passed with the local
