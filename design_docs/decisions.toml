@@ -1035,6 +1035,58 @@ draws_on = ["document-checkpoints D7", "engine-split D190", "engine-split D209",
 amends = ["document-checkpoints D3"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D17"]
+title = "Evidence-based continuity (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Follow proven moves and confirm uncertain document identity before linking history."
+amends = ["document-checkpoints D9"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D18"]
+title = "Preserve the native save at retention quota (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Keep the native file writable when retention is full and report a missing version honestly."
+draws_on = ["document-checkpoints D6", "document-checkpoints D11"]
+amends = ["document-checkpoints D10"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D19"]
+title = "Independent retention claims (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Release a specific owner's claim without invalidating independent history."
+draws_on = ["document-checkpoints D5", "document-checkpoints D14"]
+amends = ["document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D20"]
+title = "Concurrent disagreement is a conflict (4A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Converge equal decisions and reconcile concurrent disagreement without rewriting history."
+amends = ["document-checkpoints D13"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D21"]
+title = "Capture and thinning defaults"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Use configurable capture triggers and thin automatic history from dense to monthly."
+draws_on = ["document-checkpoints D19"]
+amends = ["document-checkpoints D1", "document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D22"]
+title = "Interpretation defaults"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Preserve deliberate evidence by default and leave incidental readings local."
+draws_on = ["document-checkpoints D7", "document-checkpoints D15"]
+amends = ["document-checkpoints D12"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
@@ -3742,4 +3794,4 @@ title = "A document checkpoint reopens the source and its context together"
 source = "design_docs/doctrine.md"
 area = "Surfaces"
 summary = "Reopen native documents with historical context and preserve RDF meaning through storage and exchange."
-draws_on = ["document-checkpoints D1", "document-checkpoints D2", "document-checkpoints D3", "document-checkpoints D4", "document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D7", "document-checkpoints D8", "document-checkpoints D9", "document-checkpoints D10", "document-checkpoints D11", "document-checkpoints D12", "document-checkpoints D13", "document-checkpoints D14", "document-checkpoints D15", "document-checkpoints D16", "stack.3"]
+draws_on = ["document-checkpoints D1", "document-checkpoints D2", "document-checkpoints D3", "document-checkpoints D4", "document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D7", "document-checkpoints D8", "document-checkpoints D9", "document-checkpoints D10", "document-checkpoints D11", "document-checkpoints D12", "document-checkpoints D13", "document-checkpoints D14", "document-checkpoints D15", "document-checkpoints D16", "document-checkpoints D17", "document-checkpoints D18", "document-checkpoints D19", "document-checkpoints D20", "document-checkpoints D21", "document-checkpoints D22", "stack.3"]

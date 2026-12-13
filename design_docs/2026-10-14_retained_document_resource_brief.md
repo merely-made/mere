@@ -12,6 +12,10 @@
   Save As creates a descendant. Guarded file replacement and durable capture
   inputs precede normal on-save acknowledgement. A newer working generation
   remains dirty even as the older one finishes retention in the background.
+- D17–D18: preserve identity across an owner-controlled atomic save and
+  proven moves. Ask before joining uncertain histories. Retention quota
+  alone cannot prevent an authorized native write; report a missing version
+  separately. The external-change guard still applies.
 
 - Rowan 0.17 is the working direction for retained authored documents.
 - Isocosm has a private, optional `pack-author` CLI on the

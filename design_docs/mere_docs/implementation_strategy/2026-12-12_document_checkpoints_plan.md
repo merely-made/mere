@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** Plan. D1–D16 ruled; implementation and qualification open.
+**Status (2026-12-13):** Plan. D1–D22 ruled; implementation and qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -137,15 +137,63 @@ fidelity requirement is a condition of acceptance, not a claim of delivery.
 
   Links: area Surfaces · amends document-checkpoints D3 · draws on document-checkpoints D7, engine-split D190, engine-split D209, engine-split D275 · plans document-checkpoints P2 · summary Store attributed RDF as canonical CBOR subject to dataset and graph behavior round trips.
 
+Mark, 2026-12-13, fifth round: “agreed. i'll take the recommendations”.
+D17–D20 record 1A–4A in answer order. D21–D22 record the accompanying
+configurable defaults. D14's key retirement follows the obligations in P3.
+
+- **D17. Evidence-based continuity (1A).** Follow an owner-performed move
+  or a move established by reliable filesystem identity. Use weaker evidence
+  to suggest a match and ask before joining uncertain histories. Outcome:
+  refines D9 and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D9 · plans document-checkpoints P1 · summary Follow proven moves and confirm uncertain document identity before linking history.
+
+- **D18. Preserve the native save at retention quota (2A).** Apply permitted
+  thinning. If history still cannot be kept, allow the guarded native save,
+  report the two outcomes prominently and offer recovery. This is a partial
+  outcome, not D10's normal success. Outcome: refines D10 and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D10 · draws on document-checkpoints D6, document-checkpoints D11 · plans document-checkpoints P1 · summary Keep the native file writable when retention is full and report a missing version honestly.
+
+- **D19. Independent retention claims (3A).** Each person or authorized
+  domain can release only its own claims. Physical data remains protected
+  until the last applicable claim and dependency clears. Outcome: refines
+  D11 and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D11 · draws on document-checkpoints D5, document-checkpoints D14 · plans document-checkpoints P3 · summary Release a specific owner's claim without invalidating independent history.
+
+- **D20. Concurrent disagreement is a conflict (4A).** Equivalent decisions
+  converge. Concurrent opposing decisions require explicit reconciliation.
+  Preserve any committed change and attribution; reverse it only through a
+  new authorized operation. Outcome: refines D13 and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D13 · plans document-checkpoints P1 · summary Converge equal decisions and reconcile concurrent disagreement without rewriting history.
+
+- **D21. Capture and thinning defaults.** Enable Save, pre-macro,
+  pre-destructive-batch and dirty-close capture. Periodic capture while
+  dirty is configurable. Use the five automatic age bands in P3, protecting
+  the newest version and all manual claims. Outcome: refines D1 and D11
+  under Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D1, document-checkpoints D11 · draws on document-checkpoints D19 · plans document-checkpoints P3 · summary Use configurable capture triggers and thin automatic history from dense to monthly.
+
+- **D22. Interpretation defaults.** Keep selected resolutions, verification
+  evidence and deliberate computation results with their inputs. Lexical
+  lookups are opt-in; incidental derivations remain local. Apply the table
+  in P2. Outcome: refines D12 under Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D12 · draws on document-checkpoints D7, document-checkpoints D15 · plans document-checkpoints P2 · summary Preserve deliberate evidence by default and leave incidental readings local.
+
 ## What the writer sees
 
 | Action | Result |
 | --- | --- |
 | Open / edit | Reading does not enroll a file. First accepted edit establishes identity. The editor owns undo, selection and recovery. |
 | Save | With on-save enabled, show **Saved, keeping version** once the file and capture inputs are durable. Show **Version kept** only after verification and admission of that exact revision. |
+| Save at retention quota | If the guarded native write succeeds but retention cannot, show **Saved, version not kept** and offer recovery. |
 | Save As | Create a distinct document linked to the source revision. Leave the original and its history intact. |
 | Keep version | Establish identity if unbound, even before an edit. Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
-| Release version | Remove this retention claim, not the live file. Manual versions never age out automatically. |
+| Release version | Remove only your retention claim, not the live file or anyone else’s claim. Manual versions never age out automatically. |
 | Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
 | Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
@@ -215,6 +263,21 @@ new lineage only after success. Identical content, a path hint or a second
 showing cannot prove lineage. A plain export does not enroll the destination.
 Keep move/relink operations distinct from Save As.
 
+**Continuity (D17).** Track the owner's successful move or atomic save as
+a deliberate transition, even if replacement changes the file ID. For an
+external move, verify a reliable identity in its filesystem scope and the
+continuity of the binding. Recheck the old and new locations, access and
+competing bindings before rebinding. A same-path replacement, an ambiguous
+hardlink, an unavailable or recycled ID or matching bytes alone is not proof.
+Suggest candidates by content and metadata; keep the old history accessible
+and separate until the user confirms uncertain continuity. A confirmed move
+changes the local locator, not the document ID or another device's path.
+
+Test an owner rename, atomic save, proven external rename, unrelated
+replacement, duplicate content, cross-volume copy and occupied destination.
+Cancellation must not join histories. A concurrent external change still
+triggers the ordinary guarded-save check.
+
 **Capture (D10).** The producer supplies an immutable capture of a named working generation,
 its saved base and all required parts, and can reopen that representation.
 Bind it to the current showing and the context revision at capture. Recheck
@@ -244,14 +307,33 @@ A volatile queue, mutable path or in-memory pin cannot satisfy D10. Keep the
 pending record distinct from the final C8 operation. Replay by request ID and
 release staging holds only after durable handoff or safe abandonment.
 
-Expose on-save, periodic, before destructive edits or macros, and on-close
-controls per domain. Timing and optional trigger defaults remain settings.
+**Capture settings (D21).** Enable on-save, before macros, before destructive
+batches and on-close with outstanding dirty work by default, configurable
+per domain. Capture the pre-command generation, not the modified result.
+Periodic capture is configurable while dirty; no fixed interval was ruled.
+On close retain the draft and its exact base without writing the file.
+Test clean close, disabled triggers and restart after closing a dirty tile.
 A manual or pre-command checkpoint must not invoke Save. For an external file,
 retain the bytes loaded or last accepted, not a fresh disk read masquerading
 as the base. Disk is the third input when comparing or restoring. If Save
-writes the file but capture fails, report **file saved, version not kept**.
+writes the file but capture fails, report **Saved, version not kept**.
 Retry only with the exact inputs; if they are lost, surface that failure.
 With on-save disabled report the file result alone.
+
+**Retention quota (D18).** When the limit is known before writing, try only
+D19–D21-authorized automatic thinning and recheck actual available capacity.
+If still blocked, proceed with the ordinary authorized, conflict-checked
+native write. Do not require a second confirmation. Return the partial
+outcome above, not “keeping” or “kept”. Identify what filled up and offer
+space management and retry of the exact capture when recoverable. If the
+inputs are gone, offer a distinct new capture, not a retroactive success.
+A failed source write remains a failed Save. Manual Keep never falls back
+to writing the file. Do not bypass a vault's own durability or custody
+requirements when its storage is full.
+
+Test quota known before Save, exhaustion after the write, successful thinning,
+space still held by another claim, a full source volume, a stale baseline
+and a newer buffer. A successful file write advances only the accepted base.
 
 When a domain records only a reference, keep it outside the checkpoint
 profile. Never downgrade a requested checkpoint to a reference on quota,
@@ -278,6 +360,17 @@ expected revision, requested change, claimed grant and disposition under
 personal custody. A queued receipt is not an applied edit. Preserve the
 direct trusted path and the existing gate for already authorized actions.
 
+**Concurrent decisions (D20).** Bind each decision to the proposal identity,
+exact proposed change and expected revision. Compare causal parents, not
+arrival order or wall clocks. Two matching acceptances yield one logical
+application; two refusals yield one refusal. A concurrent accept and refusal
+surface both decisions for reconciliation. Preserve each actor's evidence.
+If not yet applied, leave the conflicted change pending. If already committed,
+show its receipt and effects; never erase it or replay it on another device.
+Record reconciliation referencing both decisions, with any reversal as a
+new authorized operation. Do not claim that replication can undo an external
+effect or guarantee exactly-once delivery to an uncoordinated external sink.
+
 At acceptance recheck current authority, grant, scope, target and revision.
 Keep original petitioner, authorizing principal and signing device distinct.
 An owner's signature cannot stand in for an unverified petitioner. Require
@@ -289,7 +382,10 @@ queue entries as document context.
 revocation, stale source, duplicate delivery, concurrent offline decisions
 and interrupted acknowledgement. A proposal applies at most once, conflicts
 are visible and retry cannot manufacture a second change. Test that queued
-content is absent from RDF, checkpoint and ordinary file exports.
+content is absent from RDF, checkpoint and ordinary file exports. Replay
+both arrival orders for equal and opposite decisions, before and after
+application. Confirm the same visible outcome on both peers, one logical
+change at most, and a preserved receipt if a reversal is needed.
 
 ### P2. Select one historical context (Mere and the domain owner)
 
@@ -318,6 +414,22 @@ availability and storage limits before promising the selected set. A profile
 is not a grant to execute, fetch or disclose. Report an unavailable selected
 result rather than silently dropping it. Test changing preferences and
 removing a producer after Save; neither changes a pending or historical set.
+
+**Default profile (D22).** Apply these defaults to eligible results actually
+produced for the captured revision. D12 overrides and disclosure checks still
+apply. Keeping evidence does not initiate a lookup, fetch or evaluation.
+
+| Producer output | Default treatment |
+| --- | --- |
+| Citation or passage resolution | Keep the resolution, target revision and selector evidence. |
+| Signature verification | Keep the verdict and its evidence as of the check, not as a present trust decision. |
+| Explicitly evaluated computation | Keep the result and exact inputs. |
+| Resolved inclusion | Keep the selected result and source revision. |
+| Dictionary or lexical lookup | Keep only on explicit request. |
+| Incidental inference, preview or suggestion | Rebuild locally; exclude from ordinary history. |
+
+Test each row, an overridden exclusion and an explicitly added lookup.
+Historical open must not run effects or silently substitute a newer input.
 
 For each selected interpretation bind the exact source or graph revision,
 input member references and digests, extractor identity and version, settings
@@ -443,8 +555,24 @@ Replicas may know the operation before fetching bodies under
 retrievable and verified offline. Recheck authorization on open; a missing or
 inaccessible part does not license falling back to the current file.
 
-**Retention (D11).** Classify retention events by trigger. Domain settings
-describe age bands and spacing for automatic history. Keep the manual claim
+**Retention (D11, D19, D21).** Classify events by trigger and claimant.
+Use these configurable per-domain defaults for automatic history, by age
+at policy evaluation. Intervals below do not overlap.
+
+| Age | Keep |
+| --- | --- |
+| Less than 24 hours | Every automatic version |
+| From 24 hours to under 7 days | One per hour |
+| From 7 days to under 30 days | One per day |
+| From 30 days to under 1 year | One per week |
+| 1 year or older | One per month |
+
+Always protect the newest version from thinning. Manual versions persist
+until explicit release. Check every band boundary and sparse histories.
+Each claim names its owner (person or authorized domain), event and root.
+Check authority for that specific claim. Ownership of a file, possession of
+a shared blob or permission to edit does not confer release rights over
+other claims. Retention is not permission to read, publish or share. Keep the manual claim
 when an automatic and manual event share a root. An authorized release names
 the specific retention event, not a digest or a mutable position in a list.
 Fold that decision idempotently on replicas rather than pruning from each
@@ -465,8 +593,10 @@ Deliver only explicitly granted historical material under an appropriate
 scope. Removal stops future access through the service and future keys; it
 cannot recall old keys or plaintext already delivered.
 
-Before retiring a key, account for surviving versions, pending work, other
-roots and offline recovery obligations. Preserve required keys or reseal
+Decide retirement from outstanding obligations, not a blanket rewrite on
+rotation. Apply Stickleback's four holds: decryption reachability, authority
+reevaluation, pending causality and offline-member recovery. Account for
+all claimants, surviving versions, pending work and other roots. Preserve required keys or reseal
 each affected copy, verify it and switch the physical binding durably before
 releasing the old one. D5 logical identities stay fixed through rotation.
 Test restart at each transition, a missing epoch, a removed member and a
@@ -558,13 +688,13 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D16 stand. Remaining details are implementation and policy choices:
-queue conflict resolution and proof transport, grant representation and
-epoch retirement schedules, exact Djot and Markdown spellings, v2 manifest
-framing and schema references, D16 CBOR field assignments and conformance
-vectors, file relocation and replacement, trigger and thinning presets,
-quota behavior, release authority and concrete interpretation profiles.
-The RDF fidelity requirement cannot be relaxed by a codec choice.
+D1–D22 stand. Remaining technical work includes petition proof transport,
+grant representation, portable filesystem identity evidence, exact Djot
+and Markdown directive spellings, v2 manifest framing and schema references,
+D16 CBOR fields and conformance vectors. Keep absence of a manifest version
+fixed at v1. D16's fidelity requirement still applies. Periodic cadence,
+storage budgets and the precise bucketing and tie-breaking rules within
+D21's age bands are not fixed by these defaults.
 
 ## Findings
 
@@ -598,6 +728,10 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: D17–D22 record continuity, retention quota, independent claims,
+  concurrent review and configurable presets. D14 retirement follows active
+  holds. Implementation and qualification remain open.
 
 - 2026-12-13: D13–D16 and explicit Keep before editing recorded. Faithful RDF
   export and graph behavior are required for D16; qualification remains open.

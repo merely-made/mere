@@ -294,6 +294,13 @@ deciding. Verify that joining a group cannot reveal the personal queue or
 old history by default. Exercise a narrow history grant after rotation, loss
 of current access and recovery for an authorized offline device.
 
+D17–D22: test the same document on two devices with different local paths.
+Fold each claimant's releases independently of the receiving device's clock.
+Concurrent identical decisions converge by proposal; opposing decisions
+surface a conflict with both records and any existing commit. Exercise both
+arrival orders and a separately authorized reversal. A missing history
+claim after a quota-limited save is not a pending transfer.
+
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
 The explicit route exposes `djinn.mere/v1/media`. A recording application
