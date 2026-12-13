@@ -9,7 +9,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub const ROUTE: &str = "mere/document-review";
+pub const ROUTE: &str = "mere/document-checkpoints/review";
 pub const SESSION: &str = "mere.document-review/v1";
 pub const COMMAND: &str = "mere.document-review.command/v1";
 pub const LIST_SCHEMA: &str = "mere.document-review.list/v1";
