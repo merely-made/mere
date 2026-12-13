@@ -9,7 +9,11 @@ use eidetic::{MemoryBackend, PrivacyClass, custody::CustodyScope};
 use mere::checkpoint::{Scope, Syntax};
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod collection;
 mod disclosure;
+#[cfg(not(target_arch = "wasm32"))]
+mod interruptions;
 
 fn sample() -> Capture {
     let native = profile::schema("text/markdown");

@@ -232,6 +232,10 @@ Mark, 2026-12-13, locked personal custody:
 
   Links: area Surfaces · amends document-checkpoints D32 · plans document-checkpoints P3 · summary Rotate a separate reader group for each shared version without joining the ordinary Place history.
 
+- **D34. Direct physical qualification.** Mark, 2026-12-13: “Include Murm in scope and add an explicit LAN-only, no-port-mapping option before running the direct physical tests.” Outcome: refines D31 and D33. Murm's `murm_under_p2mere D46` governs the bind. Use direct private tickets with disposable peers. Keep collection transfer, paired decisions and version-group grants separate in the results.
+
+  Links: area Surfaces · amends document-checkpoints D31 · plans document-checkpoints P3 · summary Run physical checks on one private interface without relay discovery or router mappings.
+
 ## What the writer sees
 
 | Action | Result |
@@ -754,7 +758,7 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D33 stand. A signature alone cannot establish the current file base.
+D1–D34 stand. A signature alone cannot establish the current file base.
 The ordinary Stickleback session welcome distributes earlier epoch keys,
 so it cannot admit a new document reader as-is. A broad grant prefix is
 not an exact historical grant.
@@ -795,6 +799,62 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13, P3: `pandect::document` interruption checks exercised 54
+  before/after store boundaries (22 refused writes, 32 accepted), including
+  retry after a durable change but before its acknowledgement, two documents
+  sharing physical content, an unshared asset, release and collection.
+  These inject errors and restart a real directory owner; they do not
+  simulate hardware power loss. A delayed private fetch refused absent and
+  wrong keys and a withdrawn child. The receiver reopened with its own key,
+  kept the old copy when its replacement was corrupt or permission was
+  refused, then reopened after each authorized copy retirement.
+  Another 32 cuts covered public collection delivery and 28 covered
+  private resealing and copy retirement. A public root was absent or
+  complete; old or replacement keys always opened the whole private
+  version. Retries converged on one surviving copy of each payload.
+  Total: 114 injected interruptions across the four paths.
+- 2026-12-13, P4: a new Chrome profile received a native public selection,
+  retried it, and a second process read the retained note, passage, SVG and
+  N-Quads from IndexedDB with the archive route disabled. It re-exported
+  the same public rows. A fresh native directory verified them offline.
+  The native suite also refused an absent or altered nested image, a denied
+  schema or grant, wrong dependency and exceeded depth, count and size
+  limits. It checked distinct derivative identity, omission of unrelated
+  data and byte-for-byte unchanged private storage. This tests Pandect's
+  disclosure and replication APIs, not a new interchange format.
+  With each required role individually withheld, both exact public and
+  group exports refused. With permission, Vim independently opened and
+  wrote the Markdown and Djot files byte-for-byte, including CRLF.
+  Pandect: 120 library tests passed, plus the opt-in browser return test.
+
+  Reproduce from Mere with an empty output directory outside the repo:
+  set `MERE_TEST_OUTGOING` to its `outgoing.json`, run
+  `cargo test -p pandect --lib -- document::`, then build
+  `cargo build -p pandect --target wasm32-unknown-unknown --example checkpoint_receiver`
+  with `--cfg getrandom_backend="wasm_js"` in RUSTFLAGS for that build.
+  Use matching `wasm-bindgen --target web --no-typescript --out-dir <output>`
+  on the example cdylib. Run
+  `python crates/system/pandect/examples/checkpoint_browser.py <chrome> <output>`.
+  Set `MERE_TEST_RETURNED` to the resulting `returned.json` and run
+  `cargo test -p pandect --lib -- reopen_browser_export_in_a_new_directory --ignored`.
+  The JSON records are test plumbing. Only the verified closure is imported.
+
+- 2026-12-13, D31 and D34: Windows and Fedora residents with separate
+  sealed wallets exchanged the review and signed receipt over direct
+  private QUIC. The deciding device could not acknowledge another device's
+  edit. A fresh offline process reopened the same operation after both
+  participants exited. This checks the resident using a test draft.
+  See Graphshell's engine binding plan E6 for the two-host commands.
+  The separate collection and Place tests have their own results in E6
+  and Turnstone's Place plan respectively; a review receipt proves neither.
+
+- 2026-12-13, P1: Graphshell's `DocumentParts` adapter and Pandect owner
+  passed all five host checks, including offline binary, required multipart,
+  sealed revision and graph-native reopen, and refusal when the selected
+  generation, assets, facets or saved base change. A missing stylesheet
+  cannot become an implicitly smaller document. This qualifies the shared
+  contract, not the UI of an arbitrary third-party editor.
 
 
 - 2026-12-13: Native Markdown and Djot, D28–D30. The tile tests exercise

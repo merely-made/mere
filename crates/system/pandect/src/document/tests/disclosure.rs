@@ -102,3 +102,70 @@ fn export_authority_is_distinct_from_open_and_public_bytes_are_independent() {
         );
     })
 }
+
+#[test]
+fn withdrawing_any_required_role_refuses_exact_public_and_group_exports() {
+    struct Deny<'a>(&'a str);
+    impl disclose::Disclosure for Deny<'_> {
+        fn header(&self, _: &Binding, _: &Scope) -> bool {
+            self.0 != "binding"
+        }
+        fn statement(&self, _: &oxrdf::Quad) -> bool {
+            true
+        }
+        fn member(&self, role: &str, _: &Part) -> bool {
+            self.0 != role
+        }
+    }
+    pollster::block_on(async {
+        for (format, extension) in [("text/markdown", "md"), ("text/djot", "djot")] {
+            let mut c = sample();
+            c.binding.format = format.to_owned();
+            let bytes = b"# Winter\r\n\r\nA green leaf in December.\r\n";
+            c.working = Source::single(profile::schema(format), bytes.to_vec());
+            c.baseline =
+                Baseline::Distinct(Source::single(profile::schema(format), b"saved".to_vec()));
+            c.evidence.clear();
+            let mut request = request();
+            request.trigger = Trigger::Manual;
+            let mut private = MemoryBackend::default();
+            let mut service = owner(&mut private);
+            service
+                .prepare(request.clone(), &c, None, |_, _| true)
+                .await
+                .unwrap();
+            let event = service
+                .complete(request.id, &mut Gate::default())
+                .await
+                .unwrap();
+            let kept = service.historical(event.root).await.unwrap();
+            let mut outgoing = MemoryBackend::default();
+            let mut roles: Vec<_> = c.members().unwrap().into_keys().collect();
+            roles.push("binding".into());
+            for role in roles {
+                let deny = Deny(&role);
+                assert!(
+                    kept.disclose(&mut outgoing, BTreeMap::new(), &deny)
+                        .await
+                        .is_err(),
+                    "{role}"
+                );
+                assert!(kept.group_copy(&deny).is_err(), "{role}");
+                assert!(
+                    eidetic::Store::list(&outgoing, "")
+                        .await
+                        .unwrap()
+                        .is_empty()
+                );
+            }
+            let native = kept.native(&Deny("")).unwrap();
+            assert_eq!(native.parts[&native.entry].bytes, bytes);
+            assert!(kept.native(&Deny("binding")).is_err());
+            assert!(kept.native(&Deny("working/source")).is_err());
+            if let Some(dir) = std::env::var_os("MERE_TEST_PLAIN") {
+                let path = std::path::Path::new(&dir).join(format!("winter.{extension}"));
+                std::fs::write(path, &native.parts[&native.entry].bytes).unwrap();
+            }
+        }
+    })
+}

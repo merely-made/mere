@@ -1178,6 +1178,14 @@ summary = "Rotate a separate reader group for each shared version without joinin
 amends = ["document-checkpoints D32"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D34"]
+title = "Direct physical qualification"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Run physical checks on one private interface without relay discovery or router mappings."
+amends = ["document-checkpoints D31"]
+plans = ["document-checkpoints"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
