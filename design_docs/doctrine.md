@@ -265,18 +265,21 @@ document.*
 
 ### Surfaces 5. A document checkpoint reopens the source and its context together
 
-Every editable document in a tile can be checkpointed. Save does this by
-default; automatic triggers are configurable per domain. A manual checkpoint
-can retain a dirty draft and its exact saved base without writing the file.
-A kept version guarantees reconstruction. A recorded reference alone does
-not. Keep the document's own information and immediate relationships at the
-same revision, including passage targets and enough to identify neighbors.
-Keep selected interpretations as evidence; ordinary inference and attention
-stay local. Restore the source and its own facets together. Reconcile links
-separately and preserve other actors' changes. The native document remains
-usable outside its mere. Knot is an application; the .knot format is retired
-outright.
+Every editable document in a tile can be checkpointed. Opening a file is
+observational. First accepted edit establishes identity; Save As creates a
+descendant. Save keeps a version by default. Secure the write and exact
+capture inputs before acknowledging it; finish retention asynchronously.
+A kept version guarantees reconstruction. A reference alone does not.
+Keep the source, a dirty draft's saved base and immediate context together,
+including passage targets and enough to identify neighbors. Manual capture
+does not save. Manual versions stay until explicitly released. Domains can
+configure triggers and thin automatic history; releases replicate.
+Domain profiles with user overrides select recorded interpretations as
+evidence. Ordinary inference and attention stay local. Restore owned facets
+with source. Reconcile links separately and preserve other actors' changes.
+Keep native files usable outside the mere. Knot is the application; the
+.knot format is retired outright.
 
-Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, document-checkpoints D5, document-checkpoints D6, document-checkpoints D7, document-checkpoints D8, stack.3 · summary Keep reconstructible documents and historical context; restore owned facets with source and reconcile links separately.
+Links: draws on document-checkpoints D1, document-checkpoints D2, document-checkpoints D3, document-checkpoints D4, document-checkpoints D5, document-checkpoints D6, document-checkpoints D7, document-checkpoints D8, document-checkpoints D9, document-checkpoints D10, document-checkpoints D11, document-checkpoints D12, stack.3 · summary Keep reconstructible documents and historical context; restore owned facets with source and reconcile links separately.
 
-*Refined 2026-12-13, document checkpoints D5–D8. Mark: “Yeah, 1A, 2A, 3A, 4A.”*
+*Refined 2026-12-13, document checkpoints D9–D12 (third round). Mark: “Yeah, 1A, 2A, 3A, 4A.”*

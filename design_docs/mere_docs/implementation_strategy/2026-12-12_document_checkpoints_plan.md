@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** Plan. D1–D8 ruled; implementation and qualification open.
+**Status (2026-12-13):** Plan. D1–D12 ruled; implementation and qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -72,13 +72,47 @@ the second round, in answer order.
 
   Links: area Surfaces · draws on document-checkpoints D3, document-checkpoints D6, document-checkpoints D7 · plans document-checkpoints P3 · summary Restore the source and its own facets together and reconcile relationship differences explicitly.
 
+Mark, 2026-12-13, third round: “Yeah, 1A, 2A, 3A, 4A.” These choices
+address identity, Save acknowledgement, retention and interpretation selection.
+
+- **D9. Identity on first edit (1A).** Opening an ordinary file is
+  observational. Establish its durable document identity on the first
+  accepted edit. Reuse an existing binding. Save As creates a new identity
+  with lineage to the source. Outcome: refines Surfaces 5.
+
+  Links: area Surfaces · draws on document-checkpoints D1, document-checkpoints D6 · plans document-checkpoints P1 · summary First edit establishes identity and Save As creates a distinct descendant.
+
+- **D10. Durable capture, asynchronous completion (2A).** With on-save
+  retention enabled, acknowledge normal Save success once the write and
+  all exact inputs needed to finish are durable. Complete and verify the
+  version in the background, including after restart. Outcome: refines D1
+  and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D1 · draws on document-checkpoints D6, engine-split D169 · plans document-checkpoints P1 · summary Save secures recoverable inputs before returning and completes retention asynchronously.
+
+- **D11. Configurable thinning (3A).** Manual versions stay until explicit
+  release. Keep recent automatic versions densely and older ones at wider
+  intervals under a configurable per-domain policy. Replicate release
+  operations, not device cache evictions. Outcome: refines Surfaces 5.
+
+  Links: area Surfaces · draws on document-checkpoints D5, document-checkpoints D6 · plans document-checkpoints P3 · summary Thin automatic versions by domain and replicate releases while protecting shared dependencies.
+
+- **D12. Domain profiles with user overrides (4A).** Producers declare
+  recordable outputs. A domain profile and user overrides select the usual
+  set; users can explicitly retain additional eligible results. Outcome:
+  refines D7 and Surfaces 5.
+
+  Links: area Surfaces · amends document-checkpoints D7 · plans document-checkpoints P2 · summary Select evidence by domain profile with user overrides and explicit additions.
+
 ## What the writer sees
 
 | Action | Result |
 | --- | --- |
-| Edit or undo | Change the working state. The editor owns undo, selection and recovery. |
-| Save | The owner saves the named revision. With on-save enabled, checkpoint **that accepted revision**, even if the buffer has advanced. |
+| Open / edit | Reading does not enroll a file. First accepted edit establishes identity. The editor owns undo, selection and recovery. |
+| Save | With on-save enabled, show **Saved, keeping version** once the file and capture inputs are durable. Show **Version kept** only after verification and admission of that exact revision. |
+| Save As | Create a distinct document linked to the source revision. Leave the original and its history intact. |
 | Keep version | Retain the current working revision, its baseline and historical context. A dirty buffer stays dirty. |
+| Release version | Remove this retention claim, not the live file. Manual versions never age out automatically. |
 | Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
 | Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
@@ -136,22 +170,51 @@ request is idempotent; a deliberate second checkpoint can record a second event.
 
 ### P1. Capture the right revision (document owners and Graphshell)
 
-The producer supplies an immutable capture of a named working generation,
+**Identity (D9).** Resolve existing identity before minting one. Two tiles
+editing the same binding use the same document ID. A refused first edit leaves
+no binding. Defer local path association for a scratch document until it has a
+file. Save As records the parent ID and revision or working generation on the
+new lineage only after success. Identical content, a path hint or a second
+showing cannot prove lineage. A plain export does not enroll the destination.
+Keep move/relink operations distinct from Save As.
+
+**Capture (D10).** The producer supplies an immutable capture of a named working generation,
 its saved base and all required parts, and can reopen that representation.
 Bind it to the current showing and the context revision at capture. Recheck
-the binding and permission before committing. A changed binding or unavailable
-version causes a visible refusal, never substitution of the latest state.
+the binding and permission before accepting the capture. A stale binding
+then or an unavailable version causes a visible refusal. Once accepted,
+the durable request belongs to the document. Navigating away cannot cancel
+it or attach its completion to the next showing. Recheck authority at
+admission, never substitute today's revision.
 Serialize saves per document owner without assuming exclusive authorship
-across devices. Concurrent heads remain subject to C2. Preserve invalid drafts, unknown content and
-original line endings; parsing and admission of domain changes stay separate.
+across devices. Concurrent heads remain subject to C2. Preserve invalid
+drafts, unknown content and original line endings; parsing and admission of
+domain changes stay separate.
+
+Proposed owner-local recovery record: request ID, domain and document ID,
+accepted generation, expected and resulting source digests, base state,
+immutable part references, context witness and retention holds, effective
+D12 selection and evidence inputs, authority reference and completion state.
+Persist a recoverable intent before crossing the file/store boundary. Reconcile
+a crash around replacement against the guarded write outcome. If ambiguous,
+report conflict rather than guessing or writing again.
+
+A cursor alone is insufficient. Protect the exact replay inputs through
+completion or materialize the selection durably. Pandect's `live_revision()`
+identifies a revision; `pin()` reconstructs it. Move reconstruction, bundle
+assembly and verification off the Save path where durable replay is possible.
+A volatile queue, mutable path or in-memory pin cannot satisfy D10. Keep the
+pending record distinct from the final C8 operation. Replay by request ID and
+release staging holds only after durable handoff or safe abandonment.
 
 Expose on-save, periodic, before destructive edits or macros, and on-close
 controls per domain. Timing and optional trigger defaults remain settings.
 A manual or pre-command checkpoint must not invoke Save. For an external file,
 retain the bytes loaded or last accepted, not a fresh disk read masquerading
 as the base. Disk is the third input when comparing or restoring. If Save
-succeeds but retention fails, report **saved, checkpoint failed** and retry
-against that exact pair; do not repeat the write or certify a newer buffer.
+writes the file but capture fails, report **file saved, version not kept**.
+Retry only with the exact inputs; if they are lost, surface that failure.
+With on-save disabled report the file result alone.
 
 When a domain records only a reference, keep it outside the checkpoint
 profile. Never downgrade a requested checkpoint to a reference on quota,
@@ -165,6 +228,10 @@ metadata-only, concurrent editing during Save, disabled triggers, cancellation
 and failed Save. Reopen a binary, a multi-file document missing a required
 part (refuse), a vault revision and a graph-native document through the same
 host contract. Automatic capture does not wait on a full graph scan per save.
+Exercise two simultaneous first edits, failed and successful Save As, and
+restart after each persistence boundary. Advance the graph, edit the file
+again and close the tile immediately after Save returns. Recover the accepted
+version exactly once even if a later job completes first.
 
 ### P2. Select one historical context (Mere and the domain owner)
 
@@ -185,6 +252,15 @@ metadata; RDFC-1.0 cannot encode triple terms and the sorted Resource digest
 refuses blank nodes. Require a versioned, deterministic, lossless encoding
 before fixing the profile. Keep attention (focus, selection, scroll, camera)
 local. A saved arrangement is a separate deliberate selection.
+
+**Selection (D12).** Each producer declares stable output kinds, schemas
+and required dependencies. Resolve the domain's profile, user inclusions and
+exclusions, and explicit additions for this capture. Freeze the effective
+selection and profile revision with the pending request. Check permission,
+availability and storage limits before promising the selected set. A profile
+is not a grant to execute, fetch or disclose. Report an unavailable selected
+result rather than silently dropping it. Test changing preferences and
+removing a producer after Save; neither changes a pending or historical set.
 
 For each selected interpretation bind the exact source or graph revision,
 input member references and digests, extractor identity and version, settings
@@ -241,6 +317,21 @@ Replicas may know the operation before fetching bodies under
 [domain adoption M5](2026-11-05_domain_adoption_plan.md). Distinguish recorded,
 retrievable and verified offline. Recheck authorization on open; a missing or
 inaccessible part does not license falling back to the current file.
+
+**Retention (D11).** Classify retention events by trigger. Domain settings
+describe age bands and spacing for automatic history. Keep the manual claim
+when an automatic and manual event share a root. An authorized release names
+the specific retention event, not a digest or a mutable position in a list.
+Fold that decision idempotently on replicas rather than pruning from each
+device's clock. Preserve the release history. Local eviction is still M5.
+
+Collect an unreachable physical copy only after checking surviving versions,
+working bases, staged captures, retained evidence, other consumers and leases.
+Protect the required decryption keys as well. Quota pressure does not authorize
+discarding manual history or silently weakening a new capture. Exercise an
+offline peer, duplicate release, concurrent manual keep, shared dirty base and
+a late automatic completion. Require convergence on the same surviving claims
+and successful reopen of each before declaring thinning safe.
 
 **Restore (D8).** Ask the owner for a diff against the current source, working
 base and live facets. Group by write authority, not graph distance:
@@ -316,20 +407,21 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D8 stand. The following are open, not defaults:
+D1–D12 stand. The following remain open, not additional defaults:
 
-- How does a file acquire or retain document identity on first edit, move,
-  replacement, Save As or relinking? What can be kept automatically?
-- Which automatic versions may be released, who can release them, and what
-  happens at quota? Local cache eviction is separate from releasing custody.
-- Who designates recorded interpretations? Which outputs and dependencies
-  qualify for inclusion under a domain's grants and storage limits?
-- When does Save report success relative to retention, and what must survive
-  a crash while capture is pending? Pandect's `live_revision()` identifies a
-  revision, whereas `pin()` reconstructs the graph; see [D169](2026-11-07_engine_split_plan.md).
-- Owners still owe the canonical v2 identity and context encodings, compatible
-  schema references, native directive spelling, optional trigger settings,
-  and review and key-retention policies. These are not new file syntax.
+- Review: where does a held petition survive, and what evidence supports
+  petitioner attribution separately from the authorizing writer?
+- Custody: which historical epochs must remain readable across membership
+  changes, and when should retained copies be resealed?
+- Native authoring: which native block conventions or external bindings
+  express guarded effects? Historical evidence never executes them.
+- Encoding: define versioned manifest framing and schema references and a
+  lossless attributed context encoding, including blank nodes and triple terms.
+- File binding edge cases: explicit Keep before a first edit, relocation and
+  replacement at an existing path. D9 already distinguishes Save As.
+- Operational settings: optional trigger defaults, thinning bands and quota
+  handling, release authority and concrete producer profile contents. D10
+  fixes the durability boundary regardless of scheduling.
 
 ## Findings
 
@@ -352,6 +444,9 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: D9–D12 recorded and receiving plans aligned. The Save recovery,
+  thinning and evidence-selection checks are requirements, not test results.
 
 - 2026-12-13: D5–D8 recorded; v2, reconstruction, interpretation and restore
   requirements added to the receiving plans. Implementation remains open.

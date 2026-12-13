@@ -8,6 +8,10 @@
 - 2026-12-13: under that plan's D6 and D8, a reference cannot replace a
   retained base. Compare live disk, saved base and working source before
   restoring a kept version. Guard the associated owned-facet revision too.
+- D9–D10: keep opening observational. Bind identity on first accepted edit;
+  Save As creates a descendant. Guarded file replacement and durable capture
+  inputs precede normal on-save acknowledgement. A newer working generation
+  remains dirty even as the older one finishes retention in the background.
 
 - Rowan 0.17 is the working direction for retained authored documents.
 - Isocosm has a private, optional `pack-author` CLI on the

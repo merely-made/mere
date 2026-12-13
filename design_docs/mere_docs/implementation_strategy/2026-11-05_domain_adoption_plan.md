@@ -280,6 +280,14 @@ no origin lease. Only the complete retained set qualifies as a kept version.
 Verify an authorized new physical copy can replace an old seal without
 changing any historical reference.
 
+D9–D12: sync document identity and Save As lineage without treating a local
+path as portable authority. The origin must be able to resume a pending
+capture without its tile. Replicate the admitted root and event-specific
+releases; device eviction stays local. Test two devices applying duplicate
+releases and a concurrent manual keep in different arrival orders. The
+surviving root still fetches. Preserve the recorded selection even when the
+receiving device has different profile settings.
+
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
 The explicit route exposes `djinn.mere/v1/media`. A recording application
