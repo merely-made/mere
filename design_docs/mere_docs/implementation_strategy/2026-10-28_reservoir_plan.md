@@ -45,6 +45,28 @@ No application keeps a mere view of its own. Knot's step 8 and Cleromancy's C1 e
 - From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:7-9,524,640-650,1186`
 
 ### V3. The Eidetic archive: consumer actions
+
+**Scope (2026-12-13):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md) P1–P4
+retain a single document and selected context under C8. They neither start
+a whole-session archive nor depend on the replay checkpoint interval.
+Keep existing graph codicil redaction intact. A private retained revision
+and an export derived for another reader have different disclosure rules.
+D8's document restore is not a session rewind or whole-graph import. The
+resident coordinates one recoverable source-and-owned-facets outcome and
+records separately authorized relationship changes. Under D10–D11
+the resident resumes durable capture requests after restart without the
+original tile. Keep staging holds through verified admission. Fold releases
+against individual retention events, never the replay interval or a whole
+archive. An automatic release cannot discard a surviving manual claim. D14 also
+protects the epochs needed by surviving claims. Require verified replacement
+copies or retain their keys. A shared archive is not a grant to prior history. An archived neighbor
+does not become writable just because it is visible.
+
+Under D18–D21, protect the newest version and independent claims before
+reclaiming space. Thinning may release an eligible automatic claim while
+freeing zero bytes. Report actual capacity to the saving owner. Retire keys
+only after checking decryption, authority, causality and offline holds.
+
 Save a session as a codicil, open a codicil as a session, fork on edit, compose; the resident contract is qualified by route and real-process fixtures. Consumer UI must expose these actions, and installed or product acceptance is separate. The expanded personal-sync reopen test hung for over two minutes in the V3 lane and its cause is unresolved, so the expanded Graphshell gate is not complete.
 - Done when: a session saved as a codicil reopens byte-for-byte as a new session; browsing a codicil is read-only; editing a thawed codicil produces a fork; composing two codicils records both in the lineage; a consumer UI exposes the actions.
 - Needs: a consumer UI that exposes the actions.

@@ -746,6 +746,15 @@ change. Measure per Constraints before the resource/surface join becomes a crate
 
 ### P6. Interpretation and identity stages
 
+**Additional consumer (2026-12-13, open):** [document checkpoints D16](2026-12-12_document_checkpoints_plan.md)
+uses the existing engine RDF model, statement vocabulary and dataset formats.
+Keep canonical CBOR behind that model. Verify equivalent scoped query results,
+SHACL findings and statement-level withdrawal after decoding and after fresh
+RDF import. Include parallel asserters, named graph inventory, shared blank
+nodes and nested triple terms. P7 trail acceptance is relevant precedent, not
+a result for this new consumer. D190's Resource digest and RDFC proofs keep
+their existing definitions.
+
 The pack loader and user-agent pack; RDFS and OWL 2 RL plus pack rules into the derived
 layer; SHACL diagnostics; WebID and DID resolution against custody; canonicalization and
 proof verification. Each lands behind its ledger rows. The thin slice that proves the

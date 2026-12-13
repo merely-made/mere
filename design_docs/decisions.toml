@@ -32,6 +32,13 @@ summary = "begin with portable links and the browser companion using existing st
 draws_on = ["release-log D9", "release-log D10", "release-log D11"]
 plans = ["application-experience"]
 
+[decisions."application-experience D2"]
+title = "answer pending edits on self-takeover (2026-12-12)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-04_application_experience_plan.md"
+area = "applications"
+summary = "retain unanswered edits across self-takeover and show the writer's verdict"
+plans = ["application-experience"]
+
 [decisions."autodiff-lora-trainer D1"]
 title = "request shape"
 source = "design_docs/archive_docs/2026-10-06_completed_plans/2026-09-02_autodiff_lora_trainer_plan.md"
@@ -895,6 +902,230 @@ area = "The stack"
 summary = "Associations are single dramatis:about edges, subjects are bare resources, old facets are refused, and the engine gains a resource-edge write."
 draws_on = ["declared-lens D25", "declared-lens D26", "engine-split D246", "engine-split D257"]
 plans = ["engine-split"]
+
+[decisions."document-checkpoints D1"]
+title = "Save creates a checkpoint (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Save checkpoints with configurable automatic triggers and a separate manual command."
+draws_on = ["surfaces.4"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D2"]
+title = "Retain both versions when dirty (2C)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "A dirty checkpoint preserves working source and its saved baseline."
+amends = ["document-checkpoints D1"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D3"]
+title = "Document and immediate context (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "A checkpoint carries one hop of context and identifies the wider graph revision."
+draws_on = ["document-checkpoints D1", "engine-split D190"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D4"]
+title = "“retire .knot outright.”"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Native files for writing and codicils for contextual exchange replace the Knot file format outright."
+draws_on = ["stack.3", "graphshell:long-runs D70", "graphshell:long-runs D77"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D5"]
+title = "Eidetic-wide manifest v2 (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Use Eidetic-wide v2 manifest identity and distinct physical copies and operations while reading v1."
+draws_on = ["document-checkpoints D2", "document-checkpoints D4"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D6"]
+title = "A kept version guarantees reconstruction (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Reserve kept version for reconstructible history and distinguish reference-only observations."
+amends = ["document-checkpoints D1", "document-checkpoints D2"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D7"]
+title = "Keep selected recorded interpretations (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Keep selected interpretations as evidence apart from assertions and local inference."
+draws_on = ["engine-split D275", "engine-split D276", "linked-data-platform-lessons D25"]
+amends = ["document-checkpoints D3"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D8"]
+title = "Restore source and document-owned facets together (4A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Restore the source and its own facets together and reconcile relationship differences explicitly."
+draws_on = ["document-checkpoints D3", "document-checkpoints D6", "document-checkpoints D7"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D9"]
+title = "Identity on first edit (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "First edit establishes identity and Save As creates a distinct descendant."
+draws_on = ["document-checkpoints D1", "document-checkpoints D6"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D10"]
+title = "Durable capture, asynchronous completion (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Save secures recoverable inputs before returning and completes retention asynchronously."
+draws_on = ["document-checkpoints D6", "engine-split D169"]
+amends = ["document-checkpoints D1"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D11"]
+title = "Configurable thinning (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Thin automatic versions by domain and replicate releases while protecting shared dependencies."
+draws_on = ["document-checkpoints D5", "document-checkpoints D6"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D12"]
+title = "Domain profiles with user overrides (4A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Select evidence by domain profile with user overrides and explicit additions."
+amends = ["document-checkpoints D7"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D13"]
+title = "Personal replicated review queue (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Review held petitions on paired devices and revalidate them at admission."
+draws_on = ["document-checkpoints D8"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D14"]
+title = "Preserve authorized historical access (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Maintain authorized history through rotation without rewriting document identity."
+draws_on = ["document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D15"]
+title = "Native source carries intent (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Author intent in native markup and keep authority and recorded results separate."
+draws_on = ["document-checkpoints D12"]
+amends = ["document-checkpoints D4"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D16"]
+title = "Canonical CBOR for an attributed RDF dataset (4A, conditional on fidelity)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Store attributed RDF as canonical CBOR subject to dataset and graph behavior round trips."
+draws_on = ["document-checkpoints D7", "engine-split D190", "engine-split D209", "engine-split D275"]
+amends = ["document-checkpoints D3"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D17"]
+title = "Evidence-based continuity (1A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Follow proven moves and confirm uncertain document identity before linking history."
+amends = ["document-checkpoints D9"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D18"]
+title = "Preserve the native save at retention quota (2A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Keep the native file writable when retention is full and report a missing version honestly."
+draws_on = ["document-checkpoints D6", "document-checkpoints D11"]
+amends = ["document-checkpoints D10"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D19"]
+title = "Independent retention claims (3A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Release a specific owner's claim without invalidating independent history."
+draws_on = ["document-checkpoints D5", "document-checkpoints D14"]
+amends = ["document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D20"]
+title = "Concurrent disagreement is a conflict (4A)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Converge equal decisions and reconcile concurrent disagreement without rewriting history."
+amends = ["document-checkpoints D13"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D21"]
+title = "Capture and thinning defaults"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Use configurable capture triggers and thin automatic history from dense to monthly."
+draws_on = ["document-checkpoints D19"]
+amends = ["document-checkpoints D1", "document-checkpoints D11"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D22"]
+title = "Interpretation defaults"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Preserve deliberate evidence by default and leave incidental readings local."
+draws_on = ["document-checkpoints D7", "document-checkpoints D15"]
+amends = ["document-checkpoints D12"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D23"]
+title = "Inline RDF terms"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Encode sorted rows with typed inline RDF terms and an explicit graph inventory."
+amends = ["document-checkpoints D16"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D24"]
+title = "Calendar sampling"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Choose the newest event in each UTC calendar bucket with weeks starting Monday."
+amends = ["document-checkpoints D21"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D25"]
+title = "Scoped manifest transition"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Preserve v1 reads alongside explicitly scoped v2 canonical identities."
+amends = ["document-checkpoints D5"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D26"]
+title = "Intent spellings"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Use native Djot attributes and Markdown fence info to distinguish intent from inert examples."
+amends = ["document-checkpoints D15"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D27"]
+title = "Save while locked"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Keep guarded file writes available when history custody is locked and report the partial outcome."
+amends = ["document-checkpoints D18"]
+plans = ["document-checkpoints"]
 
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
@@ -3597,3 +3828,10 @@ source = "design_docs/doctrine.md"
 area = "Surfaces"
 summary = "A surface projects a node set under scope, ring, keeping level and build profile; it is catalogued when each authority has a line for it, refusal included."
 draws_on = ["stack.2"]
+
+[statements."surfaces.5"]
+title = "A document checkpoint reopens the source and its context together"
+source = "design_docs/doctrine.md"
+area = "Surfaces"
+summary = "Reopen native documents with historical context and preserve RDF meaning through storage and exchange."
+draws_on = ["document-checkpoints D1", "document-checkpoints D2", "document-checkpoints D3", "document-checkpoints D4", "document-checkpoints D5", "document-checkpoints D6", "document-checkpoints D7", "document-checkpoints D8", "document-checkpoints D9", "document-checkpoints D10", "document-checkpoints D11", "document-checkpoints D12", "document-checkpoints D13", "document-checkpoints D14", "document-checkpoints D15", "document-checkpoints D16", "document-checkpoints D17", "document-checkpoints D18", "document-checkpoints D19", "document-checkpoints D20", "document-checkpoints D21", "document-checkpoints D22", "stack.3"]

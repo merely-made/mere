@@ -4,6 +4,19 @@
 
 **Status:**
 
+- 2026-12-12: [document checkpoints](mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md) owns durable capture and reopening across processes. This brief still governs working source and save conflicts.
+- 2026-12-13: under that plan's D6 and D8, a reference cannot replace a
+  retained base. Compare live disk, saved base and working source before
+  restoring a kept version. Guard the associated owned-facet revision too.
+- D9–D10: keep opening observational. Bind identity on first accepted edit or explicit Keep;
+  Save As creates a descendant. Guarded file replacement and durable capture
+  inputs precede normal on-save acknowledgement. A newer working generation
+  remains dirty even as the older one finishes retention in the background.
+- D17–D18: preserve identity across an owner-controlled atomic save and
+  proven moves. Ask before joining uncertain histories. Retention quota
+  alone cannot prevent an authorized native write; report a missing version
+  separately. The external-change guard still applies.
+
 - Rowan 0.17 is the working direction for retained authored documents.
 - Isocosm has a private, optional `pack-author` CLI on the
   [merely-made/taplo](https://github.com/merely-made/taplo) fork (Rowan 0.17,
@@ -198,7 +211,7 @@ Isocosm resolves on cargo 1.97.1. Details are in the
 
 ## Open decisions
 
-- Durable document identity and history across processes.
+- Supply the named working revision and loaded or last saved baseline to [document checkpoints](mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md) P1, including when disk has changed.
 - Product-wide policy for unknown content and canonical domain encoding.
 - Which history strategy to keep, and the byte budget's value, once both
   strategies are measured.

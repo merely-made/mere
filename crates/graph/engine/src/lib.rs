@@ -37,6 +37,8 @@ use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Triple};
 use serde_json::{Map, Value};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+/// Retained attributed RDF selections.
+pub mod checkpoint;
 pub mod reifier;
 mod resource_metadata;
 

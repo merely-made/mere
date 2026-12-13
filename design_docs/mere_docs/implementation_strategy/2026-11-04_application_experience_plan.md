@@ -36,6 +36,19 @@ capture ledger or extension framework under the Turnstone name.
 
   Links: area applications · draws on release-log D9, release-log D10, release-log D11 · plans application-experience · summary begin with portable links and the browser companion using existing stack owners
 
+- **D2, answer pending edits on self-takeover (2026-12-12):**
+  **Refines P0, followers queue edits.** Mark:
+
+  > Resubmit unchanged through normal Rust admission and show its answer
+
+  The submitting view retains its sender across remount. When its own
+  writer is ready, it resends each unanswered request with its original
+  id, view, base and edit. The new writer uses the same admission checks as
+  for another tab. Show each answer, including a stale refusal and its
+  reason, outside the replaced follower mount.
+
+  Links: area applications · plans application-experience · summary retain unanswered edits across self-takeover and show the writer's verdict
+
 ## Ownership and reuse
 
 | Existing owner and seam | Reuse here | Missing integration |
@@ -815,8 +828,9 @@ an API being documented is not a passing receiving test.
     already applied.
   - A writer with an edit in hand answers a handover request with `busy`, as
     it does for a save. A writer that closes mid-request answers nothing; the
-    follower that takes the lock announces itself and each other follower
-    sends its waiting edit once. A follower closed before the answer loses
+    follower that takes the lock announces itself when ready. Each sender,
+    including that view itself, resends its waiting edits once (D2).
+    A follower closed before the answer loses
     only the answer.
   - Checked:
     - graphshell lib tests (330, eight new): a writer admits a follower's new

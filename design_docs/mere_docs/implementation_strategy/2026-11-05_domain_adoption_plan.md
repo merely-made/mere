@@ -4,7 +4,7 @@
 ruled, including reservoir custody of Knot's operation store. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
-M3 to M5 progress through 2026-11-30 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
+M3 to M5 progress through 2026-12-12 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
 today.
 
 **For:** moving each family application's own data into a mere of the
@@ -245,7 +245,8 @@ D2 makes this a requirement, not a nicety. It is listed in the reservoir plan
 as "Sync, branch and merge of meres across the identity's devices, which rides
 Stickleback personal sync and codicil lineage (tracked, not scheduled)". When this plan opened,
 personal sync served only `mere.graphshell/personal-graph/v1` and its expanded reopen
-test hung. The local personal-sync reopen regression now passes. The D1 and D2 real-machine receipts remain open.
+test hung. The local personal-sync reopen regression now passes. The isolated
+two-machine run below checks domain replication, not the D1 directory or D2 installed fleet.
 The resident's daemon and embedded owner can serve a registered graph from a
 fresh signed log on its usual `mere/<domain>` route. A product declares this storage in its domain registration with
 `with_causal_history()`. A device owner may also select the first cutover through
@@ -265,6 +266,40 @@ session, view and archive vocabulary is a separate cutover requirement.
 - Needs: M1; `2026-10-28_device_pairing_plan.md` D1 and D2.
 
 ### M5. Blobs fetched on demand
+
+**Document consumer (2026-12-13):** [Document checkpoints](2026-12-12_document_checkpoints_plan.md)
+P3 applies C8. At origin, durably stage and protect the complete required
+bundle before admitting the attributed reference operation. A replica may
+receive the operation first. Prove that it reports recorded but unavailable,
+then verifies the entire required set before promising offline reopen. A
+source write or an observed file revision alone does not imply retention.
+Under D5–D7, follow v2 manifest references under the correct custody scope.
+Test a cold peer fetching selected interpretation evidence and a distinct
+saved base, eviction and refetch, and a reference-only observation with
+no origin lease. Only the complete retained set qualifies as a kept version.
+Verify an authorized new physical copy can replace an old seal without
+changing any historical reference.
+
+D9–D12: sync document identity and Save As lineage without treating a local
+path as portable authority. The origin must be able to resume a pending
+capture without its tile. Replicate the admitted root and event-specific
+releases; device eviction stays local. Test two devices applying duplicate
+releases and a concurrent manual keep in different arrival orders. The
+surviving root still fetches. Preserve the recorded selection even when the
+receiving device has different profile settings.
+
+D13–D14: replicate pending document review within the persona, separately
+from the document and its sharing scope. Recheck grants and revision when
+deciding. Verify that joining a group cannot reveal the personal queue or
+old history by default. Exercise a narrow history grant after rotation, loss
+of current access and recovery for an authorized offline device.
+
+D17–D22: test the same document on two devices with different local paths.
+Fold each claimant's releases independently of the receiving device's clock.
+Concurrent identical decisions converge by proposal; opposing decisions
+surface a conflict with both records and any existing commit. Exercise both
+arrival orders and a separately authorized reversal. A missing history
+claim after a quota-limited save is not a pending transfer.
 
 A content-addressed blob store per mere, replicated by reference, with bodies
 fetched when opened and an eviction budget per device.
@@ -414,3 +449,23 @@ its data reaches a second device.
   through the app route, a second streamed take appeared in the other graph
   and opened by reference. Both devices reconstructed identical graph material.
   The two-machine fleet run and the full Cleromancy vocabulary cutover remain open.
+- 2026-12-12: M4/M5 crossed two machines, T-PC and Y-PC (Fedora 45), in
+  temporary profiles. Each resident had a fresh identity, a separate store
+  and a custodian serving Djinn's signing policy over a Unix socket. The
+  controller exchanged public pairing material, synchronized the two edit
+  attempts and compared the resolved heads. Group key distribution, signed
+  changes and recording bytes used the residents' own paired connections.
+  The reader had no copy of the 600,000-byte take, fetched and compared it,
+  evicted it, waited for physical collection and fetched it again. Two edits
+  of the same base left two heads on each host. Both accepted the same
+  explicit resolution. The first run missed the reader's key update and
+  timed out. After driving that update, both host directions passed.
+  Reproduce with Graphshell's `host/scripts/domain_fleet.py` and the ignored
+  `paired_domain_peer` test.
+- The separate loopback test exercises the optional vault lock, reopen and
+  roster withdrawal. An ungated domain lane failed the withdrawal control.
+  Domain reconciliation now checks the personal graph's roster on entry
+  and closes active sessions on removal; the removed peer's redial was
+  refused. A locked signing custodian refused the first edit without
+  appending it. These runs use a synthetic music validator. They do not
+  exercise Woodshed's product grammar or migrate existing applications.

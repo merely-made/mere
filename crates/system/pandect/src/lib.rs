@@ -64,6 +64,7 @@ pub mod facet_store;
 // The compare-and-replace over a muniment slot moved to catchment (engine
 // split D84); the module path stays for its callers.
 pub use catchment::slot_guard;
+pub mod document;
 pub mod graph_codicil;
 pub mod graph_placement;
 // A mere's sessions over one muniment store: the session schema, the live
