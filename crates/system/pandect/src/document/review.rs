@@ -10,6 +10,7 @@
 use super::*;
 use std::collections::BTreeSet;
 
+pub mod paired;
 pub mod signed;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
