@@ -718,6 +718,12 @@ grant representation, portable filesystem identity evidence and conformance
 vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
 requirement still applies. Periodic cadence and storage budgets are configurable.
 
+**Restore command (D8, open):** Does applying a reviewed version replace
+the working draft and its owned facets as an undoable edit, leaving the
+file alone until Save, or does the same action also perform a guarded file
+save? Both require a fresh authority and conflict check. The current tile
+stops at comparison. Neither choice authorizes changing relationships.
+
 ## Findings
 
 2026-12-13: Mere's serializers already project TriG and N-Quads, with
@@ -750,6 +756,24 @@ Verified 2026-12-12 by source inspection:
   dispatcher treats Djot as plain text today. Renaming the fixture is insufficient.
 
 ## Progress
+
+- 2026-12-13: The published custody and engine implementations passed 268
+  Eidetic tests and 207 Mere tests (97 engine and 110 Pandect, one engine
+  test ignored). The engine checks include an independent parse of each RDF
+  syntax. Graphshell supplies the producer binding and retained-pane polling.
+  Knot's document, catalog and endpoint suites passed 89, 13 and 129 tests.
+  The personal Turnstone owner stages the working revision, saved base,
+  selected RDF, native note profile and selected available evidence. The
+  editor can inspect, compare or release a retained version. A two-format
+  tile test reopens a draft after its live profile has been removed, using
+  a test identity and an epoch sealer. The Windows scenarios instead use
+  disconnected custody and check guarded saves under D27. See Turnstone's
+  synthesis plan, “Checking the authoring tiles,” for the commands.
+- Qualification still requires producer coverage beyond these file routes,
+  live resident evidence and custody lifecycle checks, paired review and
+  reconciliation, applying D8, and a disclosed selection verified by a
+  fresh receiver. The local signed retention log does not demonstrate
+  cross-device delivery. The source-only file export does not qualify P4.
 
 - 2026-12-13: The engine and Pandect library suites passed with the local
   Eidetic custody changes (97 engine, one ignored; 109 Pandect). The
