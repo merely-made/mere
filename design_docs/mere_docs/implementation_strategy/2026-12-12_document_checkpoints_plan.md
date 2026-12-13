@@ -800,6 +800,22 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+- 2026-12-13, physical results (D31–D34). Three separate gates passed.
+  The resident review result is below. Windows sent Chrome's returned
+  collection to Fedora over direct Murm QUIC. Fedora verified the nested
+  collection before acknowledgement, and a fresh process reopened it
+  offline after both participants exited. See Graphshell E6 for the
+  initial acknowledgement timeout and repair.
+- A Djot publisher and two independent reader profiles on **two Linux
+  machines** exchanged live Moot authority on Place. Offers, prekeys,
+  sealed deliveries and receipts were separately transferred files.
+  Cross-recipient and stale access failed. After withdrawal the removed
+  key failed on the replacement; the publisher retained the old version
+  key until it verified the remaining reader's replacement receipt.
+  Ordinary Place state stayed unchanged. This is a headless test of
+  version grants and rotation, not automatic distribution of those files.
+  Both physical pairs used Murm D46 without port mapping.
+
 - 2026-12-13, P3: `pandect::document` interruption checks exercised 54
   before/after store boundaries (22 refused writes, 32 accepted), including
   retry after a durable change but before its acknowledgement, two documents
@@ -856,7 +872,6 @@ Verified 2026-12-12 by source inspection:
   cannot become an implicitly smaller document. This qualifies the shared
   contract, not the UI of an arbitrary third-party editor.
 
-
 - 2026-12-13: Native Markdown and Djot, D28–D30. The tile tests exercise
   Compare, Restore, undo, redo and a separate guarded Save in each format
   with custody unlocked and locked. The owner check covers identical text,
@@ -876,11 +891,11 @@ Verified 2026-12-12 by source inspection:
   a withdrawal after releasing personal history. It confers no grant.
   The test verified ordinary Place key separation, withdrawal, refusal of
   the old receipt, retained decryption until replacement verification and
-  retirement afterward. This is loopback evidence, not a physical fleet run.
+  retirement afterward. The physical results above extend this loopback test.
 - These checks supersede the earlier gaps below for native file tiles.
-  Other producer families, every custody interruption and reconciliation
-  boundary, and the full fresh-receiver P4 matrix remain separate
-  qualification requirements.
+  The later host, interruption, transfer and offline P4 checks above
+  extend this evidence. They do not establish per-editor UI integration,
+  hardware power-loss recovery or every order of distributed reconciliation.
 
 - 2026-12-13: D28 checks on the local supplier changes exercise a real
   Markdown and Djot tile, Restore after Compare, Ctrl+Z and Ctrl+Shift+Z,
