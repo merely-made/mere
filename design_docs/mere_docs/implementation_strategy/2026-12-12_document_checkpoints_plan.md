@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** In progress. D1–D27 ruled; qualification open.
+**Status (2026-12-13):** In progress. D1–D33 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -208,6 +208,34 @@ Mark, 2026-12-13, locked personal custody:
 
   Links: area Surfaces · amends document-checkpoints D18 · plans document-checkpoints P1 · summary Keep guarded file writes available when history custody is locked and report the partial outcome.
 
+- **D28. Restore to draft.** Mark, 2026-12-13: “restore should be an undoable edit to the working draft and its facets. Save to disk separately.” Restore the retained working source and owned facets together. Preserve the live saved baseline; never replay a historical effect or change relationships through this command. Outcome: refines D8.
+
+  Links: area Surfaces · amends document-checkpoints D8 · plans document-checkpoints P3 · summary Apply a reviewed version as one undoable draft edit and leave the file alone until Save.
+
+- **D29. Save the owned facet edit.** Mark, 2026-12-13: “Save publishes the owned facet edit through the document owner, independently of automatic history. If custody is locked, save the file and leave those facets dirty.” Outcome: refines D27 and D28.
+
+  Links: area Surfaces · amends document-checkpoints D28 · draws on document-checkpoints D27 · plans document-checkpoints P3 · summary Save the guarded facet edit independently of keeping a version.
+
+- **D30. Two context export choices.** Mark, 2026-12-13: “Offer both a portable, explicitly reduced selection and a reviewed exact export. Show omissions or private identifiers before writing either.” Outcome: refines D16.
+
+  Links: area Surfaces · amends document-checkpoints D16 · plans document-checkpoints P4 · summary Review omissions or private identifiers before disclosing a portable selection or an exact bundle.
+
+- **D31. Apply on the owning device.** Mark, 2026-12-13: “The owning device applies it as a guarded edit. Other devices can decide and show ‘Accepted, awaiting owner’ until it arrives.” Outcome: refines D13.
+
+  Links: area Surfaces · amends document-checkpoints D13 · draws on document-checkpoints D20 · plans document-checkpoints P1 · summary An accepted proposal awaits the guarded edit and receipt from the owning device.
+
+- **D32. Person and version history grant.** Mark, 2026-12-13: “Use Moot authority scoped to the person and version, with a separately sealed copy. Retain old keys until surviving copies verify.” Outcome: refines D14.
+
+  Links: area Surfaces · amends document-checkpoints D14 · draws on document-checkpoints D19 · plans document-checkpoints P3 · summary Authorize historical reads with an exact Moot grant and verify surviving copies before key retirement.
+
+- **D33. Isolate each kept version.** Mark, 2026-12-13: “Use one isolated group-key scope per version. Only its authorized readers join it, and it reuses Place’s rotation machinery.” Outcome: refines D32.
+
+  Links: area Surfaces · amends document-checkpoints D32 · plans document-checkpoints P3 · summary Rotate a separate reader group for each shared version without joining the ordinary Place history.
+
+- **D34. Direct physical qualification.** Mark, 2026-12-13: “Include Murm in scope and add an explicit LAN-only, no-port-mapping option before running the direct physical tests.” Outcome: refines D31 and D33. Murm's `murm_under_p2mere D46` governs the bind. Use direct private tickets with disposable peers. Keep collection transfer, paired decisions and version-group grants separate in the results.
+
+  Links: area Surfaces · amends document-checkpoints D31 · plans document-checkpoints P3 · summary Run physical checks on one private interface without relay discovery or router mappings.
+
 ## What the writer sees
 
 | Action | Result |
@@ -221,7 +249,7 @@ Mark, 2026-12-13, locked personal custody:
 | Release version | Remove only your retention claim, not the live file or anyone else’s claim. Manual versions never age out automatically. |
 | Open kept version | Open the retained source and matching context together, read-only. Return to live without changing either version. |
 | Edit from here | Start a working branch with checkpoint lineage. A refused first edit must not leave a fork. |
-| Restore | Restore source and owned facets as a new authorized change. Review relationship differences separately. Never rewind the shared log. |
+| Restore to draft | After Compare, replace the working source and its owned facets in one undo step, including facet-only changes. Undo and redo leave disk, the saved baseline and independent relationships alone. Use Save separately. |
 | Export RDF | Disclose the selected dataset and its RDF statement metadata under D16. State the scope and any unsupported features. |
 | Export file / Export with context | Write the selected native revision alone, or assemble the chosen disclosed contents. Neither action publishes or grants access to the live document. |
 
@@ -611,6 +639,14 @@ offline peer, duplicate release, concurrent manual keep, shared dirty base and
 a late automatic completion. Require convergence on the same surviving claims
 and successful reopen of each before declaring thinning safe.
 
+**History grants (D32–D33).** Check current Read membership and the exact
+Moot, person, version and capture digest. A prefix, a different version
+or an earlier vote is not sufficient authority. Seal the disclosed copy
+under that version's own reader group. Never attach those keys to an
+ordinary Place welcome. Rotate after a withdrawal, verify every surviving
+authorized copy, and respect pending and independent holds before retiring
+keys. Withdrawal cannot recall already disclosed plaintext.
+
 **Historical access (D14).** Seal new shared content for the current group
 epoch. Check current authorization and the history grant at each open and
 transfer. Do not give a new member blanket access through an old epoch key.
@@ -639,20 +675,29 @@ base and live facets. Group by write authority, not graph distance:
   other actors' independent assertions, including matching values. Neither an
   endpoint stub nor a recorded interpretation authorizes a write. Leave an
   ambiguous or displaced selector unresolved rather than silently retargeting it.
-- Recheck the reviewed revisions before apply. Across stores, persist a
-  recoverable intent before the first write and reconcile by request identity
-  after interruption. Report partial state until source and owned facets both
-  commit. Do not require a relationship change for that success.
+- Recheck the reviewed revisions and authority before apply. D28 keeps the
+  replacement in one editor history entry. Refusal leaves both draft parts
+  intact. Save, separately, follows the guarded writer's recovery protocol.
+  Undo after Save edits the draft against the newly accepted baseline.
+- D29: keep a recoverable owner intent for changed facets even with automatic
+  retention disabled. Acknowledge only the submitted facet baseline. Preserve
+  explicit deletions and restore the accepted facets on reopening. A conflict
+  or lost custody must leave unacknowledged facets dirty.
 
 **Done when:** interrupt after each write and before acknowledgement, retry,
 reopen and collect. No duplicate event, false success or lost shared member.
 An uncached replica can fetch later; a locked or corrupted member cannot pass
 offline verification. Editing a historical copy preserves the original. Restore with
 a newer owned tag, a concurrent external edit and a withdrawn incoming link.
-Verify conflict handling, one recoverable source-plus-facets result after
-interruption, and unchanged relationships until a separate accepted choice.
+Verify stale review refusal, paired source and facet undo/redo even with
+identical text, Save and restart, and unchanged relationships until a
+separate accepted choice.
 
 ### P4. Disclose a selection (Eidetic, Turnstone and publishers)
+
+D30 offers two reviewed context outputs. A portable selection reissues
+identifiers, lists its omissions and excludes private locators. The exact
+choice shows the private identifiers and all required inputs before writing.
 
 Apply D16 to every RDF disclosure. Compare with the **authorized selection**,
 not the full private graph. Rebuild disclosed reifiers and check that excluded
@@ -713,16 +758,14 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D27 stand. Remaining technical work includes petition proof transport,
-grant representation, portable filesystem identity evidence and conformance
-vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
-requirement still applies. Periodic cadence and storage budgets are configurable.
+D1–D34 stand. A signature alone cannot establish the current file base.
+The ordinary Stickleback session welcome distributes earlier epoch keys,
+so it cannot admit a new document reader as-is. A broad grant prefix is
+not an exact historical grant.
 
-**Restore command (D8, open):** Does applying a reviewed version replace
-the working draft and its owned facets as an undoable edit, leaving the
-file alone until Save, or does the same action also perform a guarded file
-save? Both require a fresh authority and conflict check. The current tile
-stops at comparison. Neither choice authorizes changing relationships.
+Remaining technical work includes petition proof transport, grant representation,
+portable filesystem identity evidence and conformance vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
+requirement still applies. Periodic cadence and storage budgets are configurable.
 
 ## Findings
 
@@ -757,6 +800,116 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+- 2026-12-13, physical results (D31–D34). Three separate gates passed.
+  The resident review result is below. Windows sent Chrome's returned
+  collection to Fedora over direct Murm QUIC. Fedora verified the nested
+  collection before acknowledgement, and a fresh process reopened it
+  offline after both participants exited. See Graphshell E6 for the
+  initial acknowledgement timeout and repair.
+- A Djot publisher and two independent reader profiles on **two Linux
+  machines** exchanged live Moot authority on Place. Offers, prekeys,
+  sealed deliveries and receipts were separately transferred files.
+  Cross-recipient and stale access failed. After withdrawal the removed
+  key failed on the replacement; the publisher retained the old version
+  key until it verified the remaining reader's replacement receipt.
+  Ordinary Place state stayed unchanged. This is a headless test of
+  version grants and rotation, not automatic distribution of those files.
+  Both physical pairs used Murm D46 without port mapping.
+
+- 2026-12-13, P3: `pandect::document` interruption checks exercised 54
+  before/after store boundaries (22 refused writes, 32 accepted), including
+  retry after a durable change but before its acknowledgement, two documents
+  sharing physical content, an unshared asset, release and collection.
+  These inject errors and restart a real directory owner; they do not
+  simulate hardware power loss. A delayed private fetch refused absent and
+  wrong keys and a withdrawn child. The receiver reopened with its own key,
+  kept the old copy when its replacement was corrupt or permission was
+  refused, then reopened after each authorized copy retirement.
+  Another 32 cuts covered public collection delivery and 28 covered
+  private resealing and copy retirement. A public root was absent or
+  complete; old or replacement keys always opened the whole private
+  version. Retries converged on one surviving copy of each payload.
+  Total: 114 injected interruptions across the four paths.
+- 2026-12-13, P4: a new Chrome profile received a native public selection,
+  retried it, and a second process read the retained note, passage, SVG and
+  N-Quads from IndexedDB with the archive route disabled. It re-exported
+  the same public rows. A fresh native directory verified them offline.
+  The native suite also refused an absent or altered nested image, a denied
+  schema or grant, wrong dependency and exceeded depth, count and size
+  limits. It checked distinct derivative identity, omission of unrelated
+  data and byte-for-byte unchanged private storage. This tests Pandect's
+  disclosure and replication APIs, not a new interchange format.
+  With each required role individually withheld, both exact public and
+  group exports refused. With permission, Vim independently opened and
+  wrote the Markdown and Djot files byte-for-byte, including CRLF.
+  Pandect: 120 library tests passed, plus the opt-in browser return test.
+
+  Reproduce from Mere with an empty output directory outside the repo:
+  set `MERE_TEST_OUTGOING` to its `outgoing.json`, run
+  `cargo test -p pandect --lib -- document::`, then build
+  `cargo build -p pandect --target wasm32-unknown-unknown --example checkpoint_receiver`
+  with `--cfg getrandom_backend="wasm_js"` in RUSTFLAGS for that build.
+  Use matching `wasm-bindgen --target web --no-typescript --out-dir <output>`
+  on the example cdylib. Run
+  `python crates/system/pandect/examples/checkpoint_browser.py <chrome> <output>`.
+  Set `MERE_TEST_RETURNED` to the resulting `returned.json` and run
+  `cargo test -p pandect --lib -- reopen_browser_export_in_a_new_directory --ignored`.
+  The JSON records are test plumbing. Only the verified closure is imported.
+
+- 2026-12-13, D31 and D34: Windows and Fedora residents with separate
+  sealed wallets exchanged the review and signed receipt over direct
+  private QUIC. The deciding device could not acknowledge another device's
+  edit. A fresh offline process reopened the same operation after both
+  participants exited. This checks the resident using a test draft.
+  See Graphshell's engine binding plan E6 for the two-host commands.
+  The separate collection and Place tests have their own results in E6
+  and Turnstone's Place plan respectively; a review receipt proves neither.
+
+- 2026-12-13, P1: Graphshell's `DocumentParts` adapter and Pandect owner
+  passed all five host checks, including offline binary, required multipart,
+  sealed revision and graph-native reopen, and refusal when the selected
+  generation, assets, facets or saved base change. A missing stylesheet
+  cannot become an implicitly smaller document. This qualifies the shared
+  contract, not the UI of an arbitrary third-party editor.
+
+- 2026-12-13: Native Markdown and Djot, D28–D30. The tile tests exercise
+  Compare, Restore, undo, redo and a separate guarded Save in each format
+  with custody unlocked and locked. The owner check covers identical text,
+  explicit facet removal, Save with automatic keeping disabled, reopening
+  and recovery after an interrupted write. A prepared same-byte change
+  without a writer acknowledgement is not evidence of a successful Save.
+  The export checks review reduced and exact selections, refuse changed
+  choices and reopen public members separately from the private store.
+- D31: Two local Graphshell residents with separate sealed wallets exchanged
+  a proposal, decision and owner receipt over the personal route. The peer
+  reopened the receipt with the origin stopped. Admission and wrong-device
+  controls refused. Turnstone separately tested the guarded owner edit and
+  receipt retry without saving. A paired decision alone never writes a file.
+- D32–D33: Three local Place participants exchanged signed Moot changes on
+  live lanes. The offer, prekey, sealed delivery and replacement receipt
+  are explicit file exchanges. Keep the publisher's signed offer to locate
+  a withdrawal after releasing personal history. It confers no grant.
+  The test verified ordinary Place key separation, withdrawal, refusal of
+  the old receipt, retained decryption until replacement verification and
+  retirement afterward. The physical results above extend this loopback test.
+- These checks supersede the earlier gaps below for native file tiles.
+  The later host, interruption, transfer and offline P4 checks above
+  extend this evidence. They do not establish per-editor UI integration,
+  hardware power-loss recovery or every order of distributed reconciliation.
+
+- 2026-12-13: D28 checks on the local supplier changes exercise a real
+  Markdown and Djot tile, Restore after Compare, Ctrl+Z and Ctrl+Shift+Z,
+  Save after custody locks, and another undo against the new saved base.
+  The owner checks include a facet-only removal with identical text, keeping
+  the resulting draft, and stale source, baseline, graph, disk, or released
+  event rejection. These are component tests with test identities.
+- Mere `bfba0287b` verified a public export from a reopened directory without
+  the source store, including recipient refusal. Signed review tests distinguish
+  the petitioner and listed device, recover a lost application acknowledgement
+  and preserve conflicting decisions. Eidetic `0f207a3a` inventories held seals
+  across restart and verified retirement. These checks do not establish paired
+  delivery, production grant enforcement or rotation of a live group.
+
 - 2026-12-13: The published custody and engine implementations passed 268
   Eidetic tests and 207 Mere tests (97 engine and 110 Pandect, one engine
   test ignored). The engine checks include an independent parse of each RDF
@@ -771,8 +924,7 @@ Verified 2026-12-12 by source inspection:
   synthesis plan, “Checking the authoring tiles,” for the commands.
 - Qualification still requires producer coverage beyond these file routes,
   live resident evidence and custody lifecycle checks, paired review and
-  reconciliation, applying D8, and a disclosed selection verified by a
-  fresh receiver. The local signed retention log does not demonstrate
+  reconciliation, Save of changed owned facets and completion of P4. The local signed retention log does not demonstrate
   cross-device delivery. The source-only file export does not qualify P4.
 
 - 2026-12-13: The engine and Pandect library suites passed with the local

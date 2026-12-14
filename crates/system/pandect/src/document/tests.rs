@@ -4,62 +4,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use super::owner::*;
-
-#[test]
-fn export_authority_is_distinct_from_open_and_public_bytes_are_independent() {
-    struct Allow(bool);
-    impl disclose::Disclosure for Allow {
-        fn header(&self, _: &Binding, _: &Scope) -> bool {
-            true
-        }
-        fn statement(&self, _: &oxrdf::Quad) -> bool {
-            self.0
-        }
-        fn member(&self, _: &str, _: &Part) -> bool {
-            true
-        }
-    }
-    pollster::block_on(async {
-        let mut db = MemoryBackend::default();
-        let mut request = request();
-        request.trigger = Trigger::Manual;
-        let c = sample();
-        let mut service = owner(&mut db);
-        service
-            .prepare(request.clone(), &c, None, |_, _| true)
-            .await
-            .unwrap();
-        let retained = service
-            .complete(request.id, &mut Gate::default())
-            .await
-            .unwrap();
-        let historical = service.historical(retained.root).await.unwrap();
-        assert!(historical.rdf(Syntax::TriG, &Allow(false)).is_err());
-        assert_eq!(historical.native(&Allow(true)).unwrap(), c.working);
-        let mut public = MemoryBackend::default();
-        assert!(
-            historical
-                .disclose(&mut public, BTreeMap::new(), &Allow(false))
-                .await
-                .is_err()
-        );
-        let id = historical
-            .disclose(&mut public, BTreeMap::new(), &Allow(true))
-            .await
-            .unwrap();
-        assert_ne!(id, retained.root);
-        let mut reader = owner(&mut public);
-        reader.scope = CustodyScope::Public;
-        reader.privacy = PrivacyClass::PublicPortable;
-        assert_eq!(reader.open(id).await.unwrap(), c);
-        assert_eq!(service.open(retained.root).await.unwrap(), c);
-    })
-}
-use super::*;
+use super::{owner::*, *};
 use eidetic::{MemoryBackend, PrivacyClass, custody::CustodyScope};
 use mere::checkpoint::{Scope, Syntax};
 use std::sync::Arc;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod collection;
+mod disclosure;
+#[cfg(not(target_arch = "wasm32"))]
+mod interruptions;
 
 fn sample() -> Capture {
     let native = profile::schema("text/markdown");
