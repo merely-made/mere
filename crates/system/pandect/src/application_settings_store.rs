@@ -165,6 +165,13 @@ pub struct ApplicationSettings {
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map_label_limit: Option<u32>,
+    /// Whether the Map labels every node while no more than the label limit
+    /// are in view. Unset means the host's shipped choice (on); `Some(false)`
+    /// is a choice.
+    ///
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_label_all_when_few: Option<bool>,
     /// Whether a newly opened Overview goes on the host's main area (the
     /// Stage) instead of its side drawer. False, the default, is left out of
     /// the file and means the drawer.
@@ -210,6 +217,7 @@ impl Default for ApplicationSettings {
             drawer_width: None,
             stage_floor: None,
             map_label_limit: None,
+            map_label_all_when_few: None,
             overview_on_stage: false,
             device_label: None,
         }
@@ -346,6 +354,7 @@ mod tests {
             drawer_width: Some(360),
             stage_floor: Some(640),
             map_label_limit: Some(25),
+            map_label_all_when_few: Some(false),
             overview_on_stage: true,
             device_label: Some("o-pc".into()),
         };
@@ -420,6 +429,19 @@ mod tests {
         assert!(!serde_json::to_string(&settings).unwrap().contains("map_label_limit"));
         let chosen: ApplicationSettings = serde_json::from_str(r#"{"map_label_limit":0}"#).unwrap();
         assert_eq!(chosen.map_label_limit, Some(0), "zero is a choice, not unset");
+        let reread: ApplicationSettings =
+            serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(reread, chosen);
+    }
+
+    #[test]
+    fn an_unset_map_label_all_when_few_stays_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.map_label_all_when_few, None);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("map_label_all_when_few"));
+        let chosen: ApplicationSettings =
+            serde_json::from_str(r#"{"map_label_all_when_few":false}"#).unwrap();
+        assert_eq!(chosen.map_label_all_when_few, Some(false), "off is a choice, not unset");
         let reread: ApplicationSettings =
             serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
         assert_eq!(reread, chosen);
