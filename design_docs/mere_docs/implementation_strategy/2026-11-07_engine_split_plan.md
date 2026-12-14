@@ -795,6 +795,11 @@ shape violation, reopen the same revision with the same results.
   2017 W3C manifests now have [ledger results](../testing/2026-11-09_conformance_ledger.md).
   Core passed 98/98. SPARQL passed all 22 expected verdicts and all 15 applicable report comparisons
   with Rudof `a845b19e`. SHACL 1.2 remains unscored.
+- 2026-12-14 (applies D150 and D151): the four workspace references move together to
+  `mark-ik/rudof` at `de6cbe12`. The query table uses the builder and ANSI settings
+  without the derive macros that brought `proc-macro-error2` into Turnstone. The same
+  Core and SPARQL manifests retain their verdicts, required failures and report graphs.
+  The November ledger above describes its original revision.
 - Derived-facts storage ruled 2026-11-29 (D275). Mark chose one quad index with independent
   asserted and derived markers after the [100k-node benchmark](../../../support/receipts/p6-derived-storage-20261129.md).
   The combined read yields each quad once. Asserted-only reads and exports exclude derived-only
