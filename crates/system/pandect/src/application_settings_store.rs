@@ -57,6 +57,24 @@ pub enum OmnibarEnter {
     Web,
 }
 
+/// Which colours the Reader appearance uses. The host resolves the palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReaderColors {
+    #[default]
+    Theme,
+    Warm,
+}
+
+// Leave earlier files byte-identical when the document defaults are in use.
+fn page_colors_enabled(value: &bool) -> bool {
+    *value
+}
+
+fn follows_theme(value: &ReaderColors) -> bool {
+    *value == ReaderColors::Theme
+}
+
 /// Typed application preferences.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,6 +91,13 @@ pub struct ApplicationSettings {
     /// mutability=live; security=ordinary.
     #[serde(flatten)]
     pub theme: Option<StoredTheme>,
+    /// Follow the theme on unstyled pages and standalone plain text.
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "page_colors_enabled")]
+    pub page_colors: bool,
+    /// scope=application; movement=local-only; mutability=live; security=ordinary.
+    #[serde(skip_serializing_if = "follows_theme")]
+    pub reader_colors: ReaderColors,
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
     pub shellbar_edge: ShellbarEdge,
     /// scope=application; movement=local-only; mutability=live; security=ordinary.
@@ -165,6 +190,8 @@ impl Default for ApplicationSettings {
             tab_cap: default_tab_cap(),
             document_history: BTreeMap::new(),
             theme: None,
+            page_colors: true,
+            reader_colors: ReaderColors::Theme,
             shellbar_edge: ShellbarEdge::default(),
             shellbar_hidden: false,
             disabled_engines: Vec::new(),
@@ -297,6 +324,8 @@ mod tests {
                 },
             )]),
             theme: Some(StoredTheme::new("theme:dark", Some("dark".into()))),
+            page_colors: false,
+            reader_colors: ReaderColors::Warm,
             shellbar_edge: ShellbarEdge::Right,
             shellbar_hidden: true,
             disabled_engines: vec!["scrying.web".into()],
@@ -318,6 +347,22 @@ mod tests {
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
         assert!(application_settings_exist(&root));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn missing_document_colour_choices_follow_the_theme_independently() {
+        for json in [r#"{}"#, r#"{"theme_id":"theme:dark","theme_mode":"dark"}"#] {
+            let settings: ApplicationSettings = serde_json::from_str(json).unwrap();
+            assert!(settings.page_colors);
+            assert_eq!(settings.reader_colors, ReaderColors::Theme);
+        }
+        let warm: ApplicationSettings = serde_json::from_str(r#"{"reader_colors":"warm"}"#).unwrap();
+        assert!(warm.page_colors);
+        assert_eq!(warm.reader_colors, ReaderColors::Warm);
+        assert!(warm.theme.is_none());
+        let off: ApplicationSettings = serde_json::from_str(r#"{"page_colors":false}"#).unwrap();
+        assert!(!off.page_colors);
+        assert_eq!(off.reader_colors, ReaderColors::Theme);
     }
 
     #[test]
