@@ -40,7 +40,7 @@ Not here:
 - Custody policy: the custodian stays the only holder of secrets. This plan
   reuses its peer facts, not its grants.
 - UI across processes, and components that draw their own pixels: the
-  app composition brief (`graphshell/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md`)'s
+  app composition brief (`cambium/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md`)'s
   AC6 (paint lists and accessibility trees, research once AC1's path is
   proven). Under D3 a paint list is a serde payload.
 - The graph edit spine and the settings scope vocabulary, the

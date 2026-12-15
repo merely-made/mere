@@ -83,7 +83,7 @@ What the table says in one line each:
 ## Landed
 
 - **Workshop beside its host (2026-10-26).** `tabard-workshop` moved from
-  `graphshell/host/crates/cambium` to `ports/tabard/workshop`, so the toolkit directory
+  `cambium/crates/cambium` to `cambium/ports/tabard/workshop`, so the toolkit directory
   carries no document-stack link and `check_port_boundaries.py` refuses any new
   one. Embedding is unchanged: Pelt and the Tabard desktop take it by workspace
   path.
@@ -240,15 +240,15 @@ and its stylesheet specimen links `genet-livery`, `genet-scripted-dom` and
 dev-dependency. So any grouping that files the workshop with the toolkit makes
 the toolkit depend on the document stack while the document stack depends on
 the toolkit's token library. The 2026-10-08 theme-modes decision put the
-workshop under `graphshell/host/crates/cambium` so applications other than the Tabard port
+workshop under `cambium/crates/cambium` so applications other than the Tabard port
 could embed it; a crate is embeddable from any directory, so the location is
 the open part: beside its desktop host under `ports/tabard/`, or left where it
 is with its specimens behind features. `scripts/check_port_boundaries.py` *(historical citation)* <!-- doc-audit: historical-path -->
 refuses a new unconditional toolkit-to-document-stack link.
 
 Ruled and landed 2026-10-26: Mark chose "beside its host"; the package is
-`ports/tabard/workshop`, embedded by workspace path as before, and no crate
-under `graphshell/host/crates/cambium` links the document stack. The web host's
+`cambium/ports/tabard/workshop`, embedded by workspace path as before, and no crate
+under `cambium/crates/cambium` links the document stack. The web host's
 `shared_recovery` wasm example mounted the workshop as a dev-dependency; Mark
 ruled that a dev-only link from a crate to a port is refused like any other, so
 the example moved into `ports/tabard/workshop/examples/` and the boundary check
@@ -274,8 +274,8 @@ split.
   `knot-editor` library without `peers`.
 - Neither check covers the *carried* links above; both print them, so a reader
   can see the gap close.
-- No crate under `graphshell/host/crates/cambium` can gain an unconditional link to the
+- No crate under `cambium/crates/cambium` can gain an unconditional link to the
   document stack (`inker`, `document-canvas`, `mere-lanes`, `nematic`,
   `fleece`, `mere-pageload`, `mere-fetch`, `knot-editor-host`) unnoticed; none
-  does since `tabard-workshop` moved to `ports/tabard/workshop` (2026-10-26).
+  does since `tabard-workshop` moved to `cambium/ports/tabard/workshop` (2026-10-26).
   A crate's dev-dependency on a port is refused like any other link.

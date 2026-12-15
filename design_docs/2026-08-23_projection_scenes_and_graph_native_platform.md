@@ -667,9 +667,9 @@ useful defaults. No single palette or quiet visual treatment is mandated
 across the apps. Defaults can provide coherent starting arrangements; users
 must be able to customize them.
 
-*Checked precedent:* Tabard's theme model (`graphshell/host/crates/system/tabard/src/lib.rs`) carries
+*Checked precedent:* Tabard's theme model (`cambium/crates/system/tabard/src/lib.rs`) carries
 seed-based definitions, modes and custom mode sheets; its
-registry (`graphshell/host/crates/system/tabard/src/theme/registry.rs`) distinguishes built-ins from
+registry (`cambium/crates/system/tabard/src/theme/registry.rs`) distinguishes built-ins from
 user themes and supports forking a user copy. Woodshed's
 `woodshed/crates/woodshed-views/src/theme.rs` at
 `e08bf4b9875a7efb02b1c17bf9fac56708712cee` has Slate, Ember, Light, Dusk,
@@ -722,14 +722,14 @@ affects dynamics. No implementation completion is inferred from this record.
 | Iconography consumers | Emblem for vector graphics and Pictograph for derived node faces, integrated with theme palettes. |
 
 The [Scenograph editor plan](archive_docs/2026-10-28/2026-10-07_scenograph_editor_plan.md),
-Cambium architecture (`graphshell/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`),
+Cambium architecture (`cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`),
 and the other owning plans linked above remain the implementation homes.
 Apps can cite this section as the shared design direction rather than copying
 it into separate competing records.
 
 **Consumer reconciliation (2026-10-09):** the [ambient relation-lens proposal](mere_docs/design/2026-09-23_ambiance_design.md#10-proposal-focus-driven-relation-lenses-2026-10-07)
 applies §9.2 to temporary lens reasons and previously selected background
-membership, while preserving the keeping axis. The app composition brief (`graphshell/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md#11-current-consumers-and-design-direction-2026-10-09`)
+membership, while preserving the keeping axis. The app composition brief (`cambium/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md#11-current-consumers-and-design-direction-2026-10-09`)
 links retained sessions, owner-served projections and the separately granted
 Moot applet experiment. The Scenograph handoff (`graphshell/design_docs/graphshell_docs/research/2026-10-09_scenograph_codex_handoff.md`)
 records current site state and overlapping viewer ownership. These are
@@ -986,7 +986,7 @@ already projects its recursive layout into Genet's `TileTree`, with host
 events applied back to the owning layout. The missing bridge is from those
 existing identities, geometry and document sessions into the scene's forme
 presentation, not a second authoritative tile tree. The current
-Scenomise compiler (`graphshell/host/crates/cambium/scenes/scenomise/src/projection.rs`)
+Scenomise compiler (`cambium/crates/cambium/scenes/scenomise/src/projection.rs`)
 emits card representations; the richer mixed-content realization and generic
 presentation-rule editor still need integration. Graphshell supplies graph
 context, Pelt retained document viewing, and Turnstone their browsing
@@ -1176,7 +1176,7 @@ Reading and domain content retain their own typography and presentation.
 Tabard supplies configurable appearance; Cambium supplies the presentation
 components; Forme/Frisket retains arrangement; Mere's source/session authority
 retains the material. Shared pane furniture must not become a second data
-model. The existing mere-view (`graphshell/host/crates/cambium/mere-view/src/lib.rs`) and
+model. The existing mere-view (`graphshell/host/crates/views/mere-view/src/lib.rs`) and
 [Graphshell route adapter](../ports/graphshell/src/mere_route.rs) already expose
 host-fed retained sessions and source keys without owning another store.
 
@@ -1237,7 +1237,7 @@ The first implementation adds pure, versioned recipe compilation in
 scenes, and shared Cambium occurrence controls and inspection. Graphshell admits
 recipes, supplies applied appearance and fonts, owns view state and rendering
 resources, and provides JSON input/export. Shared crates do not depend on a port
-or acquire domain stores. The scene README (`graphshell/host/crates/cambium/scenes/README.md`)
+or acquire domain stores. The scene README (`cambium/crates/cambium/scenes/README.md`)
 owns the API and reproduction details.
 
 Supplied facts retain source identity and revision. Repeated fret positions can

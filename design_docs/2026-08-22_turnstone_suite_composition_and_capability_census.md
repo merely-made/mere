@@ -54,7 +54,7 @@ The standalone host and Turnstone must consume the same product model and
 surface. A second implementation with similar labels does not pass this test.
 
 **2026-10-07 implementation boundary:** Tabard's shared authoring library now
-lives at `graphshell/host/crates/system/tabard`; its product charter remains the appearance
+lives at `cambium/crates/system/tabard`; its product charter remains the appearance
 workshop below. Alembic's embeddable recall library lives at
 `crates/distillery/alembic`, with Distillery retaining its domain ownership.
 These shared libraries cannot live under ports once platform crates consume
@@ -111,7 +111,7 @@ not claim those packaging or combined-runtime gates are complete. Shared
 Frisket/Workbench furniture, Forme arrangements and Scenograph projections are
 available to both applications. An app's Mere keeps its durable authority.
 
-The first implementation lives in `graphshell/host/ports/pelt/core/src/native.rs`,
+The first implementation lives in `cambium/ports/pelt/core/src/native.rs`,
 `inker/crates/system/document-lanes/src/retained_clip.rs` and
 `turnstone/ports/graphshell/src/retained_content.rs`. It handles held HTML, normalized
 text, encoded images and selected text/WAV clips through retained Pelt sessions.

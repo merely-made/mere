@@ -68,7 +68,7 @@ dependency rule.
   things") already calls the `door` module a custody and admission client, not projection. The guest-facing
   wire (`wire`, `frame`, hello, `AppId`, grants) would move down; custody and identity stay out.
 - `scenomise` (the compiler) depends on `scenograph`; its `authoring` feature pulls `backstep` and
-  `workbench` from `graphshell/host/crates/cambium`. It is an implementation, not a wire. But Signalman's
+  `workbench` from `cambium/crates/cambium`. It is an implementation, not a wire. But Signalman's
   `portable-scenes` feature uses `scenomise::backdrops` (`murm/apps/signalman/src/survey/scene.rs:8`, read
   from the local clone), so a vocabulary-only contract leaves that feature one crate short (F1).
 

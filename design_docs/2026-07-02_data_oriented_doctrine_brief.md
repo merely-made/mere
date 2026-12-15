@@ -273,8 +273,8 @@ unreachability, which no event names (§7.3).
 The device-epoch row is new. The note put the GPU device under Process, but
 cambium-rootstock carries a device generation through every embedding and a
 recovery path that refuses to reattach a lost surface
-(`graphshell/host/crates/cambium/cambium-rootstock/src/recovery.rs`,
-`graphshell/host/crates/cambium/cambium-rootstock/src/embedding/gpu.rs`).
+(`cambium/crates/cambium/cambium-rootstock/src/recovery.rs`,
+`cambium/crates/cambium/cambium-rootstock/src/producer/native.rs`).
 Device loss is a death event in the middle of a process, and everything
 allocated against the old device dies with it.
 
@@ -368,7 +368,7 @@ means.
 
 The stack's other answer to slot reuse is to never reuse: the scripted DOM's
 monotonic ids with a document tag in the high bits, cambium's projection
-slots (`graphshell/host/crates/cambium/cambium/src/multi.rs`), and scenotime's
+slots (`cambium/crates/cambium/cambium/src/multi.rs`), and scenotime's
 tombstoned slots.
 
 ### 7.7 Case: scene handles keying per-node overrides

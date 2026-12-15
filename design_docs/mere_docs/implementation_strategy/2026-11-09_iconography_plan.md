@@ -200,7 +200,7 @@ Knot and Signalman package nothing. The only `.icns` and `.ico` are Servo's,
 left in `genet/resources/`. No Cambium window sets an icon; the one
 `with_window_icon` in the tree is Pelt's hand-filled 32×32
 (`ports/pelt/desktop/static_viewer.rs:274-278`). Shell activity buttons map
-Unicode marks to seven kinds (`graphshell/host/crates/cambium/cambium/src/shell.rs:149-158`) and
+Unicode marks to seven kinds (`cambium/crates/cambium/cambium/src/shell.rs:149-158`) and
 draw each from five CSS boxes (`shell.css:42-54`). netrender's vello-cpu renders
 a `Scene` headless (`examples/backdrop_receipt.rs`).
 

@@ -274,7 +274,7 @@ than flattening those levels into one kind of component.
 | Document storage and reachability | Genet `ScriptedDom`, runtime reflectors and pins | R2 tests reference validity and retention; an arena is not a durable identity system. |
 | Shared GPU device and resource lifetime | Embedder device/queue; Genet RenderCore; Netrender tenants; product-owned resources | Device ownership already has a contract. R1 investigates wake, cancellation, and disposal around it. |
 | Source authority and projections | Mere source bindings, Forme, sceno/scenomise/scenotime; product authorities | Existing [projection research](2026-08-23_projection_scenes_and_graph_native_platform.md); R2 challenges identity across source and derived instances. |
-| UI composition | Cambium, Meristem, Sprigging and Genet adapters | Existing Cambium architecture (`graphshell/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`); extend its consumer proofs when a specific seam fails. |
+| UI composition | Cambium, Meristem, Sprigging and Genet adapters | Existing Cambium architecture (`cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`); extend its consumer proofs when a specific seam fails. |
 | Geometry, text and presentation | Livery/Buckram/Parley; Netrender PaintList/Scene | Candidate contracts for geometry/selection agreement and renderer-neutral presentation, distinct from sharing a device. Scope a lane when a concrete cross-consumer disagreement is identified. |
 | Execution and lifetime | Retained document sessions, product runtime profiles, renderer tenants | R1 below; first investigate host drive demand and cancellation. |
 | Identity, provenance and custody | Product identities and revisions; document handles; Muniment; replication | R2 below; first investigate invalidation and retained provenance. |
@@ -823,16 +823,16 @@ headed pixels and durable deposit are explicitly out of scope for S9.
 the host suspends (surface lost) rather than reused against a new renderer
 instance on resume.
 
-**Owner:** Mere `graphshell/host/crates/cambium/cambium-genet-winit-host` (Cambium's genet/
+**Owner:** Cambium `cambium/crates/cambium/cambium-genet-winit-host` (Cambium's genet/
 winit host adapter); Cambium architecture doc
-(`repos/mere/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`).
+(`repos/cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`).
 
 **Consumers:** Cambium's application leaf registry (survives suspension by
 design — only fragment IDs are cleared, per the commit).
 
 **Failure tests:** no named regression test found in the diff itself; commit
 `fe2e24e9` (`git -C repos/mere show --stat fe2e24e9`) is a 3-file, 20-line
-change touching `graphshell/host/crates/cambium/cambium-genet-winit-host/src/lib.rs` (the
+change touching `cambium/crates/cambium/cambium-genet-winit-host/src/lib.rs` (the
 `.clear()` on `self.s.leaf_fragments` in `suspended()`), the family-composition
 brief, and the Cambium architecture doc. The bounded-continuation table (S8)
 says: *"Cambium native invalidation committed `fe2e24e9`; independent source
@@ -1318,7 +1318,7 @@ origin still uses an actual supported owner interface.
 
 **Native host clarification (2026-10-20):** the winit host can reuse a caller's
 render core and event loop, and the multi-window entry shares its core across
-windows. The Cambium architecture note (`graphshell/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md#shared-gpu-and-event-loop-ownership-2026-10-20`)
+windows. The Cambium architecture note (`cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md#shared-gpu-and-event-loop-ownership-2026-10-20`)
 records those implemented choices. The embedding questions below concern
 adapting compatible caller-owned GPU contexts and targets across other host
 toolkits; they do not imply that native shared-core hosting is absent.
@@ -1331,11 +1331,11 @@ toolkits; they do not imply that native shared-core hosting is absent.
 | Inker `SurfaceProducer` | Producer commands/events from raw native frames, format, synchronization and allocation epoch | Preserve native interop and backend/thread requirements while fitting another host's render schedule |
 | Mere view model and requests | Presentation from session/storage authority | Adapt toolkit input, focus and accessibility while retaining the same owner requests |
 
-Source homes are `graphshell/host/crates/cambium/sprigging/src/lib.rs`,
+Source homes are `cambium/crates/cambium/sprigging/src/lib.rs`,
 `seiche/crates/conatus/tenant/src/device.rs`,
-`graphshell/host/crates/cambium/cambium-rootstock/src/lib.rs`,
+`cambium/crates/cambium/cambium-rootstock/src/lib.rs`,
 `inker/crates/inker/inker/src/surface_engine.rs` and
-`graphshell/host/crates/cambium/mere-view/src/lib.rs`.
+`graphshell/host/crates/views/mere-view/src/lib.rs`.
 The external trio is Scrying, Graft and Weld, with opt-in Inker adapters;
 native Pelt/Genet remains the baseline under the
 [suite composition ruling](2026-08-22_turnstone_suite_composition_and_capability_census.md).
@@ -1440,7 +1440,7 @@ Genet's page-facing WebGL API and WebGL2 conformance are independent work.
 #### Verified starting point
 
 Source inspection used Mere `0b9b7a9b2`. Rootstock's `Surface` in
-`graphshell/host/crates/cambium/cambium-rootstock/src/lib.rs` exposes `RenderCore`,
+`cambium/crates/cambium/cambium-rootstock/src/lib.rs` exposes `RenderCore`,
 `TextureFormat` and `SurfaceTexture`. `ProducerContext` and `ProducedTexture`
 in `src/producer.rs` also expose wgpu handles. Cambium's web host `surface.rs`
 and Graphshell's `src/web_gpu.rs` boot that core. The browser manifest enables
