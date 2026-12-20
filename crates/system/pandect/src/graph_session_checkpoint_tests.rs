@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A checkpoint is read back only beside the journal prefix it names.
-
 use super::*;
 use crate::test_surface::{Surface, show_edits};
 use muniment::MemoryBackend;
@@ -20,7 +12,6 @@ fn baseline() -> Surface {
     graph
 }
 
-/// A recorded session whose first surface shows `title`, checkpointed.
 async fn checkpointed(sessions: &Sessions, title: &str) -> SessionId {
     let author = Author::person("checkpoint");
     let mut session = sessions.begin_recorded_with(author.clone(), Some(baseline()));
@@ -30,7 +21,6 @@ async fn checkpointed(sessions: &Sessions, title: &str) -> SessionId {
     session.id()
 }
 
-/// The title the first surface shows, read back from its resource's IRI.
 fn title_of(session: &GraphSession<MemoryBackend, Surface>) -> String {
     let iri = session.graph().iri_of(Uuid::from_u128(1)).unwrap();
     iri.trim_start_matches("https://")
@@ -38,7 +28,6 @@ fn title_of(session: &GraphSession<MemoryBackend, Surface>) -> String {
         .to_owned()
 }
 
-/// A graph from elsewhere: one surface no session here shows.
 fn foreign() -> Surface {
     let mut foreign = Surface::default();
     foreign.show(Uuid::from_u128(999), "https://foreign.test/");
@@ -86,9 +75,6 @@ fn a_checkpoint_names_the_journal_prefix_and_the_files_it_reflects_and_opens_bes
     });
 }
 
-/// Point `id`'s checkpoint at `from`'s graph and facets files, naming the
-/// journal by `digest` under `version`; `None` writes no version, as every
-/// checkpoint before engine-split D154 did.
 async fn marked(
     backend: &MemoryBackend,
     id: SessionId,
@@ -121,7 +107,6 @@ async fn marked(
     .await;
 }
 
-/// The v1 and v2 digests (hex) of `id`'s journal at its live cursor.
 async fn digests_of(sessions: &Sessions, id: SessionId) -> (String, String) {
     let opened = sessions.open_with(id).await.unwrap();
     let log = opened.journal().log();
@@ -138,7 +123,6 @@ fn a_v1_era_checkpoint_is_read_by_its_v1_digest_and_rewritten_as_v2() {
         let backend = MemoryBackend::new();
         let sessions = Sessions::new_with(backend.clone());
         let id = checkpointed(&sessions, "alpha").await;
-        // Its files come from another session, so reading them shows as "beta".
         let other = checkpointed(&sessions, "beta").await;
         let (v1, v2) = digests_of(&sessions, id).await;
         assert_ne!(v1, v2);
@@ -167,7 +151,6 @@ fn a_checkpoint_whose_digest_is_not_of_its_version_is_replayed_past() {
         let id = checkpointed(&sessions, "alpha").await;
         let other = checkpointed(&sessions, "beta").await;
         let (v1, v2) = digests_of(&sessions, id).await;
-        // Positive control: each digest under its own version is read.
         for (digest, version) in [(&v1, None), (&v2, Some(2))] {
             marked(&backend, id, other, digest, version).await;
             assert_eq!(title_of(&sessions.open_with(id).await.unwrap()), "beta");
@@ -186,7 +169,6 @@ fn a_checkpoint_taken_beside_another_journal_is_replayed_past() {
         let backend = MemoryBackend::new();
         let sessions = Sessions::new_with(backend.clone());
         let ours = checkpointed(&sessions, "alpha").await;
-        // The same number of entries, from a different history.
         let theirs = checkpointed(&sessions, "beta").await;
         for name in [GRAPH, NODE_FACETS_FILE, CHECKPOINT] {
             put(&backend, ours, name, stored(&backend, theirs, name).await).await;
@@ -208,7 +190,6 @@ fn a_checkpoint_whose_graph_and_facets_were_replaced_is_replayed_past() {
         let backend = MemoryBackend::new();
         let sessions = Sessions::new_with(backend.clone());
         let id = checkpointed(&sessions, "alpha").await;
-        // The audit's probe: only the two files change, the record is the session's own.
         let foreign = foreign();
         put(
             &backend,
@@ -290,7 +271,6 @@ fn a_checkpoint_without_a_journal_digest_is_ignored_for_a_full_replay_and_the_ne
             serde_json::to_vec(&record).unwrap(),
         )
         .await;
-        // Its graph is another's: a checkpoint that names no journal is not trusted.
         let foreign = foreign();
         put(
             &backend,

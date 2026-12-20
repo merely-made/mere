@@ -1,12 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-"""Run with Python 3, a browser binary and the test output directory.
-
-Use a new browser profile and two independent processes. A pending image
-keeps page load open until the test has reported; no sleeps or keyboard input.
-Only the first process can fetch the native store. The second can read
-only the browser's own IndexedDB through the compiled Pandect receiver.
-"""
 import argparse
 import http.server
 import json
@@ -14,6 +5,14 @@ import pathlib
 import subprocess
 import tempfile
 import threading
+
+CLI_DESCRIPTION = """Run with Python 3, a browser binary and the test output directory.
+
+Use a new browser profile and two independent processes. A pending image
+keeps page load open until the test has reported; no sleeps or keyboard input.
+Only the first process can fetch the native store. The second can read
+only the browser's own IndexedDB through the compiled Pandect receiver.
+"""
 
 PAGE = r"""<!doctype html><meta charset="utf-8">
 <style>
@@ -121,7 +120,7 @@ def run(server, profile, browser, phase):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("browser")
     parser.add_argument("folder", type=pathlib.Path)
     args = parser.parse_args()

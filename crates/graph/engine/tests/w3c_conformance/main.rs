@@ -1,37 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! W3C conformance harness for the `mere` engine (engine split plan, P0; engine layer P5 L4).
-//!
-//! Reads the vendored suites' manifests and runs these layers per test:
-//!
-//! - `parser`: the parsers the adapter wraps (`oxttl`, `oxjsonld`, `spargebra`), built with the
-//!   adapter's own feature set and options.
-//! - `adapter`: the crate's public entry points (`from_nquads`, `from_trig`,
-//!   `from_jsonld_with_contexts_and_base_iri`), where one exists for the format.
-//! - `engine`: the dataset entry points `mere::parse_*` with the test's base IRI, scored on syntax by
-//!   accept or reject and on evaluation by isomorphism of the returned dataset (read back through
-//!   `IndexedDataset::quads`, so RDF and JSON-LD rows need no `query`); SPARQL query evaluation (the
-//!   `query` feature) runs over a dataset built from data files those entry points read.
-//! - `indexed` (SPARQL query evaluation only): the case's data loaded through
-//!   `query::IndexedDataset::from_quads` and evaluated by the same `spareval`.
-//!
-//! Ignored by default and a clean skip when the suites are absent:
-//!
-//! With `--features query` the SPARQL suites and the evaluation controls run as well.
-//!
-//! ```text
-//! W3C_SUITES_DIR=<dir holding rdf-tests, json-ld-api, ...> \
-//!   cargo test -p mere --features query --test w3c_conformance -- --ignored --nocapture
-//! ```
-//!
-//! Failures do not fail the test; they are the ledger's record. `W3C_VERBOSE=1` lists each
-//! failing test. The only assertions are the positive and negative controls, which prove the
-//! instrument before any count is believed.
-
 mod controls;
 mod jsonld;
 mod manifest;
@@ -56,26 +22,20 @@ fn suites_dir() -> Option<PathBuf> {
         let dir = PathBuf::from(dir);
         return dir.join("rdf-tests").is_dir().then_some(dir);
     }
-    // `repos/mere/crates/graph/engine` -> `Code/crates`.
     let guess = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates");
     guess.join("rdf-tests").is_dir().then_some(guess)
 }
 
-// ---- tests ------------------------------------------------------------------------------
-
 #[test]
 fn instrument_controls() {
-    // Negative control: a bad N-Triples line is rejected. Positive control: a good one parses.
     assert!(parse_rdf(Fmt::NTriples, b"<a> <b>", "").is_err());
     let good = parse_rdf(Fmt::NTriples, b"<http://a/> <http://b/> \"c\" .\n", "").unwrap();
     assert_eq!(good.len(), 1);
-    // The isomorphism check tells blank-node renaming from a real difference.
     let a = parse_rdf(Fmt::NTriples, b"_:x <http://p/> _:y .\n", "").unwrap();
     let b = parse_rdf(Fmt::NTriples, b"_:q <http://p/> _:r .\n", "").unwrap();
     let c = parse_rdf(Fmt::NTriples, b"_:q <http://p/> _:q .\n", "").unwrap();
     assert!(isomorphic(a.clone(), b));
     assert!(!isomorphic(a, c));
-    // The adapter's own entry points reject and accept as expected.
     assert!(adapter_accepts(Fmt::NQuads, b"<a> <b>").unwrap().is_err());
     assert!(
         adapter_accepts(Fmt::NQuads, b"<http://a/> <http://b/> <http://c/> .\n")
@@ -144,7 +104,6 @@ fn w3c_conformance() {
             .sum::<usize>();
         report.print("jsonld11");
     }
-    // RDFC-1.0: the rdf-canon suite, whose manifest sits under `tests/`.
     let canon = dir.join("rdf-canon");
     if canon.is_dir() {
         let mut entries = Vec::new();
@@ -155,7 +114,6 @@ fn w3c_conformance() {
         rdfc::run_rdfc(&canon, &entries, &mut report).unwrap_or_else(|e| panic!("rdf-canon: {e}"));
         report.print("rdfc10");
     }
-    // The instrument found and passed tests: a zero here is a broken walker, not a verdict.
     assert!(
         total_pass > 0,
         "no test passed: the harness is not reading the suites"

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::profile::schema;
 use super::*;
 use disclose::{Disclosure, verify_public};
@@ -195,7 +192,6 @@ fn offline_collection_reopens_without_an_origin() {
         );
         let snapshot = rows(&db).await;
         if let Some(path) = std::env::var_os("MERE_TEST_OUTGOING") {
-            // Only the reviewed public store is the input to the browser run.
             std::fs::write(path, serde_json::to_vec(&(root, &snapshot)).unwrap()).unwrap();
         }
         for limits in [
@@ -365,8 +361,6 @@ fn deferred_private_fetch_and_rotation_survive_restarts() {
             }
         }
         drop(origin);
-        // A damaged replacement cannot release the old copy. Corrupt only
-        // the new physical source and verify the old read still succeeds.
         let snapshot = rows(&target).await;
         let source_hash = Hash::of(&c.working.parts["source"].bytes);
         let (source, prior) = rotations
@@ -401,7 +395,6 @@ fn deferred_private_fetch_and_rotation_survive_restarts() {
         assert!(damaged);
         for (manifest, prior) in rotations {
             let copies = physical_copies(&target, &manifest).await.unwrap();
-            // Several logical manifests can share the same physical content.
             if !copies.contains(&prior) {
                 continue;
             }

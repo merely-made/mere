@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use oxrdf::NamedNode;
 
 pub const LEGACY_PREFIX: &str = "urn:mere:statement:";
@@ -23,7 +17,6 @@ pub fn statement_reifier_id(statement_id: &str) -> String {
     encoded
 }
 
-/// Distinguishes foreign reifiers from malformed handles in the reserved format.
 pub fn statement_id_from_reifier(iri: &str) -> Result<Option<String>, &'static str> {
     if let Some(id) = iri.strip_prefix(LEGACY_PREFIX) {
         return Ok(Some(id.to_string()));

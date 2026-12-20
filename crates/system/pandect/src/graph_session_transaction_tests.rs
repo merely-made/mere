@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::test_surface::{Delta, Surface, show_edits};
 use muniment::MemoryBackend;
@@ -48,7 +42,6 @@ fn a_transaction_carries_a_direct_writer_through_the_replay_check() {
         assert_eq!(shown(reopened.graph()), transacted);
         assert_eq!(reopened.journal().len(), session.journal().len());
 
-        // A writer that skips the capture is refused, whole, and leaves no trace.
         let before = (session.journal().len(), session.changes().len());
         let refused = session
             .transact_change(at, false, |candidate| {
@@ -144,7 +137,6 @@ fn a_candidate_commits_extra_writes_and_refuses_a_key_that_changed() {
 
         let mut candidate = session.detached_candidate();
         candidate.apply_now(person(), add(1)).unwrap();
-        // The key the extra write was decided against moves under the candidate.
         store.put("side/ledger", b"other").await.unwrap();
         let refused = session
             .commit_candidate(candidate, at, false, extra(b"one", b"two"))

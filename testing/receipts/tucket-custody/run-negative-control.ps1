@@ -1,11 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-# Historical negative-control recipe. No serial or RF calls are made here.
-# Restores the exact original source in finally, then rebuilds the clean probe.
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $sourcePath=Join-Path $repo 'ports/signalman/src/authority/tucket.rs'
@@ -15,7 +7,6 @@ $before=(Get-FileHash $sourcePath).Hash
 $original=[IO.File]::ReadAllText($sourcePath)
 $needle='        let wallet = self.tucket_wallet()?;'
 $fallback=@'
-        // FORBIDDEN FALLBACK, restored only for this negative control.
         if self.tucket_wallet().is_err() {
             let local = personae::InMemoryProvider::from_seed([0x47; 32]);
             let material = TucketStationMaterial::derive(&local, device.as_uuid().as_bytes(), realm)
@@ -44,7 +35,6 @@ try {
 } catch {$failure=$_}
 finally {
     Copy-Item -LiteralPath $backup -Destination $sourcePath
-    # Copy-Item preserves the old mtime. Cargo must see the restoration as new.
     (Get-Item -LiteralPath $sourcePath).LastWriteTimeUtc=[DateTime]::UtcNow
     $restored=(Get-FileHash $sourcePath).Hash
     if($before -ne $restored){throw 'Exact source restoration failed.'}

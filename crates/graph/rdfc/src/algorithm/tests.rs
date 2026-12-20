@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MIT OR Apache-2.0
-
-//! Tests for the carried algorithm's changes (see the crate docs).
-
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term};
 
 use super::*;
@@ -16,7 +11,6 @@ fn quad(s: &BlankNode, p: &str, o: &BlankNode, g: Option<&BlankNode>) -> Quad {
     )
 }
 
-/// A self-mention quad counts once (4.4.3 step 2): `_:a p _:a` hashes as one line.
 #[test]
 fn self_mention_counts_once() {
     let a = BlankNode::new_unchecked("a");
@@ -24,8 +18,6 @@ fn self_mention_counts_once() {
     assert_eq!(out.nquads, "_:c14n0 <urn:p> _:c14n0 .\n");
 }
 
-/// 4.4.3 step 5.3.1: eleven or more temporary identifiers are issued in issue order, not
-/// in string order (`b10` after `b9`). A cycle of twelve identical nodes needs twelve.
 #[test]
 fn twelve_cycle_issues_in_order() {
     let nodes: Vec<BlankNode> = (0..12)
@@ -35,7 +27,6 @@ fn twelve_cycle_issues_in_order() {
         .map(|i| quad(&nodes[i], "urn:p", &nodes[(i + 1) % 12], None))
         .collect();
     let out = canonicalize(&quads, &Options::default()).unwrap();
-    // Following the cycle from c14n0 visits the labels in order.
     let want: String = (0..12)
         .map(|i| format!("_:c14n{i} <urn:p> _:c14n{} .\n", (i + 1) % 12))
         .collect();
@@ -46,8 +37,6 @@ fn twelve_cycle_issues_in_order() {
     assert_eq!(out.issued.len(), 12);
 }
 
-/// CHANGE 3: a tied list of 14 would be 14! (about 8.7e10) eager permutations; the budget
-/// trips first and nothing is materialized.
 #[test]
 fn long_tied_list_trips_the_budget_not_memory() {
     let hubs: Vec<BlankNode> = (0..2)
@@ -88,6 +77,5 @@ fn permutations_are_lazy_and_distinct() {
             .map(|l| i.blank(BlankNodeRef::new_unchecked(l)))
             .collect()
     };
-    // [a, b, b] has 3 distinct orderings.
     assert_eq!(Permutations::new(items).count(), 3);
 }

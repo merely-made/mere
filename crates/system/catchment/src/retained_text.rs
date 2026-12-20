@@ -1,32 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's retained page text, owned by the reservoir.
-//!
-//! The records are Eidetic's `PageTextStore` and `ResourceCaptureStore`
-//! formats, the ones the browser extension writes (`blob/<blake3>`,
-//! `page-text/<url hash>`, `resource-capture/<id>/page-text/<hash>`), so one
-//! reader serves both writers. The store lives beside the mere's archive
-//! (`<reservoir>/meres/<id>/retained.redb`) and is opened where the archive is:
-//! the reservoir's owner opens it and lends it to routes. An application never
-//! opens the file.
-//!
-//! Two things sit here with the store because they are about the store, not
-//! about any one route:
-//!
-//! - the **"Keep page text" setting**, stored in the store itself under
-//!   [`KEEP_SETTING_SLOT`]. It is off until a person turns it on, and it means
-//!   what the browser's control means: pages the person loads, never background
-//!   fetches, bounded per page, with excluded origins.
-//! - the **custody gate**. A store over a sealed backend is sealed by that
-//!   backend (the same `Backend` seam the graph sessions use), and a locked or
-//!   unavailable custody pauses writing instead of falling back to plaintext.
-//!   Every operation on the handle lent to routes checks [`RetainedCustody`],
-//!   including operations that do not seal or unseal a value.
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,26 +13,16 @@ use crate::custody::Custodied;
 pub use crate::custody::StoreCustody as RetainedCustody;
 use crate::paths::mere_dir;
 
-/// The retained store's file inside a mere's directory.
 pub const RETAINED_DB_FILENAME: &str = "retained.redb";
-/// The slot the "Keep page text" setting lives in.
 pub const KEEP_SETTING_SLOT: &str = "retained-text/keep-page-text/v1";
-/// Schema of the stored setting.
 pub const KEEP_SETTING_SCHEMA: &str = "pandect.retained-text.keep/v1";
-/// The most text one page may keep, whatever the setting asks for.
 pub const MAX_KEPT_BYTES: usize = 256 * 1024;
-/// The default per-page bound.
 pub const DEFAULT_KEPT_BYTES: usize = 128 * 1024;
 
-/// Where a mere's retained page text lives.
 pub fn retained_path(shared_root: &Path, persona: PersonaId, mere: MereId) -> PathBuf {
     mere_dir(shared_root, persona, mere).join(RETAINED_DB_FILENAME)
 }
 
-/// Open mere `mere`'s retained page-text backend, creating it if absent.
-///
-/// Only the reservoir's owner, who holds [`crate::open_reservoir_backend`]'s
-/// lock, should call this; redb's own lock refuses a second opener at once.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_mere_retained_backend(
     shared_root: &Path,
@@ -71,13 +32,10 @@ pub fn open_mere_retained_backend(
     crate::paths::open_mere_redb(shared_root, persona, mere, RETAINED_DB_FILENAME)
 }
 
-/// The person's "Keep page text" choice for one mere. Off by default.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeepPageText {
     pub enabled: bool,
-    /// Per-page byte bound; `0` means [`DEFAULT_KEPT_BYTES`], and nothing
-    /// exceeds [`MAX_KEPT_BYTES`].
     #[serde(default)]
     pub max_bytes: usize,
     #[serde(default)]
@@ -91,9 +49,6 @@ struct StoredKeep {
     setting: KeepPageText,
 }
 
-/// A store whose backend is not sealed: nothing to wait for. This is every
-/// mere's store today; sealing a mere is a custody decision made where the
-/// backend is composed, not here.
 pub struct PlainCustody;
 
 impl RetainedCustody for PlainCustody {
@@ -102,21 +57,13 @@ impl RetainedCustody for PlainCustody {
     }
 }
 
-/// What a write is allowed to do right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Keeping {
-    /// The setting is off; nothing is written.
     Off,
-    /// On, and the store accepts writes.
     On,
-    /// On, but custody refuses writes; nothing is written.
     Paused(String),
 }
 
-/// A mere's retained page-text store: its backend, its setting and its gate.
-///
-/// `B` is a muniment backend handle (a clone shares the store). Cloning the
-/// store clones the handle and the gate.
 #[derive(Clone)]
 pub struct RetainedText<B> {
     backend: Custodied<B>,
@@ -132,12 +79,10 @@ where
         }
     }
 
-    /// Lend routes a handle that continues to check custody after it is cloned.
     pub fn backend(&self) -> &Custodied<B> {
         &self.backend
     }
 
-    /// The stored setting; off when nothing has been chosen.
     pub async fn setting(&self) -> Result<KeepPageText, String> {
         let stored: Option<StoredKeep> = JsonSlots::new(self.backend.clone())
             .load(KEEP_SETTING_SLOT)
@@ -150,8 +95,6 @@ where
         }
     }
 
-    /// Record the setting. Writing the setting is itself a write the gate
-    /// governs.
     pub async fn set_setting(&self, setting: KeepPageText) -> Result<(), String> {
         self.backend.check_access()?;
         JsonSlots::new(self.backend.clone())
@@ -166,10 +109,7 @@ where
             .map_err(|error| error.to_string())
     }
 
-    /// The setting and the gate, as a person should see them.
     pub async fn keeping(&self) -> Result<Keeping, String> {
-        // Custody first: over a sealed backend even the setting is unreadable
-        // while custody is locked, so a lock reads as paused, not as an error.
         if let Err(reason) = self.backend.check_access() {
             return Ok(Keeping::Paused(reason));
         }
@@ -180,9 +120,6 @@ where
         })
     }
 
-    /// Ask permission to write page text: `Ok` with the setting when it is on
-    /// and custody allows, otherwise the reason it is not. The caller writes
-    /// only on `Ok`.
     pub async fn permit_write(&self) -> Result<KeepPageText, Keeping> {
         self.backend.check_access().map_err(Keeping::Paused)?;
         let setting = self.setting().await.map_err(Keeping::Paused)?;

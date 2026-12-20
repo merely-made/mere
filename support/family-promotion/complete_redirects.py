@@ -1,10 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Root-only redirects for immutable pre-promotion Mere consumers."""
 from pathlib import Path
 import json
 import subprocess
@@ -33,7 +26,6 @@ changes = []
 for manifest in sorted(roots):
     before = manifest.read_text(encoding='utf-8-sig')
     text = before
-    # Cargo does not inherit patch tables from a dependency's workspace.
     for source in ('crates-io', 'https://github.com/merely-made/mere.git', 'https://www.github.com/merely-made/mere.git'):
         data = tomllib.loads(text)
         patch = data.get('patch', {}).get(source, {})

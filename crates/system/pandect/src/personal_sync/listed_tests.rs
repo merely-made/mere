@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Listed writers in a personal graph: admission, projection, and the
-//! writers folded from the log (persona document D53, D58, D72, D73).
-
 use std::sync::Arc;
 use identity::{IdentityProvider, InMemoryProvider};
 use muniment::MemoryBackend;
@@ -41,8 +32,6 @@ fn relation(from: Uuid, to: Uuid) -> PersonalGraphEvent {
     }
 }
 
-/// b: two listed devices of one persona write, exchange in log order, and
-/// fold one graph whose writers' subject is the master.
 #[tokio::test]
 async fn two_listed_devices_of_one_persona_fold_one_graph() {
     let devices = persona(1, CREATED, &[DEVICE_A, DEVICE_B]);
@@ -92,8 +81,6 @@ async fn two_listed_devices_of_one_persona_fold_one_graph() {
     }
 }
 
-/// c: an attested device (D58) and a listed device of one persona write one
-/// graph; both are read, under one asserter.
 #[tokio::test]
 async fn an_attested_and_a_listed_device_assert_as_one_persona() {
     let master = Arc::new(InMemoryProvider::from_seed([1; 32]));
@@ -149,7 +136,6 @@ async fn an_attested_and_a_listed_device_assert_as_one_persona() {
     }
 }
 
-/// d: each refusal, by its code.
 #[tokio::test]
 async fn listed_writers_are_refused_by_code() {
     let reader = observer(1);
@@ -160,21 +146,17 @@ async fn listed_writers_are_refused_by_code() {
         to_operation(&writer, GRAPH, &plain_record(events), seq_num, backlink, None).unwrap()
     };
 
-    // A log that does not open with a presentation, and a later operation
-    // whose opening is not held.
     let content = write(vec![add_node(0xa1, "https://a.test/")], 0, None);
     assert_eq!(refused(&reader, &content).await, "log-opens-without-presentation");
     let later = write(vec![add_node(0xa1, "https://a.test/")], 1, Some([9; 32]));
     assert_eq!(refused(&reader, &later).await, "writer-not-yet-listed");
 
-    // Another graph's label, and the mesh's.
     for label in [personal_graph_device_label([0x78; 32]), "mesh".to_owned()] {
         let elsewhere = &persona_under(1, CREATED, &label, &[DEVICE_A])[0];
         let presented = write(vec![elsewhere.event()], 0, None);
         assert_eq!(refused(&reader, &presented).await, "device-label-not-this-graph");
     }
 
-    // A persona outside the roster.
     let stranger = &persona(9, CREATED, &[DEVICE_A])[0];
     let presented = to_operation(
         &stranger.writer(),
@@ -187,7 +169,6 @@ async fn listed_writers_are_refused_by_code() {
     .unwrap();
     assert_eq!(refused(&reader, &presented).await, "personal-graph-writer-not-admitted");
 
-    // A device document that lists another author.
     let impostor = listed_writer(30, 1);
     let presented = to_operation(
         &impostor,
@@ -200,7 +181,6 @@ async fn listed_writers_are_refused_by_code() {
     .unwrap();
     assert_eq!(refused(&reader, &presented).await, "device-documents-unlisted-author");
 
-    // A presentation beside other content, or too large.
     let crowded = write(vec![a.event(), add_node(0xa1, "https://a.test/")], 0, None);
     assert_eq!(refused(&reader, &crowded).await, "presentation-not-alone");
     let huge = PersonalGraphEvent::PresentDevice {
@@ -210,7 +190,6 @@ async fn listed_writers_are_refused_by_code() {
     let huge = write(vec![huge], 0, None);
     assert_eq!(refused(&reader, &huge).await, "presented-document-too-large");
 
-    // A sealed presentation: opening a log, and later to a keyed reader.
     let ring = keyring();
     let sealed_ext = PersonalGraphExt {
         encryption: PersonalEncryption::GroupV1,
@@ -226,7 +205,6 @@ async fn listed_writers_are_refused_by_code() {
     let again = signed(&writer, sealed_ext, &body, 1, Some(*opening.hash.as_bytes()));
     assert_eq!(refused(&keyed, &again).await, "sealed-presentation");
 
-    // A persona named beside an attestation.
     let attestation = InMemoryProvider::from_seed([1; 32])
         .attest_derived_key(&personal_graph_identity_salt(GRAPH))
         .unwrap();
@@ -239,7 +217,6 @@ async fn listed_writers_are_refused_by_code() {
     assert_eq!(refused(&reader, &both).await, "persona-and-attestation");
 }
 
-/// The writer of a sealed operation, with the presentation before it.
 async fn sealed_by_listed_writer() -> (Arc<DataKeyring>, Vec<Operation<PersonalGraphExt>>, Device) {
     let device = persona(1, CREATED, &[DEVICE_A]).remove(0);
     let mut writer = replica(&device);
@@ -259,8 +236,6 @@ async fn sealed_by_listed_writer() -> (Arc<DataKeyring>, Vec<Operation<PersonalG
     (ring, vec![presented, sealed], device)
 }
 
-/// e: a device with no key admits a listed writer's sealed operation, and
-/// projects it once the key arrives.
 #[tokio::test]
 async fn a_sealed_operation_by_a_listed_writer_waits_for_the_key() {
     let (ring, log, _) = sealed_by_listed_writer().await;
@@ -277,8 +252,6 @@ async fn a_sealed_operation_by_a_listed_writer_waits_for_the_key() {
     assert!(shown(&after, NODE_A));
 }
 
-/// h: a device with no key reads who writes the graph, and where each
-/// writer's carrier is.
 #[tokio::test]
 async fn graph_writers_answer_without_a_key() {
     let (_, log, device) = sealed_by_listed_writer().await;
@@ -299,11 +272,9 @@ async fn graph_writers_answer_without_a_key() {
         let persona = insigne::persona_uuid(&public(1));
         assert!(writers.documents().persona(&persona).is_some());
     }
-    // An author nobody presented answers nothing.
     assert!(writers.master_of(&public(99)).is_none());
 }
 
-/// Key agreement read without a key resolves a listed author to its master.
 #[tokio::test]
 async fn key_agreement_names_a_listed_authors_master() {
     let device = persona(1, CREATED, &[DEVICE_A]).remove(0);

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The assertion records an edge carries: one list per directed pair, every
-//! family alike, each record naming its predicate by IRI (declared-lens D20).
-
 use rkyv::{Archive, Deserialize, Serialize};
 
 use crate::model::types::{
@@ -20,32 +11,23 @@ pub struct SemanticStatement {
     pub statement_id: String,
     pub predicate: String,
     pub label: Option<String>,
-    /// Why this assertion exists. `label` remains a compatibility projection.
     pub basis: AssertionBasis,
     pub graph_scope: GraphScope,
     pub provenance_iri: Option<String>,
-    /// First record time. `None` is retained for legacy/imported records whose
-    /// source did not provide a time.
     pub first_asserted_ms: Option<u64>,
-    /// Latest confirmation time; kept under its legacy field name for stored
-    /// compatibility.
     pub asserted_at_ms: Option<u64>,
-    /// Withdrawal is a retained tombstone, not a hard delete.
     pub withdrawn: Option<AssertionWithdrawal>,
 }
 
-/// All-family assertion record. The legacy semantic name remains source compatible.
 pub type RelationAssertion = SemanticStatement;
 pub type RelationAssertionSpec = SemanticStatementSpec;
 pub type AssertionData = SemanticData;
 
 impl SemanticStatement {
-    /// Whether the record's predicate counts as semantic in `vocabulary`.
     pub fn is_semantic_in(&self, vocabulary: Vocabulary) -> bool {
         vocabulary.is_semantic(&self.predicate)
     }
 
-    /// Whether it does in the core profile.
     pub fn is_semantic(&self) -> bool {
         self.is_semantic_in(Vocabulary::core())
     }
@@ -54,8 +36,6 @@ impl SemanticStatement {
         self.withdrawn.is_none()
     }
 
-    /// Whether both records are one claim under a carried handle: predicate,
-    /// scope, asserter and basis reason. Labels, times and method version may differ.
     pub fn same_claim_as(&self, other: &Self) -> bool {
         self.predicate == other.predicate
             && self.graph_scope == other.graph_scope
@@ -94,10 +74,6 @@ impl SemanticStatement {
     }
 }
 
-// Keep the missing-vs-explicit-null distinction for first_asserted_ms. Old
-// serialized statements omitted the field, so only that case falls back to
-// the legacy asserted_at_ms value. An explicitly unknown first time stays
-// unknown after every reopen.
 struct PresentOptionU64(Option<Option<u64>>);
 struct PresentBasis(Option<Option<AssertionBasis>>);
 
@@ -135,8 +111,6 @@ impl<'de> serde::Deserialize<'de> for PresentOptionU64 {
 }
 
 impl<'de> serde::Deserialize<'de> for SemanticStatement {
-    /// A record written before L7 also names `recognized_sub_kind`; the
-    /// predicate IRI already says it, so the name is not read (D17).
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
@@ -194,29 +168,18 @@ impl<'de> serde::Deserialize<'de> for SemanticStatement {
     Default,
 )]
 pub struct SemanticData {
-    /// Compatibility aggregate over the statement labels.
     pub label: Option<String>,
-    /// The one predicate the held semantic statements share, if they share
-    /// one: a compatibility view over the statements, not the durable truth.
     pub predicate: Option<String>,
-    /// The one durable assertion list carried between a directed pair.
     pub statements: Vec<SemanticStatement>,
-    /// The table the records are classified by; never stored.
     #[serde(skip)]
     #[rkyv(with = rkyv::with::Skip)]
     pub vocabulary: Vocabulary,
 }
 
-/// A statement to assert: everything a [`SemanticStatement`] carries except
-/// its id, which the kernel mints (device-safe) at assert time. The
-/// statement-aware write API's input — the petgraph-RDF plan's Phase 1
-/// requirement that interactive writes can carry per-statement metadata, not
-/// just the legacy edge-wide predicate stamp.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct SemanticStatementSpec {
     pub predicate: String,
     pub label: Option<String>,
-    /// Optional reason metadata; on admission `basis.note` is authoritative.
     pub basis: AssertionBasis,
     pub graph_scope: GraphScope,
     pub provenance_iri: Option<String>,
@@ -233,14 +196,9 @@ impl SemanticStatementSpec {
     }
 }
 
-/// What [`SemanticData::assert_statement`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementAssert {
-    /// The asserted fact's handle — freshly minted, or the existing
-    /// statement's id when content-dedup matched.
     pub statement_id: String,
-    /// Whether anything changed (a new statement, or metadata updated on the
-    /// deduped one). `false` = the exact statement already existed.
     pub changed: bool,
 }
 

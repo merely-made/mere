@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
+from __future__ import annotations
 
-"""Audit Mere's active design-doc tree without modifying it.
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from urllib.parse import unquote
+
+import relicense_headers
+
+CLI_DESCRIPTION = """Audit Mere's active design-doc tree without modifying it.
 
 The documentation-policy plan's D3 exit condition is deliberately narrow:
 canonical-index coverage, links into private memory directories, plan Status
@@ -32,20 +40,6 @@ a clean tree.  A reported zero is therefore evidence that the detector can
 produce a non-zero.
 """
 
-from __future__ import annotations
-
-import argparse
-import json
-import re
-import subprocess
-import sys
-import tempfile
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from urllib.parse import unquote
-
-import relicense_headers
-
 
 MARKDOWN_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
@@ -57,23 +51,12 @@ AUDIT_SUFFIX = re.compile(
 )
 HISTORICAL_COMMENT = re.compile(r"<!--[^\r\n>]*doc-audit:[^\r\n>]*-->")
 AUDIT_LABEL = re.compile(r"\*\((?:historical citation|planned target)\)\*")
-# A plan header may use a plain label, bold the word, or bold the whole label.
-# Dated and reconciled headers put their qualifier in parentheses before the
-# colon.  Keep the expression line-anchored so prose such as "the Status:"
-# does not count as a plan header.
 STATUS_LINE = re.compile(
     r"(?im)^\s*(?:\*\*)?status(?:\s*\([^\)\r\n]*\))?(?:\*\*)?\s*:(?:\*\*)?"
 )
 PLAN_HEADING = re.compile(r"(?im)^#.*\bplan\b")
 LINE_SUFFIX = re.compile(r":\d+(?:[-\u2013\u2014\ufffd]\d+)?(?::\d+)?$")
 
-# Paths in prose can be checked only when their starting point is unambiguous.
-# `components/` is deliberately mapped to the Genet sibling: it is a common
-# cross-repository source citation in Mere documentation, not a Mere directory.
-# A crate-qualified path has an unambiguous starting point in this workspace.
-# Bare `src/`, `tests/`, and `examples/` paths do not: they are commonly
-# relative to whichever sibling crate a document is discussing.  Treat those
-# as prose until a document supplies an explicit crate/repository prefix.
 LOCAL_ROOTS = ("crates/", "ports/", "apps/", "design_docs/")
 AMBIGUOUS_LOCAL_ROOTS = ("src/", "tests/", "examples/")
 SIBLING_ROOTS = {
@@ -172,10 +155,6 @@ def active_docs(docs_root: Path) -> list[Path]:
 
 def normalise_target(raw: str) -> str:
     target = raw.strip()
-    # `<user-home>` is a non-portable private-location placeholder used by
-    # historical docs. It is immediately followed by a Windows path, so the
-    # generic angle-bracket handling below would otherwise truncate it to the
-    # false relative target `user-home`.
     if target.lower().startswith("<user-home>"):
         return ""
     if target.startswith("<") and ">" in target:
@@ -192,7 +171,6 @@ def markdown_targets(text: str) -> list[str]:
 def citation_annotation_after(
     text: str, offset: int
 ) -> tuple[str, str, tuple[int, int], tuple[int, int]] | None:
-    """Return an exact same-line historical annotation after an occurrence."""
     match = AUDIT_SUFFIX.match(text, offset)
     if match is None:
         return None
@@ -204,7 +182,6 @@ def offset_in_ranges(offset: int, ranges: list[tuple[int, int]]) -> bool:
 
 
 def fenced_code_ranges(text: str) -> list[tuple[int, int]]:
-    """Return CommonMark-style fenced blocks, including longer closing fences."""
     ranges: list[tuple[int, int]] = []
     active_start: int | None = None
     active_char = ""
@@ -233,8 +210,6 @@ def fenced_code_ranges(text: str) -> list[tuple[int, int]]:
 
 def is_external_target(target: str) -> bool:
     lowered = target.lower()
-    # Four legacy prose citations use Markdown-looking `(memory)` without a
-    # file target. Exempt only that exact marker, not real relative paths.
     return not target or lowered == "memory" or target.startswith("#") or "://" in target or lowered.startswith(("mailto:", "data:"))
 
 
@@ -291,7 +266,6 @@ def is_plan(path: Path, text: str) -> bool:
 def normalise_code_span(span: str) -> str | None:
     candidate = span.strip().replace("\\", "/")
     candidate = LINE_SUFFIX.sub("", candidate).rstrip(".,;:)")
-    # Qualified Rust items cite a file followed by its item path.
     candidate = re.sub(r"(?<=\.rs)::[A-Za-z_][A-Za-z_0-9:]*$", "", candidate)
     if not candidate or " " in candidate or "/" not in candidate or "<" in candidate or ">" in candidate:
         return None
@@ -306,9 +280,6 @@ def known_root_candidate(span: str) -> str | None:
         return None
     if candidate.startswith(AMBIGUOUS_LOCAL_ROOTS):
         return None
-    # These are protocol/schema identifiers (for example `mere/cable/v1`),
-    # not filesystem paths.  Keep concrete `mere/crates/...` citations on the
-    # normal sibling resolver.
     if VERSIONED_MERE_PATH.fullmatch(candidate):
         return None
     if candidate.startswith(LOCAL_ROOTS) or candidate.startswith(tuple(SIBLING_ROOTS)) or candidate.startswith("repos/"):
@@ -317,7 +288,6 @@ def known_root_candidate(span: str) -> str | None:
 
 
 def excluded_known_root_candidate(span: str) -> tuple[str, str] | None:
-    """Return an auditable exclusion and its report field, if one applies."""
     candidate = normalise_code_span(span)
     if candidate is None:
         return None
@@ -364,7 +334,6 @@ def audit(repo_root: Path) -> Report:
         if path not in indexed and path.name not in {"DOC_README.md"}
     ]
 
-    # Code/repos is the workspace root; its child directories are repositories.
     workspace_root = repo_root.parent
     for path in docs:
         text = read_text(path)
@@ -566,7 +535,6 @@ def write_fixture(root: Path, defective: bool) -> None:
             (docs / "DOC_README.md").read_text(encoding="utf-8") + "- [links](bad_links.md)\n- [statusless](statusless_plan.md)\n",
             encoding="utf-8",
         )
-    # The license check reads tracked sources, so the fixture is a repository.
     header = "\n".join(relicense_headers.build_header("//", False))
     src = root / "crates" / "fixture" / "src"
     src.mkdir(parents=True)
@@ -700,7 +668,7 @@ def run_self_test() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1], help="Mere repository root")
     parser.add_argument("--json", action="store_true", help="emit the report as JSON")
     parser.add_argument("--fail-on-findings", action="store_true", help="exit 1 if any audited finding exists")

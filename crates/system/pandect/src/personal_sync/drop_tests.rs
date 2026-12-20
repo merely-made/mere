@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A dropped device's operations stay up to the drop (persona document D74),
-//! the keyless read of key agreement too (D81), and an operation the check
-//! refuses is left out and named (D82).
-
 use identity::InMemoryProvider;
 use muniment::MemoryBackend;
 
@@ -55,9 +45,6 @@ fn left_out(operations: &[&Op]) -> Vec<LeftOut> {
     left
 }
 
-/// The two devices' logs as a drop leaves them: A and B present, B writes
-/// what A sees, A presents a persona document without B, and B, not yet
-/// knowing, writes again.
 struct Dropped {
     on_a: PersonalGraphReplica<MemoryBackend>,
     on_b: PersonalGraphReplica<MemoryBackend>,
@@ -85,8 +72,6 @@ async fn dropped() -> Dropped {
     }
 }
 
-/// f: what the drop had seen stays; what it had not is stored, left out
-/// and named; a second replica fed in another order folds the same.
 #[tokio::test]
 async fn a_dropped_devices_operations_stay_up_to_the_drop() {
     let Dropped {
@@ -102,7 +87,6 @@ async fn a_dropped_devices_operations_stay_up_to_the_drop() {
     assert!(!projection.graph_writers.is_listed(&public(DEVICE_B.author)));
     assert!(projection.graph_writers.is_listed(&public(DEVICE_A.author)));
 
-    // Another replica, B's log first.
     let other = observer(1);
     let refs: Vec<&Op> = b_log.iter().chain(&a_log).collect();
     take(&other, &refs).await;
@@ -113,8 +97,6 @@ async fn a_dropped_devices_operations_stay_up_to_the_drop() {
     assert_eq!(snapshot(&again.graph), snapshot(&projection.graph));
 }
 
-/// g: listed again. B's operations from its own presentation of the
-/// re-listing document are kept; those between the drop and it stay out.
 #[tokio::test]
 async fn a_device_listed_again_is_kept_from_its_own_presentation() {
     let Dropped {
@@ -137,7 +119,6 @@ async fn a_device_listed_again_is_kept_from_its_own_presentation() {
     assert_eq!(projection.left_out, left_out(&[&b_log[2], &between]));
     assert!(projection.graph_writers.is_listed(&public(DEVICE_B.author)));
 
-    // B folds the same from what it holds.
     let on_b_side = on_b.projection_with(&StatementFold).await.unwrap();
     assert_eq!(shown_nodes(&on_b_side, &nodes), [true, false, false, true]);
     assert_eq!(on_b_side.left_out, projection.left_out);
@@ -153,8 +134,6 @@ async fn prekey(replica: &mut PersonalGraphReplica<MemoryBackend>, seed: u8) -> 
     replica.author(vec![event]).await.unwrap()
 }
 
-/// D81: a pre-key a dropped device publishes after its drop is not read,
-/// with or without a key; one it published before still is.
 #[tokio::test]
 async fn a_dropped_devices_later_pre_key_is_not_read() {
     let first = persona(1, CREATED, &[DEVICE_A, DEVICE_B]);
@@ -178,8 +157,6 @@ async fn a_dropped_devices_later_pre_key_is_not_read() {
     assert_eq!(folded, read);
 }
 
-/// D82: a sealed presentation a keyless device stored is left out under its
-/// code once the key arrives, and the rest of the graph still folds.
 #[tokio::test]
 async fn an_operation_the_check_refuses_is_left_out_and_named() {
     let device = persona(1, CREATED, &[DEVICE_A]).remove(0);

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashSet;
 
 use quadstore::{Dictionary, Quad, TermId, View};
@@ -194,7 +188,6 @@ fn introduced_term() {
     let new = iri(&mut terms, "urn:p6:introduced");
     assert_eq!(new.as_u32() as usize, asserted_prefix + 1);
     assert_eq!(iri(&mut terms, "urn:p6:b"), b);
-    // A fixture rule witnessing b introduces a constant absent from the asserted terms.
     let derived = HashSet::from([Quad::in_default_graph(held[1].subject, link, new)]);
     let one = one_index(&held, &[], &derived);
     let key = (RULE, 1);

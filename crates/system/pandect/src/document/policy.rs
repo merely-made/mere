@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The retention owner proposes releases. Replicas fold admitted releases,
-//! never recomputing them from local clocks.
 use super::*;
 const DAY: u64 = 86_400_000;
 
@@ -20,13 +12,10 @@ pub enum Interval {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Thinning {
-    /// Inclusive lower bound in milliseconds since capture, then sampling interval.
     pub bands: Vec<(u64, Interval)>,
 }
 
 impl Thinning {
-    /// Age bands use elapsed milliseconds. Representatives use UTC calendar
-    /// boundaries, including ISO Monday weeks (1970-01-01 was Thursday).
     pub fn releases(&self, now: u64, active: &[Claim]) -> Result<BTreeSet<String>, String> {
         if active.iter().any(|c| {
             time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(c.at_ms) * 1_000_000)
@@ -83,8 +72,6 @@ impl Thinning {
             .ok_or("missing retention interval")?
             .1)
     }
-    /// One domain, document and claimant at a time; stable owner-provided
-    /// bucket and order keys. Returned values name specific retention events.
     fn redundant<K: Ord, T: Ord>(
         &self,
         now: u64,
@@ -158,7 +145,6 @@ pub struct History {
     releases: BTreeMap<String, Release>,
 }
 impl History {
-    /// Called only for signed domain events after deterministic authorization.
     pub fn retain(&mut self, claim: Claim) -> Result<(), String> {
         if claim.event.is_empty()
             || claim.claimant.is_empty()

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Interning (declared-lens §4): term IRIs to dense ids and UUIDv5
-//! identities, axis rows as the observed enums plus a carrier that keeps every
-//! declared chain verbatim (D31), and the fallback chain, then the core
-//! pack's default (D32).
-
 use std::collections::BTreeMap;
 
 use eidetic::pack::{LensBody, Term, TermKind};
@@ -18,16 +7,11 @@ use super::load::{Diagnostic, Limits, LoadRefusal};
 use super::pack::DecodedPack;
 use crate::model::GraphStratum;
 
-/// A term's dense id within one profile. The core pack's ids are fixed by
-/// build.rs ([`super::core::ids`]), since the core pack interns first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TermId(pub u32);
 
-/// An axis whose values the engine observes (D6, D31).
 pub trait Observed: Sized + Copy {
-    /// The axis IRI.
     const AXIS: &'static str;
-    /// The observed value an IRI names, if the engine knows it.
     fn from_iri(iri: &str) -> Option<Self>;
 }
 
@@ -60,7 +44,6 @@ impl Observed for GraphStratum {
 }
 
 impl GraphStratum {
-    /// The stratum axis value IRI.
     pub fn iri(self) -> &'static str {
         match self {
             Self::Resource => STRATUM_RESOURCE,
@@ -70,53 +53,45 @@ impl GraphStratum {
 }
 
 observed!(
-    /// How long a held record lasts.
     Durability = "https://mere.computer/ns/axis#durability" {
         RetainedUntilCompaction = "https://mere.computer/ns/durability#retained-until-compaction",
         Session = "https://mere.computer/ns/durability#session",
     }
 );
 observed!(
-    /// Who may withdraw an assertion (link model).
     Retractability = "https://mere.computer/ns/axis#retractability" {
         Asserter = "https://mere.computer/ns/retractability#asserter",
     }
 );
 observed!(
-    /// Whether the relation projects to RDF.
     Projectability = "https://mere.computer/ns/axis#projectability" {
         Projectable = "https://mere.computer/ns/projectability#projectable",
         NotProjectable = "https://mere.computer/ns/projectability#not-projectable",
     }
 );
 observed!(
-    /// What the relation contributes to a layout force.
     Force = "https://mere.computer/ns/axis#force" {
         None = "https://mere.computer/ns/force#none",
     }
 );
 observed!(
-    /// Whether the relation reads the same both ways.
     Symmetry = "https://mere.computer/ns/axis#symmetry" {
         Directed = "https://mere.computer/ns/symmetry#directed",
         Symmetric = "https://mere.computer/ns/symmetry#symmetric",
     }
 );
 observed!(
-    /// The presentation class; how it is drawn is the host's.
     PresentationClass = "https://mere.computer/ns/axis#presentation" {
         Generic = "https://mere.computer/ns/presentation#generic",
     }
 );
 observed!(
-    /// Whether facts of this term are derived (D26).
     Derivation = "https://mere.computer/ns/axis#derivation" {
         NotDerived = "https://mere.computer/ns/derivation#not-derived",
         Derived = "https://mere.computer/ns/derivation#derived",
     }
 );
 
-/// The axes the engine observes, by IRI.
 pub const OBSERVED_AXES: [&str; 8] = [
     GraphStratum::AXIS,
     Durability::AXIS,
@@ -128,7 +103,6 @@ pub const OBSERVED_AXES: [&str; 8] = [
     Derivation::AXIS,
 ];
 
-/// A term's effective axis values, and the chains it declared (the carrier).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AxisRow {
     pub stratum: GraphStratum,
@@ -139,55 +113,38 @@ pub struct AxisRow {
     pub symmetry: Symmetry,
     pub presentation: PresentationClass,
     pub derivation: Derivation,
-    /// Every axis the row declared, observed or not, verbatim.
     pub declared: BTreeMap<String, Vec<String>>,
 }
 
-/// One interned term.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TermEntry {
     pub iri: String,
-    /// UUIDv5 of the IRI in the URL namespace (RFC 9562 §5.5), derived, never stored in a pack.
     pub uuid: Uuid,
     pub kind: TermKind,
     pub family: Option<String>,
-    /// The family's own dense id, when the family is a term of this table (D15).
     pub family_id: Option<TermId>,
-    /// Language-tagged names supplied by the winning vocabulary.
     pub labels: BTreeMap<String, String>,
-    /// Language-tagged names read from object to subject ("Cited by" for
-    /// "Cites", declared-lens D29); empty when the row declares none.
     pub inverse_labels: BTreeMap<String, String>,
-    /// Language-tagged short names a list or picker shows ("Same As",
-    /// declared-lens D33); empty when the row declares none.
     pub short_labels: BTreeMap<String, String>,
     pub handler: Option<String>,
-    /// The pack whose row this is, by id.
     pub pack: String,
     pub row: AxisRow,
 }
 
 impl TermEntry {
-    /// Prefer the requested language, its parent tags, then English or the stable IRI.
     pub fn display_label(&self, language: &str) -> &str {
         pick_label(&self.labels, language).unwrap_or(&self.iri)
     }
 
-    /// The inverse label by [`display_label`](Self::display_label)'s
-    /// language fallback; `None` when the row declares no inverse.
     pub fn display_inverse_label(&self, language: &str) -> Option<&str> {
         pick_label(&self.inverse_labels, language)
     }
 
-    /// The short label by the same language fallback, then the label: a row
-    /// without a short label shows its label.
     pub fn display_short_label(&self, language: &str) -> &str {
         pick_label(&self.short_labels, language).unwrap_or_else(|| self.display_label(language))
     }
 }
 
-/// The labels a predicate that declares none takes, and an IRI no pack
-/// declares: the core pack's label defaults (declared-lens D39).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LabelDefaults {
     pub labels: BTreeMap<String, String>,
@@ -206,7 +163,6 @@ impl LabelDefaults {
     }
 }
 
-/// The label for `language`, then its parent tags, then English.
 fn pick_label<'a>(labels: &'a BTreeMap<String, String>, language: &str) -> Option<&'a str> {
     let find = |tag: &str| {
         labels
@@ -224,7 +180,6 @@ fn pick_label<'a>(labels: &'a BTreeMap<String, String>, language: &str) -> Optio
     find("en")
 }
 
-/// Dense id to term; IRI to id; the core defaults for unknown IRIs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TermTable {
     entries: Vec<TermEntry>,
@@ -253,56 +208,42 @@ impl TermTable {
     pub fn iter(&self) -> impl Iterator<Item = (TermId, &TermEntry)> {
         (0u32..).map(TermId).zip(&self.entries)
     }
-    /// The axis row of `iri`, or the core defaults for an undeclared IRI.
     pub fn row(&self, iri: &str) -> &AxisRow {
         self.entry(iri).map_or(&self.defaults, |e| &e.row)
     }
-    /// The stratum of `iri`: its row's, else the core default.
     pub fn stratum(&self, iri: &str) -> GraphStratum {
         self.row(iri).stratum
     }
-    /// The term whose UUIDv5 identity is `uuid` (D16).
     pub fn id_of_uuid(&self, uuid: &Uuid) -> Option<TermId> {
         self.by_uuid.get(uuid).copied()
     }
-    /// The family `iri` belongs to, when both are terms here.
     pub fn family(&self, iri: &str) -> Option<TermId> {
         self.entry(iri).and_then(|e| e.family_id)
     }
-    /// The family of the term `id`.
     pub fn family_of(&self, id: TermId) -> Option<TermId> {
         self.get(id).and_then(|e| e.family_id)
     }
-    /// The IRI of the term `id`.
     pub fn iri(&self, id: TermId) -> Option<&str> {
         self.get(id).map(|e| e.iri.as_str())
     }
-    /// The core defaults an undeclared IRI takes.
     pub fn defaults(&self) -> &AxisRow {
         &self.defaults
     }
-    /// The core pack's label defaults (D39).
     pub fn label_defaults(&self) -> &LabelDefaults {
         &self.label_defaults
     }
-    /// The label of `iri`: its entry's, or for an IRI not in the table the
-    /// core label default, else the IRI itself (D39).
     pub fn display_label<'a>(&'a self, iri: &'a str, language: &str) -> &'a str {
         match self.entry(iri) {
             Some(entry) => entry.display_label(language),
             None => pick_label(&self.label_defaults.labels, language).unwrap_or(iri),
         }
     }
-    /// The inverse label of `iri`, or the core default for an IRI not in the
-    /// table (D39).
     pub fn display_inverse_label(&self, iri: &str, language: &str) -> Option<&str> {
         match self.entry(iri) {
             Some(entry) => entry.display_inverse_label(language),
             None => pick_label(&self.label_defaults.inverse_labels, language),
         }
     }
-    /// The short label of `iri`, or the core default for an IRI not in the
-    /// table, then its label (D39).
     pub fn display_short_label<'a>(&'a self, iri: &'a str, language: &str) -> &'a str {
         match self.entry(iri) {
             Some(entry) => entry.display_short_label(language),
@@ -312,8 +253,6 @@ impl TermTable {
     }
 }
 
-/// Intern the vocabularies of `packs` (in resolved order, core first) under
-/// the root lens's settlements.
 pub(crate) fn intern(
     packs: &[&DecodedPack],
     lens: &LensBody,
@@ -422,9 +361,6 @@ pub(crate) fn intern(
     })
 }
 
-/// A row's labels of one kind, or the core default when the row is a
-/// predicate that declares no labels of any kind (D39). A family, a class or
-/// a row with some labels keeps exactly what it declares.
 fn labels_or_default(
     term: &Term,
     field: fn(&Term) -> Option<&BTreeMap<String, String>>,
@@ -439,7 +375,6 @@ fn labels_or_default(
     }
 }
 
-/// The core pack's defaults as a row; each observed axis must have one (R2).
 fn default_row(
     defaults: Option<&BTreeMap<String, String>>,
     core: &str,
@@ -500,7 +435,6 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// The first observed value in the term's chain, newest first; else the default.
     fn axis<T: Observed>(&mut self, default: T) -> T {
         let Some(chain) = self.term.axes.get(T::AXIS) else {
             return default;

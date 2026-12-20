@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use mere::model::{
     Author, JournalDelta, NodeProperty, PersistedResourceFacet, PersistedResourceRecord,
@@ -16,10 +10,8 @@ use std::sync::{Arc, Mutex};
 #[path = "statements_tests.rs"]
 mod statements_tests;
 
-/// Who states the test statements.
 const ASSERTER: &str = "urn:test:asserter";
 
-/// The shared test graph (engine split D272).
 type Graph = Surface;
 
 fn facts(subject: SubjectRef) -> BirthFacts {
@@ -33,7 +25,6 @@ fn profile() -> SubjectRef {
 fn personae_id(value: &str) -> personae::ProfileId {
     personae::ProfileId(value.into())
 }
-/// Every resource record, for comparing a graph before and after a refusal.
 fn records(g: &Graph) -> serde_json::Value {
     let resources = g.resources();
     let all: Vec<_> = resources
@@ -46,7 +37,6 @@ fn records(g: &Graph) -> serde_json::Value {
         .collect();
     serde_json::to_value((all, edges)).unwrap()
 }
-/// Sets one facet of the resource at `iri`, bypassing the checks.
 fn set_facet(g: &mut Graph, iri: &str, name: &str, value_json: String) {
     let resource = ResourceNode::for_term(iri);
     let mut record =
@@ -67,8 +57,6 @@ fn set_facet(g: &mut Graph, iri: &str, name: &str, value_json: String) {
     });
     SessionGraph::apply(g, write).unwrap();
 }
-/// Sets the literal `predicate` of the resource at `iri` to `value`, adding
-/// it when absent, bypassing the checks.
 fn forge_literal(g: &mut Graph, iri: &str, predicate: &str, value: &str) {
     let mut held = g
         .resources()
@@ -96,13 +84,11 @@ fn forge_literal(g: &mut Graph, iri: &str, predicate: &str, value: &str) {
 fn dramatis(local: &str) -> String {
     format!("{}{local}", vocab::NAMESPACE)
 }
-/// A surface showing the resource at `url`, as a host shows a record.
 fn node_at(g: &mut Graph, url: &str) -> Uuid {
     let surface = ResourceNode::for_term(url).id();
     g.show(surface, url);
     surface
 }
-/// The graph the recorded `bytes` rebuild, each edit applied as it was made.
 fn replay_captured_deltas(bytes: &[u8]) -> Graph {
     let deltas: Vec<Delta> = serde_json::from_slice(bytes).unwrap();
     let mut graph = Graph::default();
@@ -230,15 +216,11 @@ fn tampering_cannot_reuse_an_existing_birth_revision() {
     let mut g = Graph::default();
     let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
     let date = dramatis("birthDate");
-    // Control: the same rewrite with the saved date stays valid.
     forge_literal(&mut g, &record.resource.id, &date, "2000-01-01");
     validate(&g).unwrap();
     forge_literal(&mut g, &record.resource.id, &date, "2000-01-02");
     assert!(validate(&g).is_err());
 }
-/// The tamper only the address rule catches: an old record restating a later
-/// revision's facts, its own association edge dropped, beside the honest
-/// later record and its association.
 #[test]
 fn a_record_restating_another_revision_at_its_own_address_is_refused() {
     let mut g = Graph::default();
@@ -354,7 +336,6 @@ fn external_contact_associations_refuse_foreign_or_dangling_subject_without_muta
             "refusal must emit no edits"
         );
 
-        // Direct graph candidates must not bypass the public save check.
         let mut forged = graph.clone();
         forged.set_recorder(None);
         put_association(&mut forged, ASSERTER, &association).unwrap();
@@ -534,7 +515,6 @@ fn records_are_statements_and_place_no_node() {
 
 #[test]
 fn a_node_facet_record_is_refused_with_no_legacy_reader() {
-    // The form before D216: a node at the record's address holding the facet.
     let facts = facts(profile());
     let birth = birth_resource(&facts).unwrap();
     let mut legacy = Graph::default();
@@ -542,7 +522,6 @@ fn a_node_facet_record_is_refused_with_no_legacy_reader() {
     legacy.set_facet(surface, BIRTH_FACET, serde_json::to_value(&facts).unwrap());
     assert!(validate(&legacy).is_err());
     assert!(births(&legacy).is_err());
-    // Control: a host may still show a record with a bare node at its address.
     let mut shown = Graph::default();
     let record = save_birth(&mut shown, ASSERTER, &facts).unwrap();
     node_at(&mut shown, &record.resource.id);

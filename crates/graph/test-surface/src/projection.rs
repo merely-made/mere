@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface's projection: the resource stratum and one quad per surface.
-
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
@@ -16,17 +8,13 @@ use uuid::Uuid;
 
 use super::Surface;
 
-/// The predicate a surface's one projected quad names its resource by.
 pub const SHOWS: &str = "https://mere.test/surface#shows";
 
-/// A surface's subject IRI in the projection.
 pub fn surface_iri(surface: Uuid) -> String {
     format!("urn:mere-test-surface:{surface}")
 }
 
 impl Surface {
-    /// The quad that says surface `surface` shows its resource: the surface
-    /// stratum, which the projection carries and the resource stratum does not.
     fn surface_quad(&self, surface: Uuid) -> Option<Quad> {
         let resource = self.resources.resource(self.shown(surface)?)?;
         Some(Quad::new(
@@ -72,8 +60,6 @@ impl RdfSource for Surface {
         }
     }
 
-    /// A resource's dependents carry the surfaces showing it, whose quads name
-    /// it by its IRI.
     fn dependents(&self, source: ProjectionSource) -> Vec<ProjectionSource> {
         let mut dependents = RdfSource::dependents(&*self.resources, source);
         if let ProjectionSource::Resource(resource) = source {

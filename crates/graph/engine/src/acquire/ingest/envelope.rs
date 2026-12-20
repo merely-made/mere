@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Parser evidence for the definition part of the RDF import profile.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{GraphScope, NodeProperty};
@@ -16,8 +8,6 @@ use super::{GraphContribution, PROV_WAS_ATTRIBUTED_TO, RDF_TYPE, XSD_STRING, sub
 pub const SKOS_CONCEPT: &str = "http://www.w3.org/2004/02/skos/core#Concept";
 const SKOS_PREF_LABEL: &str = "http://www.w3.org/2004/02/skos/core#prefLabel";
 
-/// An RDF contribution and the parser evidence needed to import its definitions.
-/// The enclosed DTO is read-only so its entries cannot diverge from the evidence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportEnvelope {
     pub(super) contribution: GraphContribution,
@@ -25,17 +15,14 @@ pub struct ImportEnvelope {
 }
 
 impl ImportEnvelope {
-    /// Read the unchanged contribution DTO.
     pub fn contribution(&self) -> &GraphContribution {
         &self.contribution
     }
 
-    /// The parser evidence the importer needs for definitions and plain rows.
     pub fn evidence(&self) -> &ImportEvidence {
         &self.evidence
     }
 
-    /// Discard the profile evidence for a caller that needs the legacy DTO API.
     pub fn into_contribution(self) -> GraphContribution {
         self.contribution
     }

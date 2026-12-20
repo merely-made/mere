@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read portable saved views against current RDF exports explicitly supplied by the operator.
 use mere::{
     ContextCache,
     formats::{RdfFormat, parse::parse},

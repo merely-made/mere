@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native source, its accepted baseline, and one frozen RDF selection.
-//! Producers own bytes; this profile never parses or executes a document.
 use eidetic::{Hash, ManifestId, SchemaRef};
 use mere::checkpoint::Context;
 use serde::{Deserialize, Serialize};
@@ -19,7 +11,6 @@ pub mod profile;
 pub mod restore;
 pub mod review;
 
-/// Per-domain settings. Missing entries retain the agreed presets.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -142,8 +133,6 @@ impl Default for Profile {
 }
 
 impl Profile {
-    /// Only previously produced outputs are eligible. None denotes an unavailable
-    /// result. Explicit additions cannot turn incidental inference into evidence.
     pub fn select(
         &self,
         outputs: BTreeMap<String, (Kind, Option<Evidence>)>,
@@ -225,7 +214,6 @@ impl Capture {
     }
 }
 
-/// Observation, deliberately outside the retained profile.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RecordedRevision {
     pub binding: Binding,

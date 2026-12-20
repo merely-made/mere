@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Group a stream of RDF quads into a [`GraphContribution`] — shared by the
-/// network-free and bundled-context parsers. `namespace` scopes blank-node
-/// skolemization to the source document.
 pub(super) fn collect_contribution<E: std::fmt::Display>(
     quads: impl Iterator<Item = Result<Quad, E>>,
     namespace: &str,
@@ -16,11 +7,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
     let mut nodes: BTreeMap<String, NodeContribution> = BTreeMap::new();
     let mut edges: Vec<EdgeContribution> = Vec::new();
 
-    // Pass A: materialize the stream and lift out RDF 1.2 reifiers. A subject
-    // that `rdf:reifies` a triple term is statement METADATA, not a node: its
-    // reified (s, p, o, g) names the fact, its other quads carry the fact's
-    // label / provenance / assertion time, and a legacy or encoded Mere
-    // IRI carries the fact handle itself. Everything else flows to pass B.
     let mut plain: Vec<Quad> = Vec::new();
     let mut reified: BTreeMap<String, ReifiedStatement> = BTreeMap::new();
     let mut reifier_meta: Vec<Quad> = Vec::new();
@@ -28,8 +14,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
     let quads = quads
         .map(|quad| quad.map_err(|error| IngestError::Parse(error.to_string())))
         .collect::<Result<Vec<_>, _>>()?;
-    // Reserved assertion identifiers have the same validation in both formats,
-    // including descriptions that otherwise stay ordinary RDF.
     let mut classic_reifiers = std::collections::HashSet::new();
     for quad in &quads {
         if quad.predicate.as_str() == RDF_TYPE
@@ -73,7 +57,7 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                     datatype: literal.datatype().as_str().to_string(),
                     lang: literal.language().map(str::to_string),
                 },
-                Term::Triple(_) => continue, // nested triple terms: out of profile
+                Term::Triple(_) => continue,
             };
             let candidate = ReifiedStatement {
                 statement_id,
@@ -114,7 +98,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
         plain.push(quad);
     }
     if !reified.is_empty() {
-        // Split off the reifier-subject metadata quads; the rest stay plain.
         let mut rest = Vec::with_capacity(plain.len());
         for quad in plain {
             let reifier = subject_iri(&quad.subject, namespace);
@@ -283,7 +266,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                         "withdrawal activity ID does not match its assertion".into(),
                     ));
                 }
-                // The activity association is retained separately until edge construction.
                 statement.withdrawal_actor = actor.clone();
             }
             if statement.method_version.is_some() && statement.method_iri.is_none() {
@@ -316,7 +298,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                 } else if graph_scope == GraphScope::Default && is_tags_predicate(predicate) {
                     node.tags.push(value);
                 } else {
-                    // Any other literal goes into the open property bag.
                     let lang = literal.language().map(str::to_string);
                     let datatype = if lang.is_some() {
                         None
@@ -355,17 +336,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
         evidence.plain_edge(index, edge);
     }
 
-    // Attach the lifted reifier metadata to the matching contributions:
-    // resource-object statements to edges (by subject + predicate + object +
-    // scope), literal-object statements to node properties (by predicate +
-    // value + typing + scope). A Mere reifier also hands over the exact fact
-    // id, keeping the round trip id-stable; a foreign reifier
-    // leaves the id to the kernel's minter.
-    //
-    // Both matches are indexed up front rather than linear-scanned per reifier,
-    // which is what turns this pass from O(R x E) into O(R + E). Each key maps
-    // to the FIRST position that carries it, preserving `find`'s semantics when
-    // a document repeats a triple.
     type EdgeMatchKey = (String, String, String, GraphScope);
     type PropertyMatchKey = (
         String,
@@ -433,9 +403,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                     object.clone(),
                     statement.graph_scope.clone(),
                 );
-                // A base triple describes the shared claim, not another
-                // assertion. Consume its slot once; each further reifier
-                // creates its own contribution instead of overwriting it.
                 if let Some(position) = edge_index.remove(&match_key) {
                     evidence.reified_edge(position);
                     let edge = &mut edges[position];
@@ -447,8 +414,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                     edge.withdrawn = withdrawn;
                     edge.basis = basis;
                 } else {
-                    // A reifier names a fact even when its base triple is not
-                    // asserted; history rows use this form by design.
                     nodes
                         .entry(statement.subject.clone())
                         .or_insert_with(|| NodeContribution::new(&statement.subject));
@@ -494,8 +459,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
                 let position = match property_index.remove(&match_key) {
                     Some(position) => position,
                     None => {
-                        // The shared base literal is consumed once, but each
-                        // attributable reifier keeps its own assertion record.
                         let mut property =
                             NodeProperty::new(statement.predicate.clone(), value.clone())
                                 .with_graph_scope(statement.graph_scope.clone());
@@ -519,7 +482,6 @@ pub(super) fn collect_contribution<E: std::fmt::Display>(
         }
     }
 
-    // Make the contribution self-contained: every edge endpoint is a node.
     for edge in &edges {
         nodes
             .entry(edge.object.clone())

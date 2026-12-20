@@ -1,5 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
 use mere_ontology::{AdmittedSource, RecordIndex, SavedView, ViewQuery, WEB_ANNOTATION};
 use std::{
     fs,

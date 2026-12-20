@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The rules a frozen selection or link record must meet. Moved from the
-//! kernel so the resource store checks records itself (engine split D243).
 #![allow(clippy::wildcard_imports)]
 
 use super::*;
@@ -41,10 +33,6 @@ pub fn validate_retained_keys(
     Ok(())
 }
 
-/// Accept the statement fields the human-readable form omits when default,
-/// so a stored payload validates against today's re-encoding. A payload in a
-/// form from before L7 does not decode, so no older field is widened
-/// (graphshell long-runs D82).
 pub fn known_edge_keys(known: &mut serde_json::Value) {
     for edge in known["statements"]
         .as_array_mut()
@@ -65,7 +53,6 @@ pub fn normalize_statement_defaults(statements: &mut [serde_json::Value]) {
             .as_object_mut()
             .expect("serialized statement object");
         for field in [
-            // A core predicate is named by UUID alone; an open one by IRI too.
             "predicate",
             "predicate_uuid",
             "label",
@@ -81,7 +68,6 @@ pub fn normalize_statement_defaults(statements: &mut [serde_json::Value]) {
     }
 }
 
-/// Decode and check nested references without requiring member residency.
 pub fn selection_from_record(
     record: &super::PersistedResourceRecord,
 ) -> Result<Option<FrozenSelection>, String> {
@@ -97,8 +83,6 @@ pub fn selection_from_record(
     let selection: FrozenSelection = serde_json::from_value(raw.clone())
         .map_err(|e| format!("invalid frozen selection: {e}"))?;
     let mut known = serde_json::to_value(&selection).map_err(|e| e.to_string())?;
-    // Human-readable statement serialization omits default metadata. Their
-    // known fields are still accepted explicitly, including null/default values.
     known_edge_keys(&mut known);
     validate_retained_keys(&raw, &known)?;
     if selection.version() != 1 {
@@ -131,7 +115,6 @@ pub fn selection_from_record(
         {
             return Err("frozen statement endpoints must be member references".into());
         }
-        // Reject malformed family/payload combinations instead of normalizing away data.
         let payload = super::edge_decode::payload_from_persisted(edge);
         if super::edge_encode::persisted_edge_for_ids(from, to, &payload) != *edge {
             return Err("inconsistent frozen relation payload".into());

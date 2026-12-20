@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Explicit local resolution (Python 3.11+): `setup` and `local`.
-
-Kept identical in Mere and Turnstone so either checkout works independently.
-"""
 import json
 import os
 from pathlib import Path
@@ -51,7 +41,6 @@ def config_paths(root):
 
 
 def setup(repo):
-    # Only tracked workspace manifests; never crawl target/cache directories.
     manifests = output(["git", "-C", str(repo), "ls-files", "*Cargo.toml"]).splitlines()
     roots = {repo}
     for name in manifests:
@@ -67,7 +56,7 @@ def setup(repo):
         for path in present:
             if subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", str(path)],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-                continue  # Portable tracked configuration stays in place.
+                continue
             dest = path.with_name("config.local.toml")
             if dest.exists():
                 raise ValueError(f"Will not overwrite {dest}; reconcile it with {path}")

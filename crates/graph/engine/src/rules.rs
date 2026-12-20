@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Admission for the SPARQL 1.2 RL Working Draft.
-
 mod evaluate;
 mod parse;
 mod validate;
@@ -103,39 +98,19 @@ impl ValidatedRuleSet {
     }
 }
 
-/// Parse grammar without checking variable legality or rule dependencies.
-///
-/// # Errors
-///
-/// Returns a syntax or rule-count refusal.
 pub fn check_syntax(source: &str, base: Option<&str>) -> Result<(), RuleError> {
     parse::parse(source, base, DEFAULT_MAX_RULES).map(|_| ())
 }
 
-/// Parse and check variable legality without requiring stratification.
-///
-/// # Errors
-///
-/// Returns a syntax, rule-count or variable-scope refusal.
 pub fn check_well_formed(source: &str, base: Option<&str>) -> Result<(), RuleError> {
     let parsed = parse::parse(source, base, DEFAULT_MAX_RULES)?;
     parsed.well_formed
 }
 
-/// Parse, admit and normalize a rule set before handing it to an evaluator.
-///
-/// # Errors
-///
-/// Refuses invalid, unstratified, oversized or unresolved rule sets.
 pub fn admit(source: &str, base: Option<&str>) -> Result<ValidatedRuleSet, RuleError> {
     admit_with_limit(source, base, DEFAULT_MAX_RULES)
 }
 
-/// Admit a rule set with the caller's rule-count budget.
-///
-/// # Errors
-///
-/// Refuses invalid sets and sets exceeding the supplied budget.
 pub fn admit_with_limit(
     source: &str,
     base: Option<&str>,

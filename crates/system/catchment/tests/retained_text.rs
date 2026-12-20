@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The reservoir-owned retained page-text store (Eidetic S6): its lifetime,
-//! its off-by-default setting, and the custody gate that pauses writing
-//! rather than falling back to plaintext.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -32,7 +22,6 @@ fn mere() -> MereId {
 fn the_reservoir_owner_opens_the_store_once_and_it_survives_a_cold_reopen() {
     pollster::block_on(async {
         let root = tempfile::tempdir().unwrap();
-        // The owner holds the reservoir lock, then opens the mere's store.
         let _reservoir = open_reservoir_backend(root.path(), persona()).unwrap();
         let backend = open_mere_retained_backend(root.path(), persona(), mere()).unwrap();
         assert!(retained_path(root.path(), persona(), mere()).exists());
@@ -44,7 +33,6 @@ fn the_reservoir_owner_opens_the_store_once_and_it_survives_a_cold_reopen() {
         text.put("https://example.test/a", "kept body about lighthouses", 10)
             .await
             .unwrap();
-        // The two writers share one format: the resource version is there too.
         assert_eq!(
             ResourceCaptureStore::new(&backend)
                 .for_url("https://example.test/a")
@@ -81,7 +69,6 @@ fn keeping_is_off_until_chosen_and_the_choice_is_stored_with_the_store() {
             excluded_origins: ["https://bank.test".to_string()].into(),
         };
         store.set_setting(chosen.clone()).await.unwrap();
-        // A second handle on the same backend (a reopen) sees the choice.
         let again = RetainedText::new(backend, Arc::new(PlainCustody));
         assert_eq!(again.setting().await.unwrap(), chosen);
         assert_eq!(again.keeping().await.unwrap(), Keeping::On);
@@ -202,7 +189,6 @@ fn a_sealed_backend_keeps_the_same_records_unreadable_without_custody() {
         let text = PageTextStore::new(sealed.clone());
         let secret = "a sentence only the person should read";
         text.put("https://example.test/s", secret, 1).await.unwrap();
-        // Same format through the seal: the records read back whole.
         assert_eq!(
             text.text_for("https://example.test/s")
                 .await
@@ -210,7 +196,6 @@ fn a_sealed_backend_keeps_the_same_records_unreadable_without_custody() {
                 .as_deref(),
             Some(secret)
         );
-        // At rest nothing under any key is the plaintext.
         for key in raw.list("").await.unwrap() {
             let value = raw.get(&key).await.unwrap().unwrap();
             assert!(
@@ -218,7 +203,6 @@ fn a_sealed_backend_keeps_the_same_records_unreadable_without_custody() {
                 "{key} holds plaintext"
             );
         }
-        // Reading the raw backend as a plain store finds no page text.
         let plain = PageTextStore::new(raw);
         assert!(
             plain.text_for("https://example.test/s").await.is_err()

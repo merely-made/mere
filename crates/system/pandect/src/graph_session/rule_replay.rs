@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{GraphSession, PinnedView, SessionError, pretty_bytes, read};
 use crate::slot_guard::{self, Outcome, SlotBackend};
 use mere::dataset::{DerivedKey, IndexedDataset};
@@ -11,13 +8,6 @@ use mere::rules::{
 use mere::session::SessionGraph;
 
 impl<B: SlotBackend, G: SessionGraph> GraphSession<B, G> {
-    /// Materialize the selected rules at a journal pin with the caller's evaluation bounds.
-    /// The first successful evaluation that needs a clock or fresh identifiers records the
-    /// time and seed alongside the journal. Reopen uses that record. A pure rule needs no write.
-    ///
-    /// # Errors
-    /// Refuses a foreign pin, a failed evaluation or a corrupt replay record. An observer can
-    /// use an existing record, while its creation needs a writable session and transactional store.
     pub async fn materialize_pin_rules(
         &self,
         pin: &PinnedView<G>,

@@ -1,40 +1,20 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Mere bodies of a pack (declared-lens §4): strict decoding of the
-//! canonical bytes through `eidetic::pack`, the digest pin, and
-//! declare-and-verify (Surfaces 3: a pack declares only under the namespaces
-//! it provides, and names only handlers the host knows, D21).
-
 use eidetic::pack::{LensBody, Multihash, PackHeader, PackKind, Pin, VocabularyBody};
 use eidetic::schema::{Hash, HashFn};
 
 use super::load::{Diagnostic, Limits, LoadRefusal};
 use super::resolve::PackSource;
 
-/// The digest function pins are taken under (D22's default).
 pub const PIN_HASH: HashFn = HashFn::Blake3;
 
-/// A strictly decoded pack with its pin and typed bodies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecodedPack {
     pub header: PackHeader,
     pub pin: Pin,
     pub vocabulary: Option<VocabularyBody>,
     pub lens: Option<LensBody>,
-    /// The canonical bytes, kept for signature verification.
     pub canonical: Vec<u8>,
 }
 
-/// Decode `canonical`, offered as the pack `requested`.
-///
-/// # Errors
-///
-/// [`LoadRefusal::Limit`] past `limits.max_pack_bytes`; [`LoadRefusal::Decode`]
-/// for bytes that are not a canonical `mere.pack/2` document.
 pub fn decode(
     requested: &str,
     canonical: &[u8],
@@ -67,12 +47,6 @@ pub fn decode(
     })
 }
 
-/// Check what the pack declares against what its header says (step 5).
-///
-/// # Errors
-///
-/// [`LoadRefusal::Undeclared`] for a term outside every namespace in
-/// `provides`; [`LoadRefusal::UnknownHandler`] for a handler the host does not know.
 pub fn declare_and_verify(
     pack: &DecodedPack,
     source: &dyn PackSource,

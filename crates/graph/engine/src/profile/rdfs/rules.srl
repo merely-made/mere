@@ -1,13 +1,8 @@
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-
-# RDF 1.1 Semantics, sections 8 and 9, on ordinary RDF graph terms.
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX rule: <https://mere.computer/packs/rdfs#>
 
-# Finite axioms and the RDF 1.1 required datatype declarations.
 DATA {
     rdf:nil rdf:type rdf:List .
     rdf:type rdf:type rdf:Property ; rdfs:domain rdfs:Resource ; rdfs:range rdfs:Class .
@@ -38,7 +33,6 @@ DATA {
     xsd:string rdf:type rdfs:Datatype .
 }
 
-# Admit only numbered member properties already mentioned by this input.
 RULE rule:container-predicate {
     ?term rdf:type rdfs:ContainerMembershipProperty ;
         rdfs:domain rdfs:Resource ; rdfs:range rdfs:Resource .

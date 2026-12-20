@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Stratified rule evaluation with held-quad provenance.
-
 mod algebra;
 mod path;
 mod replay;
@@ -56,10 +51,8 @@ impl fmt::Display for RuleEvalError {
 
 impl std::error::Error for RuleEvalError {}
 
-/// Evaluation bounds applied before the revision's derived layer is replaced.
 #[derive(Clone, Copy, Debug)]
 pub struct EvalOptions {
-    /// Includes the pass that verifies the stratum is stable.
     pub max_passes_per_stratum: usize,
 }
 
@@ -71,12 +64,6 @@ impl Default for EvalOptions {
     }
 }
 
-/// Evaluate the checked rules over the default graph of the held projection.
-/// Publish the complete derived layer only after successful evaluation.
-///
-/// # Errors
-/// Refuses missing replay inputs for volatile rules, mismatched digests, stale
-/// cursors, and evaluation failures.
 pub fn materialize(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -85,11 +72,6 @@ pub fn materialize(
     materialize_with_options(dataset, key, rules, &EvalOptions::default())
 }
 
-/// Materialize rules over the target and explicitly admitted schema graphs.
-/// Use a dedicated revision-bound index for each concurrent graph scope.
-///
-/// # Errors
-/// Refuses volatile rules, mismatched digests, stale cursors, and evaluation failures.
 pub fn materialize_scoped(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -103,11 +85,6 @@ pub fn materialize_scoped(
     materialize_inner(dataset, key, rules, scope, options, None)
 }
 
-/// Install a complete derivation with caller-selected evaluation options.
-///
-/// # Errors
-/// Refuses missing replay inputs for volatile rules, mismatched digests, stale
-/// cursors, and evaluation failures.
 pub fn materialize_with_options(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -117,10 +94,6 @@ pub fn materialize_with_options(
     materialize_scoped(dataset, key, rules, &RuleGraphScope::default(), options)
 }
 
-/// Materialize a pinned revision with its retained clock and generator seed.
-///
-/// # Errors
-/// Refuses invalid contexts, mismatched digests, stale cursors, and evaluation failures.
 pub fn materialize_replay(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -130,9 +103,6 @@ pub fn materialize_replay(
     materialize_replay_with_options(dataset, key, rules, context, &EvalOptions::default())
 }
 
-/// Materialize a pinned revision with retained inputs and caller-selected limits.
-/// # Errors
-/// Refuses invalid contexts, mismatched digests, stale cursors, and evaluation failures.
 pub fn materialize_replay_with_options(
     dataset: &mut IndexedDataset,
     key: DerivedKey,
@@ -170,12 +140,6 @@ fn materialize_inner(
         .map_err(RuleEvalError::Dataset)
 }
 
-/// Evaluate a checked set against the held default graph, returning conclusions
-/// and supports without installing a derived layer.
-/// Conclusions can overlap held assertions when the rules independently produce them.
-///
-/// # Errors
-/// Returns an error on evaluation failure.
 pub fn evaluate(
     dataset: &IndexedDataset,
     set: &ValidatedRuleSet,
@@ -183,10 +147,6 @@ pub fn evaluate(
     evaluate_with_options(dataset, set, &EvalOptions::default())
 }
 
-/// Evaluate a checked set with caller-selected evaluation options.
-///
-/// # Errors
-/// Returns an error on evaluation failure.
 pub fn evaluate_with_options(
     dataset: &IndexedDataset,
     set: &ValidatedRuleSet,
@@ -204,10 +164,6 @@ pub fn evaluate_with_options(
     )
 }
 
-/// Evaluate a checked set with a previously captured clock and generator seed.
-///
-/// # Errors
-/// Returns an error for an invalid context or an evaluation failure.
 pub fn evaluate_replay(
     dataset: &IndexedDataset,
     set: &ValidatedRuleSet,
@@ -251,7 +207,6 @@ fn evaluate_inner(
         );
     }
 
-    // New blank nodes must be disjoint from every retained graph label.
     let mut reserved = HashSet::new();
     for quad in dataset.quads(View::History) {
         collect_blanks(&quad.subject.into(), &mut reserved);
@@ -286,8 +241,6 @@ fn evaluate_inner(
 
     let volatile_blanks = clock.as_ref().map(|_| Arc::new(reserved.clone()));
     for (level, stratum) in &mut strata {
-        // The stratifier closes run-once dependencies at an earlier stratum.
-        // Their conclusions are available to all general rules in this one.
         stratum.sort_by_key(|(_, rule)| !rule.run_once());
         let mut converged = false;
         for pass in 0..options.max_passes_per_stratum {
@@ -319,8 +272,6 @@ fn evaluate_inner(
                 for (row_index, solution) in solutions.into_iter().enumerate() {
                     let mut allocated = HashMap::new();
                     let mut blank = |label: &BlankNode| {
-                        // Parser-assigned labels for [] are process local.
-                        // Number template blank nodes by first appearance.
                         let label_index = allocated.len();
                         allocated
                             .entry(label.clone())
@@ -384,7 +335,6 @@ fn evaluate_inner(
 }
 
 impl ValidatedRuleSet {
-    /// Whether these rules use a clock or value generator that a pin must retain.
     pub fn requires_replay_context(&self) -> bool {
         self.rules()
             .iter()

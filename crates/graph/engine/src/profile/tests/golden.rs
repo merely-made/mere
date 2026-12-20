@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The §3.5 golden selection records, reopen by pin, and the proptest that
-//! resolution ignores the order the source offers packs in (D13).
-
 use eidetic::schema::{Hash, HashFn};
 use proptest::prelude::*;
 
@@ -20,10 +11,6 @@ fn record_digest(profile: &crate::profile::load::Profile) -> String {
     Hash::digest(HashFn::Blake3, &bytes).to_hex()
 }
 
-// Recorded 2026-11-13 from the core pack and fixtures at this commit; a change
-// to either moves them, and that is the point. Moved 2026-11-27 when the
-// labels became display text with inverses (declared-lens D29), and
-// 2026-11-28 with short labels and label defaults (D33, D39, D42, D43).
 const CORE_RECORD: &str = "1497667051e6785f98039629fdf23e3fe562a939252aaac7354568f4f628eeb8";
 const WORKSPACE_RECORD: &str = "439e85c2874035d51610b98425b704fd13d6aae8784c4bf66d21f3b7dea90471";
 
@@ -75,7 +62,6 @@ fn a_pinned_reopen_reproduces_the_record() {
     assert!(load_with(&PackRef::Pinned(wrong), &workspace_source()).is_err());
 }
 
-/// Several packs at several versions, some of them not chosen; compiled once.
 fn offers() -> &'static [crate::profile::resolve::Offered] {
     static OFFERS: std::sync::OnceLock<Vec<crate::profile::resolve::Offered>> =
         std::sync::OnceLock::new();

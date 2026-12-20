@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl serde::Serialize for NodeProperty {
@@ -21,7 +15,6 @@ impl serde::Serialize for NodeProperty {
         } else {
             8
         };
-        // Positional codecs keep the complete legacy field order.
         let mut state = serializer.serialize_struct("NodeProperty", fields)?;
         state.serialize_field("statement_id", &self.statement_id)?;
         state.serialize_field("predicate", &self.predicate)?;

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-/// Tokens are slices into the source. SPARQL term and expression syntax stays
-/// with spargebra. This scanner only finds the draft's structural delimiters.
 pub(super) fn tokens(mut text: &str) -> Vec<&str> {
     let mut result = Vec::new();
     while !text.is_empty() {

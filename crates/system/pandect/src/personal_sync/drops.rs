@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A dropped device's operations stay up to the drop (persona document D74).
-//!
-//! A listed author stands under the persona document of its newest own
-//! presentation at or before an operation. A presentation *drops* it when
-//! its persona document is the same persona's, newer, and no longer lists
-//! the author's device with the same document key. The *first drops* have
-//! no other drop among their causal ancestors. An operation is kept when
-//! nothing drops its author, or when it is a causal ancestor of a first
-//! drop. An author's own presentation of a newer document that lists it
-//! again starts a new standing, so what it writes from there is kept.
-//! Every input is the stored set, so every device folds the same answer.
-//! The keyless read of key agreement judges the same way (D81), and an
-//! operation the check refuses is left out under its code (D82).
-
 use std::collections::{BTreeMap, HashSet};
 
 use insigne::document::Dated;
@@ -33,19 +13,15 @@ use super::{
     causal_known_operations, from_operation,
 };
 
-/// The reason an operation by a dropped writer is left out.
 pub const WRITER_DROPPED: &str = "writer-dropped";
 
-/// A stored operation the projection leaves out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeftOut {
     pub operation: [u8; 32],
     pub author: [u8; 32],
-    /// A stable reason, such as [`WRITER_DROPPED`].
     pub reason: &'static str,
 }
 
-/// One checked presentation.
 struct Stand {
     index: usize,
     operation: [u8; 32],
@@ -58,7 +34,6 @@ struct Stand {
 }
 
 impl Stand {
-    /// Whether `self` drops an author standing at `under`.
     fn drops(&self, under: &Stand) -> bool {
         self.master == under.master
             && self.persona.replaces(&under.persona) == Ok(true)
@@ -96,14 +71,12 @@ fn stands(graph: [u8; 32], records: &[StoredRecord], order: &[usize]) -> Vec<Sta
     stands
 }
 
-/// The operations left out, in operation-hash order.
 pub(super) fn by_operation(left_out: BTreeMap<usize, LeftOut>) -> Vec<LeftOut> {
     let mut left_out: Vec<LeftOut> = left_out.into_values().collect();
     left_out.sort_by_key(|left| left.operation);
     left_out
 }
 
-/// The operations among `order` that D74 leaves out, by record index.
 pub(super) fn left_out(
     graph: [u8; 32],
     records: &[StoredRecord],
@@ -168,8 +141,6 @@ pub(super) fn left_out(
     out
 }
 
-/// The operations among `order` that `check` refuses, by record index,
-/// each named by its refusal code (D82). Any other failure is returned.
 pub(super) fn refused(
     records: &[StoredRecord],
     order: &[usize],
@@ -194,9 +165,6 @@ pub(super) fn refused(
     Ok(out)
 }
 
-/// A store's plaintext records, and those of them D74 leaves out (D81).
-/// Judged over every operation's causal links, which headers carry, so a
-/// sealed operation still counts as seen, as it does on a keyed device.
 pub(super) async fn keyless<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],

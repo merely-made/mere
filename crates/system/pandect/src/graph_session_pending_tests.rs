@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::test_surface::{PendingLinks, Retention as PendingLinkRetention, Surface};
 use mere::model::{
@@ -15,7 +9,6 @@ use muniment::MemoryBackend;
 
 type Sessions = MereSessions<MemoryBackend, Surface>;
 
-/// Two surfaces, a statement between them, and one link held pending.
 fn baseline(retention: PendingLinkRetention) -> Surface {
     let mut graph = Surface::default();
     let (source, shown) = (Uuid::from_u128(1), Uuid::from_u128(2));
@@ -245,7 +238,6 @@ fn cache_returning_to_saved_state_still_writes_after_an_older_batch() {
     });
 }
 
-/// A resource owning a frozen selection of `members`, and its record.
 fn frozen_owner(members: Vec<Uuid>) -> (Uuid, FrozenSelection, PersistedResourceRecord) {
     let selection = FrozenSelection::v1(
         serde_json::json!({"kind":"saved-selection"}),

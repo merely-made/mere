@@ -124,7 +124,6 @@ fn unknown_type_and_charset_are_errors() {
 
 #[test]
 fn rfc8288_examples() {
-    // Section 3.5.
     let one = parse_links(
         r#"<http://example.com/TheBook/chapter2>; rel="previous"; title="previous chapter""#,
     );

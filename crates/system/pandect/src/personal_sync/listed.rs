@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Listed writers at admission (`dramatis/design_docs/2026-12-04_persona_document_plan.md`,
-//! D53, D72, D73, D75).
-//!
-//! A listed writer's operations name its persona's master key and carry no
-//! attestation. Its log opens with a presentation of its two signed
-//! documents, in the clear, which is judged alone: the documents verify, the
-//! device document lists the author under this graph's label, and the
-//! roster admits the persona. Every later operation by that author stands on
-//! its opening.
-
 use std::collections::BTreeMap;
 
 use muniment::Backend;
@@ -27,24 +11,14 @@ use super::{
     PersonalGraphRecord, StoredRecord, SyncRoster, from_operation,
 };
 
-/// The start of every personal graph's device label, for the grant (D72).
 pub const PERSONAL_GRAPH_LABEL_PREFIX: &str = "graph-";
 
 const DEVICE_LABEL_CONTEXT: &str = "mere.personal-graph.device-label.v1";
 
-/// The most bytes either presented text may carry.
-///
-/// A device document lists two keys per personal graph the device writes
-/// (D72), each some 400 bytes with its relationship entry, beside its other
-/// labels. 256 KiB holds about 300 graphs, and the two texts together stay
-/// within half of the 1 MiB payload limit.
 pub const MAX_PRESENTED_TEXT_BYTES: usize = 256 * 1024;
 
-/// Opening verdicts by author: the master each author's opening stands for.
 pub(super) type Openings = BTreeMap<[u8; 32], Result<[u8; 32], Reject>>;
 
-/// The device label a personal graph's author and carrier key sit under:
-/// `graph-` and the hex of a hash of the graph id (D72).
 pub fn personal_graph_device_label(graph: [u8; 32]) -> String {
     let hash = blake3::derive_key(DEVICE_LABEL_CONTEXT, &graph);
     format!("{PERSONAL_GRAPH_LABEL_PREFIX}{}", hex::encode(hash))
@@ -64,7 +38,6 @@ pub(super) fn validate_presentation(
     Ok(())
 }
 
-/// The two texts of a record that is one presentation and nothing else.
 pub(super) fn presented(record: &PersonalGraphRecord) -> Option<(&str, &str)> {
     match record.events.as_slice() {
         [
@@ -105,8 +78,6 @@ fn admitted(roster: &SyncRoster, master: [u8; 32]) -> Result<[u8; 32], Reject> {
     ))
 }
 
-/// A presentation judged alone: the documents verify, are the persona the
-/// header names, list the operation's author, under this graph's label.
 pub(super) fn check_presentation(
     graph: [u8; 32],
     operation: &Operation<PersonalGraphExt>,
@@ -125,7 +96,6 @@ pub(super) fn check_presentation(
     Ok(listed)
 }
 
-/// The master an author's opening operation stands for.
 pub(super) fn opening_master(
     graph: [u8; 32],
     roster: &SyncRoster,
@@ -140,7 +110,6 @@ pub(super) fn opening_master(
     admitted(roster, listed.master)
 }
 
-/// The opening verdicts of every persona-naming log among `records`.
 pub(super) fn openings(graph: [u8; 32], roster: &SyncRoster, records: &[StoredRecord]) -> Openings {
     records
         .iter()
@@ -154,9 +123,6 @@ pub(super) fn openings(graph: [u8; 32], roster: &SyncRoster, records: &[StoredRe
         .collect()
 }
 
-/// The opening verdict for `operation`'s author, read from the store: one
-/// read of the author's sequence 0, and only for a later operation that
-/// names a persona.
 pub(super) async fn opening_of<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],
@@ -178,9 +144,6 @@ pub(super) async fn opening_of<B: Backend + Clone + Send + Sync + 'static>(
     Ok(openings)
 }
 
-/// What the header says about a persona-naming operation: its subject when
-/// it stands on its author's opening; `None` when it names no persona, or
-/// opens its log and is judged with its record.
 pub(super) fn listed_subject(
     openings: &Openings,
     operation: &Operation<PersonalGraphExt>,
@@ -213,9 +176,6 @@ pub(super) fn listed_subject(
     }
 }
 
-/// What the record adds (a sealed one is refused before this): a
-/// presentation stands alone and is judged alone; a persona-naming log opens with one. The master for a
-/// presentation, `None` for anything else.
 pub(super) fn check_record(
     graph: [u8; 32],
     roster: &SyncRoster,

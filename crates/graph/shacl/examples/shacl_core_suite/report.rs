@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{HashMap, HashSet};
 
 use mere::formats::canon::canonicalize_quads;
@@ -54,9 +51,6 @@ pub(super) fn compare(
     Ok((expected != actual).then(|| format!("expected:\n{expected}actual:\n{actual}")))
 }
 
-/// Project the W3C comparison surface, retaining all result nodes including duplicates.
-/// Report and result identifiers are normalized to blank nodes. Each result path
-/// gets an independent copy of its blank-node structure.
 fn project(
     graph: &Graph,
     report: &NamedOrBlankNode,

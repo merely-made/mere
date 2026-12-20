@@ -1,60 +1,3 @@
-# EXAMPLE local Cargo config. Copy to .cargo/config.local.toml and use
-# `python scripts/cargo_mode.py local check --workspace` (Python 3.11+).
-# The launcher assigns each workspace its own ignored local lock.
-# Ordinary Cargo commands use the portable graph. Existing overrides migrate
-# with `python scripts/cargo_mode.py setup`; it preserves existing local locks.
-#
-# Paths are RELATIVE to this file's parent directory (the repo root), not to
-# .cargo/ — verified empirically: `../genet` resolves to Code/repos/genet.
-# They therefore assume the standard layout, with the owned repos checked out
-# as siblings under Code/repos and the p2panda fork under Code/crates.
-#
-# Mere's committed manifests resolve owned sibling repos from GitHub so a clean
-# checkout builds anywhere. This local file redirects those git sources to the
-# sibling working copies under C:/Users/mark_/Code/repos for cross-repo edits.
-#
-# Use source-specific [patch] entries, not Cargo's global `paths` override. The
-# old `paths` form worked, but Cargo warned whenever a sibling checkout changed a
-# dependency list. These patches name the git source and package explicitly, so
-# the local edit loop stays live without the path-override warning storm.
-#
-# 2026-07-23 repo consolidation: personae, armillary, the eidetic four,
-# servitor, conatus, scenograph, and graphshell are now mere's
-# own workspace members, so every patch that used to redirect them is gone —
-# patching a crates.io/git source at a path that is ALSO a workspace member is
-# a hard lockfile collision, not a warning. cambium and netfetcher became genet
-# components the same day, so their redirects moved into the genet section.
-#
-# 2026-08-24 dead-entry prune. Eleven entries removed after resolving all four
-# consumers of this file and taking the union of what they actually pull: the
-# root workspace (with --all-features), ports/graphshell/web, crates/system/station-custody,
-# and the crates/probes tree. Removed: script-engine-boa, genet-winit-host,
-# scrying-engine, graft-engine, weld-engine, genet-documents, script-engine-api,
-# netrender_text, cambium-winit, and the sole entries of the wgpu-scry and
-# wgpu-graft tables (scrying, grafting), which left both tables empty.
-#
-# Do NOT prune from a single workspace build's "patch was not used" warnings.
-# Sixteen entries look unused that way; five of them are load-bearing for crates
-# outside the workspace. genet-render-host is the sharpest case — used only by
-# ports/graphshell/web, which is why the note above it exists.
-
-# 2026-09-03 (platform boundary plan, P2): the Cambium family, Workbench and
-# mere-surface-api landed in mere as workspace members, so every entry that
-# redirected one of them is GONE from both tables below. Patching a git or
-# crates.io source at a path that is also a workspace member is a hard lockfile
-# collision, not a warning. The names removed here, and which may never return:
-# cambium, cambium-genet-winit-host, sprigging, workbench, mere-surface-api
-# (genet table) and cambium, sprigging (crates-io table). The four crates the
-# same plan landed on 2026-09-03 under P3 — pelt, tabard, knot-editor-host and
-# mere-document-lanes — are under the same prohibition.
-# 2026-09-03 (the same plan, P3): the engine-management layer landed too, so
-# ten more names are GONE from these tables under the identical rule and may
-# never return — inker, document-canvas, nematic, illume, errand, verso-tile,
-# scrying-engine, graft-engine, weld-engine (genet table) and tinct (crates-io
-# table; `tincture` is that same package under mere's alias, so it is covered
-# by the one name). Their genet path targets no longer exist either: the ten
-# left genet at 115d348dedd.
-
 [patch."https://github.com/merely-made/genet.git"]
 "engine-observables-api" = { path = "../genet/components/shared/engine-observables-api" }
 "layout-dom-api" = { path = "../genet/components/shared/layout-dom" }
@@ -63,24 +6,7 @@ fleece = { path = "../genet/components/fleece" }
 "genet-livery" = { path = "../genet/components/genet-livery" }
 "genet-scripted-dom" = { path = "../genet/components/genet-scripted-dom" }
 "genet-static-dom" = { path = "../genet/components/genet-static-dom" }
-# ports/graphshell/web git-deps this one. A patch table that redirects a git
-# source to path sources must carry EVERY package the graph pulls from it, or
-# cargo fails with "failed to find <pkg> in path source" — the missing-entry
-# trap, not a network problem.
 "genet-render-host" = { path = "../genet/components/genet-render-host" }
-# The inker family is NOT here any more, and neither is knot-editor-host: it retired in the engine split
-# (2026-11-07). Its editor is in Knot's knot-document and its lexers are in Illume. Patching a git source
-# at a path that is also a workspace member is a hard lockfile collision, so the four crates
-# the platform boundary plan landed that day — pelt, tabard, knot-editor-host
-# and mere-document-lanes — must never appear in this table.
-#
-# Everything below was added 2026-09-03 with those crates: Pelt reaches these
-# genet components by name from mere's own manifests now, and a patch table
-# that redirects a git source must carry EVERY package a manifest names from
-# it, or the local loop resolves half the family from the git checkout and the
-# other half from the working copy. workbench and scrying-engine were already
-# named by mere's root manifest and were missing for the same reason. (Both
-# have since become members and left this table.)
 "genet-documents" = { path = "../genet/components/genet-documents" }
 "genet-document-resources" = { path = "../genet/components/genet-document-resources" }
 "genet-render" = { path = "../genet/components/genet-render" }
@@ -91,11 +17,8 @@ fleece = { path = "../genet/components/fleece" }
 "script-engine-api" = { path = "../genet/components/script-engine-api" }
 "script-engine-boa" = { path = "../genet/components/script-engine-boa" }
 "script-engine-nova" = { path = "../genet/components/script-engine-nova" }
-# Package names differ from the directory and from mere's dependency key.
 "servo-webgl-wgpu" = { path = "../genet/components/webgl-wgpu" }
 livery = { path = "../genet/components/livery" }
-# Named for the same missing-entry reason as genet-render-host.
-# Adopted into genet 2026-07-23 (repo consolidation).
 netfetcher = { path = "../genet/components/netfetcher" }
 
 [patch."https://github.com/merely-made/netrender.git"]
@@ -105,12 +28,6 @@ paint_list_api = { path = "../netrender/paint_list_api" }
 paint_list_render = { path = "../netrender/paint_list_render" }
 
 [patch.crates-io]
-# ─── p2panda fork, local working copy (lane-ALPN fix in flight) ────────────
-# The manifest patches these crates-io names to the mark-ik git fork; this
-# config-level entry overrides that at the local clone, same pattern as taffy.
-# Patch the seven sibling packages together so the local dalek-3 family stays
-# source-identical. The net crate is the tagged `mere-p2panda-net =0.7.3` fork;
-# the local override uses the correctly named package.
 mere-p2panda-net = { path = "../../crates/p2mere/p2panda-net" }
 p2panda-auth = { path = "../../crates/p2mere/p2panda-auth" }
 p2panda-core = { path = "../../crates/p2mere/p2panda-core" }
@@ -121,33 +38,12 @@ p2panda-stream = { path = "../../crates/p2mere/p2panda-stream" }
 p2panda-sync = { path = "../../crates/p2mere/p2panda-sync" }
 layout-dom-api = { path = "../genet/components/shared/layout-dom" }
 
-# Every entry below is live: signalman consumes this whole family from the
-# neighbouring Retinue checkout. They read as unused in any ordinary workspace
-# build because signalman sits outside the workspace.
 [patch."https://github.com/merely-made/retinue.git"]
 retinue = { path = "../retinue/crates/retinue" }
 postilion = { path = "../retinue/crates/postilion" }
 outrider = { path = "../retinue/crates/outrider" }
 tulle = { path = "../retinue/crates/tulle" }
 
-# ---------------------------------------------------------------------------
-# Aliases
-#
-# `cargo test-web` is the graphshell web-feature test build — the only build
-# that compiles `mere_host`, `app`, `capture` and `product`. It carries a
-# per-package override that turns incremental compilation off for
-# `mere-canvas` alone. Without it, on windows-msvc, the link fails with one
-# unresolved symbol (`drop_glue<canvas::geometry::CartographyGeometry>`):
-# canvas's metadata advertises an export its incremental object cache never
-# emitted. That is rust-lang/rust#86049's shape (open; "disable incremental"
-# is the standing workaround). Scoping it to this invocation keeps the
-# ordinary edit loop incremental: a canvas rebuild is ~9 s incremental and
-# ~2.5 min without, measured 2026-09-01. The non-incremental artifact has
-# its own profile hash, so the two coexist in target/.
-#
-# Retire condition: on each toolchain bump, run the bare invocation once
-# (`cargo test -p graphshell --no-default-features --features web`); if it
-# links, delete this alias's --config and the note.
 [alias]
 test-web = [
     "test",

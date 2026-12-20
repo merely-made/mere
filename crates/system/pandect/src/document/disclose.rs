@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Deliberate export is a new disclosure. Never turn the source bundle
-//! into an outgoing one by changing metadata on its manifests.
 use super::restore::Historical;
 use super::*;
 use eidetic::{
@@ -17,8 +9,6 @@ use mere::checkpoint::{Scope, Syntax};
 use oxrdf::Quad;
 
 pub trait Disclosure {
-    /// Check the selected revision and destination independently of local read
-    /// access. This includes showing, resource, revision and profile identifiers.
     fn header(&self, binding: &Binding, scope: &Scope) -> bool;
     fn redaction(&self) -> crate::graph_codicil::RedactionPolicy {
         Default::default()
@@ -27,14 +17,9 @@ pub trait Disclosure {
         false
     }
     fn statement(&self, quad: &Quad) -> bool;
-    /// Required metadata and context have already passed the checks above.
-    /// An unauthorized required member refuses complete export.
     fn member(&self, role: &str, part: &Part) -> bool;
 }
 
-/// Reconstruct a self-contained document *after* a caller has authorized
-/// and decrypted a version-specific group envelope. The externally bound
-/// digest commits to every role, schema and byte. It is not an access grant.
 pub fn open_group_copy(bytes: &[u8], digest: Hash) -> Result<Capture, String> {
     let limits = BundleLimits::default();
     if bytes.len() as u64 > limits.max_bytes || Hash::of(bytes) != digest {
@@ -49,8 +34,6 @@ pub fn open_group_copy(bytes: &[u8], digest: Hash) -> Result<Capture, String> {
 }
 
 impl Historical {
-    /// Exact disclosure into a private group. The returned bytes are clear
-    /// input to the version sealer, never an offer or a public manifest.
     pub fn group_copy(&self, policy: &impl Disclosure) -> Result<(Hash, Vec<u8>), String> {
         let c = self.capture();
         if !c.dependencies.is_empty()
@@ -74,10 +57,6 @@ impl Historical {
         Ok((digest, bytes))
     }
 
-    /// Derive a new, explicitly reduced selection, never a replacement for
-    /// the original root. No historical links survive an identity change.
-    /// A caller must review the native text and each requested facet; this
-    /// does not strip identifiers the author wrote inside those members.
     pub fn portable_document(
         &self,
         document: Uuid,
@@ -130,8 +109,6 @@ impl Historical {
         Ok(selection)
     }
 
-    /// Issue a reduced capture in fresh public custody. The same closure
-    /// and policy checks as an exact disclosure apply to the new dataset.
     pub async fn disclose_portable(
         &self,
         document: Uuid,
@@ -173,9 +150,6 @@ impl Historical {
         c.context.export_rdf(syntax)
     }
 
-    /// Supply a fresh outgoing store. Never resolve a dependency from a private
-    /// locator on the recipient. Nested dependencies must have been explicitly
-    /// reissued into outgoing custody and verified before assembly.
     pub async fn disclose(
         &self,
         outgoing: &mut dyn Store,
@@ -254,10 +228,6 @@ async fn disclose_capture(
     Ok(root)
 }
 
-/// Open an exported bundle from a fresh store. No producer, decryption key,
-/// private locator or network fallback is required. Recipient policy applies
-/// to every member, including nested dependencies, before returning a capture.
-/// This authenticates the contents against the supplied root, not its issuer.
 pub async fn verify_public(
     outgoing: &mut dyn Store,
     root: ManifestId,

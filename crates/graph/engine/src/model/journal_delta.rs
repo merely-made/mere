@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The journal's envelope (engine split D242): one entry is a resource write
-//! the engine owns, or a surface write whose type only the host names.
-//!
-//! Both halves are tagged by variant name and nothing else. Serializing an
-//! envelope forwards to the half it holds, so the JSON journal, muniment's
-//! canonical digest and the CBOR wire see the same calls, and the same bytes,
-//! as the host's own enum would give them. Deserializing reads the tag first
-//! and hands the entry to [`ResourceDelta`] when the tag is one of its
-//! variants, and to the surface type otherwise. A format that tags enums by
-//! position, such as postcard, is refused: positions differ between the halves.
-
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -25,9 +8,6 @@ use super::author::Author;
 use super::persistence_edge::PersistedEdge;
 use super::resource_record::PersistedResourceRecord;
 
-/// A write to the resource store, in its stable-id replay form. The variant
-/// names and fields are the kernel's `CapturedDelta` ones, so stored entries
-/// read as either.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ResourceDelta {
     ReplaySetResourceRecordById {
@@ -42,33 +22,26 @@ pub enum ResourceDelta {
 }
 
 impl ResourceDelta {
-    /// Every variant's tag: the names that route an entry to this half.
     pub const VARIANTS: &'static [&'static str] =
         &["ReplaySetResourceRecordById", "ReplaySetResourceEdgesByIds"];
 
-    /// Whether `tag` names a resource write.
     pub fn owns(tag: &str) -> bool {
         Self::VARIANTS.contains(&tag)
     }
 }
 
-/// One journal delta: a resource write, or a host's surface write `S`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JournalDelta<S> {
     Resource(ResourceDelta),
     Surface(S),
 }
 
-/// A resource write as a host's journal delta: the engine's own resource
-/// writes reach any host's journal through this (engine split D257).
 impl<S> From<ResourceDelta> for JournalDelta<S> {
     fn from(delta: ResourceDelta) -> Self {
         Self::Resource(delta)
     }
 }
 
-/// A journal entry: who wrote it and what. Field names and order match the
-/// kernel's `AttributedDelta`, and so does its rkyv archive.
 #[derive(
     Debug,
     Clone,
@@ -99,7 +72,6 @@ impl<'de, S: Deserialize<'de>> Deserialize<'de> for JournalDelta<S> {
     }
 }
 
-/// Reads the tag, then routes the rest of the entry by it.
 struct Route<S>(PhantomData<S>);
 
 impl<'de, S: Deserialize<'de>> Visitor<'de> for Route<S> {
@@ -124,7 +96,6 @@ impl<'de, S: Deserialize<'de>> Visitor<'de> for Route<S> {
     }
 }
 
-/// A variant name; a positional tag is refused.
 struct Tag(String);
 
 impl<'de> Deserialize<'de> for Tag {
@@ -153,8 +124,6 @@ impl Visitor<'_> for TagVisitor {
     }
 }
 
-/// The entry again, as an enum whose tag has already been read, for the half
-/// it routes to.
 struct Replay<'de, A> {
     tag: String,
     variant: A,

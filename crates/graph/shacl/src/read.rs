@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -68,8 +62,6 @@ impl IndexedGraph {
                 };
                 value.value().parse::<Term>().ok()
             });
-        // The adapter exposes the selected default and the supplied shapes graph.
-        // The query's own FROM and FROM NAMED clauses further restrict that view.
         evaluator
             .prepare(query)
             .execute(self)

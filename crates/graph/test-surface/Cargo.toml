@@ -4,8 +4,6 @@ version = "0.0.1"
 authors = ["@mark-ik"]
 license.workspace = true
 edition = "2024"
-# Mere's shared test graph (engine split D272): a dev-dependency only, never
-# published, so it stays out of every published API.
 publish = false
 
 rust-version = "1.97.1"

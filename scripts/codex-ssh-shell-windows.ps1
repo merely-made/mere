@@ -1,9 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-# Give new SSH sessions a POSIX shell for Codex's remote bootstrap probes.
 [CmdletBinding()]
 param([switch]$Restore)
 $ErrorActionPreference = 'Stop'
@@ -20,8 +14,6 @@ if (-not (Test-Path -LiteralPath $shell -PathType Leaf)) { throw 'The tested Git
 $registryPath = 'HKLM:\SOFTWARE\OpenSSH'
 $snapshotPath = Join-Path $env:ProgramData 'ssh\codex-default-shell.json'
 $names = @('DefaultShell','DefaultShellCommandOption')
-# Login initialization supplies Git's Unix tools ahead of Windows shims.
-# Without it the npm Codex wrapper cannot find sed, dirname or uname.
 $desired = @{ DefaultShell = $shell; DefaultShellCommandOption = '-lc' }
 $registry = Get-Item -LiteralPath $registryPath
 $current = @{}
@@ -52,8 +44,6 @@ foreach ($name in $names) {
     $original = $snapshot.original[$name]
     $matchesOriginal = $current[$name].exists -eq $original.exists -and $current[$name].value -eq $original.value -and $current[$name].kind -eq $original.kind
     $matchesDesired = $current[$name].exists -and $current[$name].value -eq $desired[$name]
-    # The initial owned installation used -c. Admit that one upgrade only
-    # with the protected snapshot and the exact Git Bash shell still in place.
     $matchesPreviousOwnedOption = $name -eq 'DefaultShellCommandOption' -and
         $current[$name].exists -and $current[$name].value -eq '-c' -and
         $current.DefaultShell.exists -and $current.DefaultShell.value -eq $shell
@@ -71,6 +61,5 @@ foreach ($name in $names) {
         New-ItemProperty -LiteralPath $registryPath -Name $name -Value $desired[$name] -PropertyType String -Force | Out-Null
     }
 }
-# Registry selection applies to subsequent sessions; preserve running sshd and clients.
 Get-ItemProperty -LiteralPath $registryPath | Select-Object DefaultShell,DefaultShellCommandOption
 Get-Service sshd | Select-Object Name,Status,StartType

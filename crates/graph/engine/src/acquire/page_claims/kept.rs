@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term, Triple};
 use oxttl::{NQuadsParser, NQuadsSerializer};
 use serde::{Deserialize, Serialize};
@@ -12,11 +6,8 @@ use super::{PageClaimBlock, PageClaimDiagnostic, PageClaims};
 use crate::dataset::IndexedDataset;
 use crate::model::ResourceNode;
 
-/// The exact block claims of one immutable captured edition, in a Resource facet.
 pub const KEPT_PAGE_CLAIMS_FACET: &str = "mere.kept-page-claims/v1";
 
-/// A journaled source's claims. `source` is the kept capture's graph IRI;
-/// provenance in `claims` retains the original graph names and block locators.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptPageClaims {
     pub source: NamedNode,
@@ -24,7 +15,6 @@ pub struct KeptPageClaims {
 }
 
 impl KeptPageClaims {
-    /// Scope blank nodes to their immutable kept capture before storing.
     #[must_use]
     pub fn new(source: NamedNode, claims: &PageClaims) -> Self {
         let mut claims = claims.clone();
@@ -45,8 +35,6 @@ impl KeptPageClaims {
         Self { source, claims }
     }
 
-    /// The isolated, indexed data for validation. Every block contributes to
-    /// this kept capture's named graph; original graph names remain in evidence.
     #[must_use]
     pub fn dataset(&self) -> IndexedDataset {
         IndexedDataset::from_quads(self.claims.blocks.iter().flat_map(|block| {
@@ -57,9 +45,6 @@ impl KeptPageClaims {
         }))
     }
 
-    /// Blocks asserting the selected property of `focus`. If the property is
-    /// absent (such as a failed minimum count), return blocks that describe
-    /// the focus so the host can open evidence of the node that was validated.
     #[must_use]
     pub fn evidence_for(
         &self,
@@ -96,7 +81,6 @@ impl KeptPageClaims {
         }
     }
 
-    /// Encode the exact evidence, without storing a duplicate of the source bytes.
     #[must_use]
     pub fn facet_value(&self) -> serde_json::Value {
         let blocks = self.claims.blocks.iter().map(StoredBlock::from).collect();
@@ -107,11 +91,6 @@ impl KeptPageClaims {
         .expect("page claims facet serializes")
     }
 
-    /// Decode the journaled evidence. A malformed stored row is a read error.
-    ///
-    /// # Errors
-    ///
-    /// The facet or any stored RDF block could not be decoded.
     pub fn from_facet(source: NamedNode, value: &serde_json::Value) -> Result<Self, String> {
         let stored = StoredClaims::deserialize(value).map_err(|error| error.to_string())?;
         let blocks = stored

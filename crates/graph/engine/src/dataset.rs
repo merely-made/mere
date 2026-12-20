@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The held dataset (no SPARQL evaluator needed; `query` reads it through `spareval`): `oxrdf` terms interned into a dense-id dictionary
-//! and their quads in a `quadstore::QuadIndex` (indexed dataset brief
-//! D1 to D5). Built once per revision and read until the graph's change
-//! counters move, or brought forward by [`IndexedDataset::refresh`] (quad index
-//! plan P4); who holds it is the consumer's (quad index plan D3).
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -31,23 +19,16 @@ const WITHDRAWN: QuadMeta = QuadMeta {
     statement: None,
 };
 
-/// A stored row: the quad's ids and whether it is held.
 pub(crate) type Row = (Quad, bool);
 
-/// An indexed, dictionary-encoded RDF dataset with asserted rows and an
-/// optional, revision-bound derived materialization.
 #[derive(Clone, Debug)]
 pub struct IndexedDataset {
     pub(crate) terms: Dictionary<Term>,
     pub(crate) index: QuadIndex,
-    /// The graph's counters and input keys at build or last refresh; `None`
-    /// for a dataset not built from a graph.
     key: Option<ProjectionKey>,
     bound: Option<derived::BoundRevision>,
     derived: Option<derived::Materialization>,
-    /// What each source contributed, when the graph's projection splits.
     parts: Option<Parts>,
-    /// Empty graph blocks supplied by declaration-aware dataset readers.
     declared_empty: Vec<TermId>,
 }
 
@@ -66,8 +47,6 @@ impl ReadView {
     }
 }
 
-/// An immutable indexed read that can be retained by a graph consumer.
-/// A combined read checks the requested materialization before sharing the index.
 #[derive(Clone, Debug)]
 pub struct IndexedRead {
     dataset: Arc<IndexedDataset>,
@@ -75,7 +54,6 @@ pub struct IndexedRead {
 }
 
 impl IndexedRead {
-    /// Read asserted rows in the selected live or history view.
     pub fn asserted(dataset: impl Into<Arc<IndexedDataset>>, view: View) -> Self {
         Self {
             dataset: dataset.into(),
@@ -83,10 +61,6 @@ impl IndexedRead {
         }
     }
 
-    /// Read held assertions and inferred facts for this rule digest and journal cursor.
-    ///
-    /// # Errors
-    /// Returns the same refusal as [`IndexedDataset::derived_view`] if that materialization is unavailable.
     pub fn with_derived(
         dataset: impl Into<Arc<IndexedDataset>>,
         key: &DerivedKey,
@@ -99,7 +73,6 @@ impl IndexedRead {
         })
     }
 
-    /// Indexed pattern read. `None` is a wildcard for that position.
     pub fn quads_matching<'a>(
         &'a self,
         subject: Option<&NamedOrBlankNode>,
@@ -112,18 +85,13 @@ impl IndexedRead {
     }
 }
 
-/// The per-source record a refresh diffs against.
 #[derive(Clone, Debug, Default)]
 struct Parts {
     sources: HashMap<ProjectionSource, Contribution>,
-    /// Rows more than one source emits, with how many; any other stored row
-    /// has exactly one.
     shared: HashMap<Row, u32>,
-    /// The resource graph's version, which moves on any resource change.
     resources_version: u64,
 }
 
-/// One source's rows, sorted and distinct, and the id of the IRI it is named by.
 #[derive(Clone, Debug)]
 struct Contribution {
     subject: Option<TermId>,
@@ -176,8 +144,6 @@ impl Contribution {
 }
 
 impl IndexedDataset {
-    /// Index any quads; the flag is whether the row is held (`false` rows are
-    /// read only by [`View::History`]).
     pub fn from_quads(quads: impl IntoIterator<Item = (oxrdf::Quad, bool)>) -> Self {
         let mut terms = Dictionary::new();
         let rows: Vec<(Quad, QuadMeta)> = quads
@@ -195,8 +161,6 @@ impl IndexedDataset {
         }
     }
 
-    /// Index the supplied projection at its caller-verified journal cursor.
-    /// Each independently constructed index has its own derivation identity.
     pub fn from_quads_at(
         quads: impl IntoIterator<Item = (oxrdf::Quad, bool)>,
         cursor: Seq,
@@ -207,14 +171,6 @@ impl IndexedDataset {
         }
     }
 
-    /// Index the graph's projection: the held quads, and the withdrawn
-    /// assertions' reifiers in the reserved history graph as withdrawn rows.
-    /// A graph whose projection splits by source is indexed source by
-    /// source, so [`refresh`](Self::refresh) can re-project one alone.
-    ///
-    /// # Panics
-    ///
-    /// If more than `u32::MAX` sources emit one row.
     pub fn for_graph<S: RdfSource + ?Sized>(graph: &S) -> Self {
         let key = Some(graph.projection_key());
         let Some(sources) = graph.sources() else {
@@ -250,8 +206,6 @@ impl IndexedDataset {
         Self::from_parts(terms, all, key, parts)
     }
 
-    /// Index a graph projection at the caller's journal cursor. The cursor
-    /// binds any derived materialization to that revision of this graph.
     pub fn for_graph_at<S: RdfSource + ?Sized>(graph: &S, cursor: Seq) -> Self {
         Self {
             bound: Some(derived::BoundRevision::new(cursor)),
@@ -277,29 +231,14 @@ impl IndexedDataset {
         }
     }
 
-    /// Whether `graph` is the graph, at the counters and input keys, this
-    /// dataset was built or last refreshed at.
-    /// Always `false` for a dataset built by [`IndexedDataset::from_quads`].
     pub fn is_current<S: RdfSource + ?Sized>(&self, graph: &S) -> bool {
         self.key == Some(graph.projection_key())
     }
 
-    /// Every quad `view` admits, as `oxrdf` quads: the default graph's rows
-    /// and the named graphs', each once, in no promised order. The read needs
-    /// no SPARQL evaluator; `query`'s [`IndexedRead`](crate::query::IndexedRead)
-    /// reads the same rows by pattern.
-    ///
-    /// # Panics
-    ///
-    /// Never for a dataset built here: every row was interned from an
-    /// `oxrdf::Quad`, so its subject, predicate and graph are well-formed.
     pub fn quads(&self, view: View) -> impl Iterator<Item = oxrdf::Quad> + '_ {
         self.read_quads(ReadView::Asserted(view))
     }
 
-    /// Read quads matching the supplied terms through the index. `None` is a
-    /// wildcard; `Some(GraphName::DefaultGraph)` selects the default graph.
-    /// Terms absent from the dictionary match nothing. Results have no promised order.
     pub fn quads_matching<'a>(
         &'a self,
         view: View,
@@ -424,23 +363,18 @@ impl IndexedDataset {
         )
     }
 
-    /// Stored rows (distinct quad and held flag), including derived-only rows.
     pub fn len(&self) -> usize {
         self.index.len()
     }
 
-    /// Whether the dataset holds no rows.
     pub fn is_empty(&self) -> bool {
         self.index.is_empty()
     }
 
-    /// The number of distinct terms interned. A refresh only adds terms, so
-    /// this can count terms no row uses any more until the next rebuild.
     pub fn term_count(&self) -> usize {
         self.terms.len()
     }
 
-    /// Bytes held by the quad index (the dictionary's terms are not counted).
     pub fn memory_bytes(&self) -> usize {
         self.index.memory_bytes()
     }

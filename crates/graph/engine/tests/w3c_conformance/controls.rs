@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Controls for the SPARQL evaluation and RDF/XML failures: each loads its data by hand (inline
-//! TriG, no manifest reading and no comparator), runs `spareval` or `oxrdfxml` directly, and
-//! prints the result beside the expected one. A failure the harness and a control both show is
-//! the engine's; a control that matches means the harness was at fault. The controls print
-//! rather than assert, so a dependency upgrade that fixes a case shows up as `MATCH`.
-
 #![cfg(feature = "query")]
 
 use oxrdf::{Dataset, GraphName};
@@ -19,7 +7,6 @@ use spargebra::SparqlParser;
 
 const PREFIX: &str = "http://example.org/";
 
-/// Evaluate `query` over TriG `data` (default graph and named graphs as written).
 fn eval(data: &str, query: &str) -> Result<Vec<String>, String> {
     let mut ds = Dataset::new();
     for q in TriGParser::new().for_slice(data) {
@@ -72,8 +59,6 @@ fn engine_controls() {
     let trig = "@prefix : <http://example.org/> . GRAPH :g1 { :s :p :o } GRAPH :g2 { :s :p :o }";
     let pre = "PREFIX ex: <http://example.org/>\n";
 
-    // Positive control: the instrument returns a right answer on a plain query, and FROM NAMED
-    // restricts a plain GRAPH pattern.
     assert!(show(
         "positive: plain pattern",
         eval(trig, "SELECT ?g WHERE { GRAPH ?g { ?s ?p ?o } }"),
@@ -204,8 +189,6 @@ fn engine_controls() {
         ],
     ));
 
-    // bnode01: the expected result gives each solution its own blank nodes, so the four rows use
-    // six distinct labels; BNODE(str) here is the same node across solutions.
     let data = r#"@prefix : <http://example.org/> . :s1 :str "foo" . :s3 :str "BAZ" ."#;
     let rows = eval(
         data,
@@ -230,7 +213,6 @@ fn engine_controls() {
         labels.len()
     );
 
-    // Parse-level: the grammar accepts both, the dependency rejects them.
     for (name, query) in [
         (
             "values-construct-group-by",
@@ -249,7 +231,6 @@ fn engine_controls() {
         );
     }
 
-    // RDF/XML: the XMLLiteral is serialised as written, not in exclusive canonical form.
     let xml = br#"<?xml version="1.0"?>
 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:eg="http://example.org/" xml:base="http://example.com/">
   <rdf:Description rdf:about="http://www.example.org/a">
@@ -268,8 +249,6 @@ fn engine_controls() {
             t.object
         );
     }
-    // The suite's four failing RDF/XML evaluation files: the rest of each graph is the expected
-    // one, and only the XMLLiteral lexical form differs.
     let suites = std::env::var("W3C_SUITES_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| {

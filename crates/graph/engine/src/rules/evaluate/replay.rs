@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -13,7 +10,6 @@ use uuid::Uuid;
 
 use super::RuleEvalError;
 
-/// The versioned clock and entropy inputs for a pinned rule evaluation.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "version", deny_unknown_fields)]
 pub enum RuleReplayContext {
@@ -26,7 +22,6 @@ pub enum RuleReplayContext {
 }
 
 impl RuleReplayContext {
-    /// Capture the host clock and a fresh random generator seed.
     pub fn capture() -> Self {
         let elapsed = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH);
         let nanos = match elapsed {
@@ -60,7 +55,6 @@ impl RuleReplayContext {
     }
 }
 
-/// A version-1 namespace at one node of the checked rule algebra.
 #[derive(Clone)]
 pub(super) struct Site<'a> {
     id: Uuid,
@@ -100,8 +94,6 @@ impl<'a> Site<'a> {
 
     pub fn mapping(&self, key: &str, occurrence: u64, blank_mapping: &mut Option<Uuid>) -> Self {
         let id = Uuid::new_v5(&self.id, key.as_bytes());
-        // FILTER and SET carry the same row forward. Keeping its blank-node
-        // identity lets several expressions reuse a labeled blank node.
         let mapping_id = *blank_mapping.get_or_insert_with(|| {
             let mapping = Uuid::new_v5(&self.mapping_scope, key.as_bytes());
             Uuid::new_v5(&mapping, &occurrence.to_be_bytes())
@@ -170,14 +162,11 @@ fn generate(
         },
         (Function::Rand, []) => {
             let hash = id.as_u128();
-            // Use 53 bits outside the fixed UUID version and variant fields.
             let bits = ((hash >> 80) << 5) | (hash & 31);
             Some(Literal::from((bits as f64) * (1.0 / 9_007_199_254_740_992.0)).into())
         },
         (Function::BNode, []) => Some(fresh_blank(id, blanks).into()),
         (Function::BNode, [Term::Literal(value)]) if value.datatype() == xsd::STRING => {
-            // SPARQL's string key identifies a blank node only within this
-            // solution mapping. It need not be a syntactically valid RDF label.
             Some(fresh_blank(Uuid::new_v5(&mapping_id, value.value().as_bytes()), blanks).into())
         },
         _ => None,

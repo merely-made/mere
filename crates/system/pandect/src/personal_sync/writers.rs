@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A personal graph's writers, folded from its own log (persona document
-//! D73): every presentation stored, checked again on the way in, fed to one
-//! directory. Persona documents go in before device documents, each in text
-//! order, so the order operations arrived in does not matter.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use insigne::document::Role;
@@ -23,20 +12,16 @@ use super::{
     PersonalEncryption, PersonalGraphError, PersonalGraphExt, PersonalGraphRecord, from_operation,
 };
 
-/// Who writes a personal graph by its presented documents.
 #[derive(Clone, Debug, Default)]
 pub struct GraphWriters {
     label: String,
     documents: Directory,
-    /// Author → every master its presentations stood for.
     named: BTreeMap<[u8; 32], BTreeSet<[u8; 32]>>,
     persona_texts: BTreeSet<String>,
     device_texts: BTreeSet<String>,
 }
 
 impl GraphWriters {
-    /// Fold the presentations among `operations`; anything else, and any
-    /// presentation that does not check, is passed over.
     pub(super) fn from_presentations<'a>(
         graph: [u8; 32],
         operations: impl IntoIterator<Item = (&'a Operation<PersonalGraphExt>, &'a PersonalGraphRecord)>,
@@ -66,24 +51,18 @@ impl GraphWriters {
         writers
     }
 
-    /// The persona master key behind `author`, while its documents list it.
     pub fn master_of(&self, author: &[u8; 32]) -> Option<[u8; 32]> {
         self.listed(author).map(|listed| *listed.master())
     }
 
-    /// Whether the held documents list `author` now.
     pub fn is_listed(&self, author: &[u8; 32]) -> bool {
         self.listed(author).is_some()
     }
 
-    /// The carrier key under the same label as `author`, in the device
-    /// document that lists it.
     pub fn carrier_of(&self, author: &[u8; 32]) -> Option<[u8; 32]> {
         self.listed(author)?.key(Role::Carrier).copied()
     }
 
-    /// The author under the same label as `carrier`, when that label is
-    /// this graph's. A carrier two places list answers nobody (D46).
     pub fn author_of_carrier(&self, carrier: &[u8; 32]) -> Option<[u8; 32]> {
         let listed = self.documents.carrier(carrier).ok()?;
         if listed.label() != self.label {
@@ -93,24 +72,18 @@ impl GraphWriters {
         (self.carrier_of(&author) == Some(*carrier)).then_some(author)
     }
 
-    /// The verified documents.
     pub fn documents(&self) -> &Directory {
         &self.documents
     }
 
-    /// Every persona document presented that checked, in text order.
     pub fn persona_texts(&self) -> impl Iterator<Item = &str> + '_ {
         self.persona_texts.iter().map(String::as_str)
     }
 
-    /// Every device document presented that checked, in text order.
     pub fn device_texts(&self) -> impl Iterator<Item = &str> + '_ {
         self.device_texts.iter().map(String::as_str)
     }
 
-    /// The one place the persona `author` presented for lists it, under
-    /// this graph's label. An author that presented for two personas
-    /// resolves to none.
     fn listed(&self, author: &[u8; 32]) -> Option<Listed<'_>> {
         let mut named = self.named.get(author)?.iter();
         let master = named.next()?;
@@ -123,11 +96,6 @@ impl GraphWriters {
     }
 }
 
-/// A graph's writers, read without a key: only the plaintext presentations.
-///
-/// # Errors
-///
-/// [`PersonalGraphError::Store`] when the store cannot be read.
 pub async fn graph_writers<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],

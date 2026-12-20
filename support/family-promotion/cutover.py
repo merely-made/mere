@@ -1,10 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Redirect actual manifest suppliers, preserving unrelated formatting and work."""
 from __future__ import annotations
 
 import hashlib
@@ -101,13 +94,10 @@ def main():
                         spec.update(git=f"https://github.com/merely-made/{family}.git", rev=revisions[family])
                         line = f"{indent}{alias} = {inline(spec)}{comment}{ending or ''}"
                     elif dep_git == "https://github.com/merely-made/smolweb.git":
-                        # Continuing repository identity; individual protocol crates retain names.
                         spec["git"] = "https://github.com/merely-made/errand.git"
                         line = f"{indent}{alias} = {inline(spec)}{comment}{ending or ''}"
                 out.append(line)
             after = "".join(out).encode("utf-8")
-            # All source-root consumers share one identity for promoted crates,
-            # including registry suppliers still naming pre-promotion releases.
             selected = {owner[0] for owner in mapping.values() if f'https://github.com/merely-made/{owner[0]}.git' in after.decode("utf-8")}
             if "https://github.com/merely-made/murm.git" in text:
                 selected.add("eidetic")
@@ -129,7 +119,7 @@ def main():
                     if start is None:
                         lines.append("\n[patch.crates-io]\n" + block)
                     else:
-                        lines.insert(start + 1, "# Canonical promoted families; keep registry and Git consumers type-identical.\n" + block)
+                        lines.insert(start + 1, block)
                     after = "".join(lines).encode("utf-8")
             write_guarded(path, before, after, changes)
     suffix = "consumer-cutover-dry.json" if os.environ.get("FAMILY_PROMOTION_DRY_RUN") else "consumer-cutover.json"

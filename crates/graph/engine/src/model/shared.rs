@@ -1,20 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A graph entry behind an `Arc` (engine split D164). Cloning a graph copies
-//! pointers; every write (`DerefMut`) goes through `Arc::make_mut`, which
-//! copies a shared entry first, so a write can never reach another clone. Two
-//! clones of one graph then differ only in entries written since, and a walk
-//! comparing pointers ([`Shared::ptr_eq`]) finds them. Serde, `Debug` and
-//! comparisons see the entry itself.
 use periplus::{Address, Addressed, Classified, Identified, Labeled, Predicated, RelationClass};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-/// An entry shared between graph clones until one of them writes it.
 #[derive(Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Shared<T>(Arc<T>);
 

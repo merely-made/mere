@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Test personas for listed writers: signed persona and device documents
-//! from fixed seeds, as Distillery's mesh builds them.
-
 use std::convert::Infallible;
 
 use identity::Ed25519Keypair;
@@ -41,17 +32,14 @@ fn text(object: serde_json::Map<String, serde_json::Value>) -> String {
     serde_json::Value::Object(object).to_string()
 }
 
-/// One device of a test persona, by seeds.
 #[derive(Clone, Copy)]
 pub(super) struct Seeds {
     pub tag: &'static str,
-    /// Signs the device document.
     pub document: u8,
     pub author: u8,
     pub carrier: u8,
 }
 
-/// The device a persona's document lists, with both signed texts.
 pub(super) struct Device {
     pub seeds: Seeds,
     pub master: u8,
@@ -60,7 +48,6 @@ pub(super) struct Device {
 }
 
 impl Device {
-    /// The author naming the persona, signing in process.
     pub fn writer(&self) -> Writer {
         listed_writer(self.seeds.author, self.master)
     }
@@ -81,7 +68,6 @@ impl Device {
     }
 }
 
-/// A writer with key `author` acting for persona `master`.
 pub(super) fn listed_writer(author: u8, master: u8) -> Writer {
     let held = key(author);
     Writer::elsewhere(public(author), public(master), move |bytes| {
@@ -89,8 +75,6 @@ pub(super) fn listed_writer(author: u8, master: u8) -> Writer {
     })
 }
 
-/// Persona `master` listing `devices`, each listing its author and carrier
-/// key under `label`, all signed at `created`.
 pub(super) fn persona_under(
     master: u8,
     created: &str,
@@ -125,7 +109,6 @@ pub(super) fn persona_under(
         .collect()
 }
 
-/// As [`persona_under`], under [`GRAPH`]'s label.
 pub(super) fn persona(master: u8, created: &str, devices: &[Seeds]) -> Vec<Device> {
     persona_under(master, created, &personal_graph_device_label(GRAPH), devices)
 }
@@ -153,7 +136,6 @@ pub(super) fn selection() -> SyncSelection {
         .with_blob_availability(true)
 }
 
-/// A replica for `device`, admitting persona `master`.
 pub(super) fn replica(device: &Device) -> PersonalGraphReplica<MemoryBackend> {
     PersonalGraphReplica::for_writer(
         MemoryBackend::new(),
@@ -164,7 +146,6 @@ pub(super) fn replica(device: &Device) -> PersonalGraphReplica<MemoryBackend> {
     )
 }
 
-/// A replica that only reads, admitting persona `master`.
 pub(super) fn observer(master: u8) -> PersonalGraphReplica<MemoryBackend> {
     PersonalGraphReplica::new(
         MemoryBackend::new(),
@@ -197,7 +178,6 @@ pub(super) fn plain_record(events: Vec<PersonalGraphEvent>) -> PersonalGraphReco
     }
 }
 
-/// An operation by `writer` with `extensions` as given, over `body`.
 pub(super) fn signed(
     writer: &Writer,
     extensions: PersonalGraphExt,
@@ -232,7 +212,6 @@ pub(super) fn listed_ext(master: u8) -> PersonalGraphExt {
     }
 }
 
-/// The refusal code of an accept, or of a write that accepted.
 pub(super) fn code(error: &ProcessError) -> &'static str {
     match error {
         ProcessError::Rejected(reject) => reject.code,

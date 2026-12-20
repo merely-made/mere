@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use oxiri::Iri;
@@ -40,8 +37,6 @@ impl<'a> Context<'a> {
         }
     }
 
-    // Use binding values, rather than iteration position, to identify each
-    // row. Only identical mappings need a local occurrence number.
     fn row_contexts(&self, mut rows: Rows) -> impl Iterator<Item = (Solution, Self)> + use<'a> {
         if self.replay.is_some() {
             rows.sort_by_cached_key(|row| {
@@ -179,7 +174,6 @@ impl<'a> Context<'a> {
             } => {
                 let mut rows = self.step(0).run(inner, ground, seed)?;
                 if self.replay.is_some() {
-                    // A stable input order also stabilizes inexact floating-point folds.
                     rows.sort_by_cached_key(|row| row.bindings.replay_key());
                 }
                 group(rows, variables, aggregates)?
@@ -228,8 +222,6 @@ impl<'a> Context<'a> {
         ground: bool,
         bindings: &Bindings,
     ) -> Result<bool, RuleEvalError> {
-        // The checked rule language lowers NOT to a correlated NOT EXISTS.
-        // Keep the correlation and ground selection in the annotated reader.
         match expression {
             Expression::Not(inner) if matches!(inner.as_ref(), Expression::Exists(_)) => {
                 let Expression::Exists(pattern) = inner.as_ref() else {
@@ -401,9 +393,6 @@ fn group(
     keys: &[Variable],
     aggregates: &[(Variable, AggregateExpression)],
 ) -> Result<Rows, RuleEvalError> {
-    // Aggregate the SPARQL multiset once per key. Alternate supports for the
-    // same input mapping do not change multiplicity. A group needs evidence
-    // for every matched row, including rows whose term causes an error.
     let mut partitions = HashMap::<Vec<Option<Term>>, Rows>::new();
     if keys.is_empty() {
         partitions.insert(Vec::new(), Vec::new());
@@ -467,8 +456,6 @@ fn aggregate(
     if remaining.is_empty() {
         return Ok(values);
     }
-    // A row ID preserves input multiplicity. RDF storage also preserves blank
-    // nodes, which SPARQL VALUES cannot hold.
     let variables: BTreeSet<_> = rows
         .iter()
         .flat_map(|row| row.bindings.variables.keys().cloned())

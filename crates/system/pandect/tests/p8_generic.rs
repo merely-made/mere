@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's transaction, operation and page-claims families over a graph
-//! with no kernel (engine split D257): the minimal surface of D245, publishing
-//! through its own hook and writing resource records through the engine's one
-//! recorded write.
-
 mod support;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -56,7 +48,6 @@ fn a_published_transaction_writes_the_hooks_publication_with_its_edit() {
             .unwrap();
         assert_eq!((applied.first.0, applied.end.0), (0, 2));
         assert_eq!(session.graph().shown(Uuid::from_u128(0xa1)), Some(resource));
-        // The hook named the edited graph, and its write landed with the edit.
         assert_eq!(generation, generation_of(session.graph()));
         assert_eq!(
             backend.get(&head_key(container)).await.unwrap(),
@@ -67,8 +58,6 @@ fn a_published_transaction_writes_the_hooks_publication_with_its_edit() {
         assert_eq!(reopened.journal().live_cursor().0, 2);
         assert_eq!(generation_of(reopened.graph()), generation);
 
-        // Positive control: the same surface with no hook installed refuses
-        // to publish, and the store does not move.
         let bare = Sessions::new_with(backend.clone());
         let mut unhooked = bare.open_with(id).await.unwrap();
         let before = stored(&backend).await;
@@ -82,7 +71,6 @@ fn a_published_transaction_writes_the_hooks_publication_with_its_edit() {
         );
         assert_eq!(stored(&backend).await, before);
         assert_eq!(unhooked.journal().live_cursor().0, 2);
-        // The unpublished path still writes without a hook.
         unhooked
             .transact_deltas(author.clone(), more, SystemTime::now())
             .await
@@ -95,7 +83,6 @@ fn a_published_transaction_writes_the_hooks_publication_with_its_edit() {
         );
         drop(unhooked);
 
-        // And the hook's own refusal leaves graph, journal and store as they were.
         let mut hooked = sessions.open_with(id).await.unwrap();
         let before = stored(&backend).await;
         let (_, bad) = show_edits(UNPUBLISHABLE, "https://p8.test/unpublishable");
@@ -141,8 +128,6 @@ fn an_operation_is_retained_with_its_publication_and_reconciles() {
         let revision = session.operation_revision().unwrap();
         let cursor = session.journal().live_cursor();
 
-        // The same request is answered by its receipt, editing nothing twice;
-        // another request under the identity is refused.
         let again = session
             .transact_operation_published(
                 operation,
@@ -170,8 +155,6 @@ fn an_operation_is_retained_with_its_publication_and_reconciles() {
                 .is_err()
         );
 
-        // Reconciliation reopens through the session's hooks and reads the
-        // generation the store holds.
         let mut stale = sessions.open_with(id).await.unwrap();
         assert_eq!(stale.operation_revision().unwrap(), revision);
         let (held, generation) = stale.reconcile_operation(operation).await.unwrap().unwrap();
@@ -186,7 +169,6 @@ fn an_operation_is_retained_with_its_publication_and_reconciles() {
                 .is_none()
         );
 
-        // Positive control: an unhooked handle has no revision to name.
         let bare = Sessions::new_with(backend).open_with(id).await.unwrap();
         assert!(bare.operation_revision().is_err());
     });
@@ -214,7 +196,6 @@ fn page_claims_are_kept_through_the_engines_recorded_resource_write() {
             .await
             .unwrap();
         let cursor = session.journal().live_cursor();
-        // One recorded resource write, journaled as the engine's own delta.
         assert_eq!(cursor.0, before.0 + 1);
         assert!(matches!(
             session.journal().entries()[before.index()].delta,
@@ -230,7 +211,6 @@ fn page_claims_are_kept_through_the_engines_recorded_resource_write() {
                 .unwrap()
                 .is_none()
         );
-        // An identical retry edits nothing; different claims are refused.
         let retry = session
             .admit_page_claims(author.clone(), &source, &claims, UNIX_EPOCH)
             .await
@@ -258,8 +238,6 @@ fn page_claims_are_kept_through_the_engines_recorded_resource_write() {
     });
 }
 
-/// The personal graph's protocol folding into the surface through its host
-/// fold (engine split D259).
 #[cfg(feature = "personal-sync")]
 mod personal_sync {
     use eidetic::PrivacyClass;
@@ -283,8 +261,6 @@ mod personal_sync {
     const A: Uuid = Uuid::from_u128(0xc1);
     const B: Uuid = Uuid::from_u128(0xc2);
 
-    /// Nodes become surfaces showing their address; access history rides as
-    /// the surface's facet. It folds nothing else.
     struct SurfaceFold;
 
     impl PersonalFold<Surface> for SurfaceFold {
@@ -325,8 +301,6 @@ mod personal_sync {
         }
     }
 
-    /// [`SurfaceFold`] that folds a title as nothing: the control that the
-    /// refusal below is the fold's, not the protocol's.
     struct TitlesIgnored;
 
     impl PersonalFold<Surface> for TitlesIgnored {
@@ -411,7 +385,6 @@ mod personal_sync {
                 Some(ResourceNode::for_term("https://p8.test/sync-a").id())
             );
             assert_eq!(graph.shown(B), None);
-            // The protocol's bookkeeping stays pandect's; the fold holds it.
             assert_eq!(projection.access_records.len(), 1);
             let held = graph
                 .facets()
@@ -423,8 +396,6 @@ mod personal_sync {
             );
             assert_eq!(projection.writers.len(), 2);
 
-            // Control: a fold that refuses an event refuses the projection,
-            // so every graph event reached the host's fold.
             replica
                 .author(vec![PersonalGraphEvent::SetTitle {
                     node: A,
@@ -458,16 +429,12 @@ fn a_snapshot_materializes_under_its_placement_over_any_graph() {
                 .unwrap();
         assert_eq!(read.to_snapshot(), snapshot);
     }
-    // Control: a legacy placement is refused without qualified replay.
     assert!(
         materialize_snapshot_with::<Surface>(&snapshot, Some(PlacementProfile::LegacySurfaceV1))
             .is_err()
     );
 }
 
-/// Merge over the surface (engine split D264): a branch's changes come in
-/// where the target left a part alone, the target's own changes stay, and a
-/// part both changed is a conflict that waits for a choice.
 #[test]
 fn a_branch_merges_back_over_a_host_graph() {
     use std::collections::BTreeMap;
@@ -535,8 +502,6 @@ fn a_branch_merges_back_over_a_host_graph() {
         assert_eq!(graph.shown(c), Some(resource("https://p8.test/c1")));
         assert!(source.manifest().merged.is_some());
 
-        // Control: a part both sides changed is a conflict, refused without a
-        // choice and taken from the source with one.
         let at = target.journal().live_cursor();
         let branch = sessions
             .branch_at(&target, at, author.clone())

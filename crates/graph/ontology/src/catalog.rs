@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -61,14 +58,6 @@ fn read(path: &Path, limits: &Limits) -> Result<String, String> {
     Ok(text)
 }
 
-/// Load a product's default lens and its bundled subjects, or select the
-/// operator's lens.toml and local subject packs. A local subject supersedes
-/// the bundled copy with the same ID. Only regular TOML files in the
-/// selected directory are read. Peer documents cannot select this directory.
-///
-/// # Errors
-///
-/// Returns the filename or admission failure for an invalid selection.
 pub fn load(
     default_lens: &str,
     bundled: &[&str],

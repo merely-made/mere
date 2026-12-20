@@ -1,20 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The legacy shapes current files still store: a placement's endpoint
-//! choices, which `placement.json` writes as an empty list, and the content
-//! origins a resource merge carries. Held unchanged (engine split lane 4); the
-//! legacy translation receipt that also named the source mere is refused by
-//! name (long-runs D78).
-
 use super::Author;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// An explicit endpoint choice for an ambiguous carried handle. No raw handle is aliased.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LegacyResourceOriginResolution {
     pub statement_id: String,
@@ -22,10 +9,8 @@ pub struct LegacyResourceOriginResolution {
     pub to_resource_id: Uuid,
 }
 
-/// Where a legacy surface's content came from, kept on the resource it moved to.
 pub const LEGACY_CONTENT_ORIGINS: &str = "semantic.legacy-content-origins/v1";
 
-/// One legacy surface record's origin, as the legacy content migration keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LegacyContentOrigin {
     pub kind: String,
@@ -41,8 +26,6 @@ pub struct LegacyContentOrigin {
 mod tests {
     use super::*;
 
-    /// The stored shapes, field for field: a placement's origins and a
-    /// resource's content origins are written as these JSON objects.
     #[test]
     fn the_stored_legacy_shapes_are_the_kernels() {
         let id = Uuid::from_u128(1);
@@ -73,7 +56,6 @@ mod tests {
                 r#"{{"kind":"tag","record_id":"r","surface_id":"{one}","original_url":"https://a.test/","author":null,"uncertainty":null,"original":{{"n":1}}}}"#
             )
         );
-        // Control: the comparison sees a changed field.
         let moved = LegacyResourceOriginResolution {
             statement_id: "t".into(),
             ..origin.clone()

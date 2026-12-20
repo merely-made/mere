@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Application-scoped settings.
-//!
-//! These values describe the installed application rather than one graph
-//! session. They therefore live under the data root, not beside a session's
-//! `graph.json`. Hosts choose the data root; this crate owns the typed shape
-//! and the small atomic file operation.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -36,7 +23,6 @@ fn default_recall_ngram_max_order() -> u8 {
     2
 }
 
-/// Which window edge the application shellbar is docked to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ShellbarEdge {
@@ -47,17 +33,13 @@ pub enum ShellbarEdge {
     Bottom,
 }
 
-/// What Enter does with plain text typed into the Omnibar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OmnibarEnter {
-    /// Find among the graph's own nodes.
     Graph,
-    /// Search the web through the chosen provider.
     Web,
 }
 
-/// Which colours the Reader appearance uses. The host resolves the palette.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReaderColors {
@@ -66,7 +48,6 @@ pub enum ReaderColors {
     Warm,
 }
 
-// Leave earlier files byte-identical when the document defaults are in use.
 fn page_colors_enabled(value: &bool) -> bool {
     *value
 }
@@ -75,107 +56,43 @@ fn follows_theme(value: &ReaderColors) -> bool {
     *value == ReaderColors::Theme
 }
 
-/// Typed application preferences.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ApplicationSettings {
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default = "default_tab_cap")]
     pub tab_cap: usize,
-    /// scope=application; movement=local-only; mutability=restart-required; security=ordinary.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub document_history: BTreeMap<String, crate::document::Settings>,
-    /// The chosen theme, stored as `theme_id`, `theme_mode` and `fonts` with
-    /// the same bytes Tabard's `ThemeChoice` writes; the host converts (engine
-    /// split D79). scope=application; movement=persona-synced opt-in;
-    /// mutability=live; security=ordinary.
     #[serde(flatten)]
     pub theme: Option<StoredTheme>,
-    /// Follow the theme on unstyled pages and standalone plain text.
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "page_colors_enabled")]
     pub page_colors: bool,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "follows_theme")]
     pub reader_colors: ReaderColors,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     pub shellbar_edge: ShellbarEdge,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     pub shellbar_hidden: bool,
-    /// scope=application; movement=local-only; mutability=restart-required;
-    /// security=ordinary.
     pub disabled_engines: Vec<String>,
-    /// scope=application; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary.
     pub document_typography: Option<serde_json::Value>,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     pub ui_zoom: f32,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default = "default_snapshot_idle_refresh")]
     pub snapshot_idle_refresh: bool,
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     pub snapshot_byte_cap_mb: Option<u32>,
-    /// How many rounds one graph-behavior cascade may run before it is stopped
-    /// and the behaviors still waking each other are named.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
-    ///
-    /// There is deliberately no "unlimited": an unbounded cascade is the
-    /// condition the budget exists to report, so a way to switch the reporting
-    /// off would be a way to hang the application quietly. The consumer floors
-    /// this at 1 (`servitor::CascadeBudget::new`), so a drifted zero leaves
-    /// behaviors working rather than silently disabling them.
     #[serde(default = "default_cascade_budget")]
     pub cascade_budget: u32,
-    /// Highest cumulative token n-gram order for the application's derived
-    /// phrase-recall vector space: 1 means words, 2 adds pairs, 3 adds triples.
-    /// Changing it re-mints derived vectors; browsing history remains authority.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default = "default_recall_ngram_max_order")]
     pub recall_ngram_max_order: u8,
-    /// Phrase-vector weight relative to lexical BM25 during reciprocal-rank
-    /// fusion. Zero disables the vector input and preserves lexical-only recall.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default)]
     pub recall_vector_weight: f32,
-    /// Enter on plain text when the Omnibar opened from a focused page.
-    /// Unset means the host's shipped default, as for the three below.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omnibar_enter_page: Option<OmnibarEnter>,
-    /// Enter on plain text when the Omnibar opened from the map or a pane.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omnibar_enter_map: Option<OmnibarEnter>,
-    /// The web-search provider's id, from the host's own preset table.
-    /// Unset means none: nothing is sent to a search service.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omnibar_search: Option<String>,
-    /// A search address with `%s` where the query goes, read when the
-    /// provider is the host's custom one.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omnibar_search_template: Option<String>,
-    /// A person's keyboard chords, by the host's command id, as chord text
-    /// such as `ctrl+l`. A missing entry means the host's shipped chord and
-    /// an empty one means unbound; the host owns the ids and the text form.
-    ///
-    /// scope=application; movement=local-only; mutability=live; security=ordinary.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub key_chords: BTreeMap<String, String>,
-    /// This machine's name for custody. It names the device identity the
-    /// first time an app asks; until one is set, what needs a device key
-    /// says so (persona document D97).
-    ///
-    /// scope=application; movement=local-only; mutability=restart-required;
-    /// security=ordinary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_label: Option<String>,
 }
@@ -215,14 +132,12 @@ impl Default for ApplicationSettings {
 pub const APPLICATION_SETTINGS_DIR: &str = "application";
 pub const APPLICATION_SETTINGS_FILENAME: &str = "settings.json";
 
-/// Build `<data_root>/application/settings.json`.
 pub fn application_settings_path(data_root: &Path) -> PathBuf {
     data_root
         .join(APPLICATION_SETTINGS_DIR)
         .join(APPLICATION_SETTINGS_FILENAME)
 }
 
-/// Replace application settings through the shared recoverable sidecar writer.
 pub fn save_application_settings(
     data_root: &Path,
     settings: &ApplicationSettings,
@@ -233,8 +148,6 @@ pub fn save_application_settings(
     muniment::atomic_file::write_bytes_with_backup(&target, json.as_bytes())
 }
 
-/// Load application settings, returning `None` when the application has not
-/// written a settings file yet.
 pub fn load_application_settings(data_root: &Path) -> io::Result<Option<ApplicationSettings>> {
     let path = application_settings_path(data_root);
     match fs::read_to_string(&path) {
@@ -264,8 +177,6 @@ mod tests {
 
     #[test]
     fn stored_theme_fields_read_into_the_theme() {
-        // Records from before the choice type held two optional strings,
-        // written as nulls when unset.
         let unset: ApplicationSettings =
             serde_json::from_str(r#"{"tab_cap":24,"theme_id":null,"theme_mode":null}"#).unwrap();
         assert_eq!(unset.theme, None);
@@ -284,8 +195,6 @@ mod tests {
 
     #[test]
     fn the_theme_keeps_the_bytes_tabards_choice_wrote() {
-        // Written by this store before D79, when the field was
-        // `Option<tabard::ThemeChoice>`: fonts in role order, a null mode.
         for fixture in [
             include_str!("../tests/fixtures/application_settings_theme_fonts.json"),
             include_str!("../tests/fixtures/application_settings_theme_unmoded.json"),

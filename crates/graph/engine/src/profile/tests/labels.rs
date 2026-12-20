@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D29, D33: the labels users see are pack data, inverse and
-//! short labels included. The core rows reproduce the text of Graphshell's
-//! tables at f61ae5c9: `incipit/src/navigation.rs` relationship_label for
-//! labels and inverses, `incipit/src/roster.rs` relation_kind_label and
-//! RELATE_PICKER_KINDS for short labels, edge_family_label for families.
-
 use super::support::{
     Source, TRAVERSAL_IRI, WORKSPACE, WORKSPACE_LENS, compiled, edit, load_with, local,
     workspace_lens, workspace_profile,
@@ -17,9 +5,6 @@ use super::support::{
 use crate::profile::core::{self, ids};
 use crate::profile::intern::TermId;
 
-/// The old UI's text: label, inverse, short label (D29, D33), for every core
-/// row but `taggedWith`, which no table named; next-step's labels are verbs
-/// (D42) and every predicate's short label is its own name (D43).
 const OLD_UI: [(TermId, &str, Option<&str>, &str); 45] = [
     (ids::FAMILY_SEMANTIC, "Semantic", None, "Semantic"),
     (ids::FAMILY_CONTAINMENT, "Containment", None, "Containment"),
@@ -262,7 +247,6 @@ fn the_core_labels_are_the_old_ui_text() {
         assert_eq!(entry.display_inverse_label("en"), inverse, "{}", entry.iri);
         assert_eq!(entry.display_short_label("en"), short, "{}", entry.iri);
     }
-    // Every core term but taggedWith has its old text.
     assert_eq!(OLD_UI.len() + 1, ids::TERMS.len());
     let tagged = terms.get(ids::REL_TAGGEDWITH).unwrap();
     assert!(tagged.short_labels.is_empty());
@@ -278,7 +262,6 @@ fn the_workspace_stand_in_carries_traversal_s_old_text() {
         traversal.display_inverse_label("en-GB"),
         Some("Reached from")
     );
-    // No French label: English is the fallback, as for the forward label.
     assert_eq!(traversal.display_inverse_label("fr"), Some("Reached from"));
     let family = p
         .terms
@@ -292,7 +275,6 @@ fn the_workspace_stand_in_carries_traversal_s_old_text() {
     );
 }
 
-/// Break and restore: the text users see moves with the pack row.
 #[test]
 fn changing_a_label_changes_the_display_text() {
     let text = edit(
@@ -314,8 +296,6 @@ fn changing_a_label_changes_the_display_text() {
     assert_eq!(traversal.display_inverse_label("en"), Some("Reached from"));
 }
 
-/// D43: no two predicates share a short label, so navigation's qualifier
-/// names each.
 #[test]
 fn every_core_predicate_has_its_own_short_label() {
     let terms = core::terms();
@@ -330,7 +310,6 @@ fn every_core_predicate_has_its_own_short_label() {
         }
     }
     assert_eq!(seen.len(), 41);
-    // The qualifier is the short label lowercased: today's text.
     let fs = terms.get(ids::REL_IMPORTED_FILESYSTEM_IMPORT).unwrap();
     assert_eq!(
         fs.display_short_label("en").to_lowercase(),
@@ -338,8 +317,6 @@ fn every_core_predicate_has_its_own_short_label() {
     );
 }
 
-/// D39: an IRI no pack declares, and a predicate that declares no labels,
-/// read the core pack's label defaults; a row with labels keeps its own.
 #[test]
 fn undeclared_and_label_less_predicates_take_the_core_defaults() {
     let terms = core::terms();
@@ -353,14 +330,12 @@ fn undeclared_and_label_less_predicates_take_the_core_defaults() {
     assert_eq!(terms.display_short_label(open, "en-GB"), "Predicate");
     let cites = core::iri(ids::REL_CITES);
     assert_eq!(terms.display_label(cites, "en"), "Cites");
-    // A family declares no inverse and keeps none (D44 (6)).
     let family = core::iri(ids::FAMILY_SEMANTIC);
     assert_eq!(terms.display_inverse_label(family, "en"), None);
     let tagged = core::iri(ids::REL_TAGGEDWITH);
     assert_eq!(terms.display_inverse_label(tagged, "en"), None);
     assert_eq!(terms.display_short_label(tagged, "en"), "tagged with");
 
-    // A stand-in pack row with no labels takes them too.
     let text = edit(
         WORKSPACE,
         "labels = { en = \"Went to\" }\ninverse-labels = { en = \"Reached from\" }\nshort-labels = { en = \"Traversal\" }\n",

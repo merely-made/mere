@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxrdf::{NamedNode, Triple, Variable};
@@ -280,8 +277,6 @@ pub(super) fn query_pattern(
     let Query::Construct { pattern, .. } = query else {
         unreachable!("construct query")
     };
-    // spargebra wraps a CONSTRUCT WHERE in a SELECT-* projection. The
-    // rule element uses the underlying graph pattern directly.
     if let GraphPattern::Project { inner, .. } = pattern {
         Ok(*inner)
     } else {
@@ -456,8 +451,6 @@ pub(super) fn parse(
                 {
                     Ok(data) => data,
                     Err(error) => {
-                        // The draft grammar accepts generalized subjects in DATA.
-                        // The RDF 1.2 quad store cannot represent them.
                         let (template, _) = construct(&prologue, text, "", base)?;
                         if template.iter().any(|triple| {
                             matches!(
@@ -558,7 +551,6 @@ pub(super) fn parse(
             _ => return Err(syntax(format!("unexpected rule-set token {next}"))),
         }
     }
-    // D7 hashes the parser's normalized UTF-8 output as one CBOR text item.
     parsed.canonical = eidetic::pack::to_canonical(&rendered).map_err(syntax)?;
     Ok(parsed)
 }

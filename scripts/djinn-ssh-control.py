@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Owner-local SSH setup client. All key generation and locking happen in Djinn.
-
-Uses the existing Graphshell identity and custody routes. It never reads a vault,
-imports a private key, or handles a passphrase. Public keys remain available via
-personae-vault list/pub. SSH signing remains on the dedicated agent endpoint.
-"""
 import argparse
 import base64
 import json
 import os
 import socket
 import struct
+
+CLI_DESCRIPTION = """Owner-local SSH setup client. All key generation and locking happen in Djinn.
+
+Uses the existing Graphshell identity and custody routes. It never reads a vault,
+imports a private key, or handles a passphrase. Public keys remain available via
+personae-vault list/pub. SSH signing remains on the dedicated agent endpoint.
+"""
 
 
 class Client:
@@ -81,7 +77,7 @@ class Client:
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--endpoint", default=os.environ.get("GRAPHSHELL_APP_ENDPOINT"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The catalog's names: a data domain, the mere that holds it, and the record
-//! the index keeps for each.
-//!
-//! Ids are derived. A mere's id is a UUIDv5 of the persona and the domain, so
-//! the same domain always names the same mere, on every device of that persona.
-
 use std::fmt;
 use std::path::PathBuf;
 
@@ -18,25 +6,14 @@ use muniment::StoreError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// The slot the index lives in. The `pandect/` prefix is the stored key and
-/// stays: changing it would orphan every existing reservoir.
 pub const RESERVOIR_INDEX_SLOT: &str = "pandect/reservoir/index/v1";
-/// Schema of the index document.
 pub const RESERVOIR_INDEX_SCHEMA: &str = "pandect.reservoir.index/v1";
-/// Schema of one mere record.
 pub const MERE_RECORD_SCHEMA: &str = "pandect.reservoir.mere/v1";
 
-/// The namespace every derived mere id is minted under. Fixed forever: changing
-/// it would give every existing mere a new id.
 const MERE_ID_NAMESPACE: Uuid = Uuid::from_u128(0x6d65_7265_2d72_6573_6572_766f_6972_0001);
 
 pub(crate) const MAX_DOMAIN_LEN: usize = 64;
 
-/// A data domain's stable identifier, such as `divination` or `browsing`.
-///
-/// Lowercase ASCII letters and digits, with `-` and `.` between them; at most
-/// 64 bytes. Stable identifiers are what let two applications find the same
-/// mere (reservoir plan, §7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct DomainId(String);
@@ -88,7 +65,6 @@ impl fmt::Display for DomainId {
 pub use crate::ids::{MereBlobRef, MereId};
 
 impl MereId {
-    /// The id of `domain`'s mere in `persona`'s reservoir.
     pub fn derive(persona: PersonaId, domain: &DomainId) -> Self {
         let mut name = persona.as_uuid().as_bytes().to_vec();
         name.push(b'/');
@@ -107,7 +83,6 @@ impl fmt::Display for MereId {
     }
 }
 
-/// One mere in the reservoir.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MereRecord {
@@ -116,29 +91,20 @@ pub struct MereRecord {
     pub persona: PersonaId,
     pub domain: DomainId,
     pub created_at_ms: u64,
-    /// An independent vault required in addition to persona custody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault: Option<Uuid>,
 }
 
-/// Why the reservoir refused.
 #[derive(Debug)]
 pub enum ReservoirError {
-    /// A domain identifier broke the naming rule.
     InvalidDomain(String),
-    /// Rebinding existing records requires a verified re-encryption.
     VaultMismatch(DomainId),
-    /// The stored index belongs to another persona.
     PersonaMismatch {
         expected: PersonaId,
         found: PersonaId,
     },
-    /// A stored record fails its own identity rules.
     Corrupt(String),
-    /// The reservoir could not be opened, including because another process
-    /// already owns it.
     Open { path: PathBuf, reason: String },
-    /// The store failed underneath.
     Store(StoreError),
 }
 

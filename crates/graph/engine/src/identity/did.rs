@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! `did:key` and `did:web` resolution over public material supplied by a host.
-
 use core::str::FromStr;
 
 use insigne::{KeyParseError, TypedKey};
@@ -22,16 +17,6 @@ const SUPPORTED_CONTEXTS: [&str; 4] = [
     CID_CONTEXT,
 ];
 
-/// Map a bare `did:web` identifier to the DID document's expected HTTPS URL.
-///
-/// This is pure URL construction. The host fetches the returned URL under its
-/// own network policy, then passes the response to [`validate_did_web_document`]
-/// or [`resolve_verification_method`].
-///
-/// # Errors
-/// Returns [`IdentityError::MalformedDid`] for a non-`did:web` identifier and
-/// [`IdentityError::InvalidDidWebIdentifier`] when it cannot be safely mapped
-/// under the supported did:web syntax.
 pub fn did_web_document_url(did: &str) -> Result<Url, IdentityError> {
     let method_specific = did
         .strip_prefix("did:web:")
@@ -99,12 +84,6 @@ pub fn did_web_document_url(did: &str) -> Result<Url, IdentityError> {
     Ok(url)
 }
 
-/// Confirm that the caller-supplied controller document names this DID.
-///
-/// # Errors
-/// Returns [`IdentityError::InvalidDidWebIdentifier`] for an invalid did:web
-/// mapping and [`IdentityError::ControllerSubjectMismatch`] for a different
-/// or missing document subject.
 pub fn validate_did_web_document(did: &str, document: &Value) -> Result<(), IdentityError> {
     did_web_document_url(did)?;
     validate_document_context(document)?;
@@ -115,13 +94,9 @@ pub fn validate_did_web_document(did: &str, document: &Value) -> Result<(), Iden
     if subject != did {
         return Err(IdentityError::ControllerSubjectMismatch);
     }
-    // Network and TLS checks remain the host's responsibility.
     Ok(())
 }
 
-/// Accept absent context (plain JSON DID representation) or a flat list of
-/// fixed contexts whose field mappings this resolver understands. The host
-/// must process any other JSON-LD context before constructing this document.
 pub(super) fn validate_document_context(document: &Value) -> Result<(), IdentityError> {
     if contains_nested_context(document, true) {
         return Err(IdentityError::UnsupportedDocumentContext);
@@ -167,16 +142,6 @@ fn contains_nested_context(value: &Value, is_document_root: bool) -> bool {
     }
 }
 
-/// Resolve an immutable `did:key` using Insigne's public multibase codec.
-///
-/// The returned DID Key method identifier is the DID followed by `#` and its
-/// multibase value. The key bytes come from the DID itself, never a remote or
-/// caller-selected document.
-///
-/// # Errors
-/// Returns [`IdentityError::UnsupportedDidMethod`] outside `did:key`,
-/// [`IdentityError::MalformedDid`] for DID URL syntax, and
-/// [`IdentityError::InvalidDidKey`] when Insigne cannot decode the key.
 pub fn resolve_did_key(did: &str) -> Result<ResolvedVerificationMethod, IdentityError> {
     if !did.starts_with("did:key:") {
         return Err(IdentityError::UnsupportedDidMethod);
@@ -199,11 +164,6 @@ pub fn resolve_did_key(did: &str) -> Result<ResolvedVerificationMethod, Identity
     })
 }
 
-/// Build the DID Key verification document implied by an immutable DID.
-///
-/// # Errors
-/// Returns the same refusal as [`resolve_did_key`] when the identifier is not
-/// a supported, decodable did:key.
 pub fn did_key_document(did: &str) -> Result<Value, IdentityError> {
     let resolved = resolve_did_key(did)?;
     let multibase = did
@@ -226,17 +186,6 @@ pub fn did_key_document(did: &str) -> Result<Value, IdentityError> {
     }))
 }
 
-/// Resolve one authorized Multikey from the host-supplied controller document.
-///
-/// `did:key` documents are checked against the document implied by the DID so
-/// the caller cannot reassign an immutable key. For `did:web`, the document's
-/// `id`, method controller, method identifier, and requested relationship must
-/// all match exactly. This function performs no network I/O.
-///
-/// # Errors
-/// Returns a typed [`IdentityError`] for unsupported DID methods, invalid
-/// identifiers, subject/controller mismatch, conflicting or missing method
-/// definitions, malformed keys, or an unauthorized relationship.
 pub fn resolve_verification_method(
     document: &Value,
     expected_controller: &str,
@@ -411,9 +360,6 @@ fn validate_path_component(component: &str) -> Result<(), IdentityError> {
     Ok(())
 }
 
-/// DID Core's `idchar`: ASCII alphanumeric, `.`, `-`, `_`, or a valid
-/// percent-encoded octet. The did:web method applies stricter DNS rules to
-/// its authority after decoding the single allowed encoded port separator.
 fn validate_idchar(value: &str) -> Result<(), IdentityError> {
     let bytes = value.as_bytes();
     let mut index = 0;

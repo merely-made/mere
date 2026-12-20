@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The one compare-and-replace over a muniment slot.
-//!
-//! A holder of a slot's bytes (a rule workspace, a block document, a Forme
-//! layout) writes back only if the slot still holds what it loaded. The read
-//! and the write share one `Backend::transact`, so no other writer lands
-//! between them; the holders keep their drafts when this refuses.
-
 use std::sync::{Arc, Mutex};
 
 use muniment::{Backend, StoreError, WriteOp};
 
-/// A backend the guard can drive. Native `Backend::transact` futures are `Send`,
-/// which needs the backend `Sync`; the browser's backends are not, and need not be.
 #[cfg(not(target_arch = "wasm32"))]
 pub trait SlotBackend: Backend + Sync {}
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,19 +11,12 @@ pub trait SlotBackend: Backend {}
 #[cfg(target_arch = "wasm32")]
 impl<B: Backend> SlotBackend for B {}
 
-/// What a compare-and-replace did to the slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// The slot held the baseline; it now holds the new bytes.
     Replaced,
-    /// The slot held something else; nothing was written.
     Conflict,
 }
 
-/// Replace `key` with `bytes` if it still holds `baseline` (`None`: empty).
-///
-/// A read error inside the transaction is an `Err`, never a `Conflict`, and a
-/// commit failure is an `Err` even where the comparison matched.
 pub async fn replace<B: SlotBackend>(
     backend: &B,
     key: &str,
@@ -105,7 +83,6 @@ mod tests {
         });
     }
 
-    /// A memory backend whose transaction cannot read, or cannot run at all.
     struct Broken {
         inner: MemoryBackend,
         transactional: bool,

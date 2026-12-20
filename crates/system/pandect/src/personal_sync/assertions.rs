@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{PersonalGraphError, PersonalGraphEvent, RelationClaim};
 use mere::model::{GraphScope, SemanticStatement};
 use std::collections::BTreeMap;
@@ -65,9 +59,6 @@ pub(super) fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
             asserted_at_ms,
             ..
         } => {
-            // An event with no version was signed before version 1, and so
-            // before L7 too: its relation is refused before it gets here
-            // (graphshell long-runs D87).
             if *assertion_version != Some(1) {
                 return Err(Reject::new(
                     "unsupported-assertion-version",

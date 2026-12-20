@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private resident review protocol. A review is never a document member.
 use super::signed::{Actor, Audience, SignedApplication, SignedDecision};
 use super::{
     Applied, BTreeMap, BTreeSet, Decision, Hash, Outcome, Part, Proposal, Review, Source, err,
@@ -15,22 +11,15 @@ pub const COMMAND: &str = "mere.document-review.command/v1";
 pub const LIST_SCHEMA: &str = "mere.document-review.list/v1";
 pub const WIRE_LIMIT: usize = 768 * 1024;
 
-/// Full proposed draft and owned facets. The disk baseline and local path
-/// remain the sole property of the original document owner.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DraftEdit {
     pub owner: Actor,
     pub source: Source,
-    /// Absent means leave owned facets as they are. An explicit empty map
-    /// asks to remove them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facets: Option<BTreeMap<String, Part>>,
 }
 
-/// One revocable origin-owner grant to propose a change to a particular
-/// working revision. The published id is not bearer authority: the owner
-/// matches every field and the petitioner's proof against its private grant.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GrantOffer {
@@ -89,8 +78,6 @@ impl Proposal {
     }
 }
 
-/// Local door calls. The resident observes its own paired author and never
-/// accepts a caller-supplied approver or actor for a decision or receipt.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Command {
@@ -103,7 +90,6 @@ pub enum Command {
     Acknowledge(Applied),
 }
 
-/// Signed records live in an encrypted causal log separate from the document.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Record {
@@ -142,9 +128,6 @@ impl Ledger {
         }
     }
 
-    /// Called only for records from the private paired lane. A listed author
-    /// proof identifies the actual signing device, and membership in this
-    /// persona is a separate restriction from any graph or Moot membership.
     pub fn record(
         &mut self,
         audience: Audience,
@@ -199,8 +182,6 @@ impl Ledger {
     }
 }
 
-/// Only the owner's accepted head can authorize a fresh application. A
-/// receipt may still be reported against a historical accepting decision.
 pub fn selected_decision(review: &Review, owner: Actor) -> Result<(&str, &Decision), String> {
     if review.proposal().draft_edit()?.owner != owner {
         return Err("the owning device must apply this draft".into());

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use oxrdf::Quad;
 use serde_json::Value;
 
@@ -56,9 +53,6 @@ impl<'a> Transform<'a> {
         Ok(result.nquads)
     }
 
-    /// JSON-LD silently drops terms it cannot expand. Reject any JSON member
-    /// or array item removable without changing the authenticated RDF dataset.
-    /// Contexts are processing metadata and are intentionally outside this check.
     pub fn claims(&mut self, document: &Value, expected: &str) -> Result<(), ProofError> {
         let mut path = Vec::new();
         self.visit(document, document, expected, &mut path)
@@ -140,8 +134,6 @@ impl<'a> Transform<'a> {
                 }
                 Err(ProofError::UnmappedClaim(pointer))
             },
-            // A member needed for the parser to accept the document is
-            // structural, e.g. the @value of a typed value object.
             Ok(_) | Err(ProofError::JsonLd(_)) => Ok(()),
             Err(error) => Err(error),
         }

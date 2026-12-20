@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! SHACL validation for one explicitly selected view of Mere's indexed dataset.
-
 use std::sync::Arc;
 
 use mere::dataset::{IndexedDataset, IndexedRead, View};
@@ -28,7 +20,6 @@ pub use shape_pack::{
     canonical_shape_nquads, load_local_shape_pack, load_shape_profile,
 };
 
-/// Which graph in the caller's chosen dataset view is the SHACL data graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GraphSelector {
     Default,
@@ -36,11 +27,9 @@ pub enum GraphSelector {
     Union,
 }
 
-/// A result path, with a typed predicate when it names one direct property.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PropertyPath {
     Predicate(NamedNode),
-    /// A complex expression. Its full RDF form is in the report dataset.
     Complex(String),
 }
 
@@ -62,22 +51,18 @@ impl std::fmt::Display for PropertyPath {
     }
 }
 
-/// One result's fields a host can show without depending on Rudof's types.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub focus_node: Term,
     pub path: Option<PropertyPath>,
     pub message: Option<String>,
-    /// The result severity IRI.
     pub severity: String,
     pub constraint_component: Term,
     pub value: Option<Term>,
     pub source_shape: Option<Term>,
-    /// The RDF node declaring a direct SPARQL constraint.
     pub source_constraint: Option<Term>,
 }
 
-/// Both the standard RDF report and its typed, stable-order summary.
 #[derive(Debug, Clone)]
 pub struct ValidationReport {
     pub dataset: Dataset,
@@ -96,12 +81,6 @@ impl std::fmt::Display for ValidationError {
 
 impl std::error::Error for ValidationError {}
 
-/// Validate against a caller-supplied shapes graph with no network or writes.
-/// The graph selector is explicit even for a dataset with only one graph.
-///
-/// # Errors
-///
-/// Invalid shapes, evaluation failures, or failure to write the RDF report.
 pub fn validate(
     dataset: impl Into<Arc<IndexedDataset>>,
     view: View,
@@ -111,11 +90,6 @@ pub fn validate(
     validate_read(IndexedRead::asserted(dataset, view), selector, shapes)
 }
 
-/// Validate an admitted indexed read. A caller can include inferred facts by
-/// passing an [`IndexedRead::with_derived`] for its selected rule set and cursor.
-///
-/// # Errors
-/// Returns a shape compilation, evaluation or report serialization error.
 pub fn validate_read(
     data: IndexedRead,
     selector: GraphSelector,

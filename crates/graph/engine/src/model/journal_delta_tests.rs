@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// A host's surface delta, unknown to the engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 enum Toy {
     AddSurface { id: String },
@@ -65,7 +58,6 @@ fn entries_route_by_tag_and_round_trip() {
 
 #[test]
 fn a_resource_tag_never_reaches_the_surface() {
-    // A surface type that would also accept the resource tag still loses it.
     #[derive(Debug, PartialEq, Deserialize)]
     enum Greedy {
         ReplaySetResourceRecordById { resource_id: String },
@@ -80,7 +72,6 @@ fn a_resource_tag_never_reaches_the_surface() {
 #[test]
 fn an_unknown_tag_is_refused_by_the_surface() {
     assert!(serde_json::from_str::<JournalDelta<Toy>>(r#"{"Unknown":{}}"#).is_err());
-    // Control: a known surface tag in the same shape decodes.
     assert!(serde_json::from_str::<JournalDelta<Toy>>(r#"{"AddSurface":{"id":"s"}}"#).is_ok());
 }
 
@@ -88,6 +79,5 @@ fn an_unknown_tag_is_refused_by_the_surface() {
 fn positional_tags_are_refused() {
     let bytes = postcard::to_allocvec(&JournalDelta::<Toy>::Surface(Toy::Clear)).unwrap();
     assert!(postcard::from_bytes::<JournalDelta<Toy>>(&bytes).is_err());
-    // Control: the same bytes decode as the surface enum itself.
     assert_eq!(postcard::from_bytes::<Toy>(&bytes).unwrap(), Toy::Clear);
 }

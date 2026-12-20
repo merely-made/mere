@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A minimal session graph with no kernel (engine split D245): surfaces that
-//! each show a resource, and assertions written through the engine's
-//! [`ResourceStore`]. Its journal holds [`JournalDelta`]s of its own two-variant
-//! [`SurfaceDelta`] beside the store's [`ResourceDelta`]s, on one log. It is
-//! Mere's shared test graph (engine split D272): pandect's and mere-facts'
-//! tests run over it, so no kernel survives as a test crate (D211).
-
 use std::collections::BTreeMap;
 
 use mere::model::edge_decode::payload_from_persisted;
@@ -34,10 +21,8 @@ pub use held::{PendingLinks, Retention};
 pub use projection::{SHOWS, surface_iri};
 pub use replay::{Carry, edges_edit};
 pub use statements::HeldRow;
-/// The id type every surface, resource and edit names.
 pub use uuid::Uuid;
 
-/// The surface's own writes: which resource a surface shows, and its facets.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SurfaceDelta {
     ShowResource {
@@ -47,31 +32,22 @@ pub enum SurfaceDelta {
     HideSurface {
         surface_id: Uuid,
     },
-    /// Set facet `facet` on a surface. Undo does not revert facets.
     SetFacet {
         surface_id: Uuid,
         facet: String,
         value: serde_json::Value,
     },
-    /// An edit an older surface wrote: it replays as nothing and has no live
-    /// form, so a change carrying one is refused.
     Retired {
         note: String,
     },
 }
 
-/// The surface facet naming where a host copied a surface from:
-/// `{"origin": <surface id>, "container": <container id>}`, the derivation a
-/// picked part merges back by.
 pub const COPIED_FROM: &str = "mere-test-surface.copied-from";
 
-/// The surface facet that holds a surface's own statements (literals), each
-/// with a handle no other row may hold.
 pub const SURFACE_PROPERTIES: &str = "mere-test-surface.properties";
 
 pub type Delta = JournalDelta<SurfaceDelta>;
 
-/// The surface graph: a surface-to-resource map over the engine store.
 #[derive(Default)]
 pub struct Surface {
     resources: ResourceStore,
@@ -84,7 +60,6 @@ pub struct Surface {
     observed: u64,
 }
 
-/// A clone records nothing: a scratch copy never writes into a session.
 impl Clone for Surface {
     fn clone(&self) -> Self {
         Self {
@@ -100,14 +75,12 @@ impl Clone for Surface {
     }
 }
 
-/// The surface as a session stores it: the deltas that rebuild it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SurfaceSnapshot {
     pub shown: Vec<(Uuid, Uuid)>,
     pub resources: Vec<ResourceDelta>,
 }
 
-/// What an undo can keep: a surface binding, a resource, or a resource pair.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Part {
     Surface(Uuid),
@@ -119,7 +92,6 @@ fn uuid(text: &str) -> Result<Uuid, ContentError> {
     Uuid::parse_str(text).map_err(|_| ContentError::MissingResource)
 }
 
-/// The edits that add the resource `iri` names and show it on `surface`.
 pub fn show_edits(surface: Uuid, iri: &str) -> (Uuid, Vec<Delta>) {
     let resource = ResourceNode::for_term(iri);
     let id = resource.id();
@@ -143,18 +115,15 @@ pub fn show_edits(surface: Uuid, iri: &str) -> (Uuid, Vec<Delta>) {
 }
 
 impl Surface {
-    /// The resource surface `surface` shows.
     pub fn shown(&self, surface: Uuid) -> Option<Uuid> {
         self.shown.get(&surface).copied()
     }
 
-    /// The IRI of the resource surface `surface` shows.
     pub fn iri_of(&self, surface: Uuid) -> Option<String> {
         let resource = self.resources.resource(self.shown(surface)?)?;
         Some(resource.canonical_iri().to_owned())
     }
 
-    /// How many surfaces show a resource.
     pub fn surface_count(&self) -> usize {
         self.shown.len()
     }
@@ -165,8 +134,6 @@ impl Surface {
         }
     }
 
-    /// [`show`](Self::show) with nothing recorded: the writer that skips the
-    /// capture, for the session's replay check to refuse.
     pub fn show_unrecorded(&mut self, surface: Uuid, iri: &str) -> Uuid {
         let recorder = self.recorder.take();
         let id = self.show(surface, iri);
@@ -174,8 +141,6 @@ impl Surface {
         id
     }
 
-    /// Show the resource named `iri` on `surface`, writing the resource first
-    /// when the store lacks it.
     pub fn show(&mut self, surface: Uuid, iri: &str) -> Uuid {
         let resource = ResourceNode::for_term(iri);
         let id = resource.id();
@@ -203,8 +168,6 @@ impl Surface {
         )
     }
 
-    /// The live payloads between resources `from` and `to`, session-only
-    /// arrangements included, or one empty payload to write into.
     fn payloads(&self, from: Uuid, to: Uuid) -> Vec<EdgePayload> {
         let held: Vec<EdgePayload> = self
             .resources
@@ -219,8 +182,6 @@ impl Surface {
         }
     }
 
-    /// Assert `predicate` between the resources two surfaces show, through
-    /// the store; the statement's id.
     pub fn assert(&mut self, from: Uuid, to: Uuid, predicate: &str) -> String {
         let (a, b) = self.pair(from, to);
         let mut payloads = self.payloads(a, b);
@@ -237,7 +198,6 @@ impl Surface {
         statement.statement_id
     }
 
-    /// Withdraw statement `id` between the resources two surfaces show.
     pub fn withdraw(&mut self, from: Uuid, to: Uuid, id: &str, at_ms: u64) -> bool {
         let (a, b) = self.pair(from, to);
         let mut payloads = self.payloads(a, b);
@@ -288,7 +248,6 @@ impl Surface {
         }
     }
 
-    /// Set facet `facet` on `surface`, recorded.
     pub fn set_facet(&mut self, surface: Uuid, facet: &str, value: serde_json::Value) {
         let delta = SurfaceDelta::SetFacet {
             surface_id: surface,
@@ -299,12 +258,10 @@ impl Surface {
         self.emit(JournalDelta::Surface(delta));
     }
 
-    /// The facets, for a writer that records nothing.
     pub fn facets_mut(&mut self) -> &mut FacetStore<Uuid> {
         &mut self.facets
     }
 
-    /// Apply one delta as replay does: a store write or a surface write.
     fn apply_delta(&mut self, delta: &Delta) -> Result<(), ContentError> {
         match delta {
             JournalDelta::Resource(ResourceDelta::ReplaySetResourceRecordById {
@@ -353,14 +310,12 @@ impl Surface {
         }
     }
 
-    /// The rows the resources surfaces `from` and `to` show hold between them.
     pub fn rows_between(&self, from: Uuid, to: Uuid) -> Vec<PersistedEdge> {
         let (a, b) = self.pair(from, to);
         self.resources.persisted_edges_between(a, b)
     }
 }
 
-/// Ordered so a revert writes resources before the surfaces showing them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum PartKey {
     Resource(Uuid),

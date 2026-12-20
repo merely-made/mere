@@ -1,14 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Reproducible, guarded source extraction for the 2026-10-19 family move.
-
-Run from any directory. Preparation never removes donor source. Cutover is a
-separate explicit operation after supplier validation and publication.
-"""
 from __future__ import annotations
 
 import copy
@@ -152,7 +141,6 @@ def configure(family, revisions=None):
     own = {name: {"path": values[2]} for name, values in PACKAGES.items() if values[0] == family}
     rootdoc.setdefault("patch", {})[f"https://github.com/merely-made/{family}.git"] = own
     patches = {}
-    # Existing immutable dependencies may still name foundation packages via Mere.
     for package in PACKAGES if family in ("eidetic", "gemot") else ():
         if PACKAGES[package][0] != "eidetic":
             continue
@@ -210,10 +198,8 @@ def scaffold():
         write(root / "design_docs/DOC_POLICY.md", (MERE / "design_docs/DOC_POLICY.md").read_text(encoding="utf-8-sig").split("## Local addendum")[0])
         write(root / "design_docs/DOC_README.md", f"# {family.capitalize()} documentation\n\nPreserve host-owned authority, existing formats and independent crate feature boundaries. Read [documentation policy](DOC_POLICY.md) before editing.\n\nCanonical migration and current receipts: `mere/design_docs/mere_docs/implementation_strategy/2026-10-19_family_promotion_plan.md`.\n")
         ci = "name: Library gates\non: [push, pull_request]\njobs:\n  libraries:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: dtolnay/rust-toolchain@1.99.1\n      - run: cargo test --workspace\n      - run: cargo check --workspace --no-default-features\n"
-        # Preserve Smolweb's stronger existing protocol conformance workflow.
         if family != "errand":
             write(root / ".github/workflows/libraries.yml", ci)
-    # Integration tests are owned by the existing Mere integration packages.
     p = MERE / "crates/intel/eidetic-search/Cargo.toml"
     text = p.read_text(encoding="utf-8-sig")
     if "bert = [" not in text:
@@ -241,7 +227,6 @@ def scaffold():
 
 
 def clean_extraction_refs():
-    """Drop only donor refs copied into newly created extraction repositories."""
     inventory = json.loads((HERE / "source-inventory.json").read_text(encoding="utf-8-sig"))
     for family in ("eidetic", "armillary", "esp", "gemot"):
         root = BASE / family
@@ -292,7 +277,6 @@ def prepare():
     split = run("git", "subtree", "split", "--prefix=crates/system/errand", sha).splitlines()[-1]
     run("git", "subtree", "add", "--prefix=crates/errand", str(MERE), split, "-m", "Import Errand history into the continuing protocol family", cwd=BASE / "smolweb")
     inventory["extractions"]["errand"] = split
-    # Keep cross-library/application compositions with their actual integration owner.
     test = MERE / "crates/intel/esp/tests/lexical_ngram_recall.rs"
     dest = MERE / "crates/intel/eidetic-search/tests/lexical_ngram_recall.rs"
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -311,7 +295,6 @@ def prepare():
 
 
 def finish_prepare():
-    """Finish after a direct filtered Errand import, retaining source evidence."""
     sha = run("git", "rev-parse", "HEAD")
     inventory = {"source_revision": sha, "files": {}, "extractions": {}}
     for family, paths in FAMILIES.items():

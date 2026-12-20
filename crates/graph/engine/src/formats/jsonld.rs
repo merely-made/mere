@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! JSON-LD's classic reification representation of the RDF projection.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::RdfSource;
@@ -184,7 +176,6 @@ pub fn export_with_projection<S: RdfSource + ?Sized>(
     projection: crate::AssertionProjection,
 ) -> Value {
     let mut graphs: BTreeMap<Option<String>, Subjects> = BTreeMap::new();
-    // Preserve the legacy presentation of otherwise undescribed surfaces.
     let default = graphs.entry(None).or_default();
     for subject in graph.listed_subjects() {
         default.entry(subject).or_default();
@@ -228,8 +219,6 @@ pub fn export_with_projection<S: RdfSource + ?Sized>(
     }
 }
 
-/// Lift only a complete, single-valued classic record whose base is asserted.
-/// Other descriptions keep all their ordinary RDF quads.
 pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
     let present: HashSet<_> = quads.iter().cloned().collect();
     let mut groups: HashMap<(NamedOrBlankNode, GraphName), Vec<&Quad>> = HashMap::new();
@@ -319,7 +308,6 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
         {
             continue;
         }
-        // These fields map to single-valued assertion metadata in Mere.
         if [
             crate::RDFS_LABEL,
             crate::PROV_WAS_ATTRIBUTED_TO,
@@ -345,7 +333,6 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
             continue;
         }
         let triple = Triple::new(base_subject, predicate, object);
-        // A conflicting triple-term description must not pick a survivor.
         if triple_descriptions.get(subject).is_some_and(|rows| {
             rows.iter().any(|quad| {
                 quad.graph_name != *graph || quad.object != Term::Triple(Box::new(triple.clone()))
@@ -355,7 +342,6 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
         }
         candidates.insert((subject.clone(), graph.clone()), triple);
     }
-    // One carried reifier identity cannot describe multiple assertions/scopes.
     let mut counts: HashMap<NamedOrBlankNode, usize> = HashMap::new();
     for (subject, _) in candidates.keys() {
         *counts.entry(subject.clone()).or_default() += 1;

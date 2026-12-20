@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! P6: re-admit the retained lens and derive and validate the same journal pin.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::{collections::BTreeMap, fs, sync::Arc, time::UNIX_EPOCH};
@@ -117,8 +113,6 @@ fn mixed_pack_refuses_a_rule_budget_below_its_declared_count() {
 fn reopened_rdfs_lens_validates_each_cursor_with_its_own_schema() {
     use mere::profile::rdfs::RDFS_RULE_SET;
 
-    // Keep the shape from the ordinary local pack, and select RDFS in place of
-    // its authored rule. The shape targets the superproperty of the held link.
     let mut header = PackHeader::from_canonical(&local_pack()).unwrap();
     let mut lens = LensBody {
         shapes: vec![SHAPES.into()],
@@ -226,8 +220,6 @@ fn interpret(pin: &PinnedView<Surface>, bytes: &[u8]) -> Observed {
     );
     rules::materialize(&mut data, key, &active.set).unwrap();
     let data = Arc::new(data);
-    // The shape only targets pages with the inferred predicate. The held
-    // source has zero focus nodes even after the local materialization.
     let asserted = validate(
         data.clone(),
         View::Live,
@@ -309,8 +301,6 @@ fn pinned_pack_reproduces_inference_and_finding_after_directory_reopen() {
         let revision = pin.revision_identity();
         let first = interpret(&pin, &fs::read(&pack_path).unwrap());
         drop(pin);
-        // A later assertion satisfies the shape. Reopening at the head in
-        // place of the saved cursor would silently change the finding.
         session
             .edit_now(author, |g| g.assert(page, source, "urn:p6:title"))
             .unwrap();

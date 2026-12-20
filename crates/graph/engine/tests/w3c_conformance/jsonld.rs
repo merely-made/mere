@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! JSON-LD 1.1 toRdf tests; the other API algorithms are recorded as not run.
-
 use std::path::{Path, PathBuf};
 
 use oxrdf::{Dataset, Quad};
@@ -46,7 +38,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())
     };
 
-    // Every JSON-LD document in the suite, served to the adapter layer as a ContextCache.
     let mut cache = mere::ContextCache::new();
     let mut stack = vec![tests.clone()];
     while let Some(dir) = stack.pop() {
@@ -150,7 +141,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         };
         report.record("parser", manifest, "toRdf", &id, out);
 
-        // Adapter layer: accept or reject through the offline-context entry point.
         let adapter_out = if opt["processingMode"] == "json-ld-1.0" {
             Outcome::Skip("processingMode json-ld-1.0: the adapter always runs 1.1")
         } else {
@@ -168,7 +158,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         };
         report.record("adapter", manifest, "toRdf", &id, adapter_out);
 
-        // Engine layer: `mere::parse_jsonld` through the offline cache, scored by dataset.
         {
             let options = mere::JsonLdOptions {
                 processing_mode: if opt["processingMode"] == "json-ld-1.0" {
@@ -210,7 +199,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         }
     }
 
-    // The other API algorithms: the adapter exposes no entry point for any of them.
     for name in [
         "expand",
         "compact",

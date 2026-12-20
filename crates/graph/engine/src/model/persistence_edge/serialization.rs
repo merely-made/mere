@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::model::relation::stored::{predicate_uuid, stored_iri};
 
@@ -13,7 +7,6 @@ impl serde::Serialize for PersistedSemanticStatement {
 
         let human = serializer.is_human_readable();
         let scoped = self.graph_scope != GraphScope::Default;
-        // The predicate's UUIDv5, and its IRI only when the core pack lacks it (D28).
         let iri = stored_iri(&self.predicate);
         let fields = if human {
             2 + usize::from(iri.is_some())
@@ -27,10 +20,8 @@ impl serde::Serialize for PersistedSemanticStatement {
         } else {
             10
         };
-        // Positional serializers receive every field in the current shape.
         let mut state = serializer.serialize_struct("PersistedSemanticStatement", fields)?;
         state.serialize_field("statement_id", &self.statement_id)?;
-        // An Option, as the reader takes it: records before L7 have none.
         state.serialize_field("predicate_uuid", &Some(predicate_uuid(&self.predicate)))?;
         if !human || iri.is_some() {
             state.serialize_field("predicate", &iri)?;
@@ -64,8 +55,6 @@ impl serde::Serialize for PersistedEdge {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
 
-        // JSON writes the pair and its records; the legacy sidecars are read
-        // only (D17). A positional format keeps each field in its place.
         let human = serializer.is_human_readable();
         let records = !human || self.assertions.is_some();
         let fields = if human { 2 + usize::from(records) } else { 7 };

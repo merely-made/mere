@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Version 1. Graph inventory entries are sorted by their RDF spelling,
-//! then rows by their N-Quads rendering. Blank labels are capture-local.
-//! The context digest is not a dataset canonicalization or signature.
 use super::term::{Node, Object};
 use super::*;
 

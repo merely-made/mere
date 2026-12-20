@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's pick over a graph with no kernel (engine split lane 4): a host
-//! copies the part, and pandect makes the session, its name and its
-//! `picked_from` record, as it did for mere-kernel's component fork.
-
 mod support;
 
 use std::sync::Arc;
@@ -36,8 +29,6 @@ async fn stored(backend: &MemoryBackend) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// A part a host copied out of a session is picked off as its own session,
-/// naming where it came from; a part the parent's validator refuses is not.
 #[test]
 fn a_part_is_picked_off_as_its_own_session_over_any_graph() {
     pollster::block_on(async {
@@ -77,8 +68,6 @@ fn a_part_is_picked_off_as_its_own_session_over_any_graph() {
         assert_eq!(opened.graph().shown(kept_surface), Some(kept));
         assert_eq!(opened.graph().shown(left_surface), None);
 
-        // Control: a parent whose validator wants the left surface refuses
-        // the part, and nothing is written.
         let parent = parent
             .with_validator(Arc::new(move |graph: &Surface| {
                 graph

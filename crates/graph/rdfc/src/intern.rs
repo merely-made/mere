@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MIT OR Apache-2.0
-
-//! A table interner for the terms of one canonicalization (CHANGE 4: replaces oxrdf's
-//! `src/interning.rs`). Ids are dense and assigned in first-seen order, so iteration over the
-//! encoded quads is deterministic. Triple terms have no id: the entry refuses them first.
-
 use std::collections::HashMap;
 
 use oxrdf::{
@@ -45,7 +38,6 @@ pub(crate) enum InternedGraphName {
     DefaultGraph,
 }
 
-/// One encoded quad, in subject, predicate, object, graph order.
 pub(crate) type EncodedQuad = (
     InternedNamedOrBlankNode,
     InternedNamedNode,

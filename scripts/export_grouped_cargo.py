@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
 
-"""Export named Cargo metadata snapshots as a grouped S1 host dataset.
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+CLI_DESCRIPTION = """Export named Cargo metadata snapshots as a grouped S1 host dataset.
 
 Input: --workspace repo=metadata.json, produced by cargo metadata --no-deps.
 Additional standalone workspaces can use repo/workspace-name=metadata.json.
@@ -15,12 +16,6 @@ optional/build/dev dependencies, NOT a resolved or compiled dependency closure.
 Only endpoints present in the input selection receive edges. No subprocess,
 network access, manifest mutation, or machine-local paths appear in the output.
 """
-
-import argparse
-import hashlib
-import json
-from pathlib import Path
-from urllib.parse import urlsplit
 
 
 def export(workspaces, authority, selected):
@@ -121,7 +116,7 @@ def export(workspaces, authority, selected):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--workspace", action="append", required=True, metavar="REPO=METADATA_JSON")
     parser.add_argument("--package", action="append", default=[], metavar="REPO/PACKAGE")
     parser.add_argument("--authority", required=True)

@@ -1,19 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use mere::model::Vocabulary;
 use mere::model::relation::stored::{predicate_uuid, read_predicate, stored_iri};
 use serde::{Deserialize, Serialize};
 
-/// The relation an [`PersonalGraphEvent::AssertRelation`] names: its
-/// predicate and, for a semantic one, its label. A new event names the
-/// predicate by UUIDv5, and by IRI too when the core pack lacks the term
-/// (declared-lens D28). An event signed before L7 names the IRI alone, or a
-/// family and sub-kind in `assertion`: both are old forms, refused by name
-/// (graphshell long-runs D82, D87).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelationClaim {
     pub predicate: String,
@@ -28,7 +16,6 @@ impl RelationClaim {
         }
     }
 
-    /// Whether the claim's predicate counts as semantic in the core profile.
     pub fn is_semantic(&self) -> bool {
         Vocabulary::core().is_semantic(&self.predicate)
     }

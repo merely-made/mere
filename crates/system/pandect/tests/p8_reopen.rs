@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! P8's first probe on a minimal surface with no kernel (engine split D245):
-//! a headless assertion edit survives reopen at the same pin, and the
-//! surface's deltas and the engine store's share one journal, one cursor and
-//! one digest.
-
 mod support;
 
 use std::collections::BTreeSet;
@@ -46,7 +38,6 @@ fn live_digest(session: &GraphSession<DirectoryBackend, Surface>) -> String {
     pin.digest().to_owned()
 }
 
-/// Copy the session directory and rewrite one journal line in the copy.
 fn tamper(dir: &Path, line: usize, from: &str, to: &str) -> tempfile::TempDir {
     let copy = tempfile::tempdir().unwrap();
     copy_dir(dir, copy.path());
@@ -211,8 +202,6 @@ fn surface_and_resource_deltas_share_one_journal_cursor_and_digest() {
             .unwrap();
         session.flush(UNIX_EPOCH).await.unwrap();
 
-        // One journal: the surface's bindings and the store's writes,
-        // interleaved in the order they were made, under one cursor.
         let kinds: Vec<&str> = session
             .journal()
             .entries()
@@ -228,11 +217,9 @@ fn surface_and_resource_deltas_share_one_journal_cursor_and_digest() {
         assert_eq!((applied.first.0, applied.end.0), (0, 5));
         assert_eq!(session.journal().live_cursor().0, 5);
 
-        // One digest: the pin's names every entry of both kinds.
         let chain = DigestChain::of(session.journal().log()).unwrap();
         let digest = live_digest(&session);
         assert_eq!(chain.at(5).map(|hash| hash.to_hex()), Some(digest.clone()));
-        // The directory has one writer: let go of it before reopening.
         drop(session);
         drop(sessions);
         let reopened = reopen(dir.path(), id).await;
@@ -244,8 +231,6 @@ fn surface_and_resource_deltas_share_one_journal_cursor_and_digest() {
         );
         drop(reopened);
 
-        // Controls: a tampered surface entry and a tampered resource entry
-        // each change the digest the reopened session names.
         let surface = tamper(
             dir.path(),
             1,
@@ -253,9 +238,6 @@ fn surface_and_resource_deltas_share_one_journal_cursor_and_digest() {
             &Uuid::from_u128(0x9ff).to_string(),
         );
         assert_ne!(live_digest(&reopen(surface.path(), id).await), digest);
-        // A record names its predicate by UUID beside the IRI (declared-lens
-        // D28), so the IRI changed alone is refused, and both changed are
-        // another record.
         let linked = predicate_uuid("https://p8.test/linked").to_string();
         let other = predicate_uuid("https://p8.test/other").to_string();
         let iri_only = tamper(

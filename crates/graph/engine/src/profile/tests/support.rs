@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixture packs, keys, a source and a policy for the loader's tests.
-
 use std::collections::BTreeSet;
 
 use eidetic::pack::{Origin, SignerReview, TrustPolicy, compile_authored, sign_canonical};
@@ -20,9 +12,6 @@ pub(crate) const WORKSPACE: &str = include_str!("../fixtures/workspace.toml");
 pub(crate) const WORKSPACE_LENS: &str = include_str!("../fixtures/workspace_lens.toml");
 pub(crate) const WORKSPACE_ID: &str = "https://mere.computer/packs/test/workspace";
 
-/// Edits a fixture's text: line endings normalized first (a Windows checkout
-/// writes CRLF), and the edit must apply exactly once, so a fixture change
-/// cannot turn a refusal test into a silent pass or a misleading failure.
 pub(crate) fn edit(text: &str, old: &str, new: &str) -> String {
     let text = text.replace("\r\n", "\n");
     assert_eq!(
@@ -33,7 +22,6 @@ pub(crate) fn edit(text: &str, old: &str, new: &str) -> String {
     text.replace(old, new)
 }
 
-/// Traversal's IRI, minted in the stand-in only (D13).
 pub(crate) const TRAVERSAL_IRI: &str = "https://mere.computer/ns/test/workspace#traversal";
 
 pub(crate) fn compiled(text: &str) -> Vec<u8> {
@@ -46,7 +34,6 @@ pub(crate) fn key(seed: u8) -> Ed25519Keypair {
     Ed25519Keypair::from_seed([seed; 32])
 }
 
-/// Packs signed by `key(1)` are the release's; `accepted` lists reviewed (pack, seed) pairs.
 pub(crate) struct Review(pub Vec<(String, u8)>);
 
 impl SignerReview for Review {
@@ -84,7 +71,6 @@ pub(crate) fn signed(canonical: Vec<u8>, seed: u8, origin: Origin) -> Offered {
     }
 }
 
-/// Offers in a fixed order (the proptest shuffles it), and known handlers.
 #[derive(Default)]
 pub(crate) struct Source {
     pub offers: Vec<Offered>,
@@ -123,7 +109,6 @@ axis = "https://mere.computer/ns/axis#"
 stratum = "https://mere.computer/ns/stratum#"
 "#;
 
-/// A vocabulary pack `pack:<name>` declaring `ex:<term>` rows at a stratum.
 pub(crate) fn pack(
     name: &str,
     version: &str,
@@ -148,7 +133,6 @@ pub(crate) fn pack(
     compiled(&text)
 }
 
-/// A lens `pack:<name>` selecting packs and settling terms.
 pub(crate) fn lens(name: &str, select: &[(&str, &str)], settle: &[(&str, &str)]) -> Vec<u8> {
     let select: Vec<String> = select
         .iter()
@@ -191,13 +175,10 @@ pub(crate) fn workspace_lens() -> PackRef {
     })
 }
 
-/// The core pack and the workspace stand-in, through the fixture lens.
 pub(crate) fn workspace_profile() -> Profile {
     load_with(&workspace_lens(), &workspace_source()).expect("the workspace fixture loads")
 }
 
-/// The stratum the pack gives `iri`: its row's, or the core default for an
-/// IRI no pack declares.
 pub(crate) fn pack_stratum(profile: &Profile, iri: &str) -> GraphStratum {
     profile.terms.stratum(iri)
 }

@@ -1,4 +1,3 @@
-# Selected CiTO properties, from https://sparontologies.github.io/cito/current/cito.html
 id = "pack:citation"
 version = "0.1.0"
 kind = ["vocabulary"]

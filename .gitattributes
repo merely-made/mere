@@ -1,18 +1,12 @@
-# README / marketing media. Treat as binary so git never line-merges or
-# attempts a text diff on screenshots and the demo gif.
 assets/** binary
 
 
-# Preserve the exact tested standalone dependency receipt across checkouts.
 design_docs/cambium_docs/testing/receipts/generated-names/graphshell-web-Cargo.lock.txt text eol=lf
 
-# Preserve the amended source bytes alongside the Vello qualification hashes.
 design_docs/mere_docs/testing/receipts/2026-10-11_vello_releases/probe/src/main.rs text eol=lf
 
-# Exact fresh-device RGBA receipts must keep binary bytes across checkouts.
 design_docs/mere_docs/testing/receipts/2026-10-11_producer_gates/device-rehydration-qualified/*.rgba binary
 
-# Djinn deployment scripts and immutable peer-qualification evidence.
 scripts/djinn-ssh-control.py text eol=lf
 design_docs/mere_docs/testing/receipts/djinn-ssh-peers/*.json text eol=lf
 design_docs/mere_docs/testing/receipts/djinn-ssh-peers/*.log -text whitespace=-space-before-tab
@@ -20,27 +14,22 @@ design_docs/mere_docs/testing/receipts/djinn-ssh-peers/*.patch -text whitespace=
 
 support/receipts/font_roles_20261012/*.log -text whitespace=-blank-at-eof,-space-before-tab
 
-# Preserve raw Cargo diagnostics and exact replay metadata for the inventory experiment.
 crates/stickleback/examples/inventory_compare/results/**/*.log -text -whitespace
 crates/stickleback/examples/inventory_compare/results/**/*.json text eol=lf
 
-# Typography receipts retain exact native logs, proof JSON and capture bytes.
 support/receipts/tabard_typography_20261012/**/*.log -text -whitespace
 support/receipts/tabard_typography_20261012/**/*.json text eol=lf
 support/receipts/tabard_typography_20261012/**/scenario.done text eol=lf
 support/receipts/tabard_typography_20261012/**/*.png binary
 
-# Preserve raw compiler and test receipts for coordinated supplier adoption.
 design_docs/mere_docs/testing/receipts/2026-10-15_netrender_adoption/*.log -text -whitespace
 
-# Architecture references pin template and fixture bytes across checkout platforms.
 crates/intel/esp/templates/*.json text eol=lf
 crates/intel/esp/tests/*_reference.json text eol=lf
 crates/intel/esp/tests/support/architectures/**/*.json text eol=lf
 crates/intel/esp/tests/support/architectures/**/*.safetensors binary
 support/receipts/resident_inference_architecture*.json text eol=lf
 
-# Lifetime audit receipts retain their originally qualified bytes.
 support/doc-audit/d2/batch_104_child_leaf_lifetimes.md -text
 support/doc-audit/d2/batch_105_producer_publication_lifetimes.md -text
 support/family-promotion/diagnostics-child-leaf-*.json -text
@@ -49,45 +38,32 @@ support/family-promotion/diagnostics-audit-integration-*.json -text
 
 support/doc-audit/d2/batch_106_diagnostics_audit_main_integration.md -text
 
-# Owner lifetime receiving preserves the recorded receipt bytes.
 support/family-promotion/diagnostics-owner-*.json -text
 support/doc-audit/d2/batch_107_native_publication_owner_lifetimes.md -text
 
-# Native publication receipts retain exact qualified bytes.
 support/family-promotion/diagnostics-native-ids-*.json -text
 support/doc-audit/d2/batch_108_native_publication_ids.md -text
 
-# Publication outcome receiving retains exact receipt bytes.
 support/family-promotion/diagnostics-outcomes-*.json -text
 support/doc-audit/d2/batch_110_publication_outcomes.md -text
 
-# Producer activation receiving preserves exact evidence bytes.
 support/family-promotion/diagnostics-activation-*.json -text
 support/family-promotion/diagnostics-activation-*.patch -text
 support/doc-audit/d2/batch_111_producer_activation.md -text
 
-# Canvas membership receiving retains exact receipt bytes.
 support/family-promotion/diagnostics-canvas-life-*.json -text
 support/doc-audit/d2/batch_112_canvas_membership_lifetimes.md -text
 
-# Canvas cache lifetime receipts retain exact bytes.
 support/family-promotion/diagnostics-canvas-cache-*.json -text
 support/doc-audit/d2/batch_114_canvas_cache_lifetimes.md -text
 
-# Canvas host/model ownership receipts retain exact bytes.
 support/family-promotion/diagnostics-canvas-owner-*.json -text
 support/doc-audit/d2/batch_115_canvas_host_ownership.md -text
-# Pandect compares stored settings fixtures byte for byte (engine split D79).
 crates/system/pandect/tests/fixtures/*.json text eol=lf
 
-# Authored IconVG byte goldens.
-
-# Fixtures written by pre-P4 code: byte-exact, no line-ending conversion.
 crates/system/pandect/tests/fixtures/pre_p4_** -text
 crates/system/pandect/tests/fixtures/l7/** -text
 
-# The snapshot digest is pinned over CRLF bytes (the original Windows checkout).
 support/doc-audit/d2/snapshot_281_aggregate.json text eol=crlf
 
-# The engine split P5 L3 wire fixtures are byte-compared; never convert them.
 crates/graph/graph-kernel/tests/fixtures/wire/** -text

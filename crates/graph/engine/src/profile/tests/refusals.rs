@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One refusal fixture per resolution rule (declared-lens §3.5), each beside
-//! a positive control that differs only in the fault.
-
 use eidetic::pack::{Broken, Origin, Refusal};
 
 use super::support::*;
@@ -339,13 +330,11 @@ fn a_selected_lens_is_noted_and_its_body_not_applied() {
         "the inner lens's selection is not resolved"
     );
     assert!(p.terms.entry("https://example.org/ns#t").is_none());
-    // The record is the one a source without `a` gives: the ignored select changed nothing.
     let without_a = Source::of(with_a.offers[..2].to_vec());
     assert_eq!(
         load_with(&select("root"), &without_a).unwrap().selection,
         p.selection
     );
-    // Control: the root lens and the core pack draw no such note.
     let plain = load_with(&workspace_lens(), &workspace_source()).unwrap();
     assert!(
         !plain

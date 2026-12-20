@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Address-access facts projected into Mere's unknown-forward facet store.
-
 use eidetic::{
     BlobSource, Hash, ManifestId, MereNativeFieldSpec, MereNativeSchemaBuilder, ModerationState,
     NoFetcher, PayloadSealer, PrivacyClass, ProvenanceOrigin, ProvenanceRecord, SchemaDefinition,
@@ -17,7 +9,6 @@ use periplus::FacetError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Stable facet id for Graphshell's portable access history.
 pub const ACCESS_HISTORY_FACET: &str = "graphshell.access-history/v1";
 
 pub static ACCESS_RECORD_SCHEMA_REF: std::sync::LazyLock<SchemaRef> =
@@ -49,8 +40,6 @@ fn access_record_schema() -> SchemaDefinition {
         .build()
 }
 
-/// Store the access record schema once. `tooling` is the writing program's
-/// provenance label, `name/version` (engine split D89).
 pub async fn bootstrap_access_record_schema<B: Backend>(
     store: &mut B,
     tooling: &str,
@@ -83,10 +72,6 @@ pub async fn bootstrap_access_record_schema<B: Backend>(
     Ok(())
 }
 
-/// The public identity context attached to one address access.
-///
-/// These are references only. Personae secrets and signing authority remain in
-/// the native host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessContext {
     pub persona: String,
@@ -118,8 +103,6 @@ pub enum AccessTransition {
     Unknown,
 }
 
-/// Inputs known at the observation edge. Container id and addressed value are
-/// resolved from the graph so callers cannot claim another target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessObservation {
     pub record_id: Uuid,
@@ -138,7 +121,6 @@ pub struct AccessObservation {
     pub privacy: PrivacyClass,
 }
 
-/// One durable record of an address being handed to a selected handler.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccessRecord {
@@ -170,8 +152,6 @@ impl TypedPayload for AccessRecord {
     }
 }
 
-/// Save an access record in cleartext. `tooling` is the writing program's
-/// provenance label (engine split D89).
 pub async fn save_access_record<B: Backend>(
     store: &mut B,
     record: &AccessRecord,
@@ -180,18 +160,6 @@ pub async fn save_access_record<B: Backend>(
     save_access_record_sealed(store, None, record, tooling).await
 }
 
-/// Save an access record, sealing it at rest when it belongs to the private
-/// lane and a sealer is supplied.
-///
-/// The record's own `privacy` decides: `LocalOnly` and `TrustedPeersOnly` seal,
-/// the public lane stays cleartext so it keeps its dedup and self-verification
-/// properties. Passing `None` stores cleartext, which is what
-/// [`save_access_record`] does and what every caller did before this existed.
-///
-/// The sealer comes from the resident keeper, which is the only component
-/// holding the carry root: `castellan::authority::PersonaeHost::payload_sealer`.
-/// Access records are the natural first consumer because they are the private
-/// lane's densest writer, one record per visit, and they name a persona.
 pub async fn save_access_record_sealed<B: Backend>(
     store: &mut B,
     sealer: Option<&dyn PayloadSealer>,
@@ -220,8 +188,6 @@ pub async fn save_access_record_sealed<B: Backend>(
     .await
 }
 
-/// Filters over the append-only access authority. Time bounds are a half-open
-/// interval: `start_ms` is inclusive and `end_ms` is exclusive.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AccessRecordFilter {
     pub start_ms: Option<u64>,
@@ -246,8 +212,6 @@ impl AccessRecordFilter {
     }
 }
 
-/// Query the Eidetic authority rather than the graph facet cache. Results are
-/// stable by observation time and record id.
 pub async fn query_access_records<B: Backend>(
     store: &mut B,
     filter: &AccessRecordFilter,
@@ -255,11 +219,6 @@ pub async fn query_access_records<B: Backend>(
     query_access_records_sealed(store, None, filter).await
 }
 
-/// Query the access authority, unsealing private-lane records with `sealer`.
-///
-/// A sealed record read with `sealer = None` is a hard error from eidetic
-/// rather than a silent miss, which is the behaviour worth having: a reader
-/// that has lost its epoch should say so instead of reporting an empty history.
 pub async fn query_access_records_sealed<B: Backend>(
     store: &mut B,
     sealer: Option<&dyn PayloadSealer>,
@@ -281,7 +240,6 @@ pub async fn query_access_records_sealed<B: Backend>(
     Ok(records)
 }
 
-/// Ordered accesses for one addressed node.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccessHistory {
@@ -307,13 +265,6 @@ impl std::fmt::Display for AccessError {
 
 impl std::error::Error for AccessError {}
 
-/// Proof that the private lane actually seals, exercised against the real
-/// wallet sealer rather than a stub.
-///
-/// `eidetic::seal` shipped inert on purpose: "nothing seals until a host wires
-/// a `PayloadSealer` in". These tests are what makes that sentence stop being
-/// true for access records, and they check the three properties the seam
-/// promises rather than only that the call compiles.
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod seal_wiring {
     use super::*;
@@ -354,8 +305,6 @@ mod seal_wiring {
         )
     }
 
-    /// Every blob byte held by the store, so a cleartext leak is caught by
-    /// looking rather than by trusting the marker.
     async fn blob_bytes(store: &MemoryBackend) -> Vec<u8> {
         let mut all = Vec::new();
         for key in store.list("blob:").await.unwrap() {
@@ -379,8 +328,6 @@ mod seal_wiring {
             .await
             .unwrap();
 
-        // The claim worth checking is about bytes, not about metadata: a seal
-        // marker could be stamped on a manifest whose blob was never sealed.
         let raw = blob_bytes(&store).await;
         assert!(
             !raw.windows(ADDRESS.len()).any(|w| w == ADDRESS.as_bytes()),
@@ -409,8 +356,6 @@ mod seal_wiring {
         .await
         .unwrap();
 
-        // The failure mode this forecloses: a keyless read reporting an empty
-        // history, which is indistinguishable from having browsed nothing.
         let blind = query_access_records(&mut store, &AccessRecordFilter::default()).await;
         assert!(
             blind.is_err(),
@@ -431,9 +376,6 @@ mod seal_wiring {
             .await
             .unwrap();
 
-        // The wallet plan's decisive asymmetry: the public lane keeps dedup,
-        // pin-by-others and self-verification, so it must not seal even when a
-        // sealer is present and willing.
         let raw = blob_bytes(&store).await;
         assert!(
             raw.windows(ADDRESS.len()).any(|w| w == ADDRESS.as_bytes()),

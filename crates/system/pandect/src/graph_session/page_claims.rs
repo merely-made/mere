@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::time::SystemTime;
 
 use mere::model::author::Author;
@@ -16,7 +10,6 @@ use oxrdf::NamedNode;
 use super::{ChangeKind, GraphSession, LegacyTransactionBackend, PinnedView, SessionError};
 
 impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
-    /// Read a capture's kept assertions and block provenance from this session.
     pub fn kept_page_claims(
         &self,
         source: &NamedNode,
@@ -26,7 +19,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
 }
 
 impl<G: SessionGraph> PinnedView<G> {
-    /// Read the same evidence as it was at this journal cursor.
     pub fn kept_page_claims(
         &self,
         source: &NamedNode,
@@ -36,10 +28,6 @@ impl<G: SessionGraph> PinnedView<G> {
 }
 
 impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
-    /// Admit one kept capture through the existing session journal. The caller
-    /// owns the capture and policy and supplies an IRI for its immutable edition.
-    /// Use a custody-backed session for claims from a sealed capture.
-    /// An identical retry returns the existing evidence without another edit.
     pub async fn admit_page_claims(
         &mut self,
         author: Author,
@@ -109,8 +97,6 @@ fn store_kept<G: SessionGraph>(
         facet: KEPT_PAGE_CLAIMS_FACET.to_owned(),
         value_json: value.to_string(),
     });
-    // The engine's one recorded resource write (engine split D257). A
-    // refusal shows in the read-back below.
     let _ = graph.write_resource_record(author, resource.id(), Some(record));
     if read_kept(graph, &kept.source)?.as_ref() != Some(kept) {
         return Err(SessionError::Validation(

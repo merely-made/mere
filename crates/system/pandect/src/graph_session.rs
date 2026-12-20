@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's sessions: their schema over one muniment store, the live session
-//! ([`GraphSession`]) and the lifecycle ([`MereSessions`]).
-//!
-//! Reservoir plan V2 (`design_docs/archive_docs/2026-10-28/2026-09-23_reservoir_plan.md`).
-//! A mere is one muniment store, and each of its sessions lives at keys under
-//! `sessions/<id>/`:
-//!
-//! ```text
-//! manifest.json                    the session's manifest
-//! baseline.json                    the graph its journal starts from (absent: empty)
-//! graph.json, facets.json          the latest checkpoint's graph and node facets
-//! checkpoint.json                  the journal cursor that checkpoint reflects
-//! journal.jsonl/<seq>              one attributed graph edit per entry
-//! changes.jsonl/<seq>              one change per entry: who made which edits, and how
-//! views/<app>/<view>.json          one view's current state
-//! views/<app>/<view>.jsonl/<seq>   that view's changes, each at a journal cursor
-//! ```
-//!
-//! On muniment's directory backend the keys are Turnstone's files, and each
-//! `.jsonl` log is one file with a line per entry; on redb or IndexedDB they are
-//! rows. The journal is the authority: a session is its baseline plus its
-//! journal, and a checkpoint only makes loading cheap. View changes run as their
-//! own streams beside the journal, never merged into it (Alembic decision #5).
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
@@ -49,27 +19,18 @@ use crate::graph_placement::{PlacementProfile, SessionPlacement};
 use crate::manifest::{GraphSessionManifest, Lineage, MergedMark, TrashMark};
 use crate::view_state::ViewState;
 
-/// Product-owned validation of a complete candidate before graph/history installation.
 pub type GraphValidator<G> = Arc<dyn Fn(&G) -> Result<(), String> + Send + Sync>;
 
-/// Owner policy for newly introduced references. Unlike replay validation, this
-/// sees the previously admitted graph and may consult current owner authority.
 pub type GraphAdmissionValidator<G> =
     Arc<dyn Fn(&G, &G) -> Result<(), String> + Send + Sync>;
 
-/// Where a mere keeps its sessions.
 pub const SESSIONS_PREFIX: &str = "sessions";
-/// How many journal entries may accrue before the session writes a
-/// checkpoint (reservoir plan §7 item 16).
 pub const DEFAULT_CHECKPOINT_INTERVAL: u64 = 1_000;
 
-/// Backend bound needed only when qualifying a legacy session transactionally.
-/// Native transaction futures require `Sync`; browser backends keep their local bound.
 #[cfg(not(target_arch = "wasm32"))]
 pub trait LegacyTransactionBackend: Backend + Sync {}
 #[cfg(not(target_arch = "wasm32"))]
 impl<T: Backend + Sync + ?Sized> LegacyTransactionBackend for T {}
-/// Browser counterpart of the native qualification backend bound.
 #[cfg(target_arch = "wasm32")]
 pub trait LegacyTransactionBackend: Backend {}
 #[cfg(target_arch = "wasm32")]
@@ -83,13 +44,8 @@ pub use publication::{
     Publication, PublicationHook, PublicationWrites, PublishedGeneration, SessionBackend,
 };
 
-/// What a session's host installs on it: how it publishes its graph and its
-/// codicils (engine split D257). The `_with` constructors install what their
-/// [`MereSessions`] carries, and a bare one none.
 struct SessionHooks<G: SessionGraph> {
     publication: Option<&'static PublicationHook<G>>,
-    /// The schema ids and redaction of the graph's codicils (engine split
-    /// D265, D266).
     codicil: Option<&'static crate::graph_codicil::CodicilHook<G>>,
 }
 
@@ -111,14 +67,9 @@ impl<G: SessionGraph> SessionHooks<G> {
 const MANIFEST: &str = "manifest.json";
 const BASELINE: &str = "baseline.json";
 const PLACEMENT: &str = "placement.json";
-/// A legacy translation receipt: an old form, refused by name (long-runs D78).
 const TRANSLATION: &str = "legacy-translation.json";
 
 const PENDING_LINKS: &str = "pending-links.json";
-/// A merged session's mark (merge-in note, M6), kept beside its manifest so a
-/// target's undo of the merge can clear it without reading the source first.
-/// It is the authority for [`GraphSessionManifest::merged`] whenever a session
-/// is read.
 const MERGED: &str = "merged.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,33 +84,22 @@ const JOURNAL: &str = "journal.jsonl";
 const CHANGES: &str = "changes.jsonl";
 const VIEWS: &str = "views";
 
-/// Why a session operation failed.
 #[derive(Debug)]
 pub enum SessionError {
-    /// The mere holds no session with this id.
     Missing(SessionId),
-    /// A stored document or log did not read back as what was written.
     Corrupt(String),
-    /// An edit has no stable-id replay form, so it cannot be journaled.
     NotReplayable(String),
-    /// A view key is not a portable name.
     InvalidViewKey(String),
-    /// A fork's cursor lies past the parent's journal.
     CursorOutOfRange {
         cursor: Seq,
         live: Seq,
     },
-    /// A component fork's seed names no node.
     NoSuchNode(Uuid),
     ReadOnly(SessionId),
-    /// This handle only observes the session; another holds its one writer.
     Observing(SessionId),
     Validation(String),
     Store(StoreError),
-    /// A merge-in cannot go ahead: the source is not a branch or picked-off
-    /// part of the target, was already merged, or changed since the plan.
     NotMergeable(String),
-    /// A pending merge was applied without a choice for every conflict.
     Unresolved(usize),
 }
 
@@ -200,8 +140,6 @@ impl From<StoreError> for SessionError {
     }
 }
 
-/// One change to a session: who made it, what kind it was, and the journal
-/// entries it wrote, `[first, end)`. A lifecycle change writes none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Change {
     pub author: Author,
@@ -210,22 +148,17 @@ pub struct Change {
     pub end: Seq,
 }
 
-/// What a change did.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangeKind {
-    /// Edits made through [`GraphSession::apply`].
     Edit,
-    /// Reverted change `of` (an index into the change log).
     Undo {
         of: Seq,
     },
-    /// Re-applied what undo `of` reverted.
     Redo {
         of: Seq,
     },
     Minted,
-    /// Forked from session `from` at its journal cursor `at`.
     Forked {
         from: SessionId,
         at: Seq,
@@ -238,34 +171,24 @@ pub enum ChangeKind {
     OpenedCodicil {
         codicil: String,
     },
-    /// Picked off session `from` at its journal cursor `at`: the component
-    /// around one node, as a new session. Not a fork.
     Picked {
         from: SessionId,
         at: Seq,
     },
-    /// Branched from session `from` at its journal cursor `at`: a copy of the
-    /// whole session meant to merge back into it.
     Branched {
         from: SessionId,
         at: Seq,
     },
-    /// Merged in session `from`, a branch or picked-off part, through its
-    /// journal cursor `through`. The change carries the merge's edits, so
-    /// undo takes the whole merge back in one step.
     MergedIn {
         from: SessionId,
         through: Seq,
     },
-    /// This session was merged into session `into` through this session's
-    /// own journal cursor `through`. It is read-only from then on.
     MergedInto {
         into: SessionId,
         through: Seq,
     },
 }
 
-/// One view of one application over a session: `views/<app>/<view>`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ViewKey {
     app: String,
@@ -273,8 +196,6 @@ pub struct ViewKey {
 }
 
 impl ViewKey {
-    /// A view key. Both parts become key segments, so each is 1 to 64 of
-    /// `a-z`, `0-9`, `-`, `_` and `.`, not starting or ending with `.`.
     pub fn new(app: impl Into<String>, view: impl Into<String>) -> Result<Self, SessionError> {
         let (app, view) = (app.into(), view.into());
         for part in [&app, &view] {
@@ -300,8 +221,6 @@ impl ViewKey {
     }
 }
 
-/// One entry of a view's stream: who changed the view, the journal cursor it
-/// was changed at, and the state it changed to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ViewEntry {
     pub author: Author,
@@ -309,32 +228,24 @@ pub struct ViewEntry {
     pub state: ViewState,
 }
 
-/// What [`GraphSession::apply`] wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Applied {
-    /// The journal entries the change wrote, `[first, end)`.
     pub first: Seq,
     pub end: Seq,
-    /// The session's revision after the change.
     pub revision: u64,
 }
 
-/// What an undo or redo did: the change it reverted or re-applied, what it
-/// wrote, and the parts it kept because another author changed them since.
 pub struct Reverted<G: SessionGraph> {
-    /// The change undone, or the undo redone, as an index into the change log.
     pub of: Seq,
     pub applied: Applied,
     pub kept: Vec<Kept<G>>,
 }
 
-/// A part an undo or redo left as it is, and who changed it since.
 pub struct Kept<G: SessionGraph> {
     pub part: G::Part,
     pub by: Vec<Author>,
 }
 
-// By hand, so they ask nothing of the graph type itself (D253).
 impl<G: SessionGraph> Clone for Reverted<G> {
     fn clone(&self) -> Self {
         Self {
@@ -389,8 +300,6 @@ impl<G: SessionGraph> PartialEq for Kept<G> {
 struct Baseline<S> {
     graph: S,
     facets: NodeFacetStore,
-    /// The core pack's digest the snapshot was written under (declared-lens
-    /// D32); a baseline written before D32 has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     core_pack: Option<String>,
 }
@@ -398,34 +307,18 @@ struct Baseline<S> {
 #[derive(Serialize, Deserialize)]
 struct Checkpoint {
     cursor: Seq,
-    /// The muniment digest (hex) of the journal's first `cursor` entries: what
-    /// ties the checkpoint to the journal it was written beside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     journal_digest: Option<String>,
-    /// Which muniment journal digest `journal_digest` is: `None` is v1
-    /// (`prefix_digest`), as every checkpoint before engine-split D154 wrote
-    /// it; 2 is the chained v2 every checkpoint writes now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     journal_digest_version: Option<u8>,
-    /// The muniment hash (hex) of the stored bytes of `graph.json` and
-    /// `facets.json` as this checkpoint wrote them: what ties the checkpoint to
-    /// the files it summarizes with. Open reads a checkpoint only if it names
-    /// both; one that names neither, or that the journal or the files no longer
-    /// match, is a cache the journal outranks and is replayed past.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     contents_digest: Option<String>,
-    /// The core pack's digest the checkpoint's graph was written under
-    /// (declared-lens D32); a checkpoint written before D32 has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     core_pack: Option<String>,
 }
 
-/// The version of the journal digest a checkpoint writes.
 const JOURNAL_DIGEST_VERSION: u8 = 2;
 
-/// The v2 digest a checkpoint at `cursor` stores for `journal`: a lookup in
-/// the session's chain, once the chain has taken the entries since it last
-/// looked.
 fn journal_digest<G: SessionGraph>(
     digests: &Mutex<DigestChain>,
     journal: &SessionJournal<G>,
@@ -436,9 +329,6 @@ fn journal_digest<G: SessionGraph>(
     Ok(chain.at(cursor.index()).map(|digest| digest.to_hex()))
 }
 
-/// Whether `checkpoint` names `journal`'s first `cursor` entries, by the
-/// digest version it was written with: a v1 record is checked by recomputing
-/// v1, and an unknown version names nothing.
 fn names_journal<G: SessionGraph>(
     checkpoint: &Checkpoint,
     digests: &Mutex<DigestChain>,
@@ -458,7 +348,6 @@ fn names_journal<G: SessionGraph>(
     Ok(digest.as_ref() == Some(stored))
 }
 
-/// The hash a checkpoint stores for the bytes of its graph and facets files.
 fn contents_digest(graph: &[u8], facets: &[u8]) -> String {
     let mut framed = Vec::with_capacity(graph.len() + facets.len() + 16);
     for bytes in [graph, facets] {
@@ -468,8 +357,6 @@ fn contents_digest(graph: &[u8], facets: &[u8]) -> String {
     Hash::of(&framed).to_hex()
 }
 
-/// The three records of a checkpoint at `cursor`: the graph, its facets, and the
-/// record naming the journal prefix and the exact bytes of the other two.
 fn checkpoint_ops<G: SessionGraph>(
     keys: &Keys,
     graph: &G,
@@ -499,7 +386,6 @@ fn checkpoint_ops<G: SessionGraph>(
     ])
 }
 
-/// Whether the stored graph and facets files are the ones `checkpoint` wrote.
 async fn stored_contents_match<B: Backend>(
     slots: &JsonSlots<B>,
     keys: &Keys,
@@ -526,7 +412,6 @@ struct View {
     saved: Seq,
 }
 
-/// Where a session's keys live.
 struct Keys(String);
 
 impl Keys {
@@ -568,10 +453,6 @@ async fn read<B: Backend, T: DeserializeOwned>(
     }
 }
 
-/// A stored graph and its facets, exactly as written. The facets replace
-/// rather than overlay what the snapshot's columns import: a session stores
-/// its whole facet store, and an overlay would add default-valued facets the
-/// graph never held.
 fn graph_of<G: SessionGraph>(
     snapshot: &G::Snapshot,
     facets: NodeFacetStore,
@@ -650,8 +531,6 @@ async fn load_retained_source<B: Backend, G: SessionGraph>(
     Ok((graph, journal))
 }
 
-/// The provenance a session's journal was recorded with: a fork's starts at
-/// its parent's cursor.
 fn provenance(manifest: &GraphSessionManifest) -> Option<Provenance> {
     Some(Provenance {
         source: Some(LogId::new(manifest.parent_session?.as_uuid().to_string())),
@@ -659,19 +538,14 @@ fn provenance(manifest: &GraphSessionManifest) -> Option<Provenance> {
     })
 }
 
-/// Whether the replayed clone and the candidate have equal replay states.
-/// Both are clones of the live graph, so only the entries either wrote are
-/// compared, as bytes (engine split D164).
 fn replay_matches<G: SessionGraph>(replay: &G, candidate: &G) -> Result<bool, SessionError> {
     #[cfg(test)]
     if std::env::var_os("PANDECT_REPLAY_CHECK_OFF").is_some() {
-        // The control for the escape tests: with no check they must fail.
         return Ok(true);
     }
     G::replay_matches(replay, candidate).map_err(SessionError::NotReplayable)
 }
 
-/// Route what `graph` records into `buffer`, for the session to journal.
 fn record_into<G: SessionGraph>(graph: &mut G, buffer: &Arc<Mutex<Vec<G::Delta>>>) {
     let buffer = Arc::clone(buffer);
     graph.set_recorder(Some(Arc::new(move |delta: &G::Delta| {
@@ -679,20 +553,14 @@ fn record_into<G: SessionGraph>(graph: &mut G, buffer: &Arc<Mutex<Vec<G::Delta>>
     })));
 }
 
-/// What a session has not stored yet, as one batch, and what storing it
-/// covers. A host that writes through a batch of its own applies
-/// [`ops`](Self::ops) there and hands this back to [`GraphSession::stored`]
-/// once that batch commits.
 pub struct Pending<G: SessionGraph> {
     ops: Vec<WriteOp>,
     journal: Seq,
     changes: Seq,
     checkpoint: Option<Seq>,
     updated_at: Option<SystemTime>,
-    /// Views written, with the log position each was written through.
     views: Vec<(ViewKey, Seq)>,
     pending_links: Option<(u64, G::Held)>,
-    /// How many queued merged marks the batch writes.
     merge_marks: usize,
 }
 
@@ -712,7 +580,6 @@ impl<G: SessionGraph> std::fmt::Debug for Pending<G> {
 }
 
 impl<G: SessionGraph> Pending<G> {
-    /// Commit batches in creation order. Storage receipts may arrive later.
     pub fn ops(&self) -> &[WriteOp] {
         &self.ops
     }
@@ -722,9 +589,6 @@ impl<G: SessionGraph> Pending<G> {
     }
 }
 
-/// One session, open: its graph, journal, changes and views, with every edit
-/// recorded under its author. The async edits store as they are made; the
-/// `_now` ones wait for [`flush`](Self::flush).
 pub struct GraphSession<B, G: SessionGraph> {
     slots: JsonSlots<B>,
     validator: Option<GraphValidator<G>>,
@@ -733,14 +597,9 @@ pub struct GraphSession<B, G: SessionGraph> {
     manifest: GraphSessionManifest,
     baseline: G,
     placement: Option<SessionPlacement>,
-    /// The host's hooks: the publication of `G` and its codicils (engine
-    /// split D257).
     hooks: SessionHooks<G>,
     graph: G,
     journal: SessionJournal<G>,
-    /// Every journal prefix's v2 digest (engine-split D154), built at open and
-    /// caught up whenever a checkpoint names a prefix, so naming one is a
-    /// lookup. Behind a lock so a batch built through `&self` can catch it up.
     digests: Mutex<DigestChain>,
     pending: Arc<Mutex<Vec<G::Delta>>>,
     changes: Journal<Change>,
@@ -748,29 +607,16 @@ pub struct GraphSession<B, G: SessionGraph> {
     saved: Seq,
     changes_saved: Seq,
     checkpointed: Seq,
-    /// Whether the stored checkpoint was read with a v1 journal digest: the
-    /// next [`checkpoint_if_behind`](Self::checkpoint_if_behind) rewrites it
-    /// as v2 even when the journal has not moved.
     checkpoint_v1: bool,
-    /// Where a baseline replay stands at the stored checkpoint, which
-    /// [`graph_at`](Self::graph_at) starts from (engine-split D161). A cache:
-    /// shared with a detached candidate.
     replay_point: Option<Arc<HeldPoint<G>>>,
     checkpoint_interval: u64,
     revision: u64,
-    /// Whether the manifest and baseline are in the store yet.
     head_stored: bool,
-    /// Whether the baseline is written with the head: a session begun from
-    /// no graph stores none, and opens empty.
     write_baseline: bool,
     saved_pending_links: G::Held,
     saved_pending_links_revision: u64,
     retained_pending_links_revision: u64,
-    /// Merged marks to write on other sessions: an undone merge clears its
-    /// source's, a redone one sets it again.
     merge_marks: Vec<(SessionId, Option<MergedMark>)>,
-    /// Whether this handle only observes: every edit and write refuses, and
-    /// nothing records it, so the stored session never learns of it.
     observing: bool,
 }
 
@@ -796,9 +642,6 @@ pub use merge::{
 pub use transaction::CommitExtra;
 
 impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
-    /// Begin a new session over any graph in memory, from `baseline` or empty, with `kind` as
-    /// its first change. Nothing is written until the first flush, which
-    /// stores the manifest and baseline with everything since.
     pub fn new_with(
         backend: B,
         manifest: GraphSessionManifest,
@@ -857,7 +700,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         }
     }
 
-    /// [`new_recorded`](GraphSession::new_recorded) over any graph.
     pub fn new_recorded_with(
         backend: B,
         manifest: GraphSessionManifest,
@@ -870,13 +712,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         session
     }
 
-    /// Open session `id` with no hooks.
     pub async fn open_with(backend: B, id: SessionId) -> Result<Self, SessionError> {
         Self::open_inner(backend, id, SessionHooks::NONE).await
     }
 
-    /// Open session `id` with `hooks`. A session holding a legacy translation
-    /// or its placement is refused by name and left as it is (long-runs D78).
     async fn open_inner(
         backend: B,
         id: SessionId,
@@ -916,11 +755,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         let live = journal.live_cursor();
 
         let checkpoint: Option<Checkpoint> = read(&slots, &keys.at(CHECKPOINT)).await?;
-        // A checkpoint is read only beside the journal prefix and the files it
-        // names. Any other is a cache the journal outranks: it is replayed past,
-        // and the next checkpoint names what it was written with. A v1 digest
-        // is checked as v1; the session's chain gives v2 from here on
-        // (engine-split D154).
         let digests = Mutex::new(DigestChain::of(journal.log())?);
         let checkpoint = match checkpoint {
             Some(checkpoint)
@@ -943,15 +777,12 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
                 let facets: NodeFacetStore = read(&slots, &keys.at(NODE_FACETS_FILE))
                     .await?
                     .unwrap_or_default();
-                // A recorded checkpoint materializes by the recorded rules.
                 let graph = graph_of::<G>(&snapshot, facets, recorded)
                     .map_err(|error| unreadable(&keys.at(GRAPH), error))?;
                 (graph, checkpoint.cursor)
             },
             None => (baseline.clone(), Seq(0)),
         };
-        // The prefix replay that recovers attribution reaches the checkpoint's
-        // replay point, which the session keeps for `graph_at`.
         let replay_point = journal
             .replay_point_from(&baseline, checkpointed)
             .and_then(|point| {
@@ -1062,28 +893,20 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         &self.manifest
     }
 
-    /// The store this session reads and writes, for a host's own stores over
-    /// the same backend (engine split D268).
     pub fn backend(&self) -> &B {
         self.slots.backend()
     }
 
-    /// Explicit baseline placement. Absence remains unqualified.
     pub fn placement(&self) -> Option<&SessionPlacement> {
         self.placement.as_ref()
     }
 
-    /// The live graph. Edits go through [`apply`](Self::apply), so every one is
-    /// journaled.
-    /// Attach product authority, refusing an already invalid graph.
     pub fn with_validator(mut self, validator: GraphValidator<G>) -> Result<Self, SessionError> {
         validator(&self.graph).map_err(SessionError::Validation)?;
         self.validator = Some(validator);
         Ok(self)
     }
 
-    /// Attach admission policy to an already admitted/replayed baseline. Pure
-    /// replay uses `with_validator`; history does not require live referents.
     pub fn with_admission_validator(mut self, validator: GraphAdmissionValidator<G>) -> Self {
         self.admission_validator = Some(validator);
         self
@@ -1099,8 +922,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(())
     }
 
-    /// Make this handle an observer: it reads the stored session and refuses
-    /// every edit before it runs. One view of a profile writes; others observe.
     pub fn observe(mut self) -> Self {
         self.observing = true;
         self
@@ -1124,17 +945,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         &self.graph
     }
 
-    /// Install the host's launch number: the graph stamps it as the
-    /// `last_session_visited` of every node navigated from now on. Per-launch
-    /// host wiring, not graph truth, so it is neither journaled nor compared;
-    /// the candidates an edit clones carry it.
     pub fn set_current_session(&mut self, launch: u64) {
         self.graph.set_current_session(launch);
     }
 
-    /// Install the host's browsing idle gap (engine-split D202): traversals
-    /// recorded after a gap this long open a new browsing session. Host wiring
-    /// like the launch number, neither journaled nor compared.
     pub fn set_browsing_idle_gap_ms(&mut self, idle_gap_ms: u64) {
         self.graph.set_browsing_idle_gap_ms(idle_gap_ms);
     }
@@ -1143,12 +957,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         &self.journal
     }
 
-    /// Every change, oldest first.
     pub fn changes(&self) -> &[Change] {
         self.changes.entries()
     }
 
-    /// Advances with every change, so an attached application knows to look.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -1157,7 +969,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.checkpoint_interval = entries.max(1);
     }
 
-    /// Apply edits in stable-id form, as an application sends them.
     pub async fn apply(
         &mut self,
         author: Author,
@@ -1168,10 +979,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(applied)
     }
 
-    /// Apply edits as one change under `author`, journal what they did, and
-    /// store it before returning. A change that alters nothing records
-    /// nothing; one with an edit admission refuses commits nothing, and the
-    /// error names that edit (engine-split D163).
     pub async fn apply_deltas(
         &mut self,
         author: Author,
@@ -1180,8 +987,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.apply_as(author, ChangeKind::Edit, deltas).await
     }
 
-    /// [`apply`](Self::apply), journaled but not stored until the next flush:
-    /// for a host whose edits arrive on a synchronous path.
     pub fn apply_now(
         &mut self,
         author: Author,
@@ -1200,13 +1005,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             .1)
     }
 
-    /// Run `edit` on the live graph as one change under `author`, journaled
-    /// but not stored until the next flush. Every writer the closure uses,
-    /// `apply_graph_delta` or a public assertion or declaration writer, emits
-    /// captured deltas that `edit_as` records, replays onto a fresh clone and
-    /// compares, refusing a candidate that differs
-    /// ([`SessionError::NotReplayable`]). That check is the write boundary;
-    /// `GraphDelta` is one of its writers.
     pub fn edit_now<R>(
         &mut self,
         author: Author,
@@ -1225,8 +1023,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.try_edit_as(author, kind, |graph| Ok(edit(graph)))
     }
 
-    /// [`edit_as`](Self::edit_as) whose edit can refuse: an `Err` from it
-    /// leaves the graph, journal and changes as they were.
     fn try_edit_as<R>(
         &mut self,
         author: Author,
@@ -1238,7 +1034,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         let mut candidate = self.graph.clone();
         let captured = Arc::default();
         record_into(&mut candidate, &captured);
-        // The graph's write runs with only its own recorder.
         let result = candidate.write_as(author.clone(), edit)?;
         self.validate(&candidate)?;
         let recorded = std::mem::take(&mut *captured.lock().expect("candidate recorder buffer"));
@@ -1290,8 +1085,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(applied)
     }
 
-    /// Record a change that writes no edits (a lifecycle step) and store it,
-    /// stamped `at`.
     async fn record(
         &mut self,
         author: Author,
@@ -1309,11 +1102,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.store(at, Vec::new(), false).await
     }
 
-    /// Everything not stored yet, as one batch: the manifest and baseline of a
-    /// session begun in memory, new journal entries and changes, and a
-    /// checkpoint once enough entries have accrued. New changes stamp the
-    /// manifest `updated_at` with `at` (reservoir plan §7 item 28).
-    /// Whether anything waits for the next store, without building the batch.
     pub fn has_unstored(&self) -> bool {
         !self.head_stored
             || !self.merge_marks.is_empty()
@@ -1338,9 +1126,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         let updated_at = (changes > self.changes_saved).then_some(at);
         let mut ops = Vec::new();
         let retained_pending_links = self.graph.held();
-        // Returning to the saved value still needs a write when an earlier
-        // batch may commit an intervening value. Session-only observations
-        // and host coverage do not advance this durable-cache revision.
         let pending_links = Some((
             self.retained_pending_links_revision,
             retained_pending_links.clone(),
@@ -1425,7 +1210,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         })
     }
 
-    /// Mark a [`Pending`] batch as stored, once it has committed.
     pub fn stored(&mut self, pending: Pending<G>) {
         let written = pending.merge_marks.min(self.merge_marks.len());
         self.merge_marks.drain(..written);
@@ -1453,7 +1237,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         }
     }
 
-    /// Store what is pending, with `extra`, as one batch.
     async fn store(
         &mut self,
         at: SystemTime,
@@ -1469,18 +1252,12 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(())
     }
 
-    /// Undo `author`'s latest change still in effect. Every part nobody has
-    /// changed since goes back; the rest is kept and reported with who changed
-    /// it (reservoir plan §7 item 17). `None` when there is nothing to undo.
     pub async fn undo(&mut self, author: Author) -> Result<Option<Reverted<G>>, SessionError> {
         let reverted = self.undo_now(author)?;
         self.store(wall_clock_now(), Vec::new(), false).await?;
         Ok(reverted)
     }
 
-    /// [`undo`](Self::undo), journaled but not stored until the next flush,
-    /// for a host that writes its batches itself ([`pending`](Self::pending),
-    /// then [`stored`](Self::stored)).
     pub fn undo_now(&mut self, author: Author) -> Result<Option<Reverted<G>>, SessionError> {
         self.ensure_writable()?;
         let Some(of) = self.stacks(&author).0.last().copied() else {
@@ -1489,15 +1266,12 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.revert(author, of, ChangeKind::Undo { of }).map(Some)
     }
 
-    /// Redo `author`'s most recent undo, unless an edit of theirs since has
-    /// cleared it (§7 item 18). `None` when there is nothing to redo.
     pub async fn redo(&mut self, author: Author) -> Result<Option<Reverted<G>>, SessionError> {
         let reverted = self.redo_now(author)?;
         self.store(wall_clock_now(), Vec::new(), false).await?;
         Ok(reverted)
     }
 
-    /// [`redo`](Self::redo), journaled but not stored until the next flush.
     pub fn redo_now(&mut self, author: Author) -> Result<Option<Reverted<G>>, SessionError> {
         self.ensure_writable()?;
         let Some(of) = self.stacks(&author).1.last().copied() else {
@@ -1506,9 +1280,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.revert(author, of, ChangeKind::Redo { of }).map(Some)
     }
 
-    /// `author`'s undo and redo stacks, rebuilt from the change log: an edit
-    /// goes on the undo stack and clears redo; an undo moves its change to
-    /// redo; a redo moves it back.
     fn stacks(&self, author: &Author) -> (Vec<Seq>, Vec<Seq>) {
         let (mut undo, mut redo) = (Vec::new(), Vec::new());
         for (index, change) in self.changes.entries().iter().enumerate() {
@@ -1535,12 +1306,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         (undo, redo)
     }
 
-    /// The edits change `of` wrote.
     fn edits_of(&self, change: &Change) -> Vec<G::Delta> {
         self.edits_in(change.first, change.end)
     }
 
-    /// The edits the journal entries `[first, end)` wrote.
     fn edits_in(&self, first: Seq, end: Seq) -> Vec<G::Delta> {
         self.journal.entries()[first.index()..end.index()]
             .iter()
@@ -1548,8 +1317,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             .collect()
     }
 
-    /// Revert change `of` as `kind`, recording what was kept and by whom.
-    /// Journaled, not stored.
     fn revert(
         &mut self,
         author: Author,
@@ -1592,24 +1359,16 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(Reverted { of, applied, kept })
     }
 
-    /// The source of the merge-in the latest change undid or redid, if it
-    /// did: a host holding that source open reads its mark again
-    /// ([`reload_merged_mark`](Self::reload_merged_mark)).
     pub fn merge_stepped(&self) -> Option<SessionId> {
         let last = self.changes.entries().last()?;
         self.merge_mark_after(&last.kind).map(|(source, _)| source)
     }
 
-    /// Read this session's merged mark again, after a target's undo or redo
-    /// of the merge changed it (M6).
     pub async fn reload_merged_mark(&mut self) -> Result<(), SessionError> {
         self.manifest.merged = read(&self.slots, &self.keys.at(MERGED)).await?;
         Ok(())
     }
 
-    /// The merged mark an undo or redo of a merge-in leaves on its source:
-    /// undoing a `MergedIn` clears it, so the source is editable and
-    /// mergeable again; redoing it sets it again.
     fn merge_mark_after(&self, kind: &ChangeKind) -> Option<(SessionId, Option<MergedMark>)> {
         let merged_in = |of: &Seq| match self.changes.get(*of).map(|change| &change.kind) {
             Some(ChangeKind::MergedIn { from, through }) => Some((*from, *through)),
@@ -1634,7 +1393,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         }
     }
 
-    /// Who, after change `of`, made a change that reached `part`.
     fn changed_since(&self, of: Seq, part: &G::Part) -> Vec<Author> {
         let mut by: Vec<Author> = Vec::new();
         for change in &self.changes.entries()[of.index() + 1..] {
@@ -1646,15 +1404,10 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         by
     }
 
-    /// Write a checkpoint: the graph, its facets and the cursor they reflect,
-    /// with any unsaved entries, in one batch.
     pub async fn checkpoint(&mut self) -> Result<(), SessionError> {
         self.store(wall_clock_now(), Vec::new(), true).await
     }
 
-    /// Checkpoint if the journal has moved since the last one, or if the
-    /// stored one names its journal by a v1 digest: what the resident calls
-    /// when the last application detaches.
     pub async fn checkpoint_if_behind(&mut self) -> Result<(), SessionError> {
         if self.checkpointed < self.journal.live_cursor() || self.checkpoint_v1 {
             self.checkpoint().await?;
@@ -1662,12 +1415,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(())
     }
 
-    /// The graph as it stood at journal cursor `cursor`: the baseline with the
-    /// first `cursor` entries replayed. `None` past the live cursor or when
-    /// replay produces conflicting active Resource handles. It starts from the
-    /// stored checkpoint's replay point when that lies at or before `cursor`
-    /// and its digest still names the journal there, and from the baseline
-    /// otherwise, with the same result (engine-split D161).
     pub fn graph_at(&self, cursor: Seq) -> Option<G> {
         let mut graph = match self.replay_point_for(cursor) {
             Some(point) => self.journal.snapshot_at_from_point(point, cursor),
@@ -1680,18 +1427,14 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Some(graph)
     }
 
-    /// Every view with state, in key order.
     pub fn views(&self) -> impl Iterator<Item = (&ViewKey, &ViewState)> {
         self.views.iter().map(|(key, view)| (key, &view.current))
     }
 
-    /// A view's current state.
     pub fn view(&self, key: &ViewKey) -> Option<&ViewState> {
         self.views.get(key).map(|view| &view.current)
     }
 
-    /// A view's state as it stood at journal cursor `cursor`: its latest
-    /// change made at or before that cursor.
     pub fn view_at(&self, key: &ViewKey, cursor: Seq) -> Option<&ViewState> {
         self.views
             .get(key)?
@@ -1703,9 +1446,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             .map(|entry| &entry.state)
     }
 
-    /// Change a view's state under `author`, stamped with the journal cursor it
-    /// was made at, and store it with the view's current state and whatever
-    /// the session has pending, so no stored view names an unstored cursor.
     pub async fn set_view(
         &mut self,
         author: Author,
@@ -1716,8 +1456,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.store(wall_clock_now(), Vec::new(), false).await
     }
 
-    /// [`set_view`](Self::set_view), not stored until the next batch, which
-    /// writes the view with the journal it names (Scenograph editor plan, SE31).
     pub fn set_view_now(
         &mut self,
         author: Author,
@@ -1736,7 +1474,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         Ok(())
     }
 
-    /// Complete source archive with explicit current placement when the session is qualified.
     pub fn profiled_codicil_payload(&self) -> crate::graph_codicil::ProfiledGraphCodicil<G> {
         crate::graph_codicil::ProfiledGraphCodicil {
             codicil: self.codicil_payload(),
@@ -1747,7 +1484,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         }
     }
 
-    /// Freeze graph, facets and the source's complete parallel histories.
     pub fn codicil_payload(&self) -> crate::graph_codicil::GraphCodicil<G> {
         use crate::graph_codicil::{ArchivedSession, ArchivedView, GraphCodicil};
         GraphCodicil {
@@ -1773,7 +1509,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         }
     }
 
-    /// Record an archive receipt under the resident-supplied author.
     pub async fn archived(
         &mut self,
         author: Author,
@@ -1791,7 +1526,6 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         .await
     }
 
-    /// Put the session in the trash: its manifest is marked, its keys stay.
     pub async fn trash(&mut self, author: Author, at: SystemTime) -> Result<(), SessionError> {
         self.manifest.trashed = Some(TrashMark {
             by: author.clone(),
@@ -1800,21 +1534,15 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self.record(author, ChangeKind::Trashed, at).await
     }
 
-    /// Take the session back out of the trash.
     pub async fn restore(&mut self, author: Author, at: SystemTime) -> Result<(), SessionError> {
         self.manifest.trashed = None;
         self.record(author, ChangeKind::Restored, at).await
     }
 }
 
-/// The suffixes this crate gives a derived session's name: a fork's, a
-/// branch's, a picked-off part's and a codicil thaw's.
 const DERIVED_NAME_SUFFIXES: [&str; 4] =
     [" (fork of ", " (branch of ", " (picked from ", " (from "];
 
-/// A session name without the suffix a fork, a pick-off or a codicil thaw
-/// gave it, or `Session` when it has none: the base a fork's name starts
-/// from, so suffixes never double.
 fn derived_name_base(name: &str) -> &str {
     name.strip_suffix(')')
         .and_then(|inner| {
@@ -1828,49 +1556,27 @@ fn derived_name_base(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-/// The name a fork carries, so it never reads as its parent (the fork of
-/// "Session" was a second "Session"). A fork copies the whole session at a
-/// point and goes its own way. Its name is the parent's without an earlier
-/// fork's, pick-off's or thaw's suffix, or `Session`, and the parent it was
-/// forked from, such as `Session (fork of Session)`. A fork of a fork nests,
-/// and a fork of a codicil thaw names the thaw whole:
-/// `Session (fork of Session (from blake3:f612a))`. It matches how a session
-/// opened from a codicil names its source
-/// ([`opened_codicil_session_name`](crate::graph_codicil::opened_codicil_session_name)).
 pub fn forked_session_name(parent: Option<&str>) -> String {
     let parent = parent.unwrap_or("Session");
     format!("{} (fork of {parent})", derived_name_base(parent))
 }
 
-/// The name a branch carries: like a fork's, with the parent it is meant to
-/// merge back into, `Session (branch of Session)`.
 pub fn branched_session_name(parent: Option<&str>) -> String {
     let parent = parent.unwrap_or("Session");
     format!("{} (branch of {parent})", derived_name_base(parent))
 }
 
-/// The name a picked-off part carries: the session made by picking off the
-/// connected component around one node of another ([`MereSessions::pick`],
-/// Turnstone's tear-out). Picking off is
-/// not forking: the part is not the whole session and starts with no session
-/// history, its nodes carrying only their derivation provenance. Its name
-/// starts from the source's, as a fork's does, and names where it was picked
-/// from: `Evening reading (picked from Evening reading)`.
 pub fn picked_session_name(source: Option<&str>) -> String {
     let source = source.unwrap_or("Session");
     format!("{} (picked from {source})", derived_name_base(source))
 }
 
-/// A mere's sessions, over its one store, for any [`SessionGraph`] (engine
-/// split D244); a host installs its hooks through the `with_` builders.
 pub struct MereSessions<B, G: SessionGraph> {
     backend: B,
-    /// What every session these open or begin carries (engine split D257).
     hooks: SessionHooks<G>,
 }
 
 impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
-    /// Sessions in `backend` with no hooks; the `with_` builders add them.
     pub fn new_with(backend: B) -> Self {
         Self {
             backend,
@@ -1878,14 +1584,11 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         }
     }
 
-    /// Publish every session these open or begin through `hook` (engine
-    /// split D257).
     pub fn with_publication(mut self, hook: &'static PublicationHook<G>) -> Self {
         self.hooks.publication = Some(hook);
         self
     }
 
-    /// The store these sessions live in (engine split D268).
     pub fn backend(&self) -> &B {
         &self.backend
     }
@@ -1894,8 +1597,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         JsonSlots::new(self.backend.clone())
     }
 
-    /// [`open_codicil_checked`](MereSessions::open_codicil_checked) over any
-    /// graph, through these sessions' codicil hook (engine split D265).
     pub async fn open_codicil_checked_with(
         &self,
         id: eidetic::ManifestId,
@@ -1910,8 +1611,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
             .await
     }
 
-    /// [`open_codicil_from_checked`](MereSessions::open_codicil_from_checked)
-    /// over any graph, through these sessions' codicil hook.
     pub async fn open_codicil_from_checked_with(
         &self,
         store: &mut dyn eidetic::Store,
@@ -1923,15 +1622,11 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
             .await
     }
 
-    /// Bind every session's codicils these open or begin through `hook`
-    /// (engine split D265).
     pub fn with_codicil(mut self, hook: &'static crate::graph_codicil::CodicilHook<G>) -> Self {
         self.hooks.codicil = Some(hook);
         self
     }
 
-    /// The owning resident supplies its Eidetic store; session files keep their
-    /// existing backend and layout. The complete candidate is checked before writes.
     async fn open_codicil_hooked(
         &self,
         store: &mut dyn eidetic::Store,
@@ -1956,8 +1651,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         let payload = input.codicil;
         validate(&graph).map_err(SessionError::Validation)?;
         let mut manifest = GraphSessionManifest::new(SessionId::new(), GraphId::new());
-        // The thaw is a new session: it names its source and the codicil, so
-        // it never reads as the session it was saved from.
         manifest.display_name = Some(crate::graph_codicil::opened_codicil_session_name(
             payload
                 .sessions
@@ -1979,7 +1672,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         if recorded {
             session.placement = Some(SessionPlacement::recorded());
         }
-        // Compose keeps the first source's view for each app/name, matching its graph base.
         for source in &payload.sessions {
             for view in &source.views {
                 let key = ViewKey::new(&view.app, &view.view)?;
@@ -1993,7 +1685,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         Ok(session.manifest().clone())
     }
 
-    /// Every session's manifest, trashed ones included, oldest first.
     pub async fn list(&self) -> Result<Vec<GraphSessionManifest>, SessionError> {
         let slots = self.slots();
         let mut manifests = Vec::new();
@@ -2009,8 +1700,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         Ok(manifests)
     }
 
-    /// The live session changed last: untrashed, latest by `updated_at`, then
-    /// by minting (reservoir plan §7 items 24 and 28). `None` when there is none.
     pub async fn latest_live(&self) -> Result<Option<GraphSessionManifest>, SessionError> {
         Ok(self
             .list()
@@ -2026,13 +1715,10 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
             }))
     }
 
-    /// [`open`](MereSessions::open) over any graph, refusing a stored legacy
-    /// translation by name (long-runs D78).
     pub async fn open_with(&self, id: SessionId) -> Result<GraphSession<B, G>, SessionError> {
         GraphSession::open_inner(self.backend.clone(), id, self.hooks).await
     }
 
-    /// [`begin`](MereSessions::begin) over any graph.
     pub fn begin_with(&self, author: Author, baseline: Option<G>) -> GraphSession<B, G> {
         let manifest = GraphSessionManifest::new(SessionId::new(), GraphId::new());
         self.hooked(GraphSession::new_with(
@@ -2044,7 +1730,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         ))
     }
 
-    /// [`begin_recorded`](MereSessions::begin_recorded) over any graph.
     pub fn begin_recorded_with(&self, author: Author, baseline: Option<G>) -> GraphSession<B, G> {
         let manifest = GraphSessionManifest::new(SessionId::new(), GraphId::new());
         self.hooked(GraphSession::new_recorded_with(
@@ -2061,7 +1746,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         session
     }
 
-    /// Mint an empty session.
     pub async fn mint(
         &self,
         author: Author,
@@ -2073,8 +1757,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
             .await
     }
 
-    /// Fork `parent` at journal cursor `at`: a new session whose baseline is
-    /// the parent's graph there and whose journal starts empty.
     pub async fn fork_at(
         &self,
         parent: &GraphSession<B, G>,
@@ -2086,8 +1768,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         Ok(session.manifest().clone())
     }
 
-    /// Stage an independent fork without writing it. The caller can validate
-    /// and apply its first edit, then flush the entire new session in one batch.
     pub fn begin_fork_at(
         &self,
         parent: &GraphSession<B, G>,
@@ -2097,10 +1777,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         self.begin_copy_at(parent, at, author, Lineage::Fork)
     }
 
-    /// Branch `parent` at journal cursor `at`: a copy of the whole session,
-    /// like a fork, that keeps its lineage link and is meant to merge back
-    /// ([`merge_in`](Self::merge_in)). Its baseline is the parent's graph there
-    /// and its journal starts empty.
     pub async fn branch_at(
         &self,
         parent: &GraphSession<B, G>,
@@ -2112,8 +1788,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         Ok(session.manifest().clone())
     }
 
-    /// Stage a branch without writing it, as [`begin_fork_at`](Self::begin_fork_at)
-    /// stages a fork.
     pub fn begin_branch_at(
         &self,
         parent: &GraphSession<B, G>,
@@ -2123,11 +1797,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         self.begin_copy_at(parent, at, author, Lineage::Branch)
     }
 
-    /// Pick off `part`, a graph a host copied out of `parent` into the fresh
-    /// container `container`, as a new session (Turnstone's tear-out). The
-    /// copy is the host's, since it knows its surfaces; the session, its
-    /// name and its `picked_from` record are these sessions'. `part` is
-    /// checked as `parent` checks its own graph.
     pub async fn pick(
         &self,
         parent: &GraphSession<B, G>,
@@ -2154,7 +1823,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         self.create(manifest, Some(&part), author, kind).await
     }
 
-    /// A whole-session copy of `parent` at `at`, of the given lineage.
     fn begin_copy_at(
         &self,
         parent: &GraphSession<B, G>,
@@ -2196,7 +1864,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
             author.clone(),
             kind,
         );
-        // A copy publishes and reads as its parent does, as it validates.
         session.hooks = parent.hooks;
         for key in parent.views.keys() {
             if let Some(state) = parent.view_at(key, at) {
@@ -2212,8 +1879,6 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         Ok(session)
     }
 
-    /// Write a new session's manifest, baseline and first change as one batch.
-    /// Nobody else holds it, so there is nothing to recheck.
     async fn create(
         &self,
         manifest: GraphSessionManifest,
@@ -2268,7 +1933,6 @@ mod tests {
             session.apply(person(), add(7)).await.unwrap();
             let node = Uuid::from_u128(7);
             let facet = FacetId::new("graphshell.saved-scene/v4");
-            // Exact coordinates observed in the headed scene Save refusal.
             let coordinates = [21.345783233642578_f64, -26.827743530273438_f64];
             let value = serde_json::json!({ "cartography": { "positions": coordinates } });
             session
@@ -2297,9 +1961,6 @@ mod tests {
         });
     }
 
-    /// Placement is explicit: `begin` names none and `begin_recorded` names
-    /// the recorded profile, both reopen the same graph, and an invalid
-    /// placement file is refused and left as it was.
     #[test]
     fn placement_is_explicit_and_recorded_sessions_keep_held_surface_claims() {
         pollster::block_on(async {
@@ -2395,17 +2056,14 @@ mod tests {
         Author::person("persona-a").via("knot-editor")
     }
 
-    /// Surface `id` showing `https://{id}.test/`: the resource, then the surface.
     fn add(id: u128) -> Vec<Delta> {
         show_edits(Uuid::from_u128(id), &format!("https://{id}.test/")).1
     }
 
-    /// Surface `id` showing the resource named `title`.
     fn retitle(id: u128, title: &str) -> Vec<Delta> {
         show_edits(Uuid::from_u128(id), &format!("https://{title}.test/")).1
     }
 
-    /// The title surface `id` shows, read back from its resource's IRI.
     fn title(graph: &Surface, id: u128) -> Option<String> {
         let iri = graph.iri_of(Uuid::from_u128(id))?;
         Some(
@@ -2415,8 +2073,6 @@ mod tests {
         )
     }
 
-    /// The edit that relates the resources surfaces `from` and `to` show
-    /// once added.
     fn relate(from: u128, to: u128) -> Delta {
         let (a, b) = (Uuid::from_u128(from), Uuid::from_u128(to));
         let mut scratch = Surface::default();
@@ -2477,7 +2133,6 @@ mod tests {
             );
             assert_eq!(observer.graph().surface_count(), 1);
 
-            // The writer keeps committing; a fresh observer sees it.
             writer.apply(person(), add(2)).await.unwrap();
             let reopened = sessions.open_with(id).await.unwrap().observe();
             assert_eq!(reopened.graph().surface_count(), 2);
@@ -2864,7 +2519,6 @@ mod tests {
                 .apply(person(), retitle(1, "allowed"))
                 .await
                 .unwrap();
-            // A changed product authority can refuse undo and redo too.
             let refuse_old: GraphValidator<Surface> = Arc::new(move |graph| {
                 if !shows(graph, "allowed") {
                     Err("old state refused".into())
@@ -2934,7 +2588,6 @@ mod tests {
             let mut edits = add(1);
             edits.extend(add(2));
             let first = session.apply(person(), edits).await.unwrap();
-            // Each new surface journals its resource beside the binding.
             assert_eq!((first.first, first.end), (Seq(0), Seq(4)));
             let mut edits = vec![relate(1, 2)];
             edits.extend(retitle(1, "the-tower"));
@@ -2967,7 +2620,6 @@ mod tests {
             drop(mere);
             drop(store);
 
-            // The folder is Turnstone's layout, with a line per journal entry.
             let session_dir = dir.path().join("sessions").join(id.as_uuid().to_string());
             assert!(session_dir.join("manifest.json").is_file());
             let journal = std::fs::read_to_string(session_dir.join("journal.jsonl")).unwrap();
@@ -2985,8 +2637,6 @@ mod tests {
         });
     }
 
-    /// The record of resource `iri` with one facet `value_json`, as a snapshot
-    /// stores it.
     fn record(iri: &str, value_json: &str) -> ResourceDelta {
         let resource = ResourceNode::for_term(iri);
         ResourceDelta::ReplaySetResourceRecordById {
@@ -3019,7 +2669,6 @@ mod tests {
                 facets: NodeFacetStore::default(),
                 core_pack: None,
             };
-            // The checkpoint record a writer would leave beside `graph` bytes.
             let checkpoint = |graph: &[u8]| {
                 pretty(
                     keys.at(CHECKPOINT),
@@ -3067,8 +2716,6 @@ mod tests {
                     };
                     store.apply(&[op.clone()]).await.unwrap();
                     if column == GRAPH {
-                        // Written consistently, as a faulty writer would: the
-                        // checkpoint names these bytes, so they are validated.
                         store
                             .apply(&[checkpoint(&pretty_bytes(&invalid).unwrap())])
                             .await
@@ -3108,7 +2755,6 @@ mod tests {
         });
     }
 
-    /// A statement of a surface's own, with handle `handle`.
     fn literal(handle: &str) -> NodeProperty {
         NodeProperty {
             statement_id: handle.into(),
@@ -3132,7 +2778,6 @@ mod tests {
             let surface = Uuid::from_u128(1);
             let mut graph = Surface::default();
             let resource = graph.show(surface, "https://1.test/");
-            // The resource holds the handle as a literal of its own.
             let mut owned = graph.resources().resource_record(resource).unwrap();
             owned.facets.push(mere::model::PersistedResourceFacet {
                 facet: mere::model::RESOURCE_PROPERTIES.into(),
@@ -3152,8 +2797,6 @@ mod tests {
                     &periplus::AcceptAll,
                 )
                 .unwrap();
-            // The files a faulty writer would leave: the checkpoint names the
-            // very bytes of `graph.json` and `facets.json`, so it is trusted.
             let write = |baseline: &NodeFacetStore, checkpoint: &NodeFacetStore| {
                 let graph_bytes = pretty_bytes(&snapshot).unwrap();
                 let facet_bytes = pretty_bytes(checkpoint).unwrap();
@@ -3221,7 +2864,6 @@ mod tests {
             for n in 0..3 {
                 session.apply(person(), add(n)).await.unwrap();
             }
-            // Surface 2 shows surface 0's resource: one entry, in the tail.
             let mut point = show_edits(Uuid::from_u128(2), "https://0.test/").1;
             session
                 .apply(person(), vec![point.pop().unwrap()])
@@ -3237,7 +2879,6 @@ mod tests {
             let live = whole(session.graph());
             drop(session);
 
-            // Whole graphs, facets included: replay is exact.
             let reopened = Session::open_with(store.clone(), id).await.unwrap();
             assert_eq!(whole(reopened.graph()), live, "checkpoint plus tail");
             let replayed = reopened.graph_at(reopened.journal().live_cursor()).unwrap();
@@ -3245,7 +2886,6 @@ mod tests {
         });
     }
 
-    /// A graph's whole persisted state: its snapshot and its facets.
     fn whole(graph: &Surface) -> (serde_json::Value, serde_json::Value) {
         (
             serde_json::to_value(graph.to_snapshot()).unwrap(),
@@ -3267,7 +2907,6 @@ mod tests {
             parent.apply(person(), add(1)).await.unwrap();
             parent.apply(person(), add(2)).await.unwrap();
 
-            // Cursor 2 lies after the first surface's two entries.
             let fork = mere.fork_at(&parent, Seq(2), knot()).await.unwrap();
             assert_eq!(fork.parent_session, Some(parent_id));
             assert_eq!(
@@ -3369,7 +3008,6 @@ mod tests {
             let mut edits = add(1);
             edits.extend(retitle(1, "start"));
             session.apply(person(), edits).await.unwrap();
-            // Person's change: surface 1 shows "mine", a resource it writes.
             let (mine, edits) = show_edits(Uuid::from_u128(1), "https://mine.test/");
             session.apply(person(), edits).await.unwrap();
             session.apply(knot(), retitle(1, "theirs")).await.unwrap();
@@ -3471,7 +3109,6 @@ mod tests {
                     &ChangeKind::Restored
                 ]
             );
-            // The session still opens: trash never moved its keys.
             assert_eq!(mere.open_with(id).await.unwrap().changes().len(), 3);
         });
     }
@@ -3528,7 +3165,6 @@ mod tests {
                 Session::new_with(store.clone(), manifest, None, person(), ChangeKind::Minted);
             session.apply_now(person(), add(1)).unwrap();
             let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
-            // A host's batch took these writes and then failed to commit.
             let lost = session.pending(at).unwrap();
             assert!(!lost.is_empty());
             session.apply_now(knot(), retitle(1, "later")).unwrap();
@@ -3702,8 +3338,6 @@ mod tests {
         });
     }
 
-    /// One statement from surface 1 to 2 at `time`, its source `source` or,
-    /// when none, its author; an existing one of the same author is replaced.
     fn claim(graph: &mut Surface, author: &Author, time: u64, source: Option<&str>) -> String {
         let (one, two) = (Uuid::from_u128(1), Uuid::from_u128(2));
         let asserter = source
@@ -3741,8 +3375,6 @@ mod tests {
         handle
     }
 
-    /// An engine's author identity names no version, so a new version updates
-    /// its own assertion; an explicit source keeps a row of its own.
     #[test]
     fn assertion_author_version_and_source_survive_session_replay() {
         pollster::block_on(async {

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Browser half of the document qualification. Only the explicitly exported
-//! public store crosses the process boundary. Never import arbitrary keys
-//! into IndexedDB or request absent members from the source.
 #![cfg(target_arch = "wasm32")]
 
 use eidetic::{
@@ -72,7 +66,6 @@ pub async fn receive(bytes: Vec<u8>) -> Result<String, JsValue> {
     serde_json::to_string(&root).map_err(err)
 }
 
-// Re-export only the verified closure, never the whole IndexedDB namespace.
 #[wasm_bindgen]
 pub async fn send_back(root: String) -> Result<String, JsValue> {
     let id: ManifestId = serde_json::from_str(&root).map_err(err)?;
@@ -102,8 +95,6 @@ pub async fn send_back(root: String) -> Result<String, JsValue> {
     serde_json::to_string(&(id, rows)).map_err(err)
 }
 
-// Called from a new browser process. A successful read cannot rely on a
-// JS object, the importer, the local file, a private key or a fetcher.
 #[wasm_bindgen]
 pub async fn reopen(root: String) -> Result<String, JsValue> {
     let id: ManifestId = serde_json::from_str(&root).map_err(err)?;

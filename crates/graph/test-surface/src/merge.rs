@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface as a graph a session merges over (engine split D264).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use mere::model::{JournalDelta, ResourceDelta};
@@ -15,9 +7,6 @@ use uuid::Uuid;
 use periplus::FacetId;
 
 use super::{COPIED_FROM, Delta, Part, PartKey, Surface, SurfaceDelta};
-/// A surface merges by its bindings: a surface is the node a merge moves
-/// whole, its resources and their pairs ride as parts, and it records no
-/// derivations (engine split D264).
 impl MergeGraph for Surface {
     fn part_of(edit: &Delta) -> Option<Part> {
         PartKey::of(edit).map(|key| key.part())

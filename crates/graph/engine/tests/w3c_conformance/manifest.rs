@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reading W3C test manifests (Turtle) into a flat list of entries.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -24,8 +16,6 @@ pub(crate) struct Entry {
     pub(crate) result: Option<PathBuf>,
     pub(crate) rejected: bool,
     pub(crate) manifest: PathBuf,
-    /// Files named by a blank-node action (`qt:query`, `qt:data`, `qt:graphData`,
-    /// `ut:request`, `ut:data`), by predicate local name.
     pub(crate) parts: HashMap<String, Vec<PathBuf>>,
 }
 
@@ -99,7 +89,6 @@ pub(crate) fn iri_path(t: &Term) -> Option<PathBuf> {
     }
 }
 
-/// Every entry reachable from `manifest` through `mf:include`, depth first.
 pub(crate) fn walk(manifest: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
     let index = Index::load(manifest)?;
     let mut subjects: Vec<&String> = index.by_subject.keys().collect();

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! SPARQL query over the graph (the `query` feature).
-//!
-//! `spareval` evaluates over an [`IndexedDataset`]: a graph's RDF
-//! projection interned into dense ids and indexed six ways, so every triple
-//! pattern reads one range. [`sparql`] builds one per call; a host that queries
-//! often holds one with [`IndexedDataset::for_graph`], rebuilds it when
-//! [`IndexedDataset::is_current`] turns false, and evaluates with
-//! [`sparql_on`]. A materialized spareval dataset remains the test parity oracle.
-
 use crate::RdfSource;
 use crate::dataset::DerivedView;
 use crate::model::CoverageNote;
@@ -23,44 +8,21 @@ use spargebra::SparqlParser;
 #[path = "query/indexed.rs"]
 mod indexed;
 
-// The dataset lives in `crate::dataset` (no evaluator needed); these keep the
-// old `mere::query::` paths.
 pub use crate::dataset::{IndexedDataset, View};
 pub use indexed::IndexedRead;
 
-/// The rows of a SPARQL `SELECT` (or the boolean of an `ASK`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueryRows {
-    /// The selected variable names, in result order.
     pub variables: Vec<String>,
-    /// One entry per solution; each is the bound term per variable (display
-    /// form), or `None` when the variable is unbound in that solution.
     pub rows: Vec<Vec<Option<String>>>,
     pub coverage: CoverageNote,
 }
 
-/// Run `query` over `graph` and return the solution rows. The graph's held
-/// projection is indexed once for the call. Errors (parse, evaluation) are
-/// returned as their display string. `CONSTRUCT` / `DESCRIBE` are not
-/// supported in this cut.
-///
-/// # Errors
-///
-/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
-/// display string.
 pub fn sparql<S: RdfSource + ?Sized>(graph: &S, query: &str) -> Result<QueryRows, String> {
     let dataset = IndexedDataset::for_graph(graph);
     sparql_on(&dataset, query, View::Live, graph.coverage_note())
 }
 
-/// Run SPARQL over an explicit retained-history projection. The reserved
-/// `mere:graph#history` named graph contains withdrawn reifiers only; a query
-/// must name that graph to inspect tombstones. Default [`sparql`] stays held-only.
-///
-/// # Errors
-///
-/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
-/// display string.
 pub fn sparql_with_history<S: RdfSource + ?Sized>(
     graph: &S,
     query: &str,
@@ -69,13 +31,6 @@ pub fn sparql_with_history<S: RdfSource + ?Sized>(
     sparql_on(&dataset, query, View::History, graph.coverage_note())
 }
 
-/// Run `query` over a held dataset through `view`. The coverage note is the
-/// one of the graph the dataset was built from, passed through to the rows.
-///
-/// # Errors
-///
-/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
-/// display string.
 pub fn sparql_on(
     dataset: &IndexedDataset,
     query: &str,
@@ -85,12 +40,6 @@ pub fn sparql_on(
     query_rows(evaluate(dataset.read(view), query)?, coverage)
 }
 
-/// Run SPARQL through a combined read previously checked against its exact
-/// rule digest and cursor by [`IndexedDataset::derived_view`].
-///
-/// # Errors
-/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
-/// display string.
 pub fn sparql_derived_on(
     view: DerivedView<'_>,
     query: &str,
@@ -146,9 +95,6 @@ fn query_rows(results: QueryResults<'_>, coverage: CoverageNote) -> Result<Query
     }
 }
 
-/// The former materialized query path, retained to verify the indexed dataset.
-/// SPARQL over a materialized `oxrdf::Dataset` of the projection: the parity
-/// oracle the held index is checked against.
 pub fn sparql_materialized<S: RdfSource + ?Sized>(
     graph: &S,
     query: &str,
@@ -157,8 +103,6 @@ pub fn sparql_materialized<S: RdfSource + ?Sized>(
     query_rows(evaluate(&dataset, query)?, graph.coverage_note())
 }
 
-/// A bound term's display form for a result cell: the bare IRI / lexical value
-/// (no angle brackets or quotes), `_:id` for a blank node.
 fn term_to_string(term: &Term) -> String {
     match term {
         Term::NamedNode(n) => n.as_str().to_string(),
@@ -168,21 +112,13 @@ fn term_to_string(term: &Term) -> String {
     }
 }
 
-/// A SELECT roster of held Resource identities, with limits of this evaluation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceQueryMembers {
     pub members: Vec<uuid::Uuid>,
-    /// Requested Resource IRIs not held here; retained for coverage refresh.
     pub missing_resources: Vec<uuid::Uuid>,
     pub coverage: CoverageNote,
 }
 
-/// Evaluate the named member column as Resource references.
-///
-/// # Errors
-///
-/// A parse or evaluation error, or a `CONSTRUCT` / `DESCRIBE` query, as its
-/// display string.
 pub fn sparql_resource_members<S: RdfSource + ?Sized>(
     graph: &S,
     query: &str,
@@ -192,14 +128,6 @@ pub fn sparql_resource_members<S: RdfSource + ?Sized>(
     sparql_resource_members_on(&dataset, graph, query, member_variable)
 }
 
-/// [`sparql_resource_members`] over a held dataset built from `graph`. The
-/// caller checks [`IndexedDataset::is_current`]; a stale dataset answers for
-/// the graph it was built from.
-///
-/// # Errors
-///
-/// A parse or evaluation error, a non-`SELECT` query, a missing member
-/// variable, or a member cell that is not an IRI, as its display string.
 pub fn sparql_resource_members_on<S: RdfSource + ?Sized>(
     dataset: &IndexedDataset,
     graph: &S,

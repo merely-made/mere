@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine-split D163: the import-shaped paths refuse a change with a refused
-//! edit whole, as `apply_now` does, and `revert` still reverts what it can.
 use super::*;
 use crate::test_surface::{PUBLICATION, show_edits};
 
@@ -39,7 +31,6 @@ async fn run(session: &mut Session, path: Path, deltas: Vec<Delta>) -> Result<Ap
     }
 }
 
-/// What a refused change leaves as it was.
 type Held = ((serde_json::Value, serde_json::Value), Seq, usize, u64);
 
 fn held(session: &Session) -> Held {
@@ -51,9 +42,6 @@ fn held(session: &Session) -> Held {
     )
 }
 
-/// A change through `path` whose middle edit puts a held handle on another
-/// relation is refused whole, naming the edit and the handle; the same change
-/// with a fresh handle commits whole.
 async fn refuses_whole(path: Path) {
     let store = MemoryBackend::new();
     let mere = hooked(&store);
@@ -79,7 +67,6 @@ async fn refuses_whole(path: Path) {
         "{path:?}: nothing is stored"
     );
 
-    // Control: the same change with a fresh handle commits whole.
     let edits = write(import(session.graph(), "fresh-import"));
     let applied = run(&mut session, path, edits).await.unwrap();
     assert!(applied.end > applied.first, "{path:?}");
@@ -108,13 +95,10 @@ fn transact_deltas_published_refuses_a_change_whole() {
     pollster::block_on(refuses_whole(Path::TransactPublished));
 }
 
-/// The resource surface `n` shows once added.
 fn resource(n: u128) -> Uuid {
     show_edits(Uuid::from_u128(n), &format!("https://{n}.test/")).0
 }
 
-/// The relation between the resources surfaces `from` and `to` show, holding
-/// one row with statement `handle`, or no rows.
 fn relation(template: &Surface, from: u128, to: u128, handle: Option<&str>) -> Delta {
     let rows = handle
         .map(|handle| {
@@ -128,9 +112,6 @@ fn relation(template: &Surface, from: u128, to: u128, handle: Option<&str>) -> D
     edges_edit(resource(from), resource(to), rows)
 }
 
-/// Undo still reverts what it can: an undo whose restoration of a statement
-/// now collides with a handle another author took drops that part and
-/// reverts the rest, as before D163.
 #[test]
 fn revert_still_reverts_what_it_can() {
     pollster::block_on(async {
@@ -142,12 +123,10 @@ fn revert_still_reverts_what_it_can() {
         assert!(baseline.statement("surface-s").is_some());
         let mut session = mere.begin_with(person(), Some(baseline));
 
-        // The person's change adds surface 7 and clears the pair holding `s`.
         let mut change = add(7);
         change.push(relation(&template, 1, 2, None));
         session.apply_now(person(), change).unwrap();
         assert!(session.graph().statement("surface-s").is_none());
-        // Another author puts `s` on a new pair 3 -> 4.
         let mut change = add(3);
         change.extend(add(4));
         change.push(relation(&template, 3, 4, Some("surface-s")));
@@ -174,9 +153,6 @@ fn revert_still_reverts_what_it_can() {
     });
 }
 
-/// The operation path is import-shaped: an operation whose middle edit takes
-/// a held handle is refused whole, with no receipt; the control commits whole
-/// with its receipt.
 #[test]
 fn transact_operation_published_refuses_an_operation_whole() {
     pollster::block_on(async {
@@ -215,7 +191,6 @@ fn transact_operation_published_refuses_an_operation_whole() {
                 .is_none()
         );
 
-        // Control: the same operation with a fresh handle commits whole.
         let edits = write(import(session.graph(), "fresh-import"));
         let receipt = session
             .transact_operation_published(

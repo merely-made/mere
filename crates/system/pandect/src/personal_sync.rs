@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! H7 personal-device synchronization for Graphshell's local Mere graph.
-//!
-//! Graphshell keeps its own event grammar and deterministic fold. Stickleback
-//! supplies the shared causal authoring helpers, policy-before-insert storage,
-//! and LogSync join/drain used by Commons and Knot.
-
 use insigne::CheckFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -85,67 +73,29 @@ pub const PERSONAL_GRAPH_LIMITS: CausalLimits = CausalLimits {
 };
 pub const MAX_EVENTS_PER_OPERATION: usize = 256;
 
-/// How one operation's body is protected.
-///
-/// Carried in the signed header rather than guessed from the body, so a device
-/// knows what it is holding before it tries to read it. Knot's `KnotSyncExt`
-/// names its profile the same way and for the same reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PersonalEncryption {
-    /// The body is the CBOR record itself. Every operation written before
-    /// encryption existed.
     #[default]
     Plaintext,
-    /// The body is a `GroupCiphertext` sealed with this graph's data keyring.
     GroupV1,
 }
 
 impl PersonalEncryption {
-    /// Whether this operation's body can be read without a key.
-    ///
-    /// Also the `skip_serializing_if` predicate below, which is load bearing:
-    /// see [`PersonalGraphExt::encryption`].
     pub fn is_plaintext(&self) -> bool {
         matches!(self, Self::Plaintext)
     }
 }
 
-/// Signed addressing extension for one personal graph pool.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonalGraphExt {
     pub graph: [u8; 32],
-    /// **`skip_serializing_if` is not cosmetic here.** `Header::to_bytes`
-    /// re-encodes the whole header, extensions included, and both `hash()` and
-    /// signature verification digest that encoding. A field that serialized on
-    /// every operation would change the bytes of headers already signed and
-    /// stored, so every existing operation would fail to verify. Omitting the
-    /// plaintext case keeps those headers byte-identical to what they already
-    /// are, which is what makes reading old operations possible at all.
     #[serde(default, skip_serializing_if = "PersonalEncryption::is_plaintext")]
     pub encryption: PersonalEncryption,
-    /// The frontier this operation observed, repeated where a device without
-    /// the key can still read it.
-    ///
-    /// Knot carries its parents in the header for the same reason: causal
-    /// admission cannot depend on a body it may not be able to open. The
-    /// record keeps its own copy for operations written before this existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parents: Vec<[u8; 32]>,
-    /// Who wrote this, checkable without the payload key.
-    ///
-    /// This is what makes a sealed operation admissible at all. The roster
-    /// admits stable persona roots, and deriving one needs the attestation;
-    /// while it lived only in the sealed body, a device without the key could
-    /// not tell an admitted writer from a stranger, so it refused everything
-    /// sealed and never saw those operations again.
-    ///
-    /// Not a secret: it attests a public derived key, and the operation is
-    /// signed by that key in the clear regardless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writer_attestation: Option<DerivedKeyAttestation>,
-    /// The persona master key a listed writer acts for (persona document
-    /// D53). Never beside an attestation; absent, the header keeps its bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona: Option<[u8; 32]>,
 }
@@ -156,7 +106,6 @@ impl stickleback::NamesPersona for PersonalGraphExt {
     }
 }
 
-/// The bounded, secret-free events Graphshell can place on its generic lane.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PersonalGraphEvent {
@@ -183,11 +132,8 @@ pub enum PersonalGraphEvent {
     AssertRelation {
         from: Uuid,
         to: Uuid,
-        /// The relation by its predicate IRI (declared-lens D17).
         #[serde(flatten)]
         relation: RelationClaim,
-        /// Version 1, exact IDs and authored time for every relation family.
-        /// `None`, the shape before it, is refused (graphshell long-runs D87).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         assertion_version: Option<u8>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -225,9 +171,6 @@ pub enum PersonalGraphEvent {
         node: Uuid,
         scene: SavedSceneV2,
     },
-    /// scope=persona; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary. The handler id is a preference, not a credential or
-    /// a secret-bearing payload.
     SetHandlerPreference {
         key: String,
         handler: String,
@@ -235,52 +178,19 @@ pub enum PersonalGraphEvent {
     ObserveBlobAvailability {
         observation: BlobAvailabilityObservation,
     },
-    /// This device's group pre-key bundle, so a keyed member can add it.
-    ///
-    /// Public by construction: it is what another device needs in order to
-    /// key this one, and it authenticates back to a Personae root.
     PublishPrekey {
-        /// `stickleback::GroupPrekeyBundle::to_bytes`.
         bundle: Vec<u8>,
     },
-    /// Name a persona root that should be able to read this graph.
-    ///
-    /// Intent, not the key itself. The key group reconciles toward this, which
-    /// is what lets a revocation stand: every device folds the same set from
-    /// the same operations, so none of them re-seats a device another one
-    /// retired.
-    ///
-    /// Authority is checked when this is folded rather than when it is
-    /// admitted. Only a device already in the reader set may name another, and
-    /// the first is named by whoever creates the group. Checking it at
-    /// admission would be circular, since the set being decided is the one the
-    /// check would need.
     AdmitReader {
         root: [u8; 32],
-        /// What a person calls this device. Never load bearing.
         label: String,
     },
-    /// Withdraw a persona root's ability to read this graph.
-    ///
-    /// The departed device keeps what it could already read; no scheme takes
-    /// that back. What this ends is everything written afterwards.
     RetireReader {
         root: [u8; 32],
     },
-    /// One membership or rotation step in the graph's key group.
-    ///
-    /// The broadcast control frame plus the per-recipient direct frames, which
-    /// the group scheme has already sealed to their recipients. Carrying them
-    /// in the clear here discloses nothing and is what lets a device that has
-    /// no key yet still receive one.
     GroupDispatch {
-        /// `stickleback::GroupSessionDispatch::to_bytes`.
         dispatch: Vec<u8>,
     },
-    /// A listed writer's two signed documents (persona document D73): its
-    /// log opens with one and carries another when they change. Alone in
-    /// its operation, in the clear, each text at most
-    /// [`MAX_PRESENTED_TEXT_BYTES`].
     PresentDevice {
         persona_document: String,
         device_document: String,
@@ -288,11 +198,6 @@ pub enum PersonalGraphEvent {
 }
 
 impl PersonalGraphEvent {
-    /// Whether this event carries key agreement rather than graph content.
-    ///
-    /// Key traffic must stay readable by a device that has no key, since
-    /// reading it is how that device gets one. Sealing it would be a lock
-    /// whose only key is inside the box.
     pub fn is_key_agreement(&self) -> bool {
         matches!(
             self,
@@ -303,17 +208,11 @@ impl PersonalGraphEvent {
         )
     }
 
-    /// Whether this event may not be sealed: key agreement, and a
-    /// presentation, which a device with no key reads to know its writers.
     pub fn travels_in_clear(&self) -> bool {
         self.is_key_agreement() || matches!(self, Self::PresentDevice { .. })
     }
 }
 
-/// One immutable statement about which device currently holds addressed bytes.
-///
-/// Blob bytes never enter this record. Later observations supersede the
-/// current device state without deleting its earlier chronology.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobAvailabilityObservation {
@@ -325,7 +224,6 @@ pub struct BlobAvailabilityObservation {
     pub at_ms: u64,
 }
 
-/// One signed authoring turn.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PersonalGraphRecord {
     pub events: Vec<PersonalGraphEvent>,
@@ -335,7 +233,6 @@ pub struct PersonalGraphRecord {
     pub writer_attestation: Option<DerivedKeyAttestation>,
 }
 
-/// Stable persona roots admitted to one personal graph pool.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SyncRoster {
     subjects: BTreeSet<[u8; 32]>,
@@ -352,37 +249,18 @@ impl SyncRoster {
         self.subjects.contains(subject)
     }
 
-    /// The admitted roots, for a space beside the graph that takes the same
-    /// personas (persona document D57).
     pub fn subjects(&self) -> impl Iterator<Item = &[u8; 32]> + '_ {
         self.subjects.iter()
     }
 }
 
-/// One class of synthetic node: a node that exists only to carry a facet.
-///
-/// `AddNode` is otherwise ungated, so a carrier materializes on every admitted
-/// device even where its facet is filtered out, leaving a titled node with
-/// nothing on it. A rule ties the carrier to the facet it exists for.
-///
-/// This is presentation, not confidentiality. The personal lane is plaintext,
-/// so a device that declines to project a carrier still receives and stores
-/// the operation. The roster is what bounds who can read a personal graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SyntheticAddressRule {
-    /// Address prefix that marks the carrier, e.g. `mere://transfer/`.
     pub prefix: String,
-    /// The facet whose selection the carrier follows.
     pub facet: String,
-    /// When set, the carrier projects only where the address names the local
-    /// device as one of its path segments. A device that has not been told its
-    /// own key projects every carrier, so a missed setting over-shows rather
-    /// than silently hiding the feature.
     pub device_scoped: bool,
 }
 
-/// Local, user-owned projection settings. Operations remain retained so a
-/// later settings change can reproject without asking peers to resend them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SyncSelection {
     facets: BTreeSet<String>,
@@ -390,8 +268,6 @@ pub struct SyncSelection {
     local_devices: Vec<String>,
     pub access_records: bool,
     pub saved_scenes: bool,
-    /// Opt-in persona preference lane. Disabled by default, so a device can
-    /// retain the operation without projecting the preference locally.
     pub handler_preferences: bool,
     pub blob_availability: bool,
 }
@@ -430,15 +306,11 @@ impl SyncSelection {
         self
     }
 
-    /// Tell this replica its own device key, so device-scoped carriers
-    /// addressed elsewhere stay out of the projection.
     pub fn with_local_device(mut self, device: impl Into<String>) -> Self {
         self.local_devices = vec![device.into()];
         self
     }
 
-    /// Tell this replica every name this device goes by; a device-scoped
-    /// carrier projects when any of its segments is any of them.
     pub fn with_local_devices(
         mut self,
         devices: impl IntoIterator<Item = impl Into<String>>,
@@ -460,12 +332,6 @@ impl SyncSelection {
         }
     }
 
-    /// Whether a node address materializes here. Plain addresses always do;
-    /// a carrier follows its [`SyntheticAddressRule`].
-    ///
-    /// A filtered carrier takes its facet with it: the facet event replays as
-    /// `ReplaySetNodeFacetById`, which the kernel drops when the node is
-    /// absent, so one gate covers both events.
     fn projects_node(&self, address: &str) -> bool {
         let Some(rule) = self
             .synthetic
@@ -488,14 +354,12 @@ impl SyncSelection {
     }
 }
 
-/// A scalar or mutually exclusive target edited concurrently.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SyncConflict {
     pub target: String,
     pub operations: Vec<[u8; 32]>,
 }
 
-/// Stable identity receipt retained beside the projection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriterReceipt {
     pub operation: [u8; 32],
@@ -503,11 +367,6 @@ pub struct WriterReceipt {
     pub stable_subject: [u8; 32],
 }
 
-/// One key-agreement step read off the lane, in causal order.
-///
-/// `author_root` is the stable writer subject the lane already authenticates,
-/// which is exactly what `GroupSession::process` requires. Carrying it here
-/// means the caller never has to re-derive who authored a control frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyAgreementStep {
     pub operation: [u8; 32],
@@ -517,14 +376,10 @@ pub struct KeyAgreementStep {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyAgreementEvent {
-    /// A device published a pre-key bundle so it can be added.
     Prekey(Vec<u8>),
-    /// A membership or rotation step.
     Dispatch(Vec<u8>),
 }
 
-/// Deterministic projection of one retained operation set; its graph type is
-/// the kernel's until the surface readers move (engine split D241, D244).
 pub struct SyncProjection<G: mere::session::SessionGraph> {
     pub graph: G,
     pub access_records: Vec<AccessRecord>,
@@ -532,31 +387,13 @@ pub struct SyncProjection<G: mere::session::SessionGraph> {
     pub handler_preferences: BTreeMap<String, String>,
     pub blob_availability: Vec<BlobAvailabilityObservation>,
     pub available_blobs: BTreeMap<[u8; 32], BTreeSet<String>>,
-    /// Persona roots the graph says may read it, with their labels.
-    ///
-    /// The condition the key group reconciles toward. Every device folds this
-    /// identically from the same operations, so a device retired on one is
-    /// retired everywhere without anyone being told twice.
     pub readers: BTreeMap<[u8; 32], String>,
-    /// Operations this device holds and cannot read yet, because they are
-    /// sealed and it has no key.
-    ///
-    /// Reported rather than hidden: a graph that is quietly missing part of
-    /// itself looks identical to one that is complete, and the difference is
-    /// exactly what an owner needs to see while a device waits to be keyed.
     pub unreadable: usize,
-    /// Key-agreement steps in causal order, for a caller to hand to its group
-    /// session. Present whether or not this device can read the sealed
-    /// operations around them, since reading these is how it gets the key.
     pub key_agreement: Vec<KeyAgreementStep>,
     pub pending: Vec<PendingCausalOperation>,
     pub conflicts: Vec<SyncConflict>,
     pub writers: Vec<WriterReceipt>,
-    /// Who writes this graph by its presented documents, as
-    /// [`graph_writers`] reads them.
     pub graph_writers: GraphWriters,
-    /// Stored operations left out of this projection, by operation hash
-    /// (persona document D74).
     pub left_out: Vec<LeftOut>,
 }
 
@@ -566,17 +403,10 @@ pub enum PersonalGraphWireError {
     MissingBody,
     #[error("personal graph operation body is malformed")]
     Malformed,
-    /// The operation is sealed and this device holds no key for this graph.
-    ///
-    /// Loud rather than silent. A device that cannot read an operation must
-    /// not store it as though it had, because the graph would then differ
-    /// between devices with nothing saying why.
     #[error("personal graph operation is sealed and this device has no key for the graph")]
     NoKey,
     #[error("personal graph operation could not be unsealed: {0}")]
     Unsealable(String),
-    /// The operation's record is in a form signed before L7, which this build
-    /// does not read (graphshell long-runs D82, D87). It is left as it is.
     #[error(
         "personal graph operation {operation} is in an old form this build does not read ({form}); it is left as it is"
     )]
@@ -603,10 +433,8 @@ pub enum PersonalGraphError {
     WriterNotAdmitted,
     #[error("personal graph operation could not be sealed: {0}")]
     Seal(String),
-    /// A listed writer authors after it presents its documents.
     #[error("this listed writer has not presented its documents in this graph")]
     NotPresented,
-    /// The writer's signer made no signature; nothing was written.
     #[error(transparent)]
     Signing(#[from] SigningRefusal),
 }
@@ -625,11 +453,7 @@ pub enum PersonalGraphIdentityError {
 struct PersonalGraphPolicy {
     graph: [u8; 32],
     roster: SyncRoster,
-    /// Admission reads the record to check its events, so a sealed operation
-    /// cannot be admitted without the key. Absent, a sealed operation is
-    /// refused with a reason rather than stored unvalidated.
     keyring: Option<Arc<DataKeyring>>,
-    /// Listed authors' opening verdicts, read before admission (D73).
     openings: listed::Openings,
 }
 
@@ -646,10 +470,6 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
                 "operation addresses another personal graph",
             ));
         }
-        // Everything checkable without the body, first. A sealed operation
-        // this device cannot open is still attributable and still bounded,
-        // and refusing it would lose it: LogSync does not offer twice, so a
-        // device keyed later would carry a permanent hole.
         let subject = match listed::listed_subject(&self.openings, operation)? {
             Some(master) => Some(master),
             None => header_subject(operation)?,
@@ -677,11 +497,6 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
                 .map_err(|error| {
                     Reject::new("invalid-personal-graph-causality", error.to_string())
                 })?;
-                // Its events go unchecked, which is the price of holding it.
-                // They were authored by an admitted writer and the payload is
-                // size-bounded above; the alternative is losing the operation
-                // entirely. Projection re-admits it once the key arrives, so
-                // nothing unread is ever folded into the graph.
                 return Ok(Admission::keep(StoreTarget::new(
                     Topic::from(self.graph),
                     PERSONAL_GRAPH_LOG,
@@ -709,10 +524,6 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
             validate_event(event)?;
         }
         one_kind_per_operation(&record.events)?;
-        // Key agreement must be readable without a key, so it may not be
-        // sealed. Checked at intake rather than trusted, because a sealed
-        // dispatch would be undiagnosable from the outside: it would look
-        // exactly like an operation this device simply has no key for.
         if operation.header.extensions.encryption != PersonalEncryption::Plaintext
             && record
                 .events
@@ -748,10 +559,6 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
     }
 }
 
-/// The stable writer subject, from the header alone.
-///
-/// `None` for operations written before the attestation moved into the header,
-/// which are readable anyway and fall back to the record.
 fn header_subject(operation: &Operation<PersonalGraphExt>) -> Result<Option<[u8; 32]>, Reject> {
     let Some(attestation) = operation.header.extensions.writer_attestation.as_ref() else {
         return Ok(None);
@@ -805,9 +612,6 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
                 "blob availability observation must name its source device",
             ))
         },
-        // Decoding a bundle verifies its identity signature back to a Personae
-        // root, so a forged pre-key is refused at intake rather than at the
-        // moment somebody tries to key it.
         PersonalGraphEvent::PublishPrekey { bundle } => GroupPrekeyBundle::from_bytes(bundle)
             .map(|_| ())
             .map_err(|error| Reject::new("invalid-group-prekey", error.to_string())),
@@ -824,11 +628,6 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
     }
 }
 
-/// Refuse an operation that mixes key agreement with graph content.
-///
-/// Not tidiness. Key agreement is authored in the clear, so a content event
-/// sharing the operation would be published in the clear with it. Separating
-/// them at the grammar means that cannot happen by accident.
 fn one_kind_per_operation(events: &[PersonalGraphEvent]) -> Result<(), Reject> {
     let key = events
         .iter()
@@ -851,9 +650,6 @@ fn validate_facet_name(facet: &str) -> Result<(), Reject> {
             "facet id is empty or too long",
         ));
     }
-    // A version-4 scene travels as an ordinary facet, opaque, so an older
-    // device stores and passes it on (dynamics grammar plan, F158); the
-    // facets the typed scene event writes stay reserved to it.
     if facet == ACCESS_HISTORY_FACET
         || facet == SAVED_SCENE_FACET_V3
         || facet == SAVED_SCENE_FACET_V2
@@ -892,8 +688,6 @@ pub fn personal_graph_identity_salt(graph: [u8; 32]) -> Vec<u8> {
     salt
 }
 
-/// A listed writer's subject is the persona its header names, which
-/// admission has checked against its opening (D53).
 fn stable_subject(
     operation: &Operation<PersonalGraphExt>,
     record: &PersonalGraphRecord,
@@ -909,12 +703,6 @@ fn stable_subject(
     .map_err(|error| Reject::new(error.code(), error.to_string()))
 }
 
-/// Read one operation's record, unsealing it when the header says it is sealed.
-///
-/// The header names the protection, so this never guesses from the bytes. A
-/// device without the key gets [`PersonalGraphWireError::NoKey`] rather than a
-/// parse failure, because "I cannot read this" and "this is corrupt" call for
-/// different responses from whoever sees the error.
 pub fn from_operation(
     operation: &Operation<PersonalGraphExt>,
     keyring: Option<&DataKeyring>,
@@ -924,7 +712,6 @@ pub fn from_operation(
         .as_ref()
         .ok_or(PersonalGraphWireError::MissingBody)?;
     let bytes = body.to_bytes();
-    // A record in a form signed before L7 is named, not called malformed.
     let record = |bytes: &[u8]| {
         decode_cbor_strict(bytes).map_err(|error| {
             match mere::model::old_form::form_in(&error.to_string()) {
@@ -950,12 +737,6 @@ pub fn from_operation(
     }
 }
 
-/// Write one operation, sealing it when a keyring is present.
-///
-/// Sealing is opt-in by the caller holding a key, not a default: a device that
-/// sealed while a sibling had no key would still replicate, and the sibling
-/// would simply stop being able to read the graph. Until keys are distributed,
-/// no keyring means no sealing means nothing breaks.
 fn to_operation(
     writer: &Writer,
     graph: [u8; 32],
@@ -965,10 +746,6 @@ fn to_operation(
     keyring: Option<&DataKeyring>,
 ) -> Result<Operation<PersonalGraphExt>, PersonalGraphError> {
     let record_bytes = encode_cbor(record).expect("a personal graph record always CBOR-encodes");
-    // Key agreement and presentations stay in the clear even here. A device
-    // with no key reads them to get one and to know its writers, so sealing
-    // them would be a lock whose only key is inside the box. Admission
-    // refuses a sealed one for the same reason.
     let carries_keys = record
         .events
         .iter()
@@ -985,11 +762,6 @@ fn to_operation(
         None => (record_bytes, PersonalEncryption::Plaintext),
     };
     let body = Body::from_bytes(&body_bytes);
-    // p2panda 0.7.1 made the header's CBOR cache, size and digest private
-    // and folded signing into the builder: `build` encodes, signs and
-    // caches the digest in one step, so the struct-literal + `sign` pair
-    // has no equivalent. `body` sets payload_size and payload_hash.
-    // Signed through the writer handle, wherever its key is (D75).
     let builder = Header::builder()
         .body(&body_bytes)
         .seq_num(seq_num)
@@ -1043,10 +815,6 @@ async fn load_records<B: Backend + Clone + Send + Sync + 'static>(
                         record,
                         log_id,
                     }),
-                    // Held but not readable yet. Skipped rather than fatal:
-                    // one operation this device has no key for must not stop
-                    // it projecting the rest, and it becomes readable the
-                    // moment the key arrives, with nothing to re-fetch.
                     Err(PersonalGraphWireError::NoKey) => unreadable += 1,
                     Err(error) => return Err(error.into()),
                 }
@@ -1177,7 +945,6 @@ fn causal_entry_index(entries: &[CausalEntry<u64>]) -> BTreeMap<[u8; 32], &Causa
         .collect()
 }
 
-/// One local device replica.
 pub struct PersonalGraphReplica<B: Backend + Clone + Send + Sync + 'static> {
     store: MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],
@@ -1185,9 +952,6 @@ pub struct PersonalGraphReplica<B: Backend + Clone + Send + Sync + 'static> {
     writer_attestation: Option<DerivedKeyAttestation>,
     roster: SyncRoster,
     selection: SyncSelection,
-    /// Present only once this device has been given the graph's key. Absent,
-    /// this replica writes plaintext exactly as before, which is what keeps a
-    /// sibling that has no key still able to read what this one writes.
     keyring: Option<Arc<DataKeyring>>,
 }
 
@@ -1203,8 +967,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         Self::for_writer(backend, graph, writer, roster, selection)
     }
 
-    /// A replica writing as `writer`. A writer that names a persona is a
-    /// listed writer (D53): it presents its documents before it authors.
     pub fn for_writer(
         backend: B,
         graph: [u8; 32],
@@ -1223,33 +985,18 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         }
     }
 
-    /// Hand this replica the graph's data keyring.
-    ///
-    /// Sealing starts from the next operation it authors. Reading is unrelated
-    /// to this call: an operation already stored plaintext stays readable, and
-    /// the header on each operation says which it is.
     pub fn set_keyring(&mut self, keyring: Arc<DataKeyring>) {
         self.keyring = Some(keyring);
     }
 
-    /// Whether this replica seals what it writes.
     pub fn seals(&self) -> bool {
         self.keyring.is_some()
     }
 
-    /// Replace the roster this replica projects through.
-    ///
-    /// The replica keeps its own copy because projection re-checks every
-    /// stored operation against it. Admission and projection must therefore
-    /// move together: a device admitted on intake but absent here has its
-    /// operations accepted into the store and then refused on the way out,
-    /// which fails the whole projection rather than the one operation.
     pub fn set_roster(&mut self, roster: SyncRoster) {
         self.roster = roster;
     }
 
-    /// A replica writing under the graph's derived key, signed where
-    /// `identity` keeps it (dramatis persona document D92).
     pub fn for_identity(
         backend: B,
         graph: [u8; 32],
@@ -1285,12 +1032,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         &self.roster
     }
 
-    /// Whether this device authors and projects blob-availability records.
-    ///
-    /// Anything that stages bytes for a sibling depends on this: without it,
-    /// the bytes are held but never advertised, so no peer can learn to ask
-    /// for them. Callers check it before staging rather than discovering it as
-    /// a refused event afterwards.
     pub fn serves_blob_availability(&self) -> bool {
         self.selection.blob_availability
     }
@@ -1340,8 +1081,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         .await
     }
 
-    /// The projection of what this replica holds into any graph, through the
-    /// host's `fold` (engine split D259).
     pub async fn projection_with<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
         &self,
         fold: &F,
@@ -1358,17 +1097,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
     }
 }
 
-/// Read the key agreement without holding a key.
-///
-/// The pass a device runs before it can read anything else: it has been
-/// paired, it has published a pre-key, and it needs the dispatch that keys it.
-/// Sealed operations are skipped rather than refused, because being unable to
-/// read them is the entire reason this runs.
-///
-/// Skipping is safe here and nowhere else. Key agreement is plaintext by
-/// construction and admission refuses a sealed one, so a sealed operation
-/// cannot be a step this pass needs. What the projection leaves out a
-/// dropped writer, this leaves out too (persona document D81).
 pub async fn key_agreement<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph: [u8; 32],
@@ -1403,10 +1131,6 @@ pub async fn key_agreement<B: Backend + Clone + Send + Sync + 'static>(
             ));
         }
     }
-    // Causal order needs every operation, which this pass deliberately does not
-    // have. Sequence per author with the operation hash as a tiebreak is a
-    // deterministic order every device agrees on, which is what the group
-    // scheme needs; it orders its own steps internally.
     steps.sort_by(|left, right| {
         left.0
             .cmp(&right.0)
@@ -1415,9 +1139,6 @@ pub async fn key_agreement<B: Backend + Clone + Send + Sync + 'static>(
     Ok(steps.into_iter().map(|(_, step)| step).collect())
 }
 
-/// Materialize the personal graph into any graph, through the host's `fold`
-/// (engine split D259): the protocol, its admission and its bookkeeping stay
-/// here, and the fold writes the graph events into the host's graph.
 pub async fn materialize_with<B, G, F>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph_id: [u8; 32],
@@ -1442,7 +1163,6 @@ where
         openings: listed::openings(graph_id, roster, &records),
     };
     let processor = OperationProcessor::new(store.clone(), policy);
-    // D82: an operation the check refuses folds nothing and is named.
     let refused = drops::refused(&records, &causal.order, |operation| {
         processor.preflight(operation).map(|_| ())
     })?;
@@ -1460,7 +1180,6 @@ where
             .filter(|(index, _)| !refused.contains_key(index))
             .map(|(_, stored)| (&stored.operation, &stored.record)),
     );
-    // D74: a dropped writer's operations the drop had not seen fold nothing.
     let mut left_out = drops::left_out(graph_id, &records, &checked, &entries_by_hash);
     left_out.extend(refused);
     let order: Vec<usize> = causal
@@ -1525,8 +1244,6 @@ where
                 *stored.operation.hash.as_bytes(),
                 &causally_known,
             )?;
-            // Never gated by selection. A device cannot opt out of the traffic
-            // that keys it and still expect to read the graph.
             match event {
                 PersonalGraphEvent::PublishPrekey { bundle } => {
                     key_agreement.push(KeyAgreementStep {
@@ -1620,14 +1337,7 @@ where
     })
 }
 
-/// How a host folds personal-graph events into its graph (engine split D259).
-/// pandect keeps the protocol and its bookkeeping: access records, saved
-/// scenes, handler preferences and blob availability are collected here, and
-/// key agreement and readers fold into nothing.
 pub trait PersonalFold<G: SessionGraph> {
-    /// Fold one graph event written by `asserter_iri`; `fallback_id` names a
-    /// statement the event leaves unnamed. A saved scene arrives here too,
-    /// for the graph to hold.
     fn apply(
         &self,
         graph: &mut G,
@@ -1636,8 +1346,6 @@ pub trait PersonalFold<G: SessionGraph> {
         event: &PersonalGraphEvent,
     ) -> Result<(), PersonalGraphError>;
 
-    /// Hold `history` as node `node`'s access history, once every event has
-    /// folded.
     fn set_access_history(&self, graph: &mut G, node: Uuid, history: AccessHistory);
 }
 
@@ -1659,8 +1367,6 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
                 .entry(record.record_id)
                 .or_insert_with(|| record.clone());
         },
-        // A scene saved before version 4 (F158): it folds under its own
-        // facet and converts when it opens (F142).
         PersonalGraphEvent::SaveScene { node, scene } => {
             scenes.insert(*node, scene.clone());
             fold.apply(graph, asserter_iri, fallback_id, event)?;
@@ -1673,9 +1379,6 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
                 .entry(observation.record_id)
                 .or_insert_with(|| observation.clone());
         },
-        // Key agreement is not graph content and folds into nothing. It is
-        // collected separately, because acting on it changes this device's
-        // keys rather than the graph everyone shares.
         PersonalGraphEvent::PublishPrekey { .. }
         | PersonalGraphEvent::GroupDispatch { .. }
         | PersonalGraphEvent::AdmitReader { .. }
@@ -1686,18 +1389,6 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
     Ok(())
 }
 
-/// Fold the reader set from the operations that named it.
-///
-/// Deterministic and total: every device that holds the same operations
-/// computes the same set, which is the whole point. A revocation is not an
-/// action one device performs on another; it is a fact all of them read.
-///
-/// The first admit bootstraps. Before anyone is a reader there is nobody who
-/// could authorize one, so the earliest admit in causal order stands on its
-/// author's own authority and seats that author too. After that, only a
-/// current reader may admit or retire, and an event from anyone else is
-/// ignored rather than refused: it was validly authored on the lane and is
-/// simply not authoritative about this.
 fn fold_readers(records: &[StoredRecord], order: &[usize]) -> BTreeMap<[u8; 32], String> {
     let mut readers: BTreeMap<[u8; 32], String> = BTreeMap::new();
     for &index in order {
@@ -1716,9 +1407,6 @@ fn fold_readers(records: &[StoredRecord], order: &[usize]) -> BTreeMap<[u8; 32],
                     }
                 },
                 PersonalGraphEvent::RetireReader { root } => {
-                    // A reader may retire itself; that is leaving, not a
-                    // coup. What it may not do is retire the set out of
-                    // existence, because nobody could then admit anyone.
                     if readers.contains_key(&author) && readers.len() > 1 {
                         readers.remove(root);
                     }
@@ -1738,12 +1426,7 @@ fn collect_conflicts(
 ) -> Vec<SyncConflict> {
     let effective: BTreeSet<_> = order.iter().copied().collect();
     let mut conflicts = BTreeMap::<String, BTreeSet<[u8; 32]>>::new();
-    // Indexed once rather than per pair: this scan asks two reachability
-    // questions for every pair of records, and rebuilding the hash index inside
-    // each made the pair test alone O(R^3 log R) in stored operations.
     let causal = CausalIndex::new(entries);
-    // `event_target` formats a fresh String, so it is computed once per event
-    // here instead of three times per event pair inside the loops below.
     let targets: Vec<Vec<Option<String>>> = records
         .iter()
         .map(|record| {
@@ -1829,22 +1512,16 @@ fn event_target(event: &PersonalGraphEvent) -> String {
         PersonalGraphEvent::ObserveBlobAvailability { observation } => {
             format!("blob-availability/{}", observation.record_id)
         },
-        // Concurrent key steps are not a conflict to report: the group scheme
-        // orders them itself, and two devices publishing at once is ordinary.
         PersonalGraphEvent::PublishPrekey { bundle } => {
             format!("group-prekey/{}", Hash::digest(bundle))
         },
         PersonalGraphEvent::GroupDispatch { dispatch } => {
             format!("group-dispatch/{}", Hash::digest(dispatch))
         },
-        // Concurrent edits to one root's readership are a genuine conflict
-        // worth surfacing: two devices disagreeing about who may read is not
-        // something to resolve quietly.
         PersonalGraphEvent::AdmitReader { root, .. }
         | PersonalGraphEvent::RetireReader { root } => {
             format!("reader/{}", hex32(root))
         },
-        // Two devices presenting at once is ordinary, not a conflict.
         PersonalGraphEvent::PresentDevice {
             device_document, ..
         } => format!("presentation/{}", Hash::digest(device_document.as_bytes())),
@@ -1855,8 +1532,6 @@ fn hex32(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether `selector` names the semantic family or a core semantic predicate:
-/// such retractions must name an assertion id instead.
 fn names_semantic(selector: &RelationSelector) -> bool {
     match selector {
         RelationSelector::Family(family) => family == core_pack::iri(ids::FAMILY_SEMANTIC),
@@ -1961,7 +1636,6 @@ mod tests {
         )
     }
 
-    /// The held statements between A and B, in the surface's fold.
     fn assertion_statements(projection: &SyncProjection<Surface>) -> Vec<SemanticStatement> {
         projection.graph.held_statements(A, B)
     }
@@ -2442,9 +2116,6 @@ mod tests {
 
     #[tokio::test]
     async fn p1_sync_an_event_signed_before_l7_is_refused_by_name() {
-        // Before L7 an event named its relation by family and sub-kind, or by
-        // IRI text alone. Each is refused by name, with the operation's hash
-        // (graphshell long-runs D82, D87).
         #[derive(Serialize)]
         enum OldAssertion {
             Semantic {
@@ -2476,7 +2147,6 @@ mod tests {
             .author(vec![statement_event(ids::REL_SUPPORTS, "urn:co-op:held", 100)])
             .await
             .unwrap();
-        // Control: as signed today, the operation reads.
         assert!(from_operation(&operation, None).is_ok());
         let cases = [
             (
@@ -2569,13 +2239,6 @@ mod tests {
         Arc::new(keyring)
     }
 
-    /// The property the whole migration rests on.
-    ///
-    /// `Header::to_bytes` re-encodes extensions, and both `hash()` and
-    /// signature verification digest that encoding. If adding `encryption`
-    /// changed how a plaintext extension encodes, every operation already
-    /// signed and stored would stop verifying. `skip_serializing_if` is what
-    /// prevents that, and this is the assertion that keeps it.
     #[test]
     fn the_header_fields_added_since_do_not_change_an_old_header() {
         #[derive(Serialize)]
@@ -2597,8 +2260,6 @@ mod tests {
             "a plaintext extension must encode exactly as it did before the field existed"
         );
 
-        // And the field is really carried when it is not plaintext, so the
-        // omission above is not simply the field never being written.
         let sealed = encode_cbor(&PersonalGraphExt {
             graph: GRAPH,
             encryption: PersonalEncryption::GroupV1,
@@ -2609,10 +2270,6 @@ mod tests {
         .unwrap();
         assert_ne!(before, sealed);
 
-        // Same for the two fields that moved out of the sealed body. Each is
-        // absent on an operation written before it existed, and each changes
-        // the bytes when present, so neither can quietly rewrite a signed
-        // header nor quietly fail to travel.
         let with_parents = encode_cbor(&PersonalGraphExt {
             graph: GRAPH,
             encryption: PersonalEncryption::Plaintext,
@@ -2624,8 +2281,6 @@ mod tests {
         assert_ne!(before, with_parents);
     }
 
-    /// A different keyring is not a wrong password prompt: it is an operation
-    /// this device cannot read, and it must be reported as such.
     #[tokio::test]
     async fn a_foreign_keyring_cannot_open_another_graphs_operations() {
         let seed = [0x73; 32];
@@ -2651,8 +2306,6 @@ mod tests {
         );
     }
 
-    /// The property the whole distribution design rests on: a device with no
-    /// key must still be able to read the traffic that keys it.
     #[tokio::test]
     async fn key_agreement_stays_readable_when_everything_else_is_sealed() {
         let seed = [0x74; 32];
@@ -2663,7 +2316,6 @@ mod tests {
             PersonalGraphReplica::new(backend.clone(), GRAPH, seed, roster, selection());
         replica.set_keyring(keyring());
 
-        // Content authored under a key, and a pre-key published beside it.
         replica
             .author(vec![PersonalGraphEvent::AddNode {
                 id: A,
@@ -2690,7 +2342,6 @@ mod tests {
             "key agreement must not be sealed even by a device that holds a key"
         );
 
-        // The reader a new device is: no key at all.
         let steps = key_agreement(&replica.sync_store(), GRAPH).await.unwrap();
         assert_eq!(
             steps.len(),
@@ -2704,8 +2355,6 @@ mod tests {
         );
     }
 
-    /// An operation may carry key agreement or graph content, never both.
-    /// Mixing would publish content in the clear alongside the key traffic.
     #[tokio::test]
     async fn an_operation_carrying_keys_may_not_also_carry_content() {
         let seed = [0x76; 32];
@@ -2740,7 +2389,6 @@ mod tests {
         );
     }
 
-    /// A forged pre-key is refused at intake, not when somebody tries to use it.
     #[tokio::test]
     async fn a_prekey_that_does_not_authenticate_is_refused() {
         let seed = [0x78; 32];
@@ -2760,11 +2408,6 @@ mod tests {
         assert!(refused.is_err());
     }
 
-    /// F158: a version-4 scene travels as an ordinary facet, so a record
-    /// carrying one decodes on any device and folds into the facet store
-    /// opaque; the facets the typed scene event writes stay reserved to it,
-    /// and an older scene event folds under its own facet, to convert when
-    /// it opens.
     #[test]
     fn a_version_4_scene_travels_as_an_opaque_facet() {
         use crate::SAVED_SCENE_FACET;

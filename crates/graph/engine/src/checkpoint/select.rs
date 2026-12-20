@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One-hop selection over the held index. Document endpoints and eligible
-//! peer predicates are supplied by the domain, not inferred from paths.
 use super::*;
 use oxrdf::Triple;
 
@@ -16,8 +8,6 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// The caller applies disclosure policy separately. A row-level denial
-    /// refuses the selection, never emits a statement without its metadata.
     pub fn capture(
         &self,
         index: &IndexedDataset,

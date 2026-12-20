@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resolution (declared-lens §3.5, D4, D13): requirements to pins. A bare
-//! version matches as Cargo's caret does ([`satisfies`]), the highest match
-//! wins, and each refusal is typed: a cycle, two versions of one id, an
-//! unsatisfied requirement, and `Broken` or an unaccepted signer by origin.
-//! The core pack is resolved first and pinned first; the rest follow in
-//! dependency order with ties broken by id, so input order never matters.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use eidetic::pack::{
@@ -23,7 +10,6 @@ use super::load::{Limits, LoadRefusal};
 use super::pack::{DecodedPack, decode};
 use super::rdfs::{RDFS_PACK, RDFS_PACK_ID};
 
-/// A pack the caller offers: its canonical bytes, its signatures and where it came from.
 #[derive(Clone, Debug)]
 pub struct Offered {
     pub canonical: Vec<u8>,
@@ -31,28 +17,18 @@ pub struct Offered {
     pub origin: Origin,
 }
 
-/// The caller's packs and handlers. The loader does no I/O (§4).
 pub trait PackSource {
-    /// Every version of the pack `id` the caller can offer, in any order.
     fn offer(&self, id: &str) -> Vec<Offered>;
-    /// Whether the host's activation knows the handler `id` (D21).
     fn handler_known(&self, id: &str) -> bool;
 }
 
-/// Which lens to load.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PackRef {
-    /// The core pack, the user-agent lens (D1).
     Core,
-    /// The highest offered version of a lens at or above a lower bound.
     Select(Selection),
-    /// Exactly this document, as a selection record names it.
     Pinned(Pin),
 }
 
-/// Whether `version` satisfies the lower bound `bound`: SemVer-compatible at
-/// or above it, Cargo's caret (D13's reading of D4's "lower bounds"). The one
-/// place the matching rule lives.
 pub fn satisfies(version: &str, bound: &str) -> bool {
     let (Ok(v), Ok(req)) = (
         semver::Version::parse(version),
@@ -63,15 +39,12 @@ pub fn satisfies(version: &str, bound: &str) -> bool {
     req.matches(&v)
 }
 
-/// A resolved pack and how it was admitted.
 #[derive(Clone, Debug)]
 pub(crate) struct Chosen {
     pub pack: DecodedPack,
     pub admitted: AdmittedAs,
 }
 
-/// The resolution: packs in order (core first), the lens's id, and the
-/// capabilities the packs require of their environment.
 pub(crate) struct Resolution {
     pub packs: Vec<Chosen>,
     pub lens: String,
@@ -176,7 +149,6 @@ pub(crate) fn resolve(
 }
 
 impl Resolver<'_> {
-    /// Resolve `id` at `bound` for `from`, choosing it on first sight.
     fn require(&mut self, from: &str, id: &str, bound: &str) -> Result<String, LoadRefusal> {
         if let Some(held) = self.chosen.get(id) {
             let version = &held.pack.header.version;
@@ -216,7 +188,6 @@ impl Resolver<'_> {
         self.choose(best.clone(), offer)
     }
 
-    /// Resolve exactly the document `pin` names.
     fn pinned(&mut self, pin: &Pin) -> Result<String, LoadRefusal> {
         if let Some(held) = self.chosen.get(&pin.id) {
             return if held.pack.pin == *pin {
@@ -247,7 +218,6 @@ impl Resolver<'_> {
         Ok(id)
     }
 
-    /// Every offer of `id`, strictly decoded; an offer of another id is refused.
     fn decoded(&self, id: &str) -> Result<Vec<(DecodedPack, Offered)>, LoadRefusal> {
         let offers = if id == RDFS_PACK_ID {
             vec![Offered {
@@ -273,7 +243,6 @@ impl Resolver<'_> {
             .collect()
     }
 
-    /// Step 3: the COSE verdict, then the policy (D3, D20).
     fn admit(
         &self,
         pack: &DecodedPack,
@@ -296,7 +265,6 @@ impl Resolver<'_> {
 }
 
 fn version_of(pack: &DecodedPack) -> semver::Version {
-    // Decoding already checked the version is SemVer 2.0.0.
     semver::Version::parse(&pack.header.version).unwrap_or(semver::Version::new(0, 0, 0))
 }
 
@@ -308,7 +276,6 @@ fn unsatisfied(from: &str, id: &str, bound: &str) -> LoadRefusal {
     }
 }
 
-/// Dependencies first, the core pack first of all, ties by id; a cycle is refused.
 fn order(
     core: &str,
     chosen: &BTreeMap<String, Chosen>,
@@ -321,7 +288,6 @@ fn order(
             .get(id)
             .is_none_or(|tos| tos.iter().all(|t| done.contains(t.as_str())))
     };
-    // `chosen` iterates by id, so the first ready pack is the least id.
     while let Some(next) = chosen
         .keys()
         .find(|id| !done.contains(id.as_str()) && ready(id, &done))

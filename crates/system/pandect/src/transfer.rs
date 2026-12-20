@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The records a graph-selection transfer writes: its manifest, the blobs it
-//! names and its receipt (engine split D70).
-//!
-//! Moved from the reference app's `transfer`, which keeps preparing and
-//! applying a transfer. These are what crosses between devices, so the
-//! resident reads them without linking the app.
-
 use std::sync::LazyLock;
 
 use eidetic::{

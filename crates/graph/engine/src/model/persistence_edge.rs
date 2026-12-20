@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An edge as a snapshot and a journal store it: the pair and its assertion
-//! records, each naming its predicate by UUIDv5, and by IRI when the core
-//! pack lacks it (declared-lens D17, D28). The sidecars older engines wrote,
-//! by family and sub-kind name, keep their slots in the positional shape but
-//! are never written, and an edge holding one is refused by name, as is a
-//! record with no asserter or with its predicate's IRI text alone
-//! (graphshell long-runs D82, D85). A surface's own edge record wraps this one
-//! with what only the surface holds (D22).
-
 use rkyv::{Archive, Deserialize, Serialize};
 
 use crate::model::types::{AssertionBasis, AssertionWithdrawal, GraphScope};
@@ -21,18 +6,13 @@ use crate::model::types::{AssertionBasis, AssertionWithdrawal, GraphScope};
 #[rkyv(derive(Debug, PartialEq))]
 pub struct PersistedSemanticStatement {
     pub statement_id: String,
-    /// The predicate IRI. Stored as its UUIDv5, and as text too only when the
-    /// core pack lacks the term (D28).
     pub predicate: String,
     pub label: Option<String>,
     pub graph_scope: GraphScope,
     pub provenance_iri: Option<String>,
     pub asserted_at_ms: Option<u64>,
-    /// Appended after the legacy persisted fields. `asserted_at_ms` remains
-    /// the last-confirmation time for stored compatibility.
     pub first_asserted_ms: Option<u64>,
     pub withdrawn: Option<AssertionWithdrawal>,
-    /// Appended to preserve the existing positional field sequence.
     pub basis: AssertionBasis,
 }
 
@@ -76,10 +56,6 @@ impl<'de> serde::Deserialize<'de> for PresentOptionU64 {
 }
 
 impl<'de> serde::Deserialize<'de> for PersistedSemanticStatement {
-    /// A record names its predicate by UUID, with the IRI when the core pack
-    /// lacks the term (D28), and its asserter. One written before L7 names the
-    /// IRI alone, and an older one no asserter: both are refused by name
-    /// (graphshell long-runs D82, D85).
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
@@ -135,9 +111,6 @@ impl<'de> serde::Deserialize<'de> for PersistedSemanticStatement {
     }
 }
 
-/// The semantic sidecar engines wrote before assertion records: sub-kind
-/// names, a label, an open predicate and an older statement bucket. Its slot
-/// stays in the positional shape; one holding data is refused.
 #[derive(
     Archive,
     Serialize,
@@ -163,8 +136,6 @@ pub struct PersistedSemanticEdgeData {
     pub statements: Vec<PersistedSemanticStatement>,
 }
 
-/// A family's sidecar engines wrote before assertion records: sub-kind names.
-/// Its slot stays in the positional shape; one holding names is refused.
 #[derive(
     Archive,
     Serialize,
@@ -183,25 +154,18 @@ pub struct PersistedSubKinds {
     pub sub_kinds: Vec<String>,
 }
 
-/// Persisted edge. Its JSON names the pair and the records only; a
-/// positional format keeps every field in place (`serialization.rs`).
 #[derive(Archive, Serialize, Deserialize, Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(try_from = "EdgeFields")]
 pub struct PersistedEdge {
     pub from_node_id: String,
     pub to_node_id: String,
-    /// Legacy sidecars, by family: never written, refused when they hold data.
     pub semantic: Option<PersistedSemanticEdgeData>,
     pub containment: Option<PersistedSubKinds>,
     pub imported: Option<PersistedSubKinds>,
     pub provenance: Option<PersistedSubKinds>,
-    /// Canonical all-family records. Some(empty) is an explicitly empty list,
-    /// never a request to infer facts.
     pub assertions: Option<Vec<PersistedSemanticStatement>>,
 }
 
-/// [`PersistedEdge`]'s stored fields, in the positional order, before the
-/// old-form check.
 #[derive(serde::Deserialize)]
 struct EdgeFields {
     from_node_id: String,
@@ -241,7 +205,6 @@ impl TryFrom<EdgeFields> for PersistedEdge {
 }
 
 impl PersistedEdge {
-    /// An edge holding `assertions`, in the form every new write takes.
     pub fn of(
         from_node_id: String,
         to_node_id: String,
@@ -263,7 +226,6 @@ impl PersistedEdge {
     pub fn retained_assertions_mut(&mut self) -> &mut [PersistedSemanticStatement] {
         self.assertions.as_deref_mut().unwrap_or(&mut [])
     }
-    /// Whether a sidecar holds data: the old form a decode refuses.
     pub fn has_legacy_assertion_data(&self) -> bool {
         self.semantic.as_ref().is_some_and(|data| {
             !data.statements.is_empty()

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Writing an operation through the replica's writer handle, and a listed
-//! writer's presentation of its documents (persona document D73, D75).
-
 use identity::AttestationKeys;
 use muniment::Backend;
 use p2panda_core::{Operation, VerifyingKey};
@@ -19,14 +10,6 @@ use super::{
 };
 
 impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
-    /// Present this writer's two signed documents, unless its newest
-    /// presentation here already carries exactly these texts. The operation
-    /// written, or `None` when nothing changed.
-    ///
-    /// # Errors
-    ///
-    /// As [`PersonalGraphReplica::author`]; a refused presentation is
-    /// [`PersonalGraphError::Process`] with the admission's code.
     pub async fn present(
         &mut self,
         persona_document: impl Into<String>,
@@ -46,7 +29,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
         self.write(vec![event]).await.map(Some)
     }
 
-    /// Whether this writer's log has opened here.
     pub(super) async fn has_presented(&self) -> Result<bool, PersonalGraphError> {
         let entries = self
             .store
@@ -81,8 +63,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> PersonalGraphReplica<B> {
             .map_err(|_| PersonalGraphError::Signing(stickleback::SigningRefusal::InvalidWriter))
     }
 
-    /// Write `events` as this replica's next operation and accept it. A
-    /// signer that refuses leaves nothing written.
     pub(super) async fn write(
         &mut self,
         events: Vec<PersonalGraphEvent>,

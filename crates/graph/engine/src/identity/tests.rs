@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use insigne::{KeyAlgorithm, KeyParseError, TypedKey};
 use oxrdf::{GraphName, NamedNode};
 use serde_json::{Value, json};

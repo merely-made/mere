@@ -1,14 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Keep dependency versions while moving matching lock entries to new homes.
-
-Cargo must subsequently validate/rewrite each affected lock. This script is a
-source-preserving seed, never a successful resolution receipt.
-"""
 from pathlib import Path
 import json
 import subprocess
@@ -21,12 +10,10 @@ mapping = json.loads((HERE / 'package-map.json').read_text())
 revisions = json.loads((HERE / 'supplier-revisions.json').read_text())
 ledger = json.loads((HERE / 'consumer-cutover.json').read_text())
 roots = {BASE / Path(row['path']).relative_to(BASE).parts[0] for row in ledger['changes']}
-roots.discard(BASE / 'isocosm')  # Its unpublished main commit is deliberately isolated.
+roots.discard(BASE / 'isocosm')
 roots.add(Path(r'C:\Users\mark_\Code\worktrees\isocosm-family-promotion'))
 report = []
 for root in sorted(roots):
-    # No lock is tracked: use the ones on disk (ignored or not); when the root has none, ask
-    # the resolved note of HEAD for it.
     def lock_files():
         listing = ['git', 'ls-files', '-c', '-o', '--', 'Cargo.lock', '**/Cargo.lock']
         ignored = ['git', 'ls-files', '-o', '-i', '--exclude-standard', '--', 'Cargo.lock', '**/Cargo.lock']
@@ -40,7 +27,7 @@ for root in sorted(roots):
     for rel in files:
         path = root / rel
         if root == BASE / 'mere' and rel == 'Cargo.lock':
-            continue  # The independent running main-workspace gate owns this file.
+            continue
         if any(part in rel.split('/') for part in ('support', 'receipts', 'archive_docs', 'fixtures', 'vendor')):
             continue
         manifest = path.with_name('Cargo.toml')

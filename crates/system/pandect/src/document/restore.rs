@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Restoration goes through the same owner as a direct edit. Relationship
-//! differences are read-only input for a separate authorized reconciliation.
 use super::*;
 use crate::graph_session::PinnedView;
 use mere::{
@@ -61,8 +53,6 @@ impl Guard {
             context: Hash::of(&c.context.encode()?),
         })
     }
-    /// Called after acquiring the owner's write guard, before replacing
-    /// either source or facets. An absent file is not a read error.
     pub fn recheck(&self, current: &Capture, disk: Option<Hash>) -> Result<(), String> {
         if *self != Self::observe(self.from, current, disk)? {
             return Err("live document changed after restore review".into());
@@ -89,8 +79,6 @@ pub struct Restore<'a> {
     pub owned_facets: &'a BTreeMap<String, Part>,
 }
 
-/// Recheck authorization, the entire guard and facet ownership in the owner
-/// transaction. Retain a recoverable intent if crossing a filesystem boundary.
 pub trait RestoreGate {
     fn commit(&mut self, change: Restore<'_>) -> Result<Hash, String>;
 }

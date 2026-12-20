@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Durable session manifest types — `GraphSessionManifest` is the
-//! per-session record on disk that anchors session identity,
-//! references its root graph + sub-graphs, and carries the host's
-//! own fields in an opaque extension slot (engine split D43).
-//!
-//! This module ships only the **types**. Lifecycle (load-all-at-
-//! startup, persist-on-mutation, archive-on-kill) lands in the
-//! host's `manifest_store` (Turnstone) per the 2026-05-11 manifest plan.
-//!
-//! v0 fields are minimal; later plans (`SessionServiceRunner`,
-//! engine profile boundary, capability gates, fork-on-divergence)
-//! populate the reserved fields. Every new field uses
-//! `#[serde(default)]` so pre-existing manifests load unchanged.
-
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -26,129 +6,61 @@ pub use identity::PersonaId;
 use mere::model::clock::wall_clock_now;
 use serde::{Deserialize, Serialize};
 
-/// Current manifest schema version. Bump on incompatible changes
-/// (field renames, semantic shifts). Adding `#[serde(default)]`
-/// fields does **not** require a bump.
 pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
 
-/// Reference to a consolidated codicil (eidetic). v0 placeholder —
-/// eidetic's surface for codicil identity will land when the
-/// consolidation gesture is wired. String form keeps it
-/// hand-inspectable in the meantime.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CodicilId(pub String);
 
-/// The durable session record. One file on disk per session
-/// (`<data_dir>/mere/host/sessions/<session_id>/manifest.json`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub struct GraphSessionManifest {
-    /// Schema version. Bumped on incompatible changes.
     pub schema_version: u32,
-    /// Durable session identity. Stable across restarts.
     pub session_id: SessionId,
-    /// The session's primary graph. v0: every session has one;
-    /// `sub_graph_refs` is empty.
     pub root_graph_id: GraphId,
-    /// Additional graphs referenced by this session (e.g. subgraphs
-    /// promoted to first-class sub-graphs). v0 empty.
     #[serde(default)]
     pub sub_graph_refs: Vec<GraphId>,
-    /// User-set display name. `None` = host derives from graph
-    /// contents (first non-intro URL or short UUID).
     #[serde(default)]
     pub display_name: Option<String>,
-    /// Owning persona. v0 always `PersonaId::default_persona()`.
     #[serde(default)]
     pub persona_id: PersonaId,
-    /// When the session was minted.
     pub created_at: SystemTime,
-    /// Most recent mutation observed by the manifest store. Used
-    /// for "sort by recent" affordances + idle-consolidation
-    /// policies.
     pub updated_at: SystemTime,
-    /// Parent session this one was forked from, if any. Phase 3's
-    /// `Fork` operation populates this; the reference is **weak**
-    /// (parent is allowed to be killed without affecting this
-    /// child).
     #[serde(default)]
     pub parent_session: Option<SessionId>,
-    /// Codicils produced from this session by consolidation. See
-    /// `design_docs/mere_docs/research/2026-05-11_memory_tiers_brief.md`.
     #[serde(default, alias = "consolidated_engrams")]
     pub consolidated_codicils: Vec<CodicilId>,
-    /// Most recent consolidation timestamp. Drives "consolidate on
-    /// idle" policies (when opted in). `None` = never consolidated.
     #[serde(default)]
     pub last_consolidated_at: Option<SystemTime>,
-    /// The host's own fields, which pandect stores and round-trips without
-    /// reading (engine split D43): worker declarations, the engine profile
-    /// binding and session policy live here under keys their owners name.
-    /// A file holding them at the top level, as files before the split did,
-    /// is refused by name (see [`OLD_HOST_KEYS`]).
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub extension: serde_json::Map<String, serde_json::Value>,
-    /// On-disk root for this session's data. Stored explicitly so
-    /// the manifest is self-describing if it's ever copied out of
-    /// its host directory.
     #[serde(default)]
     pub storage_path: Option<PathBuf>,
-    /// For a fork, the journal cursor in [`parent_session`](Self::parent_session)
-    /// it started from. The fork's journal starts empty there, over a baseline
-    /// of the parent's graph at that cursor (reservoir plan V2).
     #[serde(default)]
     pub forked_at: Option<u64>,
-    /// Set while the session is in the trash: who put it there, and when.
-    /// Its keys stay where they are; restoring clears the mark.
     #[serde(default)]
     pub trashed: Option<TrashMark>,
-    /// Immutable archive this session was opened from. Retained by edit forks.
     #[serde(default)]
     pub source_codicil: Option<CodicilId>,
-    /// A thaw is browsed read-only; its first edit must create a separate fork.
     #[serde(default)]
     pub codicil_read_only: bool,
-    /// For a part picked off another session (the component around one node,
-    /// Turnstone's tear-out), where it was picked from. A pick is not a fork:
-    /// it leaves [`parent_session`](Self::parent_session) and
-    /// [`forked_at`](Self::forked_at) unset. Parts picked before this record
-    /// existed carry those fork fields instead, and still load.
     #[serde(default)]
     pub picked_from: Option<PickedFrom>,
-    /// What a whole-session copy is for, set when it is made (session merge-in
-    /// note, M1): a [`Lineage::Fork`] goes its own way, a [`Lineage::Branch`]
-    /// is meant to merge back into its [`parent_session`](Self::parent_session).
-    /// Sessions made before branches existed read as forks.
     #[serde(default)]
     pub lineage: Lineage,
-    /// Set once this session, a branch or a picked-off part, has been merged
-    /// into another (M6). It is kept with its history intact and is read-only
-    /// from then on; an edit makes a new branch from it.
     #[serde(default)]
     pub merged: Option<MergedMark>,
-    /// The digest of the core pack the session's journal was written under
-    /// (declared-lens D32), as [`mere::profile::core::digest`] gives it.
-    /// Manifests written before D32 carry none, and a digest other than the
-    /// embedded core's still reads: records resolve through the embedded
-    /// core, and only a UUID it cannot resolve is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core_pack: Option<String>,
 }
 
-/// Whether a whole-session copy goes its own way or is meant to merge back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Lineage {
-    /// A copy that goes its own way. Never merged in. Every session made
-    /// before lineage was recorded reads as one.
     #[default]
     Fork,
-    /// A copy at a point, kept linked to its parent, meant to merge back.
     Branch,
 }
 
-/// Where a merged session went: the session it was merged into, its own
-/// journal cursor the merge brought in, and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergedMark {
     pub into: SessionId,
@@ -156,9 +68,6 @@ pub struct MergedMark {
     pub at: SystemTime,
 }
 
-/// Where a picked-off part came from: the source session, its journal cursor
-/// when the part was picked, and the source graph's container that each
-/// picked node's `CopiedFrom` derivation names as its `source_graph`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PickedFrom {
     pub session: SessionId,
@@ -166,7 +75,6 @@ pub struct PickedFrom {
     pub container: uuid::Uuid,
 }
 
-/// Who put a session in the trash, and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrashMark {
     pub by: mere::model::author::Author,
@@ -174,9 +82,6 @@ pub struct TrashMark {
 }
 
 impl GraphSessionManifest {
-    /// Build a fresh manifest for a brand-new session. `created_at`
-    /// and `updated_at` are stamped now; everything else takes its
-    /// default. `persona_id` defaults to the v0 single persona.
     pub fn new(session_id: SessionId, root_graph_id: GraphId) -> Self {
         let now = wall_clock_now();
         Self {
@@ -204,46 +109,32 @@ impl GraphSessionManifest {
         }
     }
 
-    /// Mark this manifest dirty by advancing `updated_at` to now.
-    /// Called by the manifest store on any mutation that should
-    /// reset idle-consolidation timers.
     pub fn touch(&mut self) {
         self.updated_at = wall_clock_now();
     }
 
-    /// Record a fork relationship — this session was created by
-    /// forking off `parent`. v0 is a weak reference: nothing checks
-    /// that the parent still exists.
     pub fn set_parent(&mut self, parent: SessionId) {
         self.parent_session = Some(parent);
     }
 
-    /// Append a consolidation receipt. Bumps `last_consolidated_at`
-    /// to now.
     pub fn record_consolidation(&mut self, codicil: CodicilId) {
         self.consolidated_codicils.push(codicil);
         self.last_consolidated_at = Some(wall_clock_now());
     }
 }
 
-/// The top-level keys the host's fields had before the extension slot
-/// (engine split D43). A manifest holding any of them is an old form, refused
-/// by name and left as it is (graphshell long-runs D88, B-M1).
 pub const OLD_HOST_KEYS: [&str; 3] = ["active_workers", "engine_profile", "policy"];
 
-/// The form a manifest holding [`OLD_HOST_KEYS`] is in.
 pub const HOST_FIELDS_AT_TOP_LEVEL: &str =
     "host fields at the top level, before the extension slot";
 
 impl GraphSessionManifest {
-    /// A host field from the extension slot, if present and of type `T`.
     pub fn extension_get<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
         self.extension
             .get(key)
             .and_then(|value| serde_json::from_value(value.clone()).ok())
     }
 
-    /// Store a host field in the extension slot under `key`.
     pub fn extension_set<T: Serialize>(
         &mut self,
         key: &str,
@@ -342,12 +233,6 @@ mod tests {
 
     #[test]
     fn manifest_loads_minimal_legacy_shape_via_serde_default() {
-        // Older manifests written before the consolidation list,
-        // `last_consolidated_at`, `active_workers`, `engine_profile`,
-        // `policy`, `parent_session`, `sub_graph_refs`,
-        // `display_name`, `storage_path`, and `persona_id` fields
-        // landed should still deserialize because every late
-        // addition uses `#[serde(default)]`.
         let minimal = format!(
             r#"{{
                 "schema_version": 1,

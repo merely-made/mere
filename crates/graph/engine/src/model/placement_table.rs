@@ -1,17 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The settled placement table, frozen as test data when the predicate enums
-//! went (declared-lens D27 (1)): each relation the engine recognised before
-//! L7, by the family and sub-kind names it stored, with its IRI and stratum.
-//! The pack row's parity half and the old-name reader are both held to it.
-
 use super::GraphStratum;
 
-/// Family name, sub-kind name, predicate IRI, stratum: 44 rows, 32 resource and 12 surface.
 pub(crate) const PLACEMENT: [(&str, &str, &str, GraphStratum); 44] = [
     (
         "Semantic",
@@ -279,7 +267,6 @@ pub(crate) const PLACEMENT: [(&str, &str, &str, GraphStratum); 44] = [
     ),
 ];
 
-/// Traversal's stand-in IRI (D13) and an open predicate, with their strata.
 pub(crate) const BEYOND_THE_TABLE: [(&str, GraphStratum); 2] = [
     (
         "https://mere.computer/ns/test/workspace#traversal",

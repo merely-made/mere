@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Personal review is upstream of the mutation gate. These records never
-//! enter a document member. Replicate via the personal journal, authenticating
-//! the enclosing operations before feeding them to the fold.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -127,8 +118,6 @@ impl Review {
         }
         result
     }
-    /// Build a local vote or an explicit reconciliation. An unseen remote
-    /// decision still remains a separate head when the replicas merge.
     pub fn plan_decision(&self, accept: bool) -> Result<Decision, String> {
         let parents = match self.outcome() {
             Outcome::Pending => BTreeSet::new(),
@@ -158,8 +147,6 @@ impl Review {
         if votes.len() != 2 {
             return false;
         }
-        // A reconciliation names concurrent observations, not an old vote
-        // that had already been resolved on that same causal branch.
         let mut seen = BTreeSet::new();
         let mut ancestors: Vec<_> = parents
             .iter()
@@ -178,7 +165,6 @@ impl Review {
         }
         true
     }
-    /// Parents must already be admitted. Replay in causal order, not wall time.
     pub fn record(
         &mut self,
         d: Decision,
@@ -211,11 +197,6 @@ impl Review {
         self.receipts.insert(a.decision.clone(), a);
         Ok(())
     }
-    /// The owner gate rechecks the grant, proposer proof and expected revision
-    /// atomically with committing, deduplicating by proposal digest even across
-    /// a lost acknowledgement. Recover an existing application before checking
-    /// the current vote: a later conflict must not conceal an already committed
-    /// change, and a recovered receipt must not trigger a second write.
     pub fn admit(&mut self, gate: &mut impl MutationGate) -> Result<Hash, String> {
         if let Some(a) = self.receipts.values().next() {
             return Ok(a.operation);
@@ -238,13 +219,8 @@ impl Review {
 }
 
 pub trait MutationGate {
-    /// Look up the exact verified durable receipt without attempting a write.
-    /// This is owner recovery, not a claim from the proposer or a replica.
     fn applied(&mut self, key: Hash, proposal: &Proposal) -> Result<Option<Applied>, String>;
 
-    /// Commit and record the resulting receipt atomically, including the
-    /// exact decision used. A repeated request must return that receipt,
-    /// not certify that a different decision admitted the earlier change.
     fn commit_once(
         &mut self,
         key: Hash,
@@ -253,9 +229,6 @@ pub trait MutationGate {
     ) -> Result<Applied, String>;
 }
 
-/// Merge authenticated personal journal disclosures, preserving the original
-/// decisions as parents even when the heads agree. This fold must run after
-/// personal-custody envelope authentication, before gate submission.
 impl Review {
     pub fn merge(
         &mut self,
@@ -295,8 +268,6 @@ impl Review {
     }
 }
 
-/// Only the personal replica carries this queue. A recipient verifies the
-/// original proposer, signer, decisions and receipts, not the sender's fold.
 pub struct PersonalQueue<'a> {
     pub store: &'a dyn eidetic::Store,
     pub sealer: catchment::SharedSealer,
@@ -338,8 +309,6 @@ impl PersonalQueue<'_> {
         }
         Ok(Some(record))
     }
-    /// Under the single personal writer. Does not submit a proposal to the
-    /// mutation gate. A failed verification leaves the existing queue intact.
     pub async fn receive(
         &mut self,
         record: &Review,

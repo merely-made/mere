@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resource merge rules session merge-in shares with a host's codicil
-//! compose (session merge-in note, M8): resources unified by canonical IRI and
-//! the checked per-facet resource merges. A rule fixed here is fixed for both.
-//! The surface rules (same-id surface layering, edge signatures and the
-//! assertion-handle check) are the surface graph's, beside its compose.
-//!
-//! Merge-in ([`crate::graph_session::MereSessions::merge_in`]) is a three-way
-//! merge into a live session. It never settles a conflict by insertion order:
-//! a facet with no rule of its own merges only when both sides agree.
-
 use mere::model::legacy::{LEGACY_CONTENT_ORIGINS, LegacyContentOrigin};
 use mere::model::predicate_declarations::{
     PREDICATE_DECLARATIONS_FACET, merge_predicate_declarations,
@@ -25,18 +9,12 @@ use mere::model::{
 };
 use serde_json::Value;
 
-/// What merging one facet's two values came to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FacetMerge {
-    /// The facet's rule merged them, or they were equal.
     Merged(Value),
-    /// The facet has no rule and the values differ: a conflict, never a
-    /// survivor picked by order.
     Conflict,
 }
 
-/// Why a checked rule refused its inputs (an invalid value, or a rule's own
-/// conflict such as one declaration handle with two payloads).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleError(pub String);
 
@@ -52,8 +30,6 @@ fn rule_error(error: impl std::fmt::Display) -> RuleError {
     RuleError(error.to_string())
 }
 
-/// Whether resource facet `facet` has a merge rule of its own, rather than
-/// merging only when both sides agree.
 pub fn resource_facet_has_rule(facet: &str) -> bool {
     facet == PREDICATE_DECLARATIONS_FACET
         || facet == RESOURCE_CLASSIFICATIONS
@@ -61,11 +37,6 @@ pub fn resource_facet_has_rule(facet: &str) -> bool {
         || facet == LEGACY_CONTENT_ORIGINS
 }
 
-/// Merge two values of resource facet `facet` on the resource `canonical_iri`
-/// names, by the facet's own checked rule: predicate declarations,
-/// classifications and properties by the engine's merges, legacy content
-/// origins as a sorted union. Any other facet merges only when both values are
-/// equal.
 pub fn merge_resource_facet(
     canonical_iri: &str,
     facet: &str,
@@ -106,9 +77,6 @@ pub fn merge_resource_facet(
     merged.map(FacetMerge::Merged).map_err(rule_error)
 }
 
-/// Layer `incoming`'s facets onto `target`, two resource records with one
-/// canonical IRI: a facet only one holds is kept, and a facet both hold merges
-/// by [`merge_resource_facet`]. A conflict is an error naming the facet.
 pub fn layer_resource_record(
     target: &mut PersistedResourceRecord,
     incoming: &PersistedResourceRecord,
@@ -125,7 +93,6 @@ pub fn layer_resource_record(
         let old: Value = serde_json::from_str(&existing.value_json).map_err(rule_error)?;
         let new: Value = serde_json::from_str(&facet.value_json).map_err(rule_error)?;
         match merge_resource_facet(&target.canonical_iri, &facet.facet, &old, &new)? {
-            // An equal value without a rule keeps its stored spelling.
             FacetMerge::Merged(_) if !resource_facet_has_rule(&facet.facet) => {},
             FacetMerge::Merged(value) => {
                 existing.value_json = serde_json::to_string(&value).map_err(rule_error)?;

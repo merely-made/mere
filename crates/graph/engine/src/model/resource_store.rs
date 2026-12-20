@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The engine's recorded resource store (engine split D243, D250).
-//!
-//! It holds the resource graph and makes every write to it. A write checks
-//! what the store can check alone, applies, and returns the [`ResourceDelta`]
-//! it made: the resource's or the pair's state afterwards, in the form the
-//! journal already stores. An unchanged or refused write returns `None`. The
-//! store holds no recorder: its host records the deltas in its one journal,
-//! beside its surface deltas, and refuses what only it can judge (a binding
-//! that still shows a resource, a handle held elsewhere) before writing.
-//!
-//! [`connect`](ResourceStore::connect), [`edge_mut`](ResourceStore::edge_mut)
-//! and [`disconnect`](ResourceStore::disconnect) are the parts of a host's
-//! composite assertion edit; the host records [`pair_delta`](ResourceStore::pair_delta)
-//! for each pair it touched once the edit is done.
-
 use std::collections::BTreeMap;
 use std::ops::Deref;
 
@@ -31,11 +10,9 @@ use super::{
     EdgePayload, PersistedEdge, PersistedResourceRecord, ResourceDelta, ResourceGraph, ResourceNode,
 };
 
-/// The resource graph behind its write path. Reads go through [`Deref`].
 #[derive(Clone, Debug, Default)]
 pub struct ResourceStore {
     graph: ResourceGraph,
-    /// The resource half of the statement-handle index.
     pub(super) handles: super::resource_handles::ResourceHandles,
 }
 
@@ -52,10 +29,6 @@ impl ResourceStore {
         Self::default()
     }
 
-    /// Write `record` as the resource `id`. `None` when the record breaks a
-    /// rule (its identity is not `id`, a frozen selection or link differs
-    /// from the one held, a declaration or content facet is malformed, a
-    /// facet repeats or is not JSON) or the store already holds it.
     pub fn put_record(
         &mut self,
         id: Uuid,
@@ -172,8 +145,6 @@ impl ResourceStore {
         Some(self.record_delta(id))
     }
 
-    /// Remove a resource that no edge touches. `None` when it is absent or an
-    /// edge still touches it.
     pub fn remove_record(&mut self, id: Uuid) -> Option<ResourceDelta> {
         let key = self.graph.key_of(&id)?;
         if self
@@ -189,8 +160,6 @@ impl ResourceStore {
         Some(self.record_delta(id))
     }
 
-    /// Replace every edge from `from` to `to` with `payloads`, in order.
-    /// `None` when an endpoint is absent or the pair already holds them.
     pub fn replace_edges(
         &mut self,
         from: Uuid,
@@ -212,7 +181,6 @@ impl ResourceStore {
         for key in current {
             self.graph.disconnect(key);
         }
-        // Connected last to first, so the pair reads back in `payloads` order.
         for payload in payloads.into_iter().rev() {
             let key = self.graph.connect(source, target, payload.into());
             self.note_edge(key);
@@ -220,25 +188,21 @@ impl ResourceStore {
         Some(self.pair_delta(from, to))
     }
 
-    /// One part of a composite edit: a new edge between held resources.
     pub fn connect(&mut self, from: NodeIndex, to: NodeIndex, payload: EdgePayload) -> EdgeIndex {
         let key = self.graph.connect(from, to, payload.into());
         self.note_edge(key);
         key
     }
 
-    /// One part of a composite edit: an edge's payload, in place.
     pub fn edge_mut(&mut self, key: EdgeIndex) -> Option<&mut EdgePayload> {
         self.note_edge(key);
         self.graph.edge_mut(key).map(|edge| &mut **edge)
     }
 
-    /// One part of a composite edit: an edge removed.
     pub fn disconnect(&mut self, key: EdgeIndex) {
         self.graph.disconnect(key);
     }
 
-    /// The delta that sets `id` to what the store holds now.
     pub fn record_delta(&self, id: Uuid) -> ResourceDelta {
         ResourceDelta::ReplaySetResourceRecordById {
             resource_id: id.to_string(),
@@ -246,7 +210,6 @@ impl ResourceStore {
         }
     }
 
-    /// The delta that sets the pair `from`, `to` to what the store holds now.
     pub fn pair_delta(&self, from: Uuid, to: Uuid) -> ResourceDelta {
         ResourceDelta::ReplaySetResourceEdgesByIds {
             from_resource_id: from.to_string(),
@@ -255,7 +218,6 @@ impl ResourceStore {
         }
     }
 
-    /// The pair's edges in persisted form, in the order they read back.
     pub fn persisted_edges_between(&self, from: Uuid, to: Uuid) -> Vec<PersistedEdge> {
         let (Some(source), Some(target)) = (self.graph.key_of(&from), self.graph.key_of(&to))
         else {
@@ -276,10 +238,6 @@ impl ResourceStore {
             .collect()
     }
 
-    /// Replace a resource's facets with `facets`: drop the ones it no longer
-    /// holds and write the rest in place. Taking the node out and putting it
-    /// back would rebalance the persistent store twice per record (engine
-    /// split D168); the store ends the same either way.
     fn write_facets(&mut self, id: Uuid, facets: BTreeMap<periplus::FacetId, serde_json::Value>) {
         let dropped: Vec<periplus::FacetId> = self
             .graph
@@ -292,7 +250,6 @@ impl ResourceStore {
             .collect();
         let store = self.graph.facets_mut();
         if facets.is_empty() {
-            // An emptied resource holds no facet node at all, as before.
             store.remove_node(&id);
         }
         for facet in &dropped {

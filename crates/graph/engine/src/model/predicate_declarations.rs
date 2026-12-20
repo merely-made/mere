@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-mere predicate nature, recorded as ordinary resource metadata: its
-//! record rules. Moved from the kernel (engine split D243, D213).
 #![allow(clippy::wildcard_imports)]
 
 use super::*;
@@ -14,10 +6,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// Typed declaration data on the exact-IRI resource identifying a predicate.
 pub const PREDICATE_DECLARATIONS_FACET: &str = "semantic.predicate-declarations/v1";
 
-/// One carried declaration and its original author, version, application and time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PredicateDeclaration {
@@ -27,8 +17,6 @@ pub struct PredicateDeclaration {
     pub declared_at_ms: Option<u64>,
 }
 
-/// All retained variants, with an explicit choice when their natures differ.
-/// Every field is serialized, including an absent choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PredicateDeclarations {
@@ -82,7 +70,6 @@ pub fn invalid(predicate: &str, detail: impl Into<String>) -> PredicateDeclarati
 }
 
 impl PredicateDeclarations {
-    /// Exact variant identities cannot select different carried origins or natures.
     pub fn validate(&self, predicate: &str) -> Result<(), PredicateDeclarationError> {
         if built_in_predicate_stratum(predicate).is_some() {
             return Err(PredicateDeclarationError::BuiltIn {
@@ -113,7 +100,6 @@ impl PredicateDeclarations {
         Ok(())
     }
 
-    /// A retained explicit selection wins; agreeing variants need no selection.
     pub fn effective_stratum(
         &self,
         predicate: &str,
@@ -150,7 +136,6 @@ impl PredicateDeclarations {
     }
 }
 
-/// Parse only the owned declaration namespace; unknown resource facets stay opaque.
 pub fn parse_predicate_declarations(
     predicate: &str,
     value: &Value,
@@ -161,7 +146,6 @@ pub fn parse_predicate_declarations(
     Ok(declarations)
 }
 
-/// Read a declaration facet without canonicalizing the predicate's vocabulary IRI.
 pub fn predicate_declarations_from_record(
     record: &PersistedResourceRecord,
 ) -> Result<Option<PredicateDeclarations>, PredicateDeclarationError> {
@@ -180,8 +164,6 @@ pub fn predicate_declarations_from_record(
     parse_predicate_declarations(&record.canonical_iri, &value).map(Some)
 }
 
-/// Union exact origins and variants without choosing either input's selection.
-/// Differing selections clear the choice; agreeing natures remain unambiguous.
 pub fn merge_predicate_declarations(
     predicate: &str,
     left: &Value,

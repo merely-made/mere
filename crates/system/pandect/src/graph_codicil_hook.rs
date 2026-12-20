@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph codicils over any session graph (engine split D265, D266). A host's
-//! [`CodicilHook`] names the schema ids its snapshot codicils carry and
-//! redacts its own snapshot; the save, open and list paths run through
-//! eidetic's runtime-schema payload layer. Compose belongs to the host whose
-//! graph it merges.
-
 use eidetic::manifest::load_manifest;
 use eidetic::{
     BlobManifest, BlobSource, Error, NoFetcher, PayloadSealer, PrivacyClass, TrustEnvelope,
@@ -20,23 +8,15 @@ use serde::de::DeserializeOwned;
 
 use super::*;
 
-/// How a host's graph binds to graph codicils.
 pub struct CodicilHook<G: SessionGraph> {
-    /// The unprofiled schema a codicil is saved and read under.
     pub graph_schema: &'static [u8],
-    /// The schema a codicil with an explicit placement is saved and read under.
     pub profiled_schema: &'static [u8],
-    /// Input adapters: the v3 profiled and v2 schemas.
     pub v3_profiled_schema: &'static [u8],
     pub v2_schema: &'static [u8],
-    /// The bare-snapshot v1 schema, named only to refuse it (graphshell
-    /// long-runs D88, C-M4).
     pub v1_schema: &'static [u8],
-    /// Strip what `policy` excludes from a snapshot, in place.
     pub redact: fn(&RedactionPolicy, &mut G::Snapshot),
 }
 
-/// The form a codicil under [`CodicilHook::v1_schema`] is in.
 pub const BARE_SNAPSHOT: &str = "a bare snapshot, codicil version 1";
 
 fn schema(id: &[u8]) -> SchemaRef {
@@ -44,15 +24,11 @@ fn schema(id: &[u8]) -> SchemaRef {
 }
 
 impl<G: SessionGraph> ProfiledGraphCodicil<G> {
-    /// The graph this codicil loads as under its placement, through the
-    /// checked load every open and save runs.
     pub fn into_graph_with(self) -> Result<G> {
         checked_graph_with(&self.codicil.snapshot, self.codicil.facets, self.placement)
     }
 }
 
-/// The graph a codicil's parts load as under `placement`: the checked load
-/// every open and every save runs, so a save refuses what an open would.
 pub(super) fn checked_graph_with<G: SessionGraph>(
     snapshot: &G::Snapshot,
     facets: NodeFacetStore,
@@ -66,7 +42,6 @@ pub(super) fn checked_graph_with<G: SessionGraph>(
     Ok(graph)
 }
 
-/// Save `value` under schema `id`, as eidetic's typed save does.
 async fn save_payload<T: Serialize>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -91,7 +66,6 @@ async fn save_payload<T: Serialize>(
     .await
 }
 
-/// Load the payload under `manifest` as schema `id`, as eidetic's typed load does.
 async fn load_payload<T: DeserializeOwned>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -104,7 +78,6 @@ async fn load_payload<T: DeserializeOwned>(
         .map(|bytes| {
             serde_json::from_slice(&bytes).map_err(|e| {
                 let e = e.to_string();
-                // A codicil in an old form is refused by name (long-runs D77).
                 Error::new(match mere::model::old_form::form_in(&e) {
                     Some(form) => format!(
                         "codicil {manifest} is in an old form this build does not read ({form}); it is left as it is"
@@ -116,7 +89,6 @@ async fn load_payload<T: DeserializeOwned>(
         .transpose()
 }
 
-/// [`save_graph_snapshot_codicil_sealed`] over any graph, through `hook`.
 pub async fn save_graph_snapshot_codicil_sealed_with<G: SessionGraph>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -144,7 +116,6 @@ pub async fn save_graph_snapshot_codicil_sealed_with<G: SessionGraph>(
     .await
 }
 
-/// [`save_profiled_graph_codicil_sealed`] over any graph, through `hook`.
 pub async fn save_profiled_graph_codicil_sealed_with<G: SessionGraph>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -174,7 +145,6 @@ pub async fn save_profiled_graph_codicil_sealed_with<G: SessionGraph>(
     .await
 }
 
-/// [`open_codicil_as_session_sealed`] over any graph, through `hook`.
 pub async fn open_codicil_as_session_sealed_with<G: SessionGraph>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -187,7 +157,6 @@ pub async fn open_codicil_as_session_sealed_with<G: SessionGraph>(
         .transpose()
 }
 
-/// [`list_graph_codicils`] over any graph's schemas.
 pub async fn list_graph_codicils_with<G: SessionGraph>(
     store: &mut dyn Store,
     hook: &CodicilHook<G>,
@@ -205,7 +174,6 @@ pub async fn list_graph_codicils_with<G: SessionGraph>(
     Ok(manifests)
 }
 
-/// [`save_profiled_session_codicil_checked`] over any graph, through `hook`.
 pub async fn save_profiled_session_codicil_checked_with<G: SessionGraph>(
     store: &mut dyn Store,
     hook: &CodicilHook<G>,
@@ -259,14 +227,12 @@ pub(super) async fn save_archive_codicil_payload_with<G: SessionGraph>(
     }
 }
 
-/// Refuse a snapshot that does not materialize unqualified.
 fn opens<G: SessionGraph>(snapshot: &G::Snapshot, what: &str) -> Result<()> {
     G::from_snapshot(snapshot, false)
         .map(|_| ())
         .map_err(|error| Error::new(format!("invalid {what}snapshot: {error}")))
 }
 
-/// [`load_profiled_graph_codicil_sealed`] over any graph's schemas.
 pub async fn load_profiled_graph_codicil_sealed_with<G: SessionGraph>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,

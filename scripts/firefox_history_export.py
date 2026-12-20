@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
+from __future__ import annotations
 
-"""Export a Firefox `places.sqlite` copy as `import::ImportedHistoryVisitItem` JSON.
+import argparse
+import bisect
+import collections
+import hashlib
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+CLI_DESCRIPTION = """Export a Firefox `places.sqlite` copy as `import::ImportedHistoryVisitItem` JSON.
 
 Mere cannot take a SQLite crate, so the read side of a Firefox history import
 lives here: python's stdlib `sqlite3` walks a *copy* of the profile database and
@@ -43,21 +48,6 @@ The database is opened read-only. This script prints counts and never prints a
 URL, title, or query.
 """
 
-from __future__ import annotations
-
-import argparse
-import bisect
-import collections
-import hashlib
-import json
-import sqlite3
-import sys
-from pathlib import Path
-
-# Firefox's `nsINavHistoryService` transition constants, mapped onto
-# `import::HistoryTransitionKind`. 4 (EMBED) and 8 (FRAMED_LINK) are both
-# subframe loads; 5 (REDIRECT_PERMANENT) and 6 (REDIRECT_TEMPORARY) are both
-# redirects; 7 (DOWNLOAD) has no import variant and takes the open one.
 TRANSITIONS = {
     1: "Link",
     2: "Typed",
@@ -70,29 +60,18 @@ TRANSITIONS = {
     9: "Reload",
 }
 
-# Firefox stamps visits in microseconds and interaction metadata in
-# milliseconds.
 VISIT_DATE_PER_MS = 1000
 
 
 def digest_fn(name: str):
-    """The URL-keying hash, as a hex function. Must match the Rust side."""
     if name == "blake3":
-        import blake3  # noqa: PLC0415 — optional, and only on this branch.
+        import blake3
 
         return lambda text: blake3.blake3(text.encode("utf-8")).hexdigest()
     return lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def visit_view_times(connection, tolerance_ms: int) -> dict[int, int]:
-    """`total_view_time` per visit id, matched by place and time.
-
-    `moz_places_metadata` records an interaction, not a visit, so the join is
-    positional: each metadata row claims the nearest unclaimed visit of its own
-    place within the tolerance. Rows whose place has no visit that close (an
-    expired visit, a metadata row updated long after) are dropped rather than
-    attached to a visit they did not describe.
-    """
     by_place: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
     for visit_id, place_id, visit_date in connection.execute(
         "select id, place_id, visit_date from moz_historyvisits"
@@ -123,8 +102,6 @@ def visit_view_times(connection, tolerance_ms: int) -> dict[int, int]:
         if best is None:
             continue
         claimed.add(best[1])
-        # An interaction can outlive the visit row's own accounting; keep the
-        # largest reading for a visit rather than the last one written.
         view_times[best[1]] = max(view_times.get(best[1], 0), total_view_time)
     return view_times
 
@@ -146,9 +123,6 @@ def export_visits(connection, view_times: dict[int, int], source_scope=None) -> 
         items.append(
             {
                 "page": {
-                    # Firefox stores what its own URL parser produced, so the
-                    # verbatim string is already the import crate's normalized
-                    # form; eidetic's page key canonicalizes again downstream.
                     "canonical_url": url,
                     "normalized_title": title,
                     "raw_url": None,
@@ -185,7 +159,7 @@ def export_frecency(connection, digest) -> tuple[dict[str, int], int]:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("places", type=Path, help="a copy of places.sqlite")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--frecency-out", type=Path, required=True)

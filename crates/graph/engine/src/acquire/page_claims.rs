@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One JSON-LD dataset per page, retaining the source block of every claim.
-
 use std::collections::HashSet;
 
 use oxrdf::{BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term};
@@ -18,7 +10,6 @@ use crate::dataset::View;
 use crate::formats::canon::{CanonOptions, canonicalize_quads};
 use crate::formats::parse::{JsonLdOptions, parse_jsonld};
 
-/// Maximum bytes read from an individual embedded script.
 pub const MAX_JSON_LD_BLOCK_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,29 +20,22 @@ pub struct PageClaims {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageClaimBlock {
-    /// Original document order, as supplied by the extractor.
     pub order: u64,
     pub quads: Vec<Quad>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PageClaimDiagnostic {
-    /// Locator of the block that did not produce claims.
     pub order: u64,
     pub message: String,
 }
 
-/// Interpret each block with the document base and the caller's offline contexts.
-/// A failed block leaves the other blocks' claims available. An explicit blank
-/// node label can identify the same node in multiple blocks of the document.
 pub fn interpret<'a>(
     contexts: &ContextCache,
     base_iri: &str,
     blocks: impl IntoIterator<Item = (u64, &'a str)>,
 ) -> PageClaims {
     let mut result = PageClaims::default();
-    // OxJSON-LD preserves explicit labels and creates fresh nodes for anonymous
-    // objects and list cells. Compare its RDF terms before canonicalizing them.
     let mut seen = HashSet::new();
     let mut shared = HashSet::new();
     for (order, block) in blocks {
@@ -123,10 +107,6 @@ fn label_block(block: &mut PageClaimBlock, shared: &HashSet<BlankNode>) -> Resul
     let quads = &mut block.quads;
     let nodes: HashSet<_> = quads.iter().flat_map(blank_nodes).collect();
     if !nodes.is_empty() {
-        // Keep the old deterministic labels for block-local nodes. Anchor each
-        // shared node by its document label so symmetric local descriptions
-        // cannot swap identities between retries. These extra quads are only
-        // canonicalizer input and never enter the evidence or the dataset.
         let shared_here: Vec<_> = nodes.into_iter().filter(|n| shared.contains(*n)).collect();
         let canonical = if shared_here.is_empty() {
             canonicalize_quads(quads, &CanonOptions::default())
@@ -230,8 +210,6 @@ mod tests {
     }
     #[test]
     fn shared_graph_names_and_references_join_but_anonymous_nodes_stay_local() {
-        // The same label occurs as graph name, subject, and object. Each script
-        // also creates an anonymous node with an identical description.
         let a = r#"{"@id":"_:river","@graph":[{"@id":"urn:survey:map",
             "urn:survey:water":{"@id":"_:river"},"urn:survey:sample":{"urn:survey:score":7}}]}"#;
         let b = r#"{"@id":"_:river","urn:survey:sample":{"urn:survey:score":7}}"#;

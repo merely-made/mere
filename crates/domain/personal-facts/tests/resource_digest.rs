@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D47: facts are in the Resource stratum's export, so a session
-//! holding a birth has another D147 Resource digest than one without it, under
-//! the same construction and version.
-
 use mere::model::Author;
 use mere::projection::RdfSource;
 use mere_facts as facts;

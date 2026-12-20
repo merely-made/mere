@@ -1,4 +1,3 @@
-# Web Annotation Vocabulary, https://www.w3.org/TR/annotation-vocab/
 id = "pack:web-annotation"
 version = "0.1.0"
 kind = ["vocabulary"]

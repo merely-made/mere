@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Replay: each statement's source carried from entry to entry (engine split
-//! D251), and the checks a replayed or stored graph must pass.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use mere::model::{Author, JournalDelta, NodeProperty, PersistedEdge, ResourceDelta};
@@ -16,8 +7,6 @@ use uuid::Uuid;
 
 use super::{Delta, PartKey, SURFACE_PROPERTIES, Surface, SurfaceDelta};
 
-/// Refuse stored resource records a snapshot cannot hold: a facet whose value
-/// is not JSON, or two records for one resource that differ.
 pub(crate) fn check_records(resources: &[ResourceDelta]) -> Result<(), String> {
     let mut seen = BTreeMap::new();
     for delta in resources {
@@ -47,12 +36,8 @@ pub(crate) fn check_records(resources: &[ResourceDelta]) -> Result<(), String> {
     Ok(())
 }
 
-/// What a replay carries from entry to entry: each statement handle's source,
-/// which outlives the handle's removal so a later restoration keeps it.
 pub type Carry = BTreeMap<String, String>;
 
-/// `delta` with each statement that names no source given the carried one,
-/// else `author`'s.
 pub(crate) fn attributed(delta: &Delta, carry: &Carry, author: Option<&Author>) -> Delta {
     let mut delta = delta.clone();
     if let JournalDelta::Resource(ResourceDelta::ReplaySetResourceEdgesByIds { edges, .. }) =
@@ -73,7 +58,6 @@ pub(crate) fn attributed(delta: &Delta, carry: &Carry, author: Option<&Author>) 
     delta
 }
 
-/// Remember the source of every statement `delta` writes.
 pub(crate) fn remember(carry: &mut Carry, delta: &Delta) {
     if let JournalDelta::Resource(ResourceDelta::ReplaySetResourceEdgesByIds { edges, .. }) = delta
     {
@@ -88,7 +72,6 @@ pub(crate) fn remember(carry: &mut Carry, delta: &Delta) {
     }
 }
 
-/// The edit that writes `rows` between resources `from` and `to`.
 pub fn edges_edit(from: Uuid, to: Uuid, rows: Vec<PersistedEdge>) -> Delta {
     JournalDelta::Resource(ResourceDelta::ReplaySetResourceEdgesByIds {
         from_resource_id: from.to_string(),
@@ -98,8 +81,6 @@ pub fn edges_edit(from: Uuid, to: Uuid, rows: Vec<PersistedEdge>) -> Delta {
 }
 
 impl Surface {
-    /// The first handle `edges` carry that another resource pair holds: one
-    /// handle, one row.
     pub(crate) fn handle_held_elsewhere(
         &self,
         from: Uuid,
@@ -119,7 +100,6 @@ impl Surface {
             .find(|handle| incoming.contains(handle))
     }
 
-    /// Every resource pair holding a relation.
     pub(crate) fn pairs(&self) -> BTreeSet<(Uuid, Uuid)> {
         self.resources
             .resource_edges()
@@ -127,7 +107,6 @@ impl Surface {
             .collect()
     }
 
-    /// The resource pair holding statement `handle`, held or withdrawn.
     pub fn statement(&self, handle: &str) -> Option<(Uuid, Uuid)> {
         self.resources
             .resource_edges()
@@ -150,9 +129,6 @@ impl Surface {
         self.replay_attributed(&mut carry, entries, on_refusal)
     }
 
-    /// Replay `entries` quietly, giving a statement that names no source the
-    /// source `carry` remembers for its handle, else its entry's author, and
-    /// remembering every source written (engine split D251).
     pub(crate) fn replay_attributed<'a>(
         &mut self,
         carry: &mut Carry,
@@ -176,8 +152,6 @@ impl Surface {
         outcome
     }
 
-    /// Refuse a handle held twice among the surfaces' own statements
-    /// ([`SURFACE_PROPERTIES`]) under `facets` and the resources' literals.
     pub(crate) fn check_handles(&self, facets: &FacetStore<Uuid>) -> Result<(), String> {
         let mut held = BTreeMap::new();
         let literals = self.resources.resource_nodes().flat_map(|resource| {

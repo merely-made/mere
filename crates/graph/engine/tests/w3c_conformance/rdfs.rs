@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::path::Path;
 use std::process::Command;
 
@@ -136,9 +133,6 @@ fn read_graph(repo: &Path, path: &Path) -> Vec<Quad> {
         .collect()
 }
 
-// RDF graph entailment checks for an instance of the conclusion graph in
-// the closure. Ground triples remain exact and shared blanks become one
-// existential variable, including when blank labels differ from the input.
 fn entails_graph(closure: &IndexedDataset, goal: &[Quad]) -> bool {
     let pattern: String = goal.iter().map(|quad| format!("{quad} .\n")).collect();
     let query = SparqlParser::new()

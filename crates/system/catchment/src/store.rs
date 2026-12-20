@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The reservoir's index: which meres exist, which domain each holds, and the
-//! owner's access decisions per application. The device resident owns it;
-//! applications reach meres through admitted routes and never open these
-//! files (reservoir plan, V1).
-
 use std::collections::BTreeMap;
 
 use identity::PersonaId;
@@ -31,13 +20,6 @@ pub(crate) struct ReservoirIndex<A> {
     pub(crate) access: BTreeMap<MereId, BTreeMap<String, MereApplicationAccess<A>>>,
 }
 
-/// A recorded owner decision for one application and one mere. Explicit
-/// access defaults on; ambient crossing defaults off. A denial blocks both
-/// routes without erasing the independent ambient decision.
-///
-/// `A` is who recorded it. The reservoir stores it and never reads it, so the
-/// owner of the attribution vocabulary names it (Pandect: the journal's
-/// `Author`), and the stored bytes are that type's own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MereApplicationAccess<A> {
@@ -47,15 +29,12 @@ pub struct MereApplicationAccess<A> {
     pub author: A,
 }
 
-/// A persona's reservoir index, persisted through a muniment backend.
 pub struct ReservoirStore<B, A> {
     slots: JsonSlots<B>,
     index: ReservoirIndex<A>,
 }
 
 impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
-    /// Open `persona`'s reservoir. An empty backend yields an empty reservoir;
-    /// a stored index is verified before it is trusted.
     pub async fn open(backend: B, persona: PersonaId) -> Result<Self, ReservoirError> {
         let slots = JsonSlots::new(backend);
         let index = match slots
@@ -80,7 +59,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         self.index.persona
     }
 
-    /// Every mere, ordered by domain.
     pub fn meres(&self) -> impl Iterator<Item = &MereRecord> {
         self.index.meres.values()
     }
@@ -93,7 +71,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         self.index.meres.values().find(|record| record.id == id)
     }
 
-    /// Recorded application decisions, in mere/application order.
     pub fn access(&self) -> impl Iterator<Item = (MereId, &str, &MereApplicationAccess<A>)> {
         self.index.access.iter().flat_map(|(mere, apps)| {
             apps.iter()
@@ -105,9 +82,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         self.index.access.get(&mere)?.get(app)
     }
 
-    /// Commit a decision in the reservoir's existing muniment index. Neither
-    /// an unknown mere nor an ambiguous application label may acquire policy.
-    /// Failed writes leave the in-memory decision unchanged.
     pub async fn set_application_access(
         &mut self,
         mere: MereId,
@@ -130,8 +104,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         Ok(())
     }
 
-    /// The domain's mere, created if the reservoir has none yet. Returns the
-    /// record and whether this call created it. A domain has exactly one mere.
     pub async fn ensure(
         &mut self,
         domain: DomainId,
@@ -140,8 +112,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         self.ensure_with_vault(domain, created_at_ms, None).await
     }
 
-    /// Enroll a domain at creation or reopen a domain already bound to that vault.
-    /// An ordinary ensure can discover a protected mere, but cannot clear its binding.
     pub async fn ensure_with_vault(
         &mut self,
         domain: DomainId,
@@ -164,7 +134,6 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         };
         self.index.meres.insert(domain.clone(), record.clone());
         if let Err(error) = self.slots.save(RESERVOIR_INDEX_SLOT, &self.index).await {
-            // Keep memory equal to what is stored.
             self.index.meres.remove(&domain);
             return Err(error.into());
         }

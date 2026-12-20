@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl SemanticData {
@@ -17,11 +11,6 @@ impl SemanticData {
             .filter(|statement| statement.is_held())
     }
 
-    /// Membership ensure: content-dedup on held statements by
-    /// `(predicate, graph_scope, provenance_iri)` (same key as
-    /// [`insert_statement`](Self::insert_statement)), updating the deduped
-    /// statement's metadata in place; a miss mints a device-safe id and
-    /// appends. Always returns the fact handle.
     pub fn assert_statement(&mut self, spec: SemanticStatementSpec) -> StatementAssert {
         let spec = spec.normalized();
         if let Some(existing) = self.statements.iter_mut().find(|statement| {
@@ -66,7 +55,6 @@ impl SemanticData {
         }
     }
 
-    /// Mark one exact held assertion withdrawn without deleting its history.
     pub fn withdraw_statement(
         &mut self,
         statement_id: &str,
@@ -87,8 +75,6 @@ impl SemanticData {
         true
     }
 
-    /// Retention compaction only: physically remove an assertion after its
-    /// tombstone has been captured by the owning checkpoint.
     pub fn compact_statement(&mut self, statement_id: &str) -> bool {
         let before = self.statements.len();
         self.statements
@@ -153,8 +139,6 @@ impl SemanticData {
             .iter_mut()
             .find(|existing| existing.statement_id == statement.statement_id)
         {
-            // A withdrawn ID is a tombstone: stale exact-ID replay/import must
-            // not revive it or overwrite its lifecycle.
             if existing.withdrawn.is_some() {
                 return false;
             }
@@ -181,7 +165,6 @@ impl SemanticData {
         self.push_persisted_statement(statement)
     }
 
-    /// Exact restore preserves every stored handle, including legacy records.
     pub fn push_persisted_statement(&mut self, mut statement: SemanticStatement) -> bool {
         statement.normalize_basis_compat();
         if self
@@ -196,8 +179,6 @@ impl SemanticData {
         true
     }
 
-    /// Migration/retention compaction primitive. Authored graph retractions
-    /// must use Graph's exact-ID withdrawal API instead.
     pub fn remove_statements_with_predicate(&mut self, predicate: &str) -> bool {
         let before = self.statements.len();
         self.statements
@@ -209,7 +190,6 @@ impl SemanticData {
         true
     }
 
-    /// Classify by `vocabulary` from now on, re-sorting the records.
     pub fn set_vocabulary(&mut self, vocabulary: Vocabulary) {
         self.vocabulary = vocabulary;
         self.rebuild_compat();
@@ -240,9 +220,6 @@ impl SemanticData {
                 }
             },
             None => {
-                // This compatibility setter has no authored event envelope.
-                // An undeclared predicate gets an undated tombstone; callers
-                // that need record time/actor use Graph's writer API.
                 for statement in self.statements.iter_mut().filter(|s| {
                     s.is_held()
                         && s.is_semantic_in(vocabulary)
@@ -259,9 +236,6 @@ impl SemanticData {
     }
 
     pub fn rebuild_compat(&mut self) {
-        // Semantic-only access remains a borrowed contiguous slice, even with
-        // a large non-semantic withdrawal history. Stable partitioning keeps
-        // the original relative order inside both groups.
         let vocabulary = self.vocabulary;
         self.statements
             .sort_by_key(|statement| !statement.is_semantic_in(vocabulary));

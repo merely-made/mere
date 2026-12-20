@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resource graph: resources by canonical IRI, the assertion-bearing edges
-//! between them, and their facet store (engine split P5 L3).
-//!
-//! It is a [`periplus::Graph`] of [`ResourceNode`]s and [`EdgePayload`]s (it
-//! dereferences to one) plus the facets that hold resource content. A host that
-//! journals its writes, such as Graphshell's incipit-graph, owns one privately and never
-//! hands out `&mut`, so its recorded write path stays the only way in.
-
 use std::collections::HashSet;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,19 +12,15 @@ use super::{
     TAG_CONCEPT, TAGGED_WITH_IRI, TagConcept,
 };
 
-/// A version drawn from one process-wide counter, so two graphs (or a graph
-/// and its edited clone) never share one after a write.
 fn fresh_version() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Resources, the edges between them, and their facets.
 #[derive(Clone)]
 pub struct ResourceGraph {
     graph: periplus::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>,
     facets: periplus::FacetStore<Uuid>,
-    /// Advanced by every mutable access; not persisted.
     version: u64,
 }
 
@@ -82,12 +64,10 @@ impl ResourceGraph {
         }
     }
 
-    /// Changes whenever the graph or its facets may have changed.
     pub fn version(&self) -> u64 {
         self.version
     }
 
-    /// Resource metadata, separate from surface metadata.
     pub fn facets(&self) -> &periplus::FacetStore<Uuid> {
         &self.facets
     }
@@ -97,17 +77,14 @@ impl ResourceGraph {
         &mut self.facets
     }
 
-    /// Read a resource by its stable identity.
     pub fn resource(&self, id: Uuid) -> Option<&ResourceNode> {
         self.graph.get(&id).map(|r| &**r)
     }
 
-    /// The resources currently held.
     pub fn resource_nodes(&self) -> impl Iterator<Item = &ResourceNode> {
         self.graph.nodes().map(|(_, resource)| &**resource)
     }
 
-    /// Resource edges with their resource endpoints.
     pub fn resource_edges(
         &self,
     ) -> impl Iterator<Item = (&ResourceNode, &ResourceNode, &EdgePayload)> {
@@ -124,14 +101,11 @@ impl ResourceGraph {
         })
     }
 
-    /// A resource's identity and facets in their persisted form.
     pub fn resource_record(&self, id: Uuid) -> Option<PersistedResourceRecord> {
         let resource = self.resource(id)?;
         Some(record_of(resource, self.facets.facets_of(&id)))
     }
 
-    /// Every resource's record, in the order [`resource_nodes`](Self::resource_nodes)
-    /// yields them, as [`resource_record`](Self::resource_record) writes each.
     pub fn resource_records(&self) -> Vec<PersistedResourceRecord> {
         self.resources_with_facets()
             .into_iter()
@@ -139,8 +113,6 @@ impl ResourceGraph {
             .collect()
     }
 
-    /// Every resource with its facets, in [`resource_nodes`](Self::resource_nodes)
-    /// order.
     pub fn resources_with_facets(&self) -> Vec<(&ResourceNode, Option<&periplus::NodeFacets>)> {
         let resources: Vec<&ResourceNode> = self.resource_nodes().collect();
         let ids: Vec<Uuid> = resources.iter().map(|resource| resource.id()).collect();
@@ -148,7 +120,6 @@ impl ResourceGraph {
         resources.into_iter().zip(facets).collect()
     }
 
-    /// One typed facet of a resource, when present and well formed.
     pub fn resource_content<T: DeserializeOwned>(&self, id: Uuid, facet: &str) -> Option<T> {
         let value = self.facets.get(&id, &periplus::FacetId::new(facet))?;
         T::deserialize(value).ok()
@@ -168,7 +139,6 @@ impl ResourceGraph {
         self.resource_content(id, TAG_CONCEPT)
     }
 
-    /// Labels of the concepts this resource is held to be tagged with.
     pub fn resource_tag_labels(&self, id: Uuid) -> HashSet<String> {
         self.resource_edges()
             .filter(|(from, _, payload)| {
@@ -185,8 +155,6 @@ impl ResourceGraph {
     }
 }
 
-/// `store`'s facets for each of `ids`, in the order given: a lookup each in
-/// the store's hash trie (engine split D170).
 pub fn facets_of_each<'a>(
     store: &'a periplus::FacetStore<Uuid>,
     ids: &[Uuid],
@@ -194,8 +162,6 @@ pub fn facets_of_each<'a>(
     ids.iter().map(|id| store.facets_of(id)).collect()
 }
 
-/// The literal properties `facets` hold, as
-/// [`resource_properties`](ResourceGraph::resource_properties) reads them.
 pub fn properties_in(facets: Option<&periplus::NodeFacets>) -> Vec<NodeProperty> {
     facets
         .and_then(|facets| facets.get(&periplus::FacetId::new(RESOURCE_PROPERTIES)))
@@ -203,7 +169,6 @@ pub fn properties_in(facets: Option<&periplus::NodeFacets>) -> Vec<NodeProperty>
         .unwrap_or_default()
 }
 
-/// A resource and its facets as their persisted record.
 fn record_of(
     resource: &ResourceNode,
     facets: Option<&periplus::NodeFacets>,

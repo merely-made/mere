@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Writing records and edges through a [`SessionGraph`]'s recorded resource
-//! writes, and reading what a graph holds in one pass.
-
 use mere::model::{
     AssertionBasis, Author, ClassificationProvenance, ClassificationScheme, ClassificationStatus,
     ClassificationVariant, GraphScope, NodeClassification, NodeProperty, PersistedEdge,
@@ -19,7 +10,6 @@ use mere::session::SessionGraph;
 use crate::statements::{Field, handle, properties};
 use crate::vocab::{self, ids};
 
-/// One resource as the facts read it.
 pub struct HeldResource {
     pub iri: String,
     pub facets: Vec<String>,
@@ -27,7 +17,6 @@ pub struct HeldResource {
     pub classes: Vec<ClassificationVariant>,
 }
 
-/// One held statement on a resource edge.
 pub struct HeldStatement {
     pub from: String,
     pub to: String,
@@ -35,8 +24,6 @@ pub struct HeldStatement {
     pub predicate: String,
 }
 
-/// Every resource and held resource-edge statement of a graph, read in one
-/// pass; a validation reads the complete graph, as it did over facets.
 pub struct Held {
     pub resources: Vec<HeldResource>,
     pub statements: Vec<HeldStatement>,
@@ -80,7 +67,6 @@ impl Held {
         self.resources.iter().find(|resource| resource.iri == iri)
     }
 
-    /// The held statements under `predicate` from `from`.
     pub fn outgoing<'a>(
         &'a self,
         from: &'a str,
@@ -92,8 +78,6 @@ impl Held {
     }
 }
 
-/// The class a record resource holds, as the export states `rdf:type`
-/// (declared-lens D50 (3)).
 pub fn class_variant(record: &str, class: TermId) -> ClassificationVariant {
     ClassificationVariant {
         variant_id: format!("{record}#type"),
@@ -111,7 +95,6 @@ pub fn class_variant(record: &str, class: TermId) -> ClassificationVariant {
     }
 }
 
-/// The record a personal record's resource holds: its literals and its class.
 pub fn record_of(
     iri: &str,
     class: TermId,
@@ -136,8 +119,6 @@ fn json<T: serde::Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string(value).map_err(|e| e.to_string())
 }
 
-/// Write `record` at its IRI. A record is immutable: writing the one held is a
-/// no-op and writing another is refused.
 pub fn put_record<G: SessionGraph>(
     graph: &mut G,
     record: PersistedResourceRecord,
@@ -150,8 +131,6 @@ pub fn put_record<G: SessionGraph>(
             Err("immutable personal resource cannot be overwritten".into())
         };
     }
-    // A record write carries no attribution of its own: the session that
-    // journals it attributes the change.
     let _ = SessionGraph::write_resource_record(
         graph,
         &Author::user(),
@@ -164,7 +143,6 @@ pub fn put_record<G: SessionGraph>(
     }
 }
 
-/// Facets compared as values, in any order.
 fn same_record(a: &PersistedResourceRecord, b: &PersistedResourceRecord) -> bool {
     let facets = |record: &PersistedResourceRecord| {
         let mut facets: Vec<(String, Option<serde_json::Value>)> = record
@@ -178,7 +156,6 @@ fn same_record(a: &PersistedResourceRecord, b: &PersistedResourceRecord) -> bool
     a.canonical_iri == b.canonical_iri && facets(a) == facets(b)
 }
 
-/// Hold a bare resource at `iri`, a subject or an external target (D50 (2)).
 pub fn put_bare<G: SessionGraph>(graph: &mut G, iri: &str) -> Result<(), String> {
     put_record(
         graph,
@@ -189,10 +166,6 @@ pub fn put_bare<G: SessionGraph>(graph: &mut G, iri: &str) -> Result<(), String>
     )
 }
 
-/// State `predicate` from `from` to `to` with handle `id`, keeping every
-/// statement the pair already holds. Restating it is a no-op; a different
-/// statement under the same handle is refused. `asserter` is who states it
-/// (long-runs D85): a statement with none is an old form the engine refuses.
 pub fn put_statement<G: SessionGraph>(
     graph: &mut G,
     asserter: &str,
@@ -256,7 +229,6 @@ pub fn put_statement<G: SessionGraph>(
     }
 }
 
-/// A record's subject edge handle.
 pub fn subject_handle(record: &str) -> String {
     handle(record, vocab::iri(ids::SUBJECT))
 }

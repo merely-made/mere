@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(feature = "query")]
 
 use eidetic::pack::{Pin, compile_authored};

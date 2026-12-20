@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph-selection codicil a product export writes and a transfer carries,
-//! and its checked decode (engine split D70).
-//!
-//! Moved from the reference app's `product` and `transfer` so the resident can
-//! summarize a transfer without linking the app. Producing a codicil (export)
-//! and applying one (import) stay the app's.
-
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -29,7 +16,6 @@ pub const PRODUCT_CODICIL_SCHEMA: &str = "graphshell.graph-codicil/v3";
 static PRODUCT_CODICIL_SCHEMA_REF: LazyLock<SchemaRef> =
     LazyLock::new(|| schema_ref(&product_codicil_schema()));
 
-/// The schema reference a definition is stored under.
 pub fn schema_ref(definition: &SchemaDefinition) -> SchemaRef {
     let bytes = serde_json::to_vec(definition).expect("Graphshell schema always serializes");
     SchemaRef::from_id(ManifestId::from_hash(Hash::of(&bytes)))
@@ -88,10 +74,6 @@ impl TransferScope {
     }
 }
 
-/// A graph selection, with a version-4 scene when it carries one (F159).
-///
-/// Generic over the graph whose snapshot it carries (engine split D254); a
-/// consumer names its graph through its per-crate alias.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(bound = "")]
 pub struct ProductCodicilV3<G: SessionGraph> {
@@ -113,7 +95,6 @@ pub struct ProfiledProductCodicil<G: SessionGraph> {
     pub placement: Option<PlacementProfile>,
 }
 
-// Debug by hand, so it asks nothing of the graph type itself (D244).
 impl<G: SessionGraph> std::fmt::Debug for ProductCodicilV3<G> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProductCodicilV3")
@@ -161,7 +142,6 @@ impl<G: SessionGraph> TypedPayload for ProfiledProductCodicil<G> {
     }
 }
 
-/// A codicil that does not read as a closed graph selection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvalidCodicil(pub String);
 
@@ -173,8 +153,6 @@ impl std::fmt::Display for InvalidCodicil {
 
 impl std::error::Error for InvalidCodicil {}
 
-/// Materialize a codicil's graph under its placement profile, with its
-/// facets, over any graph (engine split D257).
 pub fn profiled_codicil_graph_with<G: SessionGraph>(
     snapshot: G::Snapshot,
     facets: NodeFacetStore,
@@ -185,11 +163,6 @@ pub fn profiled_codicil_graph_with<G: SessionGraph>(
     Ok(graph)
 }
 
-/// Decode a codicil's payload, refusing a foreign schema, a relation naming an
-/// object outside the selection, and a graph that does not materialize, over
-/// any graph (engine split D254). The selection check reads node ids and
-/// relation ends from the snapshot's stored form, which every graph's
-/// snapshot keeps.
 pub fn decode_profiled_codicil_with<G: SessionGraph>(
     bytes: &[u8],
 ) -> Result<ProfiledProductCodicil<G>, InvalidCodicil> {
@@ -213,7 +186,6 @@ pub fn decode_profiled_codicil_with<G: SessionGraph>(
         from_node_id: String,
         to_node_id: String,
     }
-    // A record in an old form is refused by name (graphshell long-runs D85).
     let invalid = |error: serde_json::Error| {
         let error = error.to_string();
         InvalidCodicil(match mere::model::old_form::form_in(&error) {

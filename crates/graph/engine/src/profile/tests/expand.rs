@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D41: the engine expands a CURIE over the core pack's
-//! prefixes, which build.rs keeps from the authored form.
-
 use crate::profile::core::{self, expand, ids, prefixes::PREFIXES};
 
 #[test]
@@ -23,7 +14,6 @@ fn a_core_curie_expands_to_its_term() {
         expand("family:semantic").as_deref(),
         Some(core::iri(ids::FAMILY_SEMANTIC))
     );
-    // Every core term is reachable from some prefix.
     for (iri, _) in ids::TERMS {
         assert!(
             PREFIXES.iter().any(|(_, ns)| iri.starts_with(ns)),

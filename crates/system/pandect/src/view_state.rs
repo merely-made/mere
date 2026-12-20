@@ -1,25 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A view's state as the session stores it: a schema id and a value that
-//! pandect keeps beside the journal without reading (engine split D44). The
-//! host defines and edits the value (Graphshell's `incipit::view::ViewIntent`
-//! is one, under `mere.view-intent/v2`).
-//!
-//! Stored as `{"schema": …, "value": …}`. An entry written before the split,
-//! a bare view object with no schema, is an old form: refused by name and
-//! left as it is (graphshell long-runs D88, B-M2).
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// The form a view entry stored before view states carried a schema is in.
 pub const UNTAGGED_VIEW_STATE: &str = "a view state with no schema";
 
-/// One view's state: the schema its value follows, and the value.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ViewState {
     pub schema: String,
@@ -34,7 +17,6 @@ impl ViewState {
         }
     }
 
-    /// Encode `value` under `schema`.
     pub fn encode<T: Serialize>(
         schema: impl Into<String>,
         value: &T,
@@ -42,8 +24,6 @@ impl ViewState {
         Ok(Self::new(schema, serde_json::to_value(value)?))
     }
 
-    /// The value as `T` when it follows `schema`; `None` for another schema
-    /// or a value that does not decode.
     pub fn decode<T: DeserializeOwned>(&self, schema: &str) -> Option<T> {
         (self.schema == schema)
             .then(|| serde_json::from_value(self.value.clone()).ok())
@@ -92,7 +72,6 @@ mod tests {
             Some(UNTAGGED_VIEW_STATE),
             "{error}"
         );
-        // A tagged state with a key besides the two is not a view state either.
         let extra = r#"{"schema":"a/v1","value":{},"focus":"n1"}"#;
         assert!(serde_json::from_str::<ViewState>(extra).is_err());
     }

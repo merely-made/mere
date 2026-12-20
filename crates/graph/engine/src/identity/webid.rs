@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! WebID-to-DID reciprocal `alsoKnownAs` checks over engine-parsed RDF.
-
 use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
 use serde_json::Value;
 
@@ -13,24 +8,8 @@ use super::{
     did::{resolve_did_key, resolve_verification_method, validate_did_web_document},
 };
 
-/// The full ActivityStreams `alsoKnownAs` predicate used by the DID Core
-/// vocabulary mapping. Similar predicates such as `owl:sameAs` do not count.
 pub const ALSO_KNOWN_AS_IRI: &str = "https://www.w3.org/ns/activitystreams#alsoKnownAs";
 
-/// Check reciprocal DID/WebID declarations using a host-supplied DID document
-/// and a WebID profile parsed by Mere's RDF format layer.
-///
-/// `profile_graph` is an explicit scope selected by the caller. The check
-/// reads only held quads from that graph, so a link in an unrelated named
-/// graph cannot satisfy the profile side. The DID document is validated for
-/// the supported method (`did:key` or `did:web`) before its `alsoKnownAs` is
-/// considered. This function neither fetches nor proves control of either
-/// identifier.
-///
-/// # Errors
-/// Returns a typed [`IdentityError`] when the DID document is invalid, either
-/// subject does not match, or either direction of the reciprocal link is
-/// absent from the selected documents/graph.
 pub fn verify_reciprocal_also_known_as(
     did_document: &Value,
     webid_profile: &IndexedDataset,

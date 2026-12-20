@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface's fold of the personal graph (engine split D259): nodes become
-//! surfaces showing their address, statements of every family land on the
-//! resources they show, and facets and scenes ride as surface facets. The
-//! protocol, its identities and its bookkeeping stay pandect's.
-
 use mere::model::{AssertionBasis, GraphScope, JournalDelta, SemanticStatement};
 use mere::session::SessionGraph;
 use pandect::access::{ACCESS_HISTORY_FACET, AccessHistory};
@@ -17,10 +6,8 @@ use uuid::Uuid;
 
 use super::{Surface, SurfaceDelta};
 
-/// The surface's fold.
 pub struct StatementFold;
 
-/// The exact statement an assertion event names, under its asserter.
 fn statement(
     relation: &RelationClaim,
     asserter: &str,

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph domain over catchment's store lifetimes: a mere's sessions live
-//! in that mere's own directory. Moved here from the reservoir module when it
-//! became catchment (engine split P4), since it is the graph domain's check.
 #![cfg(not(target_arch = "wasm32"))]
 
 mod support;

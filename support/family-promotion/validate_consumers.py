@@ -1,10 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Resolve consumer locks and assert one canonical source per promoted crate."""
 from pathlib import Path
 import json
 import os
@@ -16,7 +9,6 @@ revisions = json.loads((HERE / 'supplier-revisions.json').read_text())
 seeds = json.loads((HERE / 'consumer-lock-seeds.json').read_text())
 roots = {Path(row['root']) / Path(row['lock']).parent for row in seeds}
 roots.add(HERE.parents[1])
-# The collision worktree was retired after publication; replay on its integrated primary.
 retired = HERE.parents[3] / 'worktrees/isocosm-family-promotion'
 primary = HERE.parents[2] / 'isocosm'
 roots = {primary / p.relative_to(retired) if p.is_relative_to(retired) and not p.exists() else p for p in roots}

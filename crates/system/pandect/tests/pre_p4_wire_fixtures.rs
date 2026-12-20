@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The saved scene stays a typed part of pandect's sync grammar and codicil
-//! (engine split D134, D69). Payloads written by the code before the sidecar
-//! moves decode strictly and re-encode to the same bytes. The product codicil's
-//! fixture holds a kernel snapshot, so it runs in Graphshell's incipit-session.
-
 #[cfg(feature = "personal-sync")]
 #[test]
 fn a_sync_record_written_before_the_change_re_encodes_unchanged() {

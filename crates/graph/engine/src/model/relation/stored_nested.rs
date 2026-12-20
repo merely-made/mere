@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A predicate field nested in a stored record (declared-lens D28, D38): the
-//! UUIDv5 of the IRI, and the IRI text only when the core pack lacks the
-//! term, as `{"uuid": .., "iri": ..}`. In memory the field stays the IRI. A
-//! field stored before D28 holds the IRI text alone, an old form refused by
-//! name (graphshell long-runs D82); a UUID that is not the IRI's, or one the
-//! core pack cannot resolve with no IRI beside it, is refused too. The engine's own records are flat
-//! (`predicate_uuid`, `predicate`); hosts that nest the pair use this.
-//!
-//! `#[serde(with = "mere::model::relation::stored::nested")]` on a `String`,
-//! `nested::option` on an `Option<String>`.
-
 use std::fmt;
 
 use super::{predicate_uuid, read_predicate, stored_iri};
@@ -53,7 +36,6 @@ impl<'de> Visitor<'de> for StoredVisitor {
         f.write_str("a predicate's UUID and IRI, or an IRI")
     }
 
-    /// Text alone, as fields before D28 stored it: refused by name.
     fn visit_str<E: de::Error>(self, _: &str) -> Result<String, E> {
         Err(crate::model::old_form::refuse(
             crate::model::old_form::PREDICATE_TEXT,
@@ -81,7 +63,6 @@ impl<'de> Visitor<'de> for StoredVisitor {
     }
 }
 
-/// An optional stored predicate.
 pub mod option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

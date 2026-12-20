@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The RDF projection's source and its resource half (engine split P5 L3).
-//!
-//! Every format writer, the held index and SPARQL read a graph through
-//! [`RdfSource`]. [`ResourceGraph`] implements it with the resource projection
-//! below; a host's surface graph (Graphshell's incipit-graph) implements it by
-//! putting its surface walk before the same resource projection, which keeps the
-//! order and content of the projection mere-kernel had before the split.
-
 use oxrdf::{GraphName, NamedNode, Quad};
 use petgraph::Direction;
 use petgraph::visit::EdgeRef;
@@ -25,8 +11,6 @@ use crate::{
     push_semantic_statement_metadata_quads,
 };
 
-/// Identifies one state of a projection: a held index built at one key is
-/// current for exactly the sources that report the same key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ProjectionKey([u64; 8]);
 
@@ -36,24 +20,13 @@ impl ProjectionKey {
     }
 }
 
-/// One part of a projection that re-projects alone, so a held index can
-/// refresh what an edit touched (quad index plan P4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ProjectionSource {
-    /// A surface node: its own quads, its outgoing statements with their
-    /// reifiers, and their withdrawn reifiers.
     Node(Uuid),
-    /// A resource: its own metadata, its outgoing edges' held assertions with
-    /// their reifiers, and their withdrawn reifiers.
     Resource(Uuid),
-    /// Every resource at once: named in a touched list when an edit cannot be
-    /// attributed to particular resources; a refresh expands it.
     Resources,
 }
 
-/// One resource's quads, or `None` when it is not in the graph. The same rows
-/// the whole-graph walk ([`resource_quads`], [`resource_withdrawn_reifier_quads`])
-/// emits for it, from the same per-resource and per-edge functions.
 pub fn resource_source_quads(resources: &ResourceGraph, id: Uuid) -> Option<SourceQuads> {
     let key = resources.key_of(&id)?;
     let resource = resources.node(key)?;
@@ -76,14 +49,12 @@ pub fn resource_source_quads(resources: &ResourceGraph, id: Uuid) -> Option<Sour
     })
 }
 
-/// Every resource as a source.
 pub fn resource_sources(resources: &ResourceGraph) -> impl Iterator<Item = ProjectionSource> + '_ {
     resources
         .resource_nodes()
         .map(|resource| ProjectionSource::Resource(resource.id()))
 }
 
-/// The resources whose edges name `id`'s IRI.
 pub fn resource_dependents(resources: &ResourceGraph, id: Uuid) -> Vec<ProjectionSource> {
     let Some(key) = resources.key_of(&id) else {
         return Vec::new();
@@ -100,72 +71,49 @@ pub fn resource_dependents(resources: &ResourceGraph, id: Uuid) -> Vec<Projectio
     sources
 }
 
-/// One source's quads.
 #[derive(Clone, Debug, Default)]
 pub struct SourceQuads {
-    /// The IRI the source's quads name it by, which other sources' quads
-    /// also carry; a change means those must be re-projected too.
     pub subject: Option<String>,
-    /// Held quads; may repeat a quad.
     pub held: Vec<Quad>,
-    /// Withdrawn reifiers in [`ASSERTION_HISTORY_GRAPH_IRI`]; may repeat.
     pub withdrawn: Vec<Quad>,
 }
 
-/// The graph a session holds, beside the graph the engine projects.
 pub use crate::session::SessionGraph;
 
-/// A graph the engine projects to RDF.
 pub trait RdfSource {
-    /// Every held quad of the projection, in a stable order; may repeat a quad.
     fn held_quads(&self) -> Box<dyn Iterator<Item = Quad> + '_>;
 
-    /// The reifiers of withdrawn assertions in [`ASSERTION_HISTORY_GRAPH_IRI`];
-    /// may repeat a quad.
     fn withdrawn_reifier_quads(&self) -> Vec<Quad>;
 
-    /// Subjects a JSON-LD export lists even when no quad describes them.
     fn listed_subjects(&self) -> Vec<String> {
         Vec::new()
     }
 
-    /// Changes whenever the projection may change.
     fn projection_key(&self) -> ProjectionKey;
 
-    /// The sources whose quads together are the projection, when each
-    /// re-projects alone; `None` when the projection does not split.
     fn sources(&self) -> Option<Vec<ProjectionSource>> {
         None
     }
 
-    /// One source's quads, or `None` when the source no longer exists or the
-    /// projection does not split.
     fn source_quads(&self, _source: ProjectionSource) -> Option<SourceQuads> {
         None
     }
 
-    /// The other sources whose quads carry `source`'s subject IRI, which a
-    /// change of that IRI also changes.
     fn dependents(&self, _source: ProjectionSource) -> Vec<ProjectionSource> {
         Vec::new()
     }
 
-    /// The resources beneath the projection.
     fn resource_graph(&self) -> &ResourceGraph;
 
-    /// Known limits of this graph. Empty means none known, not completeness.
     fn coverage_note(&self) -> CoverageNote {
         CoverageNote::default()
     }
 
-    /// Known limits that bear on these resource references.
     fn coverage_for_resource_refs(&self, _references: &[Uuid]) -> CoverageNote {
         CoverageNote::default()
     }
 }
 
-/// The held quads of every resource and resource edge: per-resource metadata
-/// first, then each edge's held assertions with their reifiers.
 pub fn resource_quads(resources: &ResourceGraph) -> impl Iterator<Item = Quad> + '_ {
     resources
         .resource_nodes()
@@ -210,13 +158,10 @@ fn resource_edge_quads(from: &ResourceNode, to: &ResourceNode, payload: &EdgePay
     quads
 }
 
-/// The history graph's name.
 pub fn history_graph() -> GraphName {
     GraphName::NamedNode(NamedNode::new_unchecked(ASSERTION_HISTORY_GRAPH_IRI))
 }
 
-/// Push the reifier of every withdrawn assertion on one subject-target bucket
-/// into the history graph.
 pub fn push_withdrawn_reifiers(
     quads: &mut Vec<Quad>,
     subject: &NamedNode,
@@ -240,7 +185,6 @@ pub fn push_withdrawn_reifiers(
     }
 }
 
-/// The withdrawn reifiers of every resource edge.
 pub fn resource_withdrawn_reifier_quads(resources: &ResourceGraph) -> Vec<Quad> {
     let mut quads = Vec::new();
     for (from, to, payload) in resources.resource_edges() {

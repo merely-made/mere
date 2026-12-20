@@ -1,23 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Signatures identify who asserted each review record. They do not certify
-//! a grant, a paired device, or that a claimed owner has committed an edit.
 use super::{Applied, Decision, Proposal, err};
 use identity::{Ed25519PublicKey, Ed25519Signature, IdentityProvider};
 use insigne::DerivedKeyAttestation;
 use serde::{Deserialize, Serialize};
 
 const PROOF_VERSION: &str = "mere.document-review-proof/v1";
-/// Custody authorizes attestation and signatures for this prefix, not key release.
 pub const CUSTODY_SALT_PREFIX: &str = "mere/document-review/v1/";
 const MAX_PROPOSER_PROOF_BYTES: usize = 4096;
 
-/// Exact audience of the personal queue, e.g. the resident's personal sync
-/// graph. This value never addresses a document or an editable resource.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Audience(pub [u8; 32]);
 
@@ -25,8 +14,6 @@ pub struct Audience(pub [u8; 32]);
 #[serde(deny_unknown_fields)]
 pub struct Actor {
     pub principal: [u8; 32],
-    /// The claimed device, covered by the signature. The paired lane still
-    /// has to check that this key and principal may speak for the device.
     pub device: [u8; 32],
     pub signing_key: [u8; 32],
 }
@@ -167,7 +154,6 @@ impl Proposal {
         )
     }
 
-    /// Attach the original petitioner's evidence, without granting the request.
     pub fn sign(
         mut self,
         identity: &dyn IdentityProvider,
@@ -247,8 +233,6 @@ pub struct SignedApplication {
 }
 
 impl SignedApplication {
-    /// Sign the result from an owner gate. A receiving replica still checks
-    /// that this actor owns the target and that the receipt binds its decision.
     pub fn sign(
         receipt: Applied,
         actor: Actor,

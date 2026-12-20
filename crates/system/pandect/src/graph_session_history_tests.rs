@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine-split D161: `graph_at` starts from the held checkpoint, and a
-//! session-level import with a refused edit commits nothing. Over the shared
-//! test surface (D272).
 use super::*;
 use crate::test_surface::{Delta, Surface, edges_edit, show_edits};
 use mere::session::ReplayPoint;
@@ -23,17 +14,14 @@ fn restorer() -> Author {
     Author::person("persona-b").via("knot-editor")
 }
 
-/// Surface `id` showing `https://{id}.test/`: the resource, then the surface.
 fn add(id: u128) -> Vec<Delta> {
     show_edits(Uuid::from_u128(id), &format!("https://{id}.test/")).1
 }
 
-/// Surface `id` showing the resource named `title`.
 fn retitle(id: u128, title: &str) -> Vec<Delta> {
     show_edits(Uuid::from_u128(id), &format!("https://{title}.test/")).1
 }
 
-/// A graph's whole persisted state: its snapshot and its facets.
 fn whole(graph: &Surface) -> (serde_json::Value, serde_json::Value) {
     (
         serde_json::to_value(graph.to_snapshot()).unwrap(),
@@ -41,7 +29,6 @@ fn whole(graph: &Surface) -> (serde_json::Value, serde_json::Value) {
     )
 }
 
-/// `graph_at` as it read before D161: the baseline and the whole prefix.
 fn from_baseline(session: &Session, cursor: Seq) -> Surface {
     let mut graph = session
         .journal
@@ -53,16 +40,12 @@ fn from_baseline(session: &Session, cursor: Seq) -> Surface {
     graph
 }
 
-/// Where `graph_at(cursor)` starts: the held checkpoint's cursor, or the
-/// baseline's zero.
 fn start(session: &Session, cursor: Seq) -> Seq {
     session
         .replay_point_for(cursor)
         .map_or(Seq(0), |point| point.cursor())
 }
 
-/// Every cursor's `graph_at` equals the from-baseline replay, and starts from
-/// the held checkpoint exactly when one lies at or before it.
 fn every_cursor_matches(session: &Session) {
     let held = session
         .replay_point
@@ -83,8 +66,6 @@ fn every_cursor_matches(session: &Session) {
     }
 }
 
-/// The pair 1 -> 2 as one exact row carrying `statements`, each with the
-/// given source (`None` is a source the replay attributes).
 fn exact(template: &Surface, statements: &[(&str, Option<&str>)]) -> Vec<Delta> {
     let (one, two) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let mut edges = template.rows_between(one, two);
@@ -107,7 +88,6 @@ fn exact(template: &Surface, statements: &[(&str, Option<&str>)]) -> Vec<Delta> 
     vec![edges_edit(from, to, edges)]
 }
 
-/// Record `deltas` under `author` and bring the live graph to the replay.
 fn record(session: &mut Session, author: Author, deltas: Vec<Delta>) {
     for delta in deltas {
         session.journal.record_as(author.clone(), delta);
@@ -122,11 +102,6 @@ async fn checkpoint(session: &mut Session) {
         .unwrap();
 }
 
-/// A session whose journal mints a statement, drops it, and has another
-/// author restore it, with checkpoints between. With `unattributed` the
-/// statement records no source, so replay keeps the minting author only if it
-/// carries attribution across them; such a row is an old form once stored
-/// (graphshell long-runs D85), so only the attributed one reopens.
 async fn attributed_session(store: &MemoryBackend, unattributed: bool) -> (SessionId, Surface) {
     let mere = Sessions::new_with(store.clone());
     let id = mere.mint(person(), None).await.unwrap().session_id;
@@ -166,8 +141,6 @@ async fn attributed_session(store: &MemoryBackend, unattributed: bool) -> (Sessi
     record(&mut session, restorer(), exact(&template, &minted));
     every_cursor_matches(&session);
 
-    // Control: the checkpoint's graph replayed on without the attribution it
-    // carried gives the restoring author, so the comparison above sees it.
     let point = session.replay_point.as_ref().unwrap().point.clone();
     assert_eq!(point.cursor(), Seq(6));
     let mut bare = point.graph().clone();
@@ -205,7 +178,6 @@ async fn attributed_session(store: &MemoryBackend, unattributed: bool) -> (Sessi
 #[test]
 fn graph_at_starts_from_the_held_checkpoint_and_equals_the_baseline_replay() {
     pollster::block_on(async {
-        // A journal row with no asserter is refused by name on reopen.
         let unattributed = MemoryBackend::new();
         let (id, _) = attributed_session(&unattributed, true).await;
         let Some(SessionError::Corrupt(refused)) = Session::open_with(unattributed, id).await.err()
@@ -224,8 +196,6 @@ fn graph_at_starts_from_the_held_checkpoint_and_equals_the_baseline_replay() {
         let store = MemoryBackend::new();
         let (id, live) = attributed_session(&store, false).await;
 
-        // Reopen holds the stored checkpoint's replay point, read beside the
-        // prefix replay open already makes for attribution.
         let reopened = Session::open_with(store, id).await.unwrap();
         assert_eq!(whole(reopened.graph()), whole(&live));
         assert_eq!(
@@ -286,8 +256,6 @@ fn a_held_checkpoint_whose_digest_does_not_verify_is_skipped() {
         assert!(Seq(0) < at && at < live, "a checkpoint inside the journal");
         let expected = whole(&from_baseline(&session, live));
 
-        // A point at the same cursor built over another baseline: wrong
-        // content, so whichever start graph_at takes shows in its result.
         let mut other = Surface::default();
         other.show(Uuid::from_u128(99), "https://99.test/");
         let wrong = session
@@ -299,7 +267,6 @@ fn a_held_checkpoint_whose_digest_does_not_verify_is_skipped() {
             Some(Arc::new(HeldPoint { point, digest }))
         };
 
-        // Positive control: a verified point is used, so its content shows.
         session.replay_point = held(wrong.clone(), good.digest.clone());
         assert_eq!(start(&session, live), at);
         assert_ne!(
@@ -308,19 +275,16 @@ fn a_held_checkpoint_whose_digest_does_not_verify_is_skipped() {
             "control: graph_at reads a verified checkpoint"
         );
 
-        // A digest that does not name the journal's prefix: skipped.
         session.replay_point = held(wrong, Some("0".repeat(64)));
         assert_eq!(start(&session, live), Seq(0), "the baseline is used");
         assert_eq!(whole(&session.graph_at(live).unwrap()), expected);
 
-        // The good point verifies and is used.
         session.replay_point = Some(good);
         assert_eq!(start(&session, live), at);
         assert_eq!(whole(&session.graph_at(live).unwrap()), expected);
     });
 }
 
-/// Surfaces 1 -> 2 with one statement between their resources, and its handle.
 fn related() -> (Surface, String) {
     let mut graph = Surface::default();
     let (one, two) = (Uuid::from_u128(1), Uuid::from_u128(2));
@@ -330,8 +294,6 @@ fn related() -> (Surface, String) {
     (graph, handle)
 }
 
-/// An import of three edits whose middle one puts `handle` on the pair
-/// 2 -> 1: surface 7's resource, the relation, then surface 7.
 fn import(graph: &Surface, handle: &str) -> Vec<Delta> {
     let (one, two) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let mut rows = graph.rows_between(one, two);
@@ -379,7 +341,6 @@ fn an_import_with_a_refused_edit_commits_nothing_and_names_the_handle() {
         session.flush(SystemTime::now()).await.unwrap();
         assert_eq!(stored_bytes(&store).await, stored, "nothing is stored");
 
-        // Control: the same import with a fresh handle commits whole.
         let applied = session
             .apply_now(person(), import(session.graph(), "fresh-import"))
             .unwrap();

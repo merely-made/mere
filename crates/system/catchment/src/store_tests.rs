@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::path::Path;
 
 use muniment::{MemoryBackend, StoreError};
@@ -17,7 +11,6 @@ use crate::catalog::MAX_DOMAIN_LEN;
 use crate::paths::open_reservoir_backend;
 use crate::paths::reservoir_dir;
 
-/// The attribution the reservoir carries but never reads; tests use JSON.
 type Store<B> = ReservoirStore<B, Value>;
 
 fn persona(n: u128) -> PersonaId {
@@ -145,7 +138,6 @@ fn a_durable_reservoir_reopens_and_refuses_a_second_owner() {
         let mut store = Store::open(owner, persona(1)).await.unwrap();
         store.ensure(domain("divination"), 5).await.unwrap();
     });
-    // The first owner's store dropped above; the lock is free again.
     let reopened = open_reservoir_backend(root.path(), persona(1)).unwrap();
     block_on(async {
         let store = Store::open(reopened, persona(1)).await.unwrap();
@@ -196,7 +188,6 @@ fn access_defaults_migrate_and_failed_writes_change_no_decision() {
         };
         let mut store = Store::open(backend.clone(), persona(1)).await.unwrap();
         let (mere, _) = store.ensure(domain("divination"), 1).await.unwrap();
-        // The v1 index has no access field when no decisions exist.
         let raw = backend.get(RESERVOIR_INDEX_SLOT).await.unwrap().unwrap();
         assert!(!String::from_utf8(raw).unwrap().contains("access"));
         drop(store);

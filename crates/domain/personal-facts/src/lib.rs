@@ -1,25 +1,3 @@
-// Copyright 2026 Mark AB (markik)
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Content-addressed personal resources admitted by the resident's mere.
-//! This crate transforms candidates and validates complete graphs. Djinn owns
-//! files, grants, sessions, the journal and archives. References grant no access.
-//!
-//! Facts are RDF statements under the dramatis pack (declared-lens D25, D46,
-//! D48 to D50). A birth or contact record is a resource at its
-//! content-addressed IRI holding one typed literal per field, its class as
-//! `rdf:type`, and a `subject` edge to its subject's bare resource; an
-//! association is one `about` edge from the resource to the subject, its
-//! handle the association's own content address. The resource graph exports
-//! them as it exports every literal and edge. A record stating a predicate
-//! the pack does not declare is refused (D46), and so are records stored as
-//! facets, on resources (D26) or on surface nodes (D246). Nothing here places
-//! a surface node, and every function takes any [`SessionGraph`] (engine split
-//! D216, D261).
-
 mod iri;
 mod statements;
 mod store;
@@ -47,8 +25,6 @@ use store::{
 use vocab::ids;
 
 pub const DOMAIN: &str = "personal-facts";
-/// The facet names records were stored under before they were statements.
-/// Retired: a graph holding one is refused and none is read (declared-lens D26).
 pub const BIRTH_FACET: &str = "dramatis.birth-facts/v1";
 pub const ASSOCIATION_FACET: &str = "dramatis.subject-resource-association/v1";
 pub const CONTACT_FACET: &str = "dramatis.contact-resource/v1";
@@ -93,8 +69,6 @@ fn contact_resource(record: &ContactResource) -> Result<ResourceRef, String> {
     })
 }
 
-/// Explicitly create a local Gaz contact in this persona's shared data domain.
-/// No key/login is minted and no other contact is merged or copied by name.
 pub fn create_contact<G: SessionGraph>(
     graph: &mut G,
     asserter: &str,
@@ -135,7 +109,6 @@ pub fn create_contact<G: SessionGraph>(
     Ok(subject)
 }
 
-/// A correction creates a new revision. Existing records are unchanged.
 pub fn save_birth<G: SessionGraph>(
     graph: &mut G,
     asserter: &str,
@@ -187,9 +160,6 @@ pub fn associations<G: SessionGraph>(graph: &G) -> Result<Vec<SubjectResourceAss
     read_associations(&Held::of(graph))
 }
 
-/// This additional owner-bound check prevents cross-persona contact insertion.
-/// Structural validation requires every contact association to resolve to one
-/// of these retained scoped contacts, including links to external domains.
 pub fn validate_for_persona<G: SessionGraph>(graph: &G, persona: &str) -> Result<(), String> {
     validate(graph)?;
     for record in read_contacts(&Held::of(graph))? {
@@ -202,15 +172,6 @@ pub fn validate_for_persona<G: SessionGraph>(graph: &G, persona: &str) -> Result
     Ok(())
 }
 
-/// Check first introduction of profile subjects at a resident admission boundary.
-/// Both complete graph shapes are checked before consulting the caller's lookup.
-/// Only profile IDs absent from `before` and present in `after` need a positive
-/// lookup, once per ID across births and associations. Existing references
-/// may survive profile removal or lookup unavailability, including new revisions
-/// concerning those same historical subjects. This neither mutates graphs nor
-/// performs credential operations; lookup authority belongs to the resident.
-/// Pure cold replay must use structural validation, not introduce an empty
-/// `before` graph here as a substitute for its already admitted history.
 pub fn validate_new_profile_subjects<G: SessionGraph>(
     before: &G,
     after: &G,
@@ -247,7 +208,6 @@ fn profile_subjects(held: &Held) -> Result<BTreeSet<personae::ProfileId>, String
 }
 
 pub fn validate<G: SessionGraph>(graph: &G) -> Result<(), String> {
-    // The node-facet form is refused outright, with no legacy reader (D246).
     for (_, facets) in graph.facets().iter() {
         if facets.iter().any(|(name, _)| is_retired(name.as_str())) {
             return Err("personal records are resource statements, not node facets".into());
@@ -281,7 +241,6 @@ pub fn validate<G: SessionGraph>(graph: &G) -> Result<(), String> {
 }
 
 fn validate_resource(held: &Held, resource: &HeldResource) -> Result<(), String> {
-    // The resource-facet form is refused too, with no reader (D26).
     if resource.facets.iter().any(|name| is_retired(name)) {
         return Err("personal records are statements, not resource facets".into());
     }
@@ -313,8 +272,6 @@ fn validate_resource(held: &Held, resource: &HeldResource) -> Result<(), String>
     }
 }
 
-/// An edge from a personal record, or under a dramatis predicate, is one of
-/// the two the pack declares, in its form (D46, D50).
 fn validate_statement(held: &Held, statement: &HeldStatement) -> Result<(), String> {
     let from_record = matches!(
         iri::name(&statement.from),
@@ -343,7 +300,6 @@ fn is_retired(facet: &str) -> bool {
     facet.starts_with("dramatis.")
 }
 
-/// The record at `resource`, a birth: exactly its literals, class and subject.
 fn read_birth(held: &Held, resource: &HeldResource) -> Result<BirthResource, String> {
     let subject = record_parts(held, resource, ids::BIRTH_FACTS)?;
     let fields = fields_of(&resource.iri, &resource.properties)?;
@@ -366,7 +322,6 @@ fn read_contact(held: &Held, resource: &HeldResource) -> Result<ContactResource,
     Ok(record)
 }
 
-/// A record's subject, once its facets and class are exactly a record's.
 fn record_parts(held: &Held, resource: &HeldResource, class: TermId) -> Result<SubjectRef, String> {
     let mut facets = resource.facets.clone();
     facets.sort();
@@ -411,7 +366,6 @@ fn read_associations(held: &Held) -> Result<Vec<SubjectResourceAssociation>, Str
         .collect()
 }
 
-/// The association an `about` edge states, its handle its content address.
 fn association_of(statement: &HeldStatement) -> Result<SubjectResourceAssociation, String> {
     let Named::Subject(subject) = iri::name(&statement.to)? else {
         return Err("an association names no subject".into());
@@ -445,8 +399,6 @@ fn validate_subject(subject: &SubjectRef) -> Result<(), String> {
     }
 }
 fn check_binding(held: &Held, value: &SubjectResourceAssociation) -> Result<(), String> {
-    // Subject validity is independent of the target's owner. External links
-    // skip local target binding, never retained-contact existence/scope checks.
     require_contact(held, &value.subject)?;
     if value.resource.domain != DOMAIN {
         return Ok(());
@@ -471,8 +423,6 @@ fn check_binding(held: &Held, value: &SubjectResourceAssociation) -> Result<(), 
     Ok(())
 }
 
-/// Write a birth or contact record, its subject's bare resource and its
-/// subject edge.
 fn put_personal<G: SessionGraph>(
     graph: &mut G,
     asserter: &str,
@@ -494,8 +444,6 @@ fn put_personal<G: SessionGraph>(
     )
 }
 
-/// Write an association as its `about` edge, the relationship its predicate
-/// (declared-lens D50 (1)).
 fn put_association<G: SessionGraph>(
     graph: &mut G,
     asserter: &str,
@@ -514,7 +462,6 @@ fn put_association<G: SessionGraph>(
     let handle = format!("{ASSOCIATION_PREFIX}{}", digest(value)?);
     put_statement(graph, asserter, &target, &subject, &handle, predicate)
 }
-/// A personal statement names who states it (long-runs D85).
 fn require_asserter(asserter: &str) -> Result<(), String> {
     if asserter.trim().is_empty() {
         return Err("a personal statement needs its asserter".into());

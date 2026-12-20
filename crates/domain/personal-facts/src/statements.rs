@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Records as literal statements (declared-lens D49): one XSD-typed literal per
-//! field, a missing field meaning unknown or absent, each non-empty contact
-//! list one `rdf:JSON` literal. Reading rebuilds the record exactly and then
-//! writes it again: statements that are not the record's own canonical form
-//! are refused, so a record has one spelling and its address stays blake3
-//! over its JSON.
-
 use std::collections::BTreeMap;
 
 use dramatis::birth::{
@@ -26,7 +13,6 @@ use crate::vocab::{
     self, RDF_JSON, XSD_DATE, XSD_INT, XSD_TIME, XSD_UNSIGNED_INT, XSD_UNSIGNED_LONG, ids,
 };
 
-/// One field as a literal: its predicate, lexical value and datatype.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub predicate: TermId,
@@ -42,8 +28,6 @@ fn field(predicate: TermId, value: impl Into<String>, datatype: Option<&'static 
     }
 }
 
-/// A birth record's literals. Its subject is an edge, and its schema is the
-/// one `dramatis:BirthFacts` names.
 pub fn birth_fields(facts: &BirthFacts) -> Vec<Field> {
     let date = facts.date;
     let mut fields = vec![field(
@@ -107,8 +91,6 @@ pub fn birth_fields(facts: &BirthFacts) -> Vec<Field> {
     fields
 }
 
-/// The birth facts `fields` and `subject` state, refused unless writing them
-/// again gives exactly `fields`.
 pub fn birth_from(subject: SubjectRef, fields: &[Field]) -> Result<BirthFacts, String> {
     let mut held = by_predicate(fields)?;
     let mut take = |id| held.remove(&id).map(|f: Field| f.value);
@@ -176,8 +158,6 @@ pub fn birth_from(subject: SubjectRef, fields: &[Field]) -> Result<BirthFacts, S
     Ok(facts)
 }
 
-/// A contact field: its key in the contact's JSON, its predicate, and whether
-/// it is a list stated as one `rdf:JSON` literal.
 const CONTACT_FIELDS: [(&str, TermId, Kind); 8] = [
     ("petname", ids::PETNAME, Kind::Text),
     ("root_line", ids::ROOT_LINE, Kind::List),
@@ -196,7 +176,6 @@ enum Kind {
     Millis,
 }
 
-/// A contact's literals. Its anchor is in its subject's IRI.
 pub fn contact_fields(contact: &Contact) -> Result<Vec<Field>, String> {
     let Value::Object(object) = serde_json::to_value(contact).map_err(err)? else {
         return Err("a contact is not a JSON object".into());
@@ -227,8 +206,6 @@ pub fn contact_fields(contact: &Contact) -> Result<Vec<Field>, String> {
     Ok(fields)
 }
 
-/// The contact `fields` and its subject state, refused unless writing it
-/// again gives exactly `fields`.
 pub fn contact_from(subject: &SubjectRef, fields: &[Field]) -> Result<Contact, String> {
     let SubjectRef::Contact { anchor, .. } = subject else {
         return Err("contact record must name a scoped contact".into());
@@ -254,8 +231,6 @@ pub fn contact_from(subject: &SubjectRef, fields: &[Field]) -> Result<Contact, S
     Ok(contact)
 }
 
-/// A record's literals as the properties its resource holds, each with the
-/// handle `<record>#<local name>`, so two replicas write the same rows.
 pub fn properties(record: &str, fields: &[Field]) -> Vec<NodeProperty> {
     fields
         .iter()
@@ -275,9 +250,6 @@ pub fn properties(record: &str, fields: &[Field]) -> Vec<NodeProperty> {
         .collect()
 }
 
-/// The fields a personal record's properties state. A predicate the dramatis
-/// pack does not declare is refused (declared-lens D46), and so is a row that
-/// is not exactly what [`properties`] writes.
 pub fn fields_of(record: &str, held: &[NodeProperty]) -> Result<Vec<Field>, String> {
     held.iter()
         .map(|property| {
@@ -312,7 +284,6 @@ pub fn fields_of(record: &str, held: &[NodeProperty]) -> Result<Vec<Field>, Stri
         .collect()
 }
 
-/// A literal's handle on `record`.
 pub fn handle(record: &str, predicate: &str) -> String {
     let local = predicate
         .strip_prefix(vocab::NAMESPACE)
@@ -330,7 +301,6 @@ fn by_predicate(fields: &[Field]) -> Result<BTreeMap<TermId, Field>, String> {
     Ok(held)
 }
 
-/// Refuse `held` unless it is `written` in some order.
 fn canonical(held: &[Field], written: &[Field]) -> Result<(), String> {
     let key = |f: &Field| (f.predicate, f.value.clone(), f.datatype);
     let mut held: Vec<_> = held.iter().map(key).collect();
@@ -344,8 +314,6 @@ fn canonical(held: &[Field], written: &[Field]) -> Result<(), String> {
     }
 }
 
-/// Unsigned decimal parts of `text` split at `separator`; a part that is not
-/// one reads as `u32::MAX`, which the record's own validation refuses.
 fn numbers(text: &str, separator: char) -> Vec<u32> {
     text.split(separator)
         .map(|part| {

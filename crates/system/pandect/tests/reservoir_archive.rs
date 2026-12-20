@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V3's durable receipt: an owner saves, exits, and a real child process opens
-//! the reservoir/session/archive stores, checks exact state and makes an edit fork.
-
 mod support;
 
 use mere::model::Author;
@@ -26,7 +17,6 @@ use std::time::SystemTime;
 use support::{CODICIL, Surface, SurfaceSnapshot, show_edits};
 use uuid::Uuid;
 
-/// These sessions over the shared surface, with its codicil hook.
 fn sessions<B: Backend + Clone>(backend: B) -> MereSessions<B, Surface> {
     MereSessions::new_with(backend).with_codicil(&CODICIL)
 }
@@ -46,8 +36,6 @@ fn state(graph: &Surface) -> Vec<u8> {
     state_parts(graph.to_snapshot(), graph.facets())
 }
 
-/// Every graph and facet field. The surface's snapshot stamps no time, so two
-/// processes serialize one state alike.
 fn state_parts(snapshot: SurfaceSnapshot, facets: &pandect::NodeFacetStore) -> Vec<u8> {
     serde_json::to_vec(&serde_json::to_value((snapshot, facets)).unwrap()).unwrap()
 }

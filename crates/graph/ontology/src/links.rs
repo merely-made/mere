@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! A two-way index over the named relationships in one admitted source.
-
 use crate::{Profile, TermKind};
 use mere::profile::{core::CORE_PACK_ID, lens::SelectionRecord};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +10,6 @@ struct Entry {
     types: Vec<String>,
 }
 
-/// The direction and spelling supplied by the record.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
 pub struct RecordLink {
     pub subject: String,
@@ -33,9 +27,6 @@ impl RecordLink {
     }
 }
 
-/// Each statement is stored once. Both endpoints reference the same evidence.
-/// Construct a separate index for each source so identical claims from two
-/// records retain independent custody and attribution.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RecordIndex {
     selection: Option<Box<SelectionRecord>>,
@@ -45,8 +36,6 @@ pub struct RecordIndex {
 }
 
 impl RecordIndex {
-    /// Supply named resource-to-resource statements in their original direction.
-    /// Vocabulary membership comes from the locally admitted profile.
     pub fn new<'a>(
         profile: &Profile,
         statements: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
@@ -54,7 +43,6 @@ impl RecordIndex {
         Self::from_named(profile, statements)
     }
 
-    /// Read only named resource claims in the default graph of this owner's admitted dataset.
     pub fn from_dataset(profile: &Profile, dataset: &mere::dataset::IndexedDataset) -> Self {
         let statements = dataset.quads(mere::dataset::View::Live).filter_map(|q| {
             if !q.graph_name.is_default_graph() {
@@ -144,8 +132,6 @@ impl RecordIndex {
         self.endpoints.keys().map(String::as_str)
     }
 
-    /// The named statements admitted by this profile, each in its original
-    /// direction and emitted once. Includes class membership.
     pub fn statements(&self) -> impl Iterator<Item = RecordLink> + '_ {
         self.claims
             .iter()

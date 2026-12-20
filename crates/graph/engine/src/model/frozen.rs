@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Frozen selections and links: immutable readings a resource bears. The
-//! types moved from the kernel (engine split P5 L3); their record validation
-//! stays with the surface graph's snapshot code.
-
 use super::{CoverageNote, GraphStratum, PersistedEdge};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -24,7 +14,6 @@ pub struct FrozenSelection {
 }
 
 impl FrozenSelection {
-    /// A version-1 selection of `members` and the statements among them.
     pub fn v1(
         spec: serde_json::Value,
         revision: u64,
@@ -94,7 +83,6 @@ pub enum FrozenLinkSource {
 }
 
 impl FrozenLinkSource {
-    /// Check the source fields are present and trimmed.
     pub fn validate(&self) -> Result<(), String> {
         let nonempty = |value: &str| !value.trim().is_empty() && value == value.trim();
         match self {
@@ -136,7 +124,6 @@ pub struct FrozenLink {
 }
 
 impl FrozenLink {
-    /// A version-1 reading of the pair buckets between two endpoints.
     #[allow(clippy::too_many_arguments)]
     pub fn v1(
         stratum: GraphStratum,
@@ -170,7 +157,6 @@ impl FrozenLink {
     pub fn second(&self) -> &FrozenLinkEndpoint {
         &self.second
     }
-    /// The local structural revision observed at freeze time; not a public source revision.
     pub fn revision(&self) -> u64 {
         self.revision
     }

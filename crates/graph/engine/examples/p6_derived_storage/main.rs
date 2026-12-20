@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine split D143 F-M4. Compare physical storage at a pinned revision.
-
 mod controls;
 mod store;
 
@@ -22,7 +14,7 @@ use store::{LayerKey, LiveRead, Pattern, QueryRead, TwoIndexes, one_asserted, on
 const NODES: usize = 100_000;
 const SAMPLES: usize = 11;
 const LINK: &str = "urn:p6:link";
-const RULE: [u8; 32] = [0xA3; 32]; // A fixed digest identity for the fixture rule.
+const RULE: [u8; 32] = [0xA3; 32];
 
 #[derive(Clone, Copy)]
 struct Rule {
@@ -32,7 +24,6 @@ struct Rule {
 
 impl Rule {
     fn infer(self, asserted: &[Quad]) -> HashSet<Quad> {
-        // Each still-held witness independently entails the conclusion.
         asserted
             .iter()
             .filter(|quad| self.basis.contains(&quad.predicate))

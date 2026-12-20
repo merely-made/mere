@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A serialized owner writes a sealed recovery intent before touching the
-//! native file. The log and physical acknowledgement have separate retries.
 use super::profile;
 use super::*;
 use catchment::sealed::ValueCodec;
@@ -51,8 +43,6 @@ impl Retained {
     }
 }
 
-/// Sign and durably append under the domain's authority. Must deduplicate
-/// the request ID, rejecting any change to the event under the same ID.
 pub trait Admission {
     fn admit_once(&mut self, event: &Retained) -> Result<(), String>;
 }
@@ -141,8 +131,6 @@ impl Owner<'_> {
             })
             .collect()
     }
-    /// Save passes the guarded native comparison and result hashes. All
-    /// other triggers retain without opening or replacing the native file.
     pub async fn prepare(
         &mut self,
         request: Request,
@@ -161,8 +149,6 @@ impl Owner<'_> {
         }
         let inputs = capture.members()?;
         if let Some((expected, result)) = write {
-            // A guarded native replacement is for the source entry, not
-            // the hash of the enclosing package or a caller's fresh reread.
             let entry = |s: &Source| Hash::of(&s.parts[&s.entry].bytes);
             let working = entry(&capture.working);
             let saved = match &capture.baseline {
@@ -208,9 +194,6 @@ impl Owner<'_> {
         self.persist(&intent).await?;
         Ok(state)
     }
-    /// When an owner has a finite quota, reserve the real sealed closure
-    /// before replacing a file. A refusal leaves the durable intent intact.
-    /// A successful reservation is still not a retention operation.
     pub async fn reserve_save(&mut self, id: Uuid) -> Result<ManifestId, String> {
         let intent = self.required(id).await?;
         if !matches!(intent.state, State::AwaitWrite { .. }) {
@@ -236,8 +219,6 @@ impl Owner<'_> {
         }
         Ok(intent.state)
     }
-    /// A read error is *not* absence. Caller supplies a verified observation
-    /// of the same binding; identical before/after bytes cannot prove a write.
     pub async fn reconcile(&mut self, id: Uuid, observed: Option<Hash>) -> Result<State, String> {
         match self.status(id).await? {
             State::AwaitWrite { expected, result }

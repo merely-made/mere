@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sealing a store's values: a muniment backend whose values are sealed by
-//! the persona's custody before they reach the inner backend. A mere's
-//! retained store is sealed this way when its owner composes it over custody.
-
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
@@ -20,14 +10,11 @@ use eidetic::{Hash, PayloadSealer, SealedBlobRef};
 use muniment::{StoreError, TransactFn, TransactionReader, WriteOp};
 
 const CHUNKED_FORMAT: &str = "mere.custody-chunks/v1";
-// Each custody request carries one authenticated part, below the 512 KiB door limit.
 const PART_BYTES: usize = 256 * 1024;
 const FRAME_TAG: &[u8] = b"\0mere.part.1";
 
 const SEALED_FORMAT: &str = "pandect-retained-value-v1";
 
-/// A sealer shared across the store's handles. Custody-backed sealers are
-/// `Send + Sync`; the seal and unseal calls may block briefly on custody.
 pub type SharedSealer = Arc<dyn PayloadSealer + Send + Sync>;
 
 #[derive(Serialize, Deserialize)]
@@ -57,8 +44,6 @@ enum Stored {
 #[serde(deny_unknown_fields)]
 struct Inner {
     key: String,
-    // Inside the ciphertext, so the exposed digest cannot be used to guess a
-    // small page or to correlate two identical writes.
     salt: [u8; 16],
     bytes: Vec<u8>,
 }
@@ -67,14 +52,6 @@ fn refusal(message: &str) -> StoreError {
     StoreError::Backend(message.to_owned())
 }
 
-/// A backend whose values are sealed by a [`PayloadSealer`] before they reach
-/// the inner backend, and authenticated against their key on the way out.
-///
-/// Keys stay visible (the BLAKE3 of an address and of a text are visible; the
-/// text, the title-bearing records and the setting are not). There is no
-/// cleartext fallback: an unreadable value is an error, never an empty slot.
-/// Authentication detects tampering and transplantation between keys; it does
-/// not detect replay of an older valid value at the same key.
 #[derive(Clone)]
 pub struct SealedValues<B> {
     backend: B,
@@ -129,9 +106,6 @@ impl<B> SealedValues<B> {
         }
     }
 
-    /// Add the independently released key chosen when this domain was created.
-    /// The persona's outer envelope binds both the vault id and the slot.
-    /// A reader with only the persona key cannot read this as an ordinary value.
     pub fn with_domain_vault(mut self, id: Uuid, sealer: SharedSealer) -> Self {
         self.codec.vault = Some((
             id,
@@ -143,8 +117,6 @@ impl<B> SealedValues<B> {
         self.with_chunking()
     }
 
-    /// Use bounded custody requests for large values. Small values keep the
-    /// existing envelope, including when reopened by another implementation.
     pub fn with_chunking(mut self) -> Self {
         self.codec.persona.chunk_large_values = true;
         self
@@ -152,8 +124,6 @@ impl<B> SealedValues<B> {
 }
 
 impl ValueCodec {
-    /// Authenticate a portable payload against its purpose inside custody.
-    /// Each call to the supplied sealer stays within the custody wire bound.
     pub fn chunked(sealer: SharedSealer) -> Self {
         Self {
             sealer,
@@ -185,9 +155,6 @@ impl ValueCodec {
             return serde_json::to_vec(&self.seal_part(&cleartext)?)
                 .map_err(|_| refusal("encode sealed envelope"));
         }
-        // Every encrypted frame binds its position, total count and a fresh
-        // record id. The id stays inside custody, so a part's exposed digest
-        // cannot be used to guess its bytes.
         let record = Uuid::new_v4();
         let count = cleartext.len().div_ceil(PART_BYTES);
         let mut parts = Vec::with_capacity(count);
@@ -339,8 +306,6 @@ impl<B: Backend + Sync> Backend for SealedValues<B> {
 
     async fn transact(&self, transaction: TransactFn) -> Result<(), StoreError> {
         let codec = self.codec.clone();
-        // The transaction interface aborts by returning an empty batch. Carry
-        // the custody error back to the caller after the backend releases its lock.
         let failure = Arc::new(Mutex::new(None));
         let outcome = Arc::clone(&failure);
         self.backend

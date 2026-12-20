@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bringing a held dataset forward by re-projecting only what an edit touched
-//! (quad index plan P4).
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem::size_of;
 
@@ -20,36 +11,14 @@ use crate::projection::ProjectionSource;
 use muniment::journal::Seq;
 use quadstore::View;
 
-/// What [`IndexedDataset::refresh`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refresh {
-    /// The asserted projection was already current.
     Current,
-    /// The touched sources were re-projected and applied in place.
     Incremental,
-    /// The dataset was rebuilt with [`IndexedDataset::for_graph`]: the
-    /// projection does not split, or a node was removed (the graph no longer
-    /// holds the edges that say which other nodes' rows named it).
     Rebuilt,
 }
 
 impl IndexedDataset {
-    /// Bring the dataset to `graph`'s current state by re-projecting only the
-    /// `touched` sources and applying the difference to the index.
-    ///
-    /// The caller's contract: `touched` names every source an edit since the
-    /// dataset's revision changed. Derive it only through the surface graph's
-    /// `touched_sources` over the captured edits, or rebuild with
-    /// [`IndexedDataset::for_graph`]: that function matches every captured
-    /// edit kind by name with no wildcard, so a new kind fails to compile until
-    /// someone decides what it touches. The unchecked case is a caller building
-    /// the list by hand, since the revision counters say that the graph moved,
-    /// not which sources, and a missed source goes unnoticed. [`ProjectionSource::Resources`]
-    /// re-projects every resource, and is assumed when the resource graph's
-    /// version moved but no resource was named. A source whose IRI changed
-    /// brings its dependents (a node's in-neighbours, a resource's in-edges).
-    /// This cursorless entry point clears any bound derivation. Use
-    /// [`refresh_at`](Self::refresh_at) to supply the new journal cursor.
     pub fn refresh<S: RdfSource + ?Sized>(
         &mut self,
         graph: &S,
@@ -60,11 +29,6 @@ impl IndexedDataset {
         self.refresh_projection(graph, touched)
     }
 
-    /// Refresh the asserted projection and bind the caller's journal cursor.
-    /// The touched-source contract is the same as for [`refresh`](Self::refresh).
-    /// Use [`for_graph_at`](Self::for_graph_at) when switching to a different graph.
-    /// A result from a previous cursor or projection is unavailable to combined
-    /// reads until the evaluator supplies the complete result for the new key.
     pub fn refresh_at<S: RdfSource + ?Sized>(
         &mut self,
         graph: &S,
@@ -98,7 +62,6 @@ impl IndexedDataset {
         Refresh::Incremental
     }
 
-    /// `None` when only a rebuild can bring the dataset forward.
     fn try_refresh<S: RdfSource + ?Sized>(
         &mut self,
         graph: &S,
@@ -118,7 +81,6 @@ impl IndexedDataset {
             queue.insert(ProjectionSource::Resources);
         }
         if queue.remove(&ProjectionSource::Resources) {
-            // Every resource, held before or present now.
             let is_resource =
                 |source: &ProjectionSource| matches!(source, ProjectionSource::Resource(_));
             queue.extend(parts.sources.keys().copied().filter(is_resource));
@@ -131,7 +93,6 @@ impl IndexedDataset {
             );
         }
 
-        // Net change in how many sources emit each row.
         let mut net: HashMap<Row, i64> = HashMap::new();
         let mut done: HashSet<ProjectionSource> = HashSet::new();
         while let Some(source) = queue.pop_first() {
@@ -140,7 +101,6 @@ impl IndexedDataset {
             }
             let old = parts.sources.remove(&source);
             let Some(quads) = graph.source_quads(source) else {
-                // A removed node: its in-neighbours' rows named it.
                 old.is_none().then_some(())?;
                 continue;
             };
@@ -152,7 +112,6 @@ impl IndexedDataset {
                     .and_then(|term| self.terms.lookup(&term))
                     == Some(old_subject);
                 if !same {
-                    // Every node whose rows name the old IRI is re-projected.
                     let dependents = graph.dependents(source);
                     queue.extend(dependents.into_iter().filter(|other| !done.contains(other)));
                 }
@@ -177,8 +136,6 @@ impl IndexedDataset {
             };
             let after = before + change;
             (after >= 0).then_some(())?;
-            // When the derived membership already owns the held row, change
-            // only the asserted marker until the next rule result replaces it.
             if !(row.1
                 && self
                     .derived
@@ -205,9 +162,6 @@ impl IndexedDataset {
         Some(())
     }
 
-    /// Bytes the per-source record adds for [`refresh`](Self::refresh), by
-    /// allocated capacity: each source's rows, the source map and the shared
-    /// counts. Zero for a dataset whose projection does not split.
     pub fn refresh_bytes(&self) -> usize {
         let Some(parts) = &self.parts else {
             return 0;
@@ -223,14 +177,6 @@ impl IndexedDataset {
         rows + sources + shared
     }
 
-    /// Whether this dataset holds the same quads as a fresh
-    /// [`IndexedDataset::for_graph`], in both views; the first difference
-    /// otherwise. A test and debugging aid: it costs a rebuild.
-    ///
-    /// # Errors
-    ///
-    /// The first quad, with its view and held flag, that one side has and the
-    /// other lacks.
     pub fn verify_against_fresh<S: RdfSource + ?Sized>(&self, graph: &S) -> Result<(), String> {
         let fresh = Self::for_graph(graph);
         for view in [View::Live, View::History] {
@@ -259,8 +205,6 @@ impl IndexedDataset {
     }
 }
 
-/// Add `-1` for each row only in `old` and `+1` for each only in `new`; both
-/// are sorted and distinct.
 fn diff(old: &[Row], new: &[Row], net: &mut HashMap<Row, i64>) {
     let (mut i, mut j) = (0, 0);
     while i < old.len() || j < new.len() {

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(feature = "data-integrity")]
 
 use mere::identity::proof::{ProofError, ProofOptions, VerifiedAssertion, verify_eddsa_rdfc_2022};

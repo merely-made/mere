@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn cases() -> Vec<PersistedSemanticStatement> {
@@ -18,7 +12,6 @@ fn cases() -> Vec<PersistedSemanticStatement> {
         withdrawn: None,
         basis: Default::default(),
     };
-    // The placeholder older loaders stamped reads as an ordinary asserter (D85).
     let mut marker = plain.clone();
     marker.provenance_iri = Some(MARKER.into());
     let mut rich = plain.clone();
@@ -180,7 +173,6 @@ fn an_edge_writes_its_records_and_a_sidecar_is_refused() {
         sub_kinds: vec!["UserFolder".into()],
     });
     let bytes = postcard::to_allocvec(&legacy).unwrap();
-    // Postcard drops a custom message, so only the refusal shows here.
     assert!(postcard::from_bytes::<PersistedEdge>(&bytes).is_err());
     let edge = PersistedEdge::of("a".into(), "b".into(), cases());
     let json = serde_json::to_value(&edge).unwrap();
@@ -192,8 +184,6 @@ fn an_edge_writes_its_records_and_a_sidecar_is_refused() {
     assert_eq!(postcard::from_bytes::<PersistedEdge>(&bytes).unwrap(), edge);
 }
 
-/// Declared-lens D28: a record names its predicate by UUIDv5, and by IRI too
-/// only when the core pack lacks the term.
 #[test]
 fn a_core_record_stores_its_uuid_alone_and_reads_back() {
     let cites = "https://mere.computer/ns/rel#cites";
@@ -219,7 +209,6 @@ fn a_core_record_stores_its_uuid_alone_and_reads_back() {
 #[test]
 fn a_stored_predicate_that_does_not_resolve_is_refused() {
     let open = serde_json::to_value(&cases()[0]).unwrap();
-    // Control: as written, with its IRI, the record reads.
     assert!(serde_json::from_value::<PersistedSemanticStatement>(open.clone()).is_ok());
     let mut bare = open.clone();
     bare.as_object_mut().unwrap().remove("predicate");

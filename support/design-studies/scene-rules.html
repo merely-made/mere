@@ -1,8 +1,3 @@
-<!-- Copyright 2026 Mark Alan Boykin
-This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
-file, You can obtain one at https://mozilla.org/MPL/2.0/.
-SPDX-License-Identifier: MPL-2.0 -->
 <div id="mere-scene-study" aria-label="Mere scene and presentation rule study">
   <style>
     #mere-scene-study { --m-bg:#eee9dc; --m-panel:#faf7ef; --m-fg:#332e28; --m-muted:#696157; --m-line:#c3bba9; --m-accent:#47645e; --m-soft:#dce4dd; --m-radius:4px; --m-font:Georgia,serif; color:var(--m-fg); background:var(--m-panel); border:1px solid var(--m-line); font:14px/1.45 var(--m-font); color-scheme:light; }
@@ -245,7 +240,6 @@ SPDX-License-Identifier: MPL-2.0 -->
   </script>
   <script data-mere-force-model>
   (()=>{
-    // A bounded, deterministic study solver, not a production dynamics engine.
     const families={membership:{distance:155,strength:.024},similarity:{distance:125,strength:.03},context:{distance:190,strength:.012}};
     function solve(items,links,width,height) {
       if(!width||!height)return items.map(item=>({...item}));
@@ -350,7 +344,7 @@ SPDX-License-Identifier: MPL-2.0 -->
         model.validate(saved.rules);
         const ids=fixture.rule_set.rules.map(rule=>rule.id);
         if(saved.rules.rules.length===ids.length&&saved.rules.rules.every(rule=>ids.includes(rule.id)))candidate.rules=structuredClone(saved.rules);
-      } catch { /* Incompatible rules use the study's defaults. */ }
+      } catch { }
       state=candidate;previous={};
       const storedForce=saved.version===2&&graphNodes.every(node=>{const point=saved.positions?.force?.[node.id];return Array.isArray(point)&&point.length===2&&point.every(Number.isFinite);});
       forceSignature=storedForce?forceKey():'';

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Offline verification for a single eddsa-rdfc-2022 assertion proof.
-
 mod json;
 mod transform;
 
@@ -26,7 +21,6 @@ const PURPOSE: &str = "assertionMethod";
 const CREATED: &str = "http://purl.org/dc/terms/created";
 const DATETIME: &str = "http://www.w3.org/2001/XMLSchema#dateTime";
 
-/// The work bounds for one proof and the accompanying JSON-LD document.
 #[derive(Clone, Copy, Debug)]
 pub struct ProofLimits {
     pub max_document_bytes: usize,
@@ -46,7 +40,6 @@ impl Default for ProofLimits {
     }
 }
 
-/// The host's trust decision and optional base for offline JSON-LD expansion.
 #[derive(Clone, Copy, Debug)]
 pub struct ProofOptions<'a> {
     pub expected_controller: &'a str,
@@ -55,7 +48,6 @@ pub struct ProofOptions<'a> {
 }
 
 impl<'a> ProofOptions<'a> {
-    /// Verify an assertion made by this controller.
     pub fn assertion(expected_controller: &'a str) -> Self {
         Self {
             expected_controller,
@@ -65,11 +57,8 @@ impl<'a> ProofOptions<'a> {
     }
 }
 
-/// The successfully verified dataset and the input document with its proof removed.
 #[derive(Debug)]
 pub struct VerifiedAssertion {
-    /// The unsecured JSON-LD representation. Its context controls expansion.
-    /// A consumer making decisions about claims should read the authenticated RDF.
     pub unsecured_document: Value,
     pub document_nquads: String,
     pub proof_nquads: String,
@@ -80,7 +69,6 @@ pub struct VerifiedAssertion {
     pub verification_method: String,
 }
 
-/// An assertion has no verified output when any stage fails.
 #[derive(Debug)]
 pub enum ProofError {
     DocumentLimit,
@@ -134,16 +122,6 @@ impl fmt::Display for ProofError {
 
 impl std::error::Error for ProofError {}
 
-/// Verify a single assertion proof using a controller document and contexts
-/// supplied by the host. The host chooses the controller and supplies any
-/// application checks on issuer, status, or time. The authenticated object
-/// is the RDF dataset, with bounded checks for raw JSON members dropped by
-/// JSON-LD expansion.
-///
-/// # Errors
-///
-/// Returns a refusal if the proof is unsupported, the method is unauthorized,
-/// an input cannot be transformed within its bounds, or the signature fails.
 pub fn verify_eddsa_rdfc_2022(
     secured_document: &[u8],
     controller_document: &Value,

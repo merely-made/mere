@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! How a stored record or sync event names its predicate (declared-lens
-//! D16, D28): always by the UUIDv5 of its IRI (RFC 9562 §5.5, the URL
-//! namespace), the identity sync and comparison use, and by the IRI text too
-//! when the predicate is not a term of the core pack, since a UUIDv5 cannot
-//! be reversed. Records written before L7 carry the IRI text alone and are
-//! refused by name (graphshell long-runs D82). The core pack is the one the
-//! engine embeds. [`nested`] is the
-//! serde helper for a record that nests the pair as `{"uuid", "iri"}`.
-
 use std::fmt;
 
 use uuid::Uuid;
@@ -22,13 +7,10 @@ use crate::profile::core;
 #[path = "stored_nested.rs"]
 pub mod nested;
 
-/// The UUIDv5 a stored record names `predicate` by.
 pub fn predicate_uuid(predicate: &str) -> Uuid {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, predicate.as_bytes())
 }
 
-/// The IRI text a stored record carries beside the UUID: none for a term of
-/// the core pack, which resolves the UUID.
 pub fn stored_iri(predicate: &str) -> Option<&str> {
     core::terms()
         .entry(predicate)
@@ -36,16 +18,11 @@ pub fn stored_iri(predicate: &str) -> Option<&str> {
         .then_some(predicate)
 }
 
-/// Why a stored record's predicate is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoredPredicateError {
-    /// The record names neither a UUID nor an IRI.
     Missing,
-    /// The UUID is not the UUIDv5 of the IRI beside it.
     Mismatch { uuid: Uuid, iri: String },
-    /// The UUID names no term of the core pack, and no IRI says what it is.
     Unresolved(Uuid),
-    /// The IRI text alone, as records before L7 named it: an old form.
     TextOnly(String),
 }
 
@@ -71,12 +48,6 @@ impl fmt::Display for StoredPredicateError {
 
 impl std::error::Error for StoredPredicateError {}
 
-/// The predicate IRI a stored record names, from its UUID and IRI fields.
-///
-/// # Errors
-/// A [`StoredPredicateError`]: neither field, the IRI alone (an old form), a
-/// UUID that is not the IRI's, or a UUID the core pack does not resolve with
-/// no IRI beside it.
 pub fn read_predicate(
     uuid: Option<Uuid>,
     iri: Option<String>,
@@ -112,7 +83,6 @@ mod tests {
             read_predicate(Some(predicate_uuid(cites)), None).unwrap(),
             cites
         );
-        // The UUID is the one the core pack's table derives.
         assert_eq!(
             core::terms().get(ids::REL_CITES).unwrap().uuid,
             predicate_uuid(cites)

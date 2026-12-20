@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The core pack's boot cost (declared-lens L2). Ignored by default; run in release:
-//!
-//! ```text
-//! cargo test --release -p mere --lib profile::tests::cost -- --ignored --nocapture
-//! ```
-
 use std::time::{Duration, Instant};
 
 use super::support::*;

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Walk both sides of each durable mutation, including retries of admission,
-//! claim publication and collection. Reopen the real directory after each cut.
 use super::*;
 use eidetic::custody::holds;
 use muniment::{Backend, DirectoryBackend, StoreError, TransactFn, WriteOp};
@@ -94,7 +89,6 @@ async fn write(
     if accept {
         Ok(Some(service.complete(req.id, gate).await?))
     } else {
-        // Includes the cut after Cancelled landed but before stage abandonment.
         assert_eq!(service.written(req.id, false).await?, State::Cancelled);
         Ok(None)
     }
@@ -121,10 +115,8 @@ async fn round(cut: usize, accept: bool) -> usize {
     let mut c = sample();
     let req = request();
     let mut gate = Gate::default();
-    // A different document already owns all the same leaf bytes.
     let mut other = c.clone();
     other.binding.document = Uuid::new_v4();
-    // Exercise a genuinely new leaf deposit as well as shared leaves.
     c.assets.insert(
         "unique".into(),
         Part {
@@ -232,8 +224,6 @@ fn public_replica_never_claims_an_incomplete_archive() {
             let count = target.position.load(Ordering::SeqCst);
             drop(target);
             let mut db = DirectoryBackend::open(dir.path()).unwrap();
-            // Even if publication succeeded and only the acknowledgement
-            // failed, visible roots must already be verifiable offline.
             if eidetic::manifest::load_manifest(&mut db, root)
                 .await
                 .unwrap()
@@ -365,8 +355,6 @@ fn reseal_and_retire_are_retryable_at_every_replica_write() {
             let count = target.position.load(Ordering::SeqCst);
             drop(target);
             let mut db = DirectoryBackend::open(dir.path()).unwrap();
-            // Before the first retirement, the full old copy is usable.
-            // From that point on, the full replacement must already open.
             let mut current = owner(&mut db);
             current.sealer = new.clone();
             if current.open(root).await.is_err() {

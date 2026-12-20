@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One assertion list per directed pair. Every family's records carry the
-//! same exact identity and lifecycle; a record's predicate IRI says what it
-//! is, read through the payload's [`Vocabulary`] (declared-lens D20). The
-//! surface's traversal events live with the surface's own edge record (D22).
-
 use super::edge_data::{
     AssertionData, SemanticData, SemanticStatement, SemanticStatementSpec, StatementAssert,
 };
@@ -19,7 +8,6 @@ use periplus::{Classified, Predicated, RelationClass};
 use rkyv::{Archive, Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// Borrowed semantic compatibility projection, never another assertion store.
 pub struct SemanticDataView<'a> {
     pub label: &'a Option<String>,
     pub predicate: &'a Option<String>,
@@ -38,8 +26,6 @@ pub struct SemanticDataView<'a> {
     serde::Deserialize,
 )]
 pub struct EdgePayload {
-    /// All retained assertions, including withdrawal tombstones. The legacy
-    /// `SemanticData` name is a source compatibility alias for the record store.
     pub assertions: AssertionData,
 }
 
@@ -56,7 +42,6 @@ impl EdgePayload {
         }
     }
 
-    /// An empty payload that classifies by `vocabulary`.
     pub fn with_vocabulary(vocabulary: Vocabulary) -> Self {
         let mut payload = Self::new();
         payload.assertions.vocabulary = vocabulary;
@@ -67,7 +52,6 @@ impl EdgePayload {
         self.assertions.vocabulary
     }
 
-    /// Classify by `vocabulary` from now on.
     pub fn set_vocabulary(&mut self, vocabulary: Vocabulary) {
         self.assertions.set_vocabulary(vocabulary);
     }
@@ -104,7 +88,6 @@ impl EdgePayload {
         })
     }
 
-    /// The family a predicate counts in here.
     pub fn family_of(&self, predicate: &str) -> TermId {
         self.vocabulary().relation_family(predicate)
     }
@@ -115,15 +98,10 @@ impl EdgePayload {
             .any(|statement| selector.matches(&statement.predicate, vocabulary))
     }
 
-    /// Whether a held record names `predicate`.
     pub fn has_predicate(&self, predicate: &str) -> bool {
         self.held_assertions().any(|s| s.predicate == predicate)
     }
 
-    /// Hold `predicate` once: a non-semantic family's record is a membership,
-    /// so a second is no change; a semantic one dedups by content. Every
-    /// writer names its asserter: a record with none is an old form that no
-    /// longer reads back (graphshell long-runs D85).
     pub fn assert_relation_with_context(
         &mut self,
         predicate: &str,
@@ -145,8 +123,6 @@ impl EdgePayload {
             .changed
     }
 
-    /// Physical removal remains reserved for regeneration, migration and
-    /// compaction. Authored withdrawals use Graph's exact-ID lifecycle writer.
     pub fn retract_relation(&mut self, selector: &RelationSelector) -> bool {
         let vocabulary = self.vocabulary();
         let before = self.assertions().len();
@@ -170,7 +146,6 @@ impl EdgePayload {
     pub fn assert_semantic_predicate(&mut self, predicate: String) -> bool {
         self.assert_semantic_predicate_in_scope(predicate, GraphScope::Default)
     }
-    /// Hold `predicate` with `label` in `scope`, deduped by content.
     pub fn assert_semantic_relation_in_scope(
         &mut self,
         predicate: &str,
@@ -211,7 +186,6 @@ impl EdgePayload {
         self.assertions.set_statement_predicate(predicate);
     }
 
-    /// The held predicates of `family`, as this payload's table reads them.
     pub fn held_predicates(&self, family: TermId) -> BTreeSet<&str> {
         self.held_assertions()
             .map(|s| s.predicate.as_str())
@@ -219,7 +193,6 @@ impl EdgePayload {
             .collect()
     }
 
-    /// The families of the held records.
     pub fn families(&self) -> BTreeSet<TermId> {
         self.held_assertions()
             .map(|s| self.family_of(&s.predicate))
@@ -237,11 +210,6 @@ impl Default for EdgePayload {
     }
 }
 
-/// The single predicate IRI a semantic edge projects, or `None` if the edge
-/// carries no semantic relation (a containment, imported, provenance or
-/// workspace edge). Withdrawn assertions remain in history but do not
-/// project. This single-predicate capability selects the first held semantic
-/// statement; readers needing every statement use the assertion APIs.
 fn edge_predicate(payload: &EdgePayload) -> Option<&str> {
     payload
         .held_semantic_statements()
@@ -258,10 +226,7 @@ impl Predicated for EdgePayload {
 impl Classified for EdgePayload {
     fn class(&self) -> RelationClass {
         match edge_predicate(self) {
-            // A semantic edge joins the shared ring as an open predicate (its IRI),
-            // so it projects to RDF.
             Some(iri) => RelationClass::open(iri.to_string()),
-            // An experience-layer edge is mere's private family: it does not project.
             None => RelationClass::app("mere", 0),
         }
     }

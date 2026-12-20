@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The loader's entry point (declared-lens §4): strict decode, digest, COSE
-//! verdict and policy, resolution, declare-and-verify, interning, hand-off.
-//! It does no I/O; refusals and diagnostics are typed data (R8, engine-split
-//! D26), each located by pack id and, where one applies, term IRI.
-
 use std::collections::BTreeSet;
 
 use eidetic::pack::{
@@ -25,7 +14,6 @@ use super::resolve::{AdmitOffer, Offered, PackRef, PackSource, resolve};
 
 pub const DEFAULT_MAX_RULES: usize = 512;
 
-/// Bounds on the work a load may do (Stack 8); each is a typed refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub max_pack_bytes: usize,
@@ -35,8 +23,6 @@ pub struct Limits {
 }
 
 impl Default for Limits {
-    /// Room for the 1,000-term pack L1 costed, sixty-four packs and a
-    /// hundred thousand terms, and 512 rules across the resolved packs.
     fn default() -> Self {
         Self {
             max_pack_bytes: 4 << 20,
@@ -47,44 +33,29 @@ impl Default for Limits {
     }
 }
 
-/// Why a load is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LoadRefusal {
-    /// The bytes offered as `pack` are not a canonical `mere.pack/2` document.
     Decode { pack: String, error: HeaderError },
-    /// An offer for `requested` is the pack `found`.
     WrongId { requested: String, found: String },
-    /// No offered document matches the pin.
     DigestMismatch { pin: Pin },
-    /// The lens `pack` has no lens body.
     NotALens { pack: String },
-    /// Refused by the trust policy: `Broken`, or unsigned or unaccepted across trust.
     Trust { pack: String, refusal: Refusal },
-    /// These packs require each other.
     Cycle { packs: Vec<String> },
-    /// `pack` is needed at two incompatible versions: the one held and a bound it misses.
     TwoVersions { pack: String, versions: [String; 2] },
-    /// No offered version of `pack` satisfies `version`, required by `required_by`.
     Unsatisfied {
         pack: String,
         version: String,
         required_by: String,
     },
-    /// Two offered documents of `pack` share one version.
     Ambiguous { pack: String, version: String },
-    /// Two packs declare `term` with different rows and the lens settles neither.
     Overlap { term: String, packs: [String; 2] },
-    /// `pack` declares `term` outside every namespace it provides.
     Undeclared { pack: String, term: String },
-    /// `pack` names a handler for `term` the host does not know.
     UnknownHandler {
         pack: String,
         term: String,
         handler: String,
     },
-    /// The core pack `pack` sets no observed default for `axis` (R2).
     MissingDefault { pack: String, axis: &'static str },
-    /// A bound in [`Limits`] was reached.
     Limit { limit: &'static str, max: usize },
     #[cfg(feature = "query")]
     RuleSet {
@@ -94,49 +65,34 @@ pub enum LoadRefusal {
     },
 }
 
-/// Accepted, with a note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Diagnostic {
-    /// A chain held no value the engine observes; the core default applies (D32).
     UnobservedValue {
         pack: String,
         term: String,
         axis: String,
         value: String,
     },
-    /// An axis the engine does not observe; the row keeps it (D31).
     UnobservedAxis {
         pack: String,
         term: String,
         axis: String,
     },
-    /// Defaults outside the core pack are not honoured (D13).
     DefaultsIgnored { pack: String },
-    /// A settlement no overlap needed.
     UnusedSettlement { term: String, pack: String },
-    /// Something the pack carries that a later phase interprets.
     NotYetInterpreted { pack: String, what: String },
-    /// A selected pack is itself a lens; only the root lens's body governs,
-    /// so its select, settle and presentation choices are not applied.
     NestedLensIgnored { pack: String },
 }
 
-/// The loaded semantic profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub selection: SelectionRecord,
     pub terms: TermTable,
-    /// Capability IRIs the packs require of their environment (D16), for the host.
     pub capabilities: BTreeSet<String>,
     pub lens: LensChoices,
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Load the lens `lens` over the core pack.
-///
-/// # Errors
-///
-/// A [`LoadRefusal`] naming the rule and where.
 pub fn load<R: SignerReview>(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -154,8 +110,6 @@ pub fn load<R: SignerReview>(
     .map(|loaded| loaded.shapes.profile)
 }
 
-/// A shape body from a resolved pack. The pack's bytes, identity and origin
-/// have passed the standard loader. Interpret and validate this body before use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShapePackBody {
     pub pin: Pin,
@@ -163,19 +117,12 @@ pub struct ShapePackBody {
     pub body: BodyValue,
 }
 
-/// The resolved profile and shape bodies from that same resolution. A shape
-/// interpreter needs no second read from the caller's pack source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShapeSelection {
     pub profile: Profile,
     pub packs: Vec<ShapePackBody>,
 }
 
-/// Resolve a lens with its shape bodies for a SHACL interpreter.
-///
-/// # Errors
-///
-/// A load refusal naming the rule and where.
 pub fn load_shape_selection<R: SignerReview>(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -193,13 +140,6 @@ pub fn load_shape_selection<R: SignerReview>(
     .map(|loaded| loaded.shapes)
 }
 
-/// Resolve a user-selected, unsigned local pack with an exact lens pin.
-/// The caller supplies the bytes and the action that establishes local origin.
-/// The core and these bytes are the only packs on offer.
-///
-/// # Errors
-///
-/// A load refusal naming the rule and where.
 pub fn load_local_shape_selection(
     bytes: &[u8],
     limits: &Limits,
@@ -220,11 +160,6 @@ pub fn load_local_shape_selection(
     .map(|loaded| loaded.shapes)
 }
 
-/// Admit a lens from an application's bundled and explicitly selected local packs.
-///
-/// # Errors
-///
-/// Returns a refusal for invalid selections or any offer outside unsigned local origin.
 pub fn load_local_lens(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -233,7 +168,6 @@ pub fn load_local_lens(
     load_inner(lens, source, &admit_local, limits, false, false).map(|loaded| loaded.shapes.profile)
 }
 
-/// A validated rule set and the resolved pack that declared it.
 #[cfg(feature = "query")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveRuleSet {
@@ -242,7 +176,6 @@ pub struct ActiveRuleSet {
     pub set: crate::rules::ValidatedRuleSet,
 }
 
-/// Checked rules and the shape-interpreter inputs from one resolution.
 #[cfg(feature = "query")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleShapeSelection {
@@ -251,11 +184,6 @@ pub struct RuleShapeSelection {
 }
 
 #[cfg(feature = "query")]
-/// Resolve a pinned lens once and admit its rules for the shape interpreter.
-///
-/// # Errors
-///
-/// Refuses invalid packs, missing rule sets and unadmitted rules.
 pub fn load_rule_shape_selection<R: SignerReview>(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -277,11 +205,6 @@ pub fn load_rule_shape_selection<R: SignerReview>(
 }
 
 #[cfg(feature = "query")]
-/// Resolve a user-selected local lens from its retained canonical bytes.
-///
-/// # Errors
-///
-/// Refuses invalid packs, missing rule sets and unadmitted rules.
 pub fn load_local_rule_shape_selection(
     bytes: &[u8],
     limits: &Limits,
@@ -295,11 +218,6 @@ pub fn load_local_rule_shape_selection(
 }
 
 #[cfg(feature = "query")]
-/// Resolve a local lens and its authored rule and shape dependencies.
-///
-/// # Errors
-///
-/// Refuses invalid packs, missing rule sets and unadmitted rules.
 pub fn load_local_rule_shape_lens(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -532,7 +450,6 @@ fn load_inner(
     })
 }
 
-/// A source that offers nothing and knows no handler: the core pack alone.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoPacks;
 

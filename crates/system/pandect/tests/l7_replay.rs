@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D18 had a journal and a sync record the engine wrote before
-//! L7 reopen with identical held assertions. Graphshell long-runs D82 turned
-//! that around: each is an old form, refused by name and left as it is. The
-//! fixtures stay as the old forms' samples.
-
 mod support;
 
 use std::path::Path;
@@ -43,7 +32,6 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// The old form a refusal names, from an error's text.
 fn form(error: &str) -> Option<&str> {
     mere::model::old_form::form_in(error)
 }

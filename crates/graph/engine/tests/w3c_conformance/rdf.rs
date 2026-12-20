@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! RDF 1.1 and 1.2 syntax and evaluation tests (N-Triples, N-Quads, Turtle, TriG, RDF/XML).
-
 use std::path::Path;
 
 use oxrdf::dataset::CanonicalizationAlgorithm;
@@ -94,13 +86,10 @@ pub(crate) fn isomorphic(mut a: Dataset, mut b: Dataset) -> bool {
     a == b
 }
 
-/// The engine's dataset as an `oxrdf::Dataset`, read back through `IndexedDataset::quads` (live
-/// rows: the default graph, then the named graphs). No SPARQL evaluator is involved.
 pub(crate) fn dataset_of(dataset: &mere::dataset::IndexedDataset) -> Dataset {
     dataset.quads(mere::dataset::View::Live).collect()
 }
 
-/// The engine's entry point for `fmt` (`mere::parse_*`), read back as a dataset.
 pub(crate) fn engine_parse(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, String> {
     let text = || std::str::from_utf8(bytes).map_err(|e| e.to_string());
     let base = Some(base);
@@ -115,7 +104,6 @@ pub(crate) fn engine_parse(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset
     Ok(dataset_of(&dataset))
 }
 
-/// Score a syntax or evaluation test through the engine's entry point.
 fn engine_outcome(
     root: &Path,
     fmt: Fmt,
@@ -154,12 +142,10 @@ fn engine_outcome(
     }
 }
 
-/// The layers a test is recorded on when it is skipped outright.
 pub(crate) fn layers() -> &'static [&'static str] {
     &["parser", "adapter", "engine"]
 }
 
-/// The adapter's own entry point for `fmt`, accept or reject only. `None`: it has none.
 pub(crate) fn adapter_accepts(fmt: Fmt, bytes: &[u8]) -> Option<Result<(), String>> {
     let text = match std::str::from_utf8(bytes) {
         Ok(t) => t,
@@ -240,7 +226,6 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
         };
         let base = test_base(root, action);
 
-        // Parser layer.
         let parsed = parse_rdf(fmt, &bytes, &base);
         let out = if !eval {
             match (&parsed, positive) {
@@ -278,7 +263,6 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
         };
         report.record("parser", &manifest, category, &id, out);
 
-        // Adapter layer: syntax tests through the crate's public entry points.
         let out = if eval {
             Outcome::Skip("adapter yields a graph contribution, not an RDF dataset")
         } else {
@@ -293,7 +277,6 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
         };
         report.record("adapter", &manifest, category, &id, out);
 
-        // Engine layer: the dataset entry points (`mere::parse_*`) with the test's base IRI.
         report.record(
             "engine",
             &manifest,

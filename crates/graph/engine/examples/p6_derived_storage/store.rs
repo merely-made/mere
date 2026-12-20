@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -33,15 +27,11 @@ impl Pattern {
     }
 
     fn object_first(self) -> bool {
-        // POSG and GPOS differ from Quad's order on the unbound positions
-        // only when the predicate is set and both subject and object are free.
         self.subject.is_none() && self.predicate.is_some() && self.object.is_none()
     }
 }
 
 fn with_flags(flags: u8) -> QuadMeta {
-    // Stand-in for a visibility field in the one-index candidate. This
-    // fixture has no asserters. It does not change the quadstore row stride.
     QuadMeta {
         held: flags & (ASSERTED | DERIVED) != 0,
         asserter: TermId::from_u32(u32::from(flags)),
@@ -198,8 +188,6 @@ fn merge<T>(
     })
 }
 
-// Both designs use the same dictionary and query adapter. Separate indexes
-// must agree on these ids for a streaming union of their sorted ranges.
 pub struct QueryRead<'a, S> {
     pub store: S,
     pub terms: &'a Dictionary<Term>,

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxrdf::BlankNode;
@@ -9,8 +6,6 @@ use spargebra::term::{TermPattern, TriplePattern};
 
 use super::lex::tokens;
 
-/// The upstream parser mints random variables and blank nodes while expanding
-/// syntactic sugar. Rename those identifiers by encounter order in its printout.
 pub(super) fn stable_identifiers(
     printed: &str,
     authored: &BTreeSet<&str>,

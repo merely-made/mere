@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An owner's operation record, retained atomically with the published edit it
-//! names, through the session's one commit.
 use super::transaction::{CommitExtra, Decide};
 use super::*;
 
-/// Opaque owner data retained atomically with a published graph change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OperationReceipt {
@@ -20,18 +11,12 @@ pub struct OperationReceipt {
 }
 
 impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
-    /// Content-bound graph and history head, stable across a cold reopen.
-    /// Partial resident graphs and pending changes are refused.
     pub fn operation_revision(&self) -> Result<String, SessionError> {
         if self.has_unstored() {
             return Err(SessionError::Validation(
                 "Save pending session changes before observing a revision".into(),
             ));
         }
-        // Keep the publication's completeness/placement refusals, without
-        // preparing a publication only to drop it. The hook names the
-        // generation a cold reopen of the graph publishes as (engine split
-        // D257).
         self.check_publishable()?;
         let generation = self.publication_revision()?;
         let mut hasher = blake3::Hasher::new();
@@ -65,7 +50,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
         format!("graph-operations/{}.json", hex::encode(operation))
     }
 
-    /// Query the durable owner record without consulting the current graph head.
     pub async fn operation_receipt(
         &self,
         operation: [u8; 32],
@@ -80,13 +64,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             .transpose()
     }
 
-    /// Reconcile an operation after an uncertain storage acknowledgement.
-    ///
-    /// The owner must hold its exclusive writer lease throughout this call.
-    /// If a durable receipt exists, reopen the same session and install its
-    /// validated complete state only after reading the current publication.
-    /// Pending local work is refused; live admission policy is retained for
-    /// future edits but is not reapplied to already committed history.
     pub async fn reconcile_operation(
         &mut self,
         operation: [u8; 32],
@@ -97,7 +74,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
                 "Save pending session changes before reconciliation".into(),
             ));
         }
-        // Refuse unqualified or residency-limited writers before any reload.
         self.check_publishable()?;
         let Some(receipt) = self.operation_receipt(operation).await? else {
             return Ok(None);
@@ -108,13 +84,9 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             ));
         }
         let launch = self.graph.current_session();
-        // Reopened with this session's hooks, as the kernel's open installs
-        // its own.
         let mut candidate =
             Self::open_inner(self.slots.backend().clone(), self.id(), self.hooks).await?;
         candidate.ensure_writable()?;
-        // This checks the reconstructed complete graph, not newly introduced
-        // references: live admission does not rewrite committed history.
         candidate.prepare_publication()?;
         if let Some(validator) = &self.validator {
             validator(&candidate.graph).map_err(SessionError::Validation)?;
@@ -129,10 +101,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
         Ok(Some((receipt, generation)))
     }
 
-    /// Atomically associate an immutable request and result with a published edit.
-    /// Owners validate policy and verify that the deltas produce their intended
-    /// effect. Identical requests return the original result, never a new edit.
-    /// An edit admission refuses refuses the whole operation (engine-split D163).
     pub async fn transact_operation_published(
         &mut self,
         operation: [u8; 32],
@@ -154,12 +122,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
         .await
     }
 
-    /// [`transact_operation_published`](Self::transact_operation_published)
-    /// with `validate` run on the edited graph before the commit. The record
-    /// is decided inside the commit's transaction: absent, the receipt is
-    /// written with the edit; held by an identical request that landed first,
-    /// that receipt is the answer and nothing is edited twice; held by a
-    /// different request, the identity is refused.
     pub async fn transact_operation_published_checked(
         &mut self,
         operation: [u8; 32],
@@ -191,7 +153,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             result: result.clone(),
             generation: generation.to_owned(),
         };
-        // The record the transaction found under the key when it refused.
         let found: Arc<Mutex<Option<OperationReceipt>>> = Arc::default();
         let record = |generation: Option<&str>| {
             let receipt = receipt_of(generation.expect("operation publishes"));
@@ -223,8 +184,6 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             .await;
         match committed {
             Ok((_, generation)) => Ok(receipt_of(&generation.expect("operation publishes"))),
-            // The commit was refused. A record found under the identity decides:
-            // the same request's receipt is the answer, another request is not.
             Err(SessionError::Validation(error)) => {
                 match found.lock().expect("operation record").take() {
                     Some(held) if same(&held) => Ok(held),

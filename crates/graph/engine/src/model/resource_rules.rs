@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The rules a resource's content facets must meet. Moved from the kernel
-//! so the resource store checks records itself (engine split D243).
 #![allow(clippy::wildcard_imports)]
 
 use super::*;
@@ -80,13 +72,10 @@ pub fn validate_variants(variants: &[ClassificationVariant]) -> Result<(), Conte
     Ok(())
 }
 
-/// Union exact variants and origins. Differing records for one logical key remain separate.
 pub fn merge_classification_variants(
     left: &[ClassificationVariant],
     right: &[ClassificationVariant],
 ) -> Result<Vec<ClassificationVariant>, ContentError> {
-    // Two replicas may carry divergent review versions under the original ID.
-    // Admission requires normalized unique IDs; composition expands the versions.
     let mut lineage = std::collections::BTreeMap::new();
     for variant in left.iter().chain(right) {
         let root = variant
@@ -151,8 +140,6 @@ pub fn merge_classification_variants(
     Ok(merged)
 }
 
-/// Merge copied assertions by their exact handles, preserving distinct carried
-/// IDs, as mere-kernel's `resource_properties` did (engine split lane 4).
 pub fn merge_resource_properties(
     left: &[NodeProperty],
     right: &[NodeProperty],
@@ -211,7 +198,6 @@ mod merge_properties_tests {
                 .collect::<Vec<_>>(),
             ["a", "b"]
         );
-        // Control: the same handle carrying another value is a collision.
         assert_eq!(
             merge_resource_properties(&[property("b", "two")], &[property("b", "other")]),
             Err(ContentError::HandleCollision("b".into()))

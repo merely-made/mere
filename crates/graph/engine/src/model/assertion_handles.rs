@@ -1,18 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Statement handles across a record's edges: one handle, one row.
-//! Moved from the kernel (engine split D243).
 #![allow(clippy::wildcard_imports)]
 
 use super::*;
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// The row that holds a handle, as a refusal names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandleRow {
     pub stratum: GraphStratum,
@@ -30,7 +21,6 @@ impl HandleRow {
     }
 }
 
-/// A handle that appears a second time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertionHandleRepeat {
     pub statement_id: String,
@@ -53,7 +43,6 @@ impl fmt::Display for AssertionHandleRepeat {
 
 impl std::error::Error for AssertionHandleRepeat {}
 
-/// Handles held so far, each with the row that holds it.
 #[derive(Default)]
 pub struct AssertionHandles<'a> {
     held: BTreeMap<&'a str, (GraphStratum, &'a PersistedEdge)>,
@@ -65,7 +54,6 @@ impl<'a> AssertionHandles<'a> {
         Self::default()
     }
 
-    /// Hold every handle of `row`; the first one already held is refused.
     pub fn admit(
         &mut self,
         stratum: GraphStratum,
@@ -90,8 +78,6 @@ impl<'a> AssertionHandles<'a> {
         Ok(())
     }
 
-    /// Schema 0 Surface rows predate canonical handles, so repeats among them
-    /// stay loadable. Rows admitted later still may not reuse their handles.
     pub fn hold_legacy_surface(&mut self, row: &'a PersistedEdge) {
         for statement in row.retained_assertions() {
             self.legacy
@@ -104,13 +90,11 @@ impl<'a> AssertionHandles<'a> {
         self.held.contains_key(handle) || self.legacy.contains_key(handle)
     }
 
-    /// Admitted handles with their rows, in handle order.
     pub fn rows(&self) -> impl Iterator<Item = (&'a str, &'a PersistedEdge)> + '_ {
         self.held.iter().map(|(handle, (_, row))| (*handle, *row))
     }
 }
 
-/// Refuse the first handle that repeats across `rows`.
 pub fn validate_assertion_handles<'a>(
     rows: impl IntoIterator<Item = (GraphStratum, &'a PersistedEdge)>,
 ) -> Result<(), AssertionHandleRepeat> {

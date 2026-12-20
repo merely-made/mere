@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Authoring through the writer handle (persona document D75), the
-//! presentation, the device label, and several local device names.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -25,8 +16,6 @@ fn pin_event() -> PersonalGraphEvent {
     }
 }
 
-/// a: an attested header and a legacy header keep the hashes they had
-/// before the persona field and the writer handle (captured at `287fbdc10`).
 #[tokio::test]
 async fn attested_and_legacy_headers_keep_their_hashes() {
     let identity = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
@@ -66,8 +55,6 @@ async fn attested_and_legacy_headers_keep_their_hashes() {
     );
 }
 
-/// i: a signer that refuses writes nothing, and the same call succeeds
-/// once it signs; before presenting, a listed writer authors nothing.
 #[tokio::test]
 async fn a_refused_signature_writes_nothing() {
     let device = persona(1, CREATED, &[DEVICE_A]).remove(0);
@@ -110,8 +97,6 @@ async fn a_refused_signature_writes_nothing() {
     replica.author(content()).await.unwrap();
 }
 
-/// j: presenting the same texts again writes nothing; a changed text is
-/// presented again.
 #[tokio::test]
 async fn presenting_is_idempotent_until_a_text_changes() {
     let first = persona(1, CREATED, &[DEVICE_A]).remove(0);
@@ -126,7 +111,6 @@ async fn presenting_is_idempotent_until_a_text_changes() {
     let (persona_text, device_text) = present(&first);
     assert!(replica.present(&*persona_text, &*device_text).await.unwrap().is_some());
     assert!(replica.present(&*persona_text, &*device_text).await.unwrap().is_none());
-    // Only the device document changes.
     let (_, new_device) = present(&changed);
     assert!(replica.present(&*persona_text, &*new_device).await.unwrap().is_some());
     assert!(replica.present(&*persona_text, &*new_device).await.unwrap().is_none());
@@ -140,7 +124,6 @@ async fn presenting_is_idempotent_until_a_text_changes() {
     assert_eq!(log.len(), 2);
 }
 
-/// The device label is `graph-` and 64 lowercase hex digits, one per graph.
 #[test]
 fn a_graphs_device_label_hides_its_id() {
     let label = personal_graph_device_label(GRAPH);
@@ -151,8 +134,6 @@ fn a_graphs_device_label_hides_its_id() {
     assert_ne!(label, personal_graph_device_label([0x78; 32]));
 }
 
-/// k: several local device names; a device-scoped carrier projects when any
-/// segment is any of them.
 #[test]
 fn several_local_device_names_scope_carriers() {
     let rule = SyntheticAddressRule {

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's signed causal log. The resident supplies live writer admission
-//! and custody. Each installed grammar folds its own typed records.
-
 use crate::MereId;
 use insigne::DerivedKeyAttestation;
 use muniment::{Backend, WriteOp};
@@ -102,7 +93,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         }
     }
 
-    /// Structural intake before insertion, including on repeats.
     pub async fn accept(
         &self,
         op: &DomainOperation,
@@ -121,7 +111,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         let prefix = format!("mere.pending/v1/{writer}/");
         let slot = format!("{prefix}{:010}/{}", op.header.seq_num, op.hash);
         if self.waits_for_predecessor(op).await? {
-            // Never advertise a writer frontier past a hole.
             let bytes =
                 encode_cbor(&stickleback::operation_record(op, true)).map_err(|e| e.to_string())?;
             self.store
@@ -181,8 +170,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
                 Err(stickleback::ProcessError::Store(error)) => return Err(error.to_string()),
                 Err(stickleback::ProcessError::MissingPredecessor { .. }) => {},
                 Err(reason) => {
-                    // The writer's predecessor is known. A refused sibling or revoked
-                    // writer must never block the next honest writer or a cold restart.
                     backend
                         .apply(&[
                             WriteOp::Put {
@@ -199,8 +186,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         Ok(())
     }
 
-    /// Reconsider parked records after a restart, including a crash between
-    /// committing a predecessor and draining its children.
     pub async fn recover(
         &self,
         admits: impl Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
@@ -216,7 +201,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         self.drain(&processor, "mere.pending/v1/").await
     }
 
-    /// Durable diagnostics persist when a parked operation leaves the pending queue.
     pub async fn refused_operations(&self) -> Result<BTreeMap<[u8; 32], String>, String> {
         const PREFIX: &str = "mere.refused/v1/";
         let backend = self.store.backend();
@@ -287,8 +271,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         Ok(ops)
     }
 
-    /// Sign only after the owner has validated the candidate. The caller
-    /// serializes local authors from reading their heads until insertion.
     pub fn sign(
         &self,
         identity: &dyn DomainSigner,
@@ -314,8 +296,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             parents,
             writer,
         };
-        // Custody signs; a refusal, or a signature that is not the attested
-        // writer's, leaves no operation (stickleback checks it).
         let header = sign_elsewhere(builder, extensions, *public.as_bytes(), |message| {
             identity.sign_message(&salt, message)
         })
@@ -342,7 +322,6 @@ mod tests {
             let origin = DomainLog::new(mere, MemoryBackend::new());
             let replica = DomainLog::new(mere, MemoryBackend::new());
             let other = DomainLog::new(MereId(uuid::Uuid::nil()), MemoryBackend::new());
-            // Two local device bindings can even use the same test root.
             let persona = InMemoryProvider::from_seed([7; 32]);
             let mut keys = DataKeyring::new();
             keys.rotate_random().unwrap();

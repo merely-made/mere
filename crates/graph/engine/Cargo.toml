@@ -16,22 +16,9 @@ path = "src/lib.rs"
 
 [features]
 default = ["bundled-contexts"]
-# Vendored standard-vocabulary JSON-LD contexts (schema.org, ActivityStreams 2.0,
-# plus a small Mere-authored Dublin Core context; ~220 KB) so an arbitrary remote
-# `@context` resolves offline via `ContextCache::full()`. Disable for a slimmer
-# binary — `full()` then equals `minimal()`. See `assets/NOTICE` for licensing.
 bundled-contexts = []
-# SPARQL query over the graph via spareval's `QueryableDataset`, evaluated
-# over a dictionary-encoded quad index (quadstore) built from the
-# projected quads (no RocksDB, wasm-viable).
-# Off by default: the dataset and the format entry points need no evaluator; base stays slim, only consumers that want SPARQL
-# pull the evaluator. Tests retain a materialized spareval dataset as the
-# parity oracle for the indexed dataset.
-# Preserve directional JSON-LD terms previously enabled through Oxigraph.
 query = ["dep:spareval", "dep:spargebra", "dep:oxsdatatypes", "oxjsonld/rdf-12"]
-# Offline DID and WebID resolution over documents supplied by the host.
 identity = ["dep:insigne"]
-# Verify an RDF-canonicalized Ed25519 proof against an authorized method.
 data-integrity = ["identity", "dep:ed25519-dalek", "dep:sha2", "dep:bs58", "dep:oxsdatatypes"]
 
 [dependencies]
@@ -41,81 +28,51 @@ sha2 = { version = "0.11", default-features = false, optional = true }
 bs58 = { version = "0.5", default-features = false, optional = true }
 oxsdatatypes = { version = "0.2", optional = true }
 serde.workspace = true
-# Captured facets are decimal JSON and must replay to the same floating-point bits.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 uuid = { workspace = true, features = ["v5"] }
-# The model's persisted types keep their rkyv archive shape (engine split P5 L3).
 rkyv = { version = "0.8", features = ["std"] }
 petgraph = { version = "0.8.3", features = ["serde-1"] }
-# Persistent maps for the resource store's handle index, shared across clones.
 rpds = "1.2.1"
 url = "2.5"
-# Link-header targets resolve against the response URL (already in the tree through oxrdf).
 oxiri = "0.3.1"
-# SystemTime::now() through Date.now() in wasm32 browser hosts.
 web-time = "1"
 oxjsonld = "0.2"
-# The shared RDF format enum (media types, extensions); the parsers stay upstream.
 oxrdfio = { version = "0.2", default-features = false, features = ["rdf-12"] }
 oxttl = { version = "0.2", features = ["rdf-12"] }
 oxrdf = { version = "0.3", features = ["rdf-12"] }
-# RDFC-1.0 (formats::canon, D143 F-R7): oxrdf's `rdfc-10` carried with a poison budget.
 mere-rdfc = { version = "0.1.0", path = "../rdfc" }
-# RDF/XML parse only (D142), for the dataset entry points (always on).
 oxrdfxml = { version = "0.2", features = ["rdf-12"] }
-# The resource graph's substrate, and the id-level quad index the query
-# feature's held dataset wraps.
 periplus.workspace = true
 quadstore.workspace = true
-# The session journal's log (engine split D249), from the eidetic source periplus comes from.
 muniment.workspace = true
-# The `mere.pack/2` header, codec, envelope and body types (declared-lens L1,
-# L2, R1); the substrate only, not the browsing product.
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# Requirement matching (declared-lens D13); already in the tree through eidetic.
 semver = "1"
-# Preserve query extensions previously enabled transitively by Oxigraph.
 spareval = { version = "0.2.9", optional = true, features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
 spargebra = { version = "0.4", optional = true, features = ["sparql-12"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-# oxrdf's random blank-node support reaches getrandom 0.4 through rand 0.10
-# (mark-ik/oxigraph); `wasm_js` gives it the browser backend.
 getrandom = { version = "0.4", features = ["wasm_js"] }
-# The workspace uuid row asks for v4, which on wasm32 needs a randomness
-# source; chartulary used to supply it, and fieldbook does now, but the engine
-# reaches neither.
 uuid = { workspace = true, features = ["js"] }
-# Every prepared SPARQL query initializes NOW and its planning timer, even
-# without an explicit NOW expression. Use the evaluator's browser clock.
 oxsdatatypes = { version = "0.2", features = ["js"], optional = true }
 
 [build-dependencies]
-# build.rs compiles the core pack's authored TOML (declared-lens D13), so the
-# TOML parser stays out of the run-time graph.
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 
 [dev-dependencies]
-# The profile tests author their fixture packs and sign them.
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing", "pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 identity.workspace = true
 proptest = { version = "1.11", default-features = false, features = ["std"] }
-# The raw-oxrdf control layer of the rdf-canon rows (tests/w3c_conformance/rdfc.rs).
 oxrdf = { version = "0.3", features = ["rdf-12", "rdfc-10"] }
 postcard = { version = "1", features = ["alloc"] }
-# The W3C conformance harness (tests/w3c_conformance): SPARQL result files.
 sparesults = { version = "0.3", features = ["sparql-12"] }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-# The core pack's wasm32 load (tests/profile_wasm.rs), run under node.
 wasm-bindgen-test = "0.3.79"
 
 [lints]
 workspace = true
 
-# The headless resource inspector reads the dataset through `IndexedDataset::quads`;
-# its `--query` option needs the `query` feature (D141 F11, engine split P6 L1).
 [[example]]
 name = "inspect"
 

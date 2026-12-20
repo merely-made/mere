@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Session merge-in over the shared test surface (engine split D272): a part
-//! picked before the pick record merges as a pick, and an operation's lost
-//! acknowledgement reconciles. The rest of the merge suite runs over
-//! incipit-graph in Graphshell's incipit-session.
-
 use super::*;
 use crate::test_surface::{COPIED_FROM, Delta, PUBLICATION, Surface, show_edits};
 use muniment::MemoryBackend;
@@ -44,7 +33,6 @@ fn title(graph: &Surface, node: Uuid) -> Option<String> {
     )
 }
 
-/// A session holding surfaces 1 and 2 related, and a lone surface 3.
 async fn parent(mere: &Sessions<MemoryBackend>) -> GraphSession<MemoryBackend, Surface> {
     let made = mere.mint(person(), Some("Reading".into())).await.unwrap();
     let mut parent = mere.open_with(made.session_id).await.unwrap();
@@ -70,7 +58,6 @@ fn a_part_picked_before_the_pick_record_merges_as_a_pick() {
         let mere = Sessions::new_with(store.clone());
         let mut target = parent(&mere).await;
         let container = target.manifest().root_graph_id;
-        // The host copies surface 1 under a new id and names its origin.
         let one = id(0x101);
         let mut copied = Surface::default();
         copied.show(one, "https://one.test/");
@@ -83,7 +70,6 @@ fn a_part_picked_before_the_pick_record_merges_as_a_pick() {
             .pick(&target, container, copied, person())
             .await
             .unwrap();
-        // Rewrite its manifest as parts were written before `picked_from`.
         let mut legacy = part.clone();
         let picked = legacy.picked_from.take().unwrap();
         legacy.parent_session = Some(picked.session);
@@ -219,8 +205,6 @@ fn operation_storage_refusal_and_lost_ack_reconcile() {
         assert!(writer.graph().shown(id(79)).is_none());
         let old_cursor = writer.journal().live_cursor();
 
-        // A reload must never discard local unsaved work, even when the receipt
-        // is present in durable storage.
         pending
             .edit_now(person(), |graph| {
                 graph.show(id(1), "https://unsaved.test/");
@@ -230,8 +214,6 @@ fn operation_storage_refusal_and_lost_ack_reconcile() {
         assert_eq!(title(pending.graph(), id(1)).as_deref(), Some("unsaved"));
         assert!(pending.graph().shown(id(79)).is_none());
 
-        // Product validation rejects a reconstructed graph without replacing the
-        // previously held graph, history or settings.
         assert!(rejected.reconcile_operation([20; 32]).await.is_err());
         assert!(rejected.graph().shown(id(79)).is_none());
         assert_eq!(rejected.journal().live_cursor(), old_cursor);
@@ -258,7 +240,6 @@ fn operation_storage_refusal_and_lost_ack_reconcile() {
             &admission
         ));
         assert_eq!(current_generation, reconciled.generation);
-        // Reconciliation does not consume a second operation or repeat a graph edit.
         let current_cursor = writer.journal().live_cursor();
         assert_eq!(
             writer

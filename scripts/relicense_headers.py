@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
+from __future__ import annotations
 
-"""Apply the house MPL-2.0 header (shape C) to owned source files.
+import argparse
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+CLI_DESCRIPTION = """Apply the house MPL-2.0 header (shape C) to owned source files.
 
 Carries the 2026-08-22 license ruling into a repository's sources. See
 design_docs/2026-08-22_license_posture_brief.md for the ruling and
@@ -28,15 +31,6 @@ Modes:
 Line endings are preserved per file. Rerunning --apply is a no-op.
 """
 
-from __future__ import annotations
-
-import argparse
-import re
-import subprocess
-import sys
-import tempfile
-from pathlib import Path
-
 NOTICE = "Mark Alan Boykin"
 YEAR = "2026"
 
@@ -46,18 +40,9 @@ EXHIBIT_A = [
     "file, You can obtain one at https://mozilla.org/MPL/2.0/.",
 ]
 SPDX = "SPDX-License-Identifier: MPL-2.0"
-#: what marks a file as already Covered Software. Exhibit A's opening words,
-#: not "Mozilla Public" alone: wgpu-graft's Servo-adapted keyutils carry
-#: `// Original: Mozilla Public License 2.0` as provenance, which the shorter
-#: test mistook for a header (2026-09-03).
 COVERED_MARK = "This Source Code Form"
-# Built by concatenation, and never written contiguously anywhere in this
-# file (comments included). Otherwise the tool matches itself: --audit counts
-# it as a violation of invariant 2, and the sweep plan's grep for the Exhibit
-# B notice reports the tool instead of real hits.
 EXHIBIT_B = "Incompatible With " + "Secondary Licenses"
 
-# extension -> line-comment token
 COMMENT = {
     ".rs": "//",
     ".js": "//",
@@ -67,7 +52,6 @@ COMMENT = {
     ".ps1": "#",
 }
 
-# A leading comment line belongs to an existing licence header if it matches.
 HEADER_PAT = re.compile(
     r"^\s*(?://|#)\s*("
     r"Copyright\b"
@@ -97,24 +81,10 @@ def git_tracked(repo, exts):
     return files
 
 
-#: ledger sections whose table rows are skipped: third-party code, and Mark's
-#: own sources whose bytes a receipt pins by SHA-256 (stack seams plan S79)
 SKIP_SECTIONS = {"retained licenses", "frozen evidence"}
 
 
 def load_ledger(repo):
-    """Paths to skip: first-column cells of the SKIP_SECTIONS tables.
-
-    Deliberately narrow on two axes, each for a reason found in testing:
-
-    - Only the *first column* of a table row counts. An earlier version took
-      any backtick-quoted string containing a slash, which swept up prose,
-      upstream URLs, and the tool's own path.
-    - Only rows under a SKIP_SECTIONS heading count. Other sections document
-      dispositions that are not skips: a substantial derivative (luggage)
-      keeps its upstream notice *and* receives Exhibit A, so it must not be
-      skipped, but it must still be recorded.
-    """
     led = repo / "LICENSES.md"
     if not led.exists():
         return []
@@ -162,20 +132,12 @@ def build_header(tok, bare):
     return lines
 
 
-#: a copyright line that is Mark's own, in either the July or the current form
 OWN_NOTICE = re.compile(r"Copyright\b.*\bMark\b", re.IGNORECASE)
 
 
 def restrip(body):
-    """Split off a shebang, then drop an existing licence header.
-
-    Returns (lead, stripped, rest) so a caller running with --retain-notice
-    can put third-party copyright lines back above the new header.
-    """
     lead = []
     i = 0
-    # A shebang is `#!/...`; a Rust inner attribute `#![...]` is not one and
-    # the header goes above it (found on wgpu-scry and wgpu-weld, 2026-09-03).
     if body and body[0].startswith("#!") and not body[0].startswith("#!["):
         lead.append(body[0])
         i = 1
@@ -192,26 +154,14 @@ def restrip(body):
     return lead, stripped, body[i:]
 
 
-#: how many leading lines an existing licence header may occupy
 HEAD_SPAN = 12
 
 
 def already_covered(body):
-    """A file whose leading lines already carry Exhibit A is Covered Software
-    and is left alone, whatever comment shape carries it.
-
-    genet's Servo-derived files carry Exhibit A as a `/* ... */` block, which
-    HEADER_PAT (line comments only) does not see; without this check the tool
-    would stack a second header on nearly five hundred of them. The July form
-    (`Mark AB (markik)` + a permissive SPDX) carries no Exhibit A and is still
-    replaced.
-    """
     return any(COVERED_MARK in l for l in body[:HEAD_SPAN])
 
 
 def strip_block_header(body):
-    """Remove a leading `/* ... */` comment that carries Exhibit A (Servo's
-    form), returning (removed_lines, rest). Used by --renormalize only."""
     i = 0
     while i < len(body) and not body[i].strip():
         i += 1
@@ -242,8 +192,6 @@ def process(path, tok, bare, retain=False, renormalize=False):
     if already_covered(body):
         if not renormalize:
             return False, "already Exhibit A", text
-        # Shape normalisation (sweep plan P7): a block-form Exhibit A becomes
-        # shape C; a line-form one falls through to the ordinary replace path.
         block, rest = strip_block_header(body)
         if block:
             foreign = [l for l in block if "Copyright" in l and not OWN_NOTICE.search(l)]
@@ -255,8 +203,6 @@ def process(path, tok, bare, retain=False, renormalize=False):
     had = any(HEADER_PAT.match(l) for l in body[:8])
     lead, stripped, rest = restrip(body)
 
-    # Provenance: upstream copyright lines are never removed. Mark's own line
-    # is dropped, because build_header emits the current form of it.
     foreign = []
     if retain:
         foreign = [l for l in stripped
@@ -270,6 +216,24 @@ def process(path, tok, bare, retain=False, renormalize=False):
     if foreign:
         why += " (+%d retained)" % len(foreign)
     return changed, why, out
+
+
+def external_notices(repo):
+    path = repo / "SOURCE-NOTICES.md"
+    covered = set()
+    incompatible = set()
+    if path.is_file():
+        for item in path.read_text(encoding="utf-8").split("\n## Notice ")[1:]:
+            _, start, tail = item.partition("```text\n")
+            text, end, paths = tail.partition("\n```\n")
+            if not start or not end:
+                raise ValueError(f"Malformed source notice: {path}")
+            names = set(re.findall(r"^- `([^`\n]+)`$", paths, re.MULTILINE))
+            if COVERED_MARK in text:
+                covered.update(names)
+            if EXHIBIT_B in text:
+                incompatible.update(names)
+    return covered, incompatible
 
 
 def cmd_audit(repo):
@@ -294,6 +258,7 @@ def cmd_audit(repo):
     skips = load_ledger(repo)
     srcs = git_tracked(repo, list(COMMENT))
     owned = [p for p in srcs if not skipped(p, skips)]
+    covered, incompatible = external_notices(repo)
     unheaded = 0
     exhibit_b = 0
     for p in owned:
@@ -301,9 +266,9 @@ def cmd_audit(repo):
             t = (repo / p).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if COVERED_MARK not in t:
+        if COVERED_MARK not in t and p.as_posix() not in covered:
             unheaded += 1
-        if EXHIBIT_B in t:
+        if EXHIBIT_B in t or p.as_posix() in incompatible:
             exhibit_b += 1
 
     lic = sorted(x.name for x in repo.glob("LICENSE*"))
@@ -317,12 +282,6 @@ def cmd_audit(repo):
 
 
 def header_violations(repo):
-    """Owned tracked sources without Exhibit A, and those carrying Exhibit B.
-
-    The same file set and test as --audit, read through `git grep` rather
-    than file by file, so it is fast enough to gate on. Returns two sorted
-    lists of repository-relative POSIX paths.
-    """
     skips = load_ledger(repo)
     specs = ["*" + ext for ext in COMMENT]
 
@@ -330,13 +289,13 @@ def header_violations(repo):
         r = subprocess.run(
             ["git", "-C", str(repo), "grep", mode, "-z", "-F", "-e", needle, "--"] + specs,
             capture_output=True, text=True, encoding="utf-8")
-        # git grep exits 1 when it lists nothing.
         if r.returncode not in (0, 1):
             raise RuntimeError("git grep failed in %s: %s" % (repo, r.stderr.strip()))
         return sorted(p for p in r.stdout.split("\0")
                       if p and Path(p).suffix in COMMENT and not skipped(Path(p), skips))
 
-    return grep("-L", COVERED_MARK), grep("-l", EXHIBIT_B)
+    covered, incompatible = external_notices(repo)
+    return sorted(set(grep("-L", COVERED_MARK)) - covered), sorted(set(grep("-l", EXHIBIT_B)) | incompatible)
 
 
 def cmd_check(repo):
@@ -355,19 +314,15 @@ def cmd_check(repo):
 
 
 def self_test():
-    """A passing check is evidence only if the check can fail: planted defects
-    must be reported exactly, and repairing them with this tool must reach zero."""
     rs_header = "\n".join(build_header("//", False))
     fixture = {
         "src/headed.rs": rs_header + "\n\nfn a() {}\n",
         "src/bare.rs": "fn b() {}\n",
-        # the short form most of S45's files carried: SPDX is not Exhibit A
         "src/short.rs": "// Copyright 2026 Mark Alan Boykin\n// " + SPDX + "\nfn c() {}\n",
         "tools/notice.py": "\n".join(build_header("#", False)) + "\n# " + EXHIBIT_B + "\n",
         "vendor/upstream/lib.rs": "fn v() {}\n",
         "receipts/frozen/run.py": "print(1)\n",
         "notes.txt": "fn not_a_source() {}\n",
-        # a Derivatives row documents a disposition and must not exempt
         "LICENSES.md": "## Retained licenses\n\n| Path | License |\n|---|---|\n"
                        "| `vendor/upstream` | MIT |\n\n"
                        "## Frozen evidence\n\n| Path | Pinned by |\n|---|---|\n"
@@ -404,7 +359,7 @@ def self_test():
 
 def main():
     ap = argparse.ArgumentParser(
-        description=__doc__,
+        description=CLI_DESCRIPTION,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", default=".", type=Path)
     g = ap.add_mutually_exclusive_group(required=True)
@@ -438,22 +393,12 @@ def main():
         return self_test()
 
     if args.apply:
-        # Invariant 7: never sweep a dirty tree. Another lane's in-flight files
-        # would receive headers that then ride into that lane's commit, or be
-        # swept into this one. Learned on genet, 2026-09-03. The check covers
-        # the files this tool writes, tracked sources with a comment token:
-        # the sweep's own ledger, manifest, LICENSE and README edits precede
-        # --apply by design and must not trip it (learned on mora, same day).
         status = subprocess.run(
             ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],
             capture_output=True, text=True, check=True,
         ).stdout.splitlines()
         dirty = [l for l in status if Path(l[3:].strip().strip('"')).suffix in COMMENT]
         if args.only:
-            # A run limited to a prefix writes nothing outside it, so a dirty
-            # source elsewhere is not its concern; this is what lets a
-            # two-class repository (Servo-derived bare, Mark's own with the
-            # copyright line) be swept in two runs before one commit.
             dirty = [l for l in dirty
                      if Path(l[3:].strip().strip('"')).as_posix().startswith(args.only.replace("\\", "/"))]
         if dirty:
@@ -462,10 +407,11 @@ def main():
             return 2
 
     skips = load_ledger(repo)
+    covered, _ = external_notices(repo)
     files = git_tracked(repo, list(COMMENT))
     changed = kept = skip_n = 0
     for rel in files:
-        if skipped(rel, skips):
+        if rel.as_posix() in covered or skipped(rel, skips):
             skip_n += 1
             continue
         if args.only and not rel.as_posix().startswith(args.only):

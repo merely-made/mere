@@ -1,41 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-node facet-store sidecar (`facets.json`) — the durable home for atomic,
-//! typed per-node metadata.
-//!
-//! Facets are the **runtime tier** of the one-node facet system (design doc
-//! `2026-07-18_one_node_facets_layer_map.md`): optional, typed, schema-validated
-//! records keyed by node id, so a node carries content-specific metadata (and a
-//! modder defines new metadata) without changing the kernel `Node`. The store
-//! type and its validation seam live in [`periplus::facet`]; this module is the
-//! mere-side **wiring**: it persists a [`FacetStore<Uuid>`](periplus::FacetStore)
-//! (mere's node id is a `Uuid`) beside the session graph, on the same sidecar
-//! pattern as Turnstone's `browser_node_state` and `denizen_bindings`.
-//!
-//! ```text
-//! <sessions_dir>/<session_id>/
-//! ├── graph.json               ← GraphSession
-//! ├── browser_nodes.json       ← Turnstone's browser_node_state (web.* facets)
-//! ├── denizen_bindings.json    ← Turnstone's denizen_facets (denizen.* facets)
-//! └── facets.json              ← this module
-//! ```
-//!
-//! **The convergence target.** The bespoke per-node sidecars (browser state,
-//! participant bindings, and cartography's per-node arrangement data) are facets
-//! avant la lettre: typed metadata keyed by node id. This store is the one
-//! mechanism they fold into over time (namespaces `web.*`, `denizen.*`,
-//! `arrangement.*`), replacing N hand-rolled documents. This wiring is the
-//! enabling rung; the migrations follow behind it, opportunistically.
-//!
-//! Validation (a [`FacetValidator`](periplus::FacetValidator)) is a write-time
-//! host concern (mere backs it with eidetic schema codicils); persistence here is
-//! schema-agnostic. One JSON document, recoverable replacement, `Ok(None)` when absent —
-//! deleting it drops facets, never graph truth.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -45,20 +7,10 @@ use uuid::Uuid;
 
 pub use periplus::{AcceptAll, ExpiringFacet, FacetError, FacetId, FacetValidator, NodeFacets};
 
-/// The mere node-facet store: a [`periplus::FacetStore`] keyed by the node's
-/// stable `Uuid`.
 pub type NodeFacetStore = periplus::FacetStore<Uuid>;
 
-/// Filename of the sidecar document, sibling to `graph.json`.
 pub const NODE_FACETS_FILE: &str = "facets.json";
 
-/// Read one revision-expiring facet at an explicit graph revision.
-///
-/// The stored value remains untouched on both sides of the boundary. An
-/// expired or malformed envelope reads as absent, matching the fail-closed
-/// convention of Mere's other typed facet readers. The caller supplies the
-/// revision so replay can use the journal prefix's revision rather than a
-/// process clock.
 pub fn read_expiring_facet<Id, T>(
     store: &periplus::FacetStore<Id>,
     node: &Id,
@@ -74,13 +26,10 @@ where
     serde_json::from_value(envelope.into_value_at(revision)?).ok()
 }
 
-/// Path of the sidecar document under the per-session root. Pure — callers can
-/// use it for existence checks.
 pub fn node_facets_path(session_dir: &Path) -> PathBuf {
     session_dir.join(NODE_FACETS_FILE)
 }
 
-/// Serialize the store to JSON and replace it through the shared recoverable writer.
 pub fn save_node_facets(session_dir: &Path, facets: &NodeFacetStore) -> io::Result<()> {
     let target = node_facets_path(session_dir);
     let json = serde_json::to_string_pretty(facets)
@@ -88,14 +37,6 @@ pub fn save_node_facets(session_dir: &Path, facets: &NodeFacetStore) -> io::Resu
     muniment::atomic_file::write_bytes_with_backup(&target, json.as_bytes())
 }
 
-/// Copy every facet of every donor node named in `remap` onto its fork
-/// counterpart — the fork's facet-carry (tear-out G4-R R1). Whole-record on
-/// purpose: a forked node keeps its entire per-node character (`arrangement.*`
-/// layout, `web.*` browser state, foreign/mod namespaces) without this module
-/// knowing any namespace. `remap` is the `(source id, new id)` list the
-/// kernel's `copy_component_from` returns; donor nodes absent from the store
-/// contribute nothing. A container's facets (`scene.*`, saved scenes, regions) travel the same
-/// way: the caller adds the pair `(donor_container, fork_container)` to `remap`.
 pub fn copy_node_facets(donor: &NodeFacetStore, fork: &mut NodeFacetStore, remap: &[(Uuid, Uuid)]) {
     for (source, new) in remap {
         let Some(facets) = donor.facets_of(source) else {
@@ -107,8 +48,6 @@ pub fn copy_node_facets(donor: &NodeFacetStore, fork: &mut NodeFacetStore, remap
     }
 }
 
-/// Read the sidecar document. Returns `Ok(None)` when it doesn't exist (a
-/// session with no facets yet).
 pub fn load_node_facets(session_dir: &Path) -> io::Result<Option<NodeFacetStore>> {
     let path = node_facets_path(session_dir);
     if !path.exists() {
@@ -320,8 +259,6 @@ mod tests {
 
     #[test]
     fn a_foreign_facet_survives_the_round_trip() {
-        // A facet namespace this build has no schema for — a mod's, or a future
-        // convergence namespace. The store persists it untouched.
         let dir = temp_session_dir("foreign");
         let mut store = NodeFacetStore::new();
         let node = Uuid::from_u128(0xb);

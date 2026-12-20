@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Immutable checkpoint selection. Keep the engine's RDF terms and assertion
-//! metadata. A quoted triple is never projected as an extra assertion.
 use crate::dataset::{IndexedDataset, View};
 use crate::{ASSERTION_HISTORY_GRAPH_IRI, PROV_WAS_ATTRIBUTED_TO, RDF_REIFIES};
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Quad, Term};

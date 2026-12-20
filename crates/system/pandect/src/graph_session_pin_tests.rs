@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine-split D163: `pin` returns an owned view at its cursor, named by the
-//! session's v2 chain digest there, released on drop.
 use super::*;
 use crate::test_surface::{Delta, Surface, show_edits};
 use mere::dataset::View;
@@ -22,7 +14,6 @@ fn add(id: u128) -> Vec<Delta> {
     show_edits(Uuid::from_u128(id), &format!("https://{id}.test/")).1
 }
 
-/// Assert statement `predicate` from surface `from` to surface `to` as one edit.
 fn relate(session: &mut Session, from: u128, to: u128, predicate: &str) {
     session
         .edit_now(person(), |graph| {
@@ -32,7 +23,6 @@ fn relate(session: &mut Session, from: u128, to: u128, predicate: &str) {
         .unwrap();
 }
 
-/// A graph's persisted state: its snapshot and its facets.
 fn state(graph: &Surface) -> (serde_json::Value, serde_json::Value) {
     (
         serde_json::to_value(graph.to_snapshot()).unwrap(),
@@ -40,7 +30,6 @@ fn state(graph: &Surface) -> (serde_json::Value, serde_json::Value) {
     )
 }
 
-/// Every row of `dataset`, live and withdrawn, as sortable text.
 fn rows(dataset: &IndexedDataset) -> BTreeSet<String> {
     [View::Live, View::History]
         .into_iter()
@@ -52,7 +41,6 @@ fn rows(dataset: &IndexedDataset) -> BTreeSet<String> {
         .collect()
 }
 
-/// `graph_at` as it read before D161: the baseline and the whole prefix.
 fn from_baseline(session: &Session, cursor: Seq) -> Surface {
     let mut graph = session
         .journal
@@ -64,8 +52,6 @@ fn from_baseline(session: &Session, cursor: Seq) -> Surface {
     graph
 }
 
-/// A session with surfaces 1 to 4 and a chain of statements, stored, its
-/// live cursor checkpointed.
 async fn chained() -> Session {
     let mere = MereSessions::<_, Surface>::new_with(MemoryBackend::new());
     let id = mere.mint(person(), None).await.unwrap().session_id;
@@ -177,7 +163,6 @@ fn pins_at_different_cursors_differ_and_at_one_cursor_agree() {
         assert_ne!(state(a.graph()), state(b.graph()));
         assert_ne!(rows(a.dataset()), rows(b.dataset()));
 
-        // Positive control: two pins at one cursor are equal and separate.
         assert_eq!(a.digest(), again.digest());
         assert_eq!(state(a.graph()), state(again.graph()));
         assert_eq!(rows(a.dataset()), rows(again.dataset()));
@@ -231,7 +216,6 @@ fn a_pin_indexes_on_its_first_read() {
     });
 }
 
-/// Every Resource-stratum quad's line, and every quad of the whole projection.
 fn resource_and_all(graph: &Surface) -> (BTreeSet<String>, BTreeSet<String>) {
     let all = graph
         .held_quads()
@@ -311,8 +295,6 @@ fn the_resource_stratum_without_reifier_rows_reads_as_rdfc() {
     });
 }
 
-/// The surface stratum stands where the kernel's arrangements stood: an edit
-/// the projection shows and the Resource stratum does not.
 #[test]
 fn an_arrangement_edit_keeps_the_resource_digest_and_a_resource_edit_moves_it() {
     pollster::block_on(async {
@@ -321,7 +303,6 @@ fn an_arrangement_edit_keeps_the_resource_digest_and_a_resource_edit_moves_it() 
         let cursor = before.cursor();
         session
             .edit_now(person(), |graph| {
-                // A fifth surface shows surface 1's resource: no resource is new.
                 graph.show(Uuid::from_u128(5), "https://1.test/");
             })
             .unwrap();
@@ -386,8 +367,6 @@ fn a_pin_computes_its_resource_digest_once_on_first_ask() {
 fn the_resource_digest_is_domain_separated_and_versioned() {
     let text =
         "<urn:a> <urn:p> <<( <urn:s> <urn:p> <urn:o> )>> .\n<urn:a> <urn:p> <urn:b> <urn:g> .\n";
-    // Known answers from an independent BLAKE3 (Python `blake3` 1.0.9,
-    // `derive_key_context="mere resource digest v1"`).
     assert_eq!(
         digest_nquads(RESOURCE_DIGEST_DOMAIN, text),
         "b9f03eefecee42a211cb413ae05b9db27b88185029a318973891181392c0cfce"

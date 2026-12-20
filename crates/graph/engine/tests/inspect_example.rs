@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The headless inspector's core over its committed history fixture, which is
-//! real `to_trig_with_history` output (engine split P5 L6a). The example is
-//! included, not exported, so the engine gains no public API.
-
 #[path = "../examples/inspect.rs"]
 mod inspect;
 
@@ -53,8 +43,6 @@ fn the_fixture_reports_asserters_withdrawals_graphs_and_reasons() {
     assert_eq!(report.reasons["urn:method:manual-review"], 1);
     assert_eq!(report.reasons["urn:method:extractor"], 2);
 
-    // Alice and bob are subjects, so resources; reifiers, activities and the
-    // vocabulary alignment graph are not.
     for who in ["alice", "bob"] {
         assert!(
             report

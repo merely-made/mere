@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's predicate declarations as a local vocabulary pack layered after
-//! the core (declared-lens D24). The declarations stay resource records; at
-//! open they compile, in memory, into a pack that goes through the same
-//! loader as any other, so a declaration a core term already settles, or two
-//! that disagree with no choice made, is refused rather than layered.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -27,14 +15,10 @@ use super::resolve::{Offered, PackRef, PackSource};
 use crate::model::GraphStratum;
 use crate::model::predicate_declarations::{PredicateDeclarationError, PredicateDeclarations};
 
-/// Why a mere's declarations do not layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalRefusal {
-    /// A predicate's declarations conflict, or name a core term.
     Declaration(PredicateDeclarationError),
-    /// The compiled pack did not encode.
     Encode(HeaderError),
-    /// The loader refused the compiled pack.
     Load(LoadRefusal),
 }
 
@@ -50,11 +34,6 @@ impl fmt::Display for LocalRefusal {
 
 impl std::error::Error for LocalRefusal {}
 
-/// The declarations pack: one predicate row per declared IRI, carrying its
-/// effective stratum. Canonical bytes, unsigned.
-///
-/// # Errors
-/// When a declaration is refused or the pack does not encode.
 pub fn declarations_pack<'a>(
     declarations: impl IntoIterator<Item = (&'a str, &'a PredicateDeclarations)>,
 ) -> Result<Option<Vec<u8>>, LocalRefusal> {
@@ -146,11 +125,6 @@ impl PackSource for Declared<'_> {
     }
 }
 
-/// The core terms with a mere's declarations layered after them: the table a
-/// session classifies and places its predicates by.
-///
-/// # Errors
-/// When a declaration is refused, or the loader refuses the compiled pack.
 pub fn layered<'a>(
     declarations: impl IntoIterator<Item = (&'a str, &'a PredicateDeclarations)>,
 ) -> Result<TermTable, LocalRefusal> {

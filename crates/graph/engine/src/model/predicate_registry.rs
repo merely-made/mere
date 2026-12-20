@@ -1,17 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Placement by the core pack's stratum axis (declared-lens L7). Effective
-//! custom placement also consults the mere's durable declarations, layered
-//! after the core pack ([`super::predicate_declarations`]).
-
 use crate::profile::core;
 use eidetic::pack::TermKind;
 
-/// The owning graph stratum of a relation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphStratum {
@@ -19,8 +8,6 @@ pub enum GraphStratum {
     Surface,
 }
 
-/// The stratum the core pack places `iri` in, or `None` when the core pack
-/// declares no such predicate.
 pub fn built_in_predicate_stratum(iri: &str) -> Option<GraphStratum> {
     core::terms()
         .entry(iri)
@@ -28,7 +15,6 @@ pub fn built_in_predicate_stratum(iri: &str) -> Option<GraphStratum> {
         .map(|entry| entry.row.stratum)
 }
 
-/// The core pack's stratum for `iri`, or the core default (Resource).
 pub fn default_predicate_stratum(iri: &str) -> GraphStratum {
     built_in_predicate_stratum(iri).unwrap_or(core::terms().defaults().stratum)
 }
@@ -40,8 +26,6 @@ mod tests {
     use crate::model::placement_table::{BEYOND_THE_TABLE, PLACEMENT};
     use crate::profile::core::ids;
 
-    /// The pack row's parity half (D27 (1)): the core pack with the workspace
-    /// stand-in places every row as the frozen table does.
     #[test]
     fn all_recognized_kinds_match_the_settled_placement_table() {
         use crate::profile::tests::support::{pack_stratum, workspace_profile};
@@ -81,7 +65,6 @@ mod tests {
             built_in_predicate_stratum(TAGGED_WITH_IRI),
             Some(GraphStratum::Resource)
         );
-        // A family term is not a predicate.
         assert_eq!(
             built_in_predicate_stratum(core::iri(ids::FAMILY_SEMANTIC)),
             None

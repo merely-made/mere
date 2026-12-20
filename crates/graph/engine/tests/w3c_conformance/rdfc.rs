@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `rdf-canon` suite: RDFC-1.0 eval (canonical N-Quads), map (issued identifiers) and negative
-//! (poison graph) tests, at two layers.
-//!
-//! - `library`: `oxrdf`'s `rdfc-10` called directly (no limit, no refusal): the control.
-//! - `engine`: `mere::canonicalize_quads` (the carried `mere-rdfc`) under its default work budget.
-//!
-//! The negative test is the work limit's instrument. Both layers run it under a time box on a
-//! thread, so a missing refusal is a recorded failure and not a hang. The harness prints the
-//! largest call and permutation counts any positive test used (`RDFC` line) and the time the
-//! engine took to refuse the poison graph.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
@@ -27,7 +10,6 @@ use crate::manifest::{Entry, Index, local, rel};
 use crate::report::{Outcome, Report};
 
 const RDFC: &str = "https://w3c.github.io/rdf-canon/tests/vocab#";
-/// How long the library control waits for a poison graph before calling it unbounded.
 const POISON_BOX: Duration = Duration::from_secs(10);
 
 fn read_quads(path: &Path) -> Result<Vec<Quad>, String> {
@@ -38,7 +20,6 @@ fn read_quads(path: &Path) -> Result<Vec<Quad>, String> {
         .collect()
 }
 
-/// `oxrdf` direct: canonical N-Quads and the issued map, no limit.
 fn library(quads: &[Quad], sha384: bool) -> (String, BTreeMap<String, String>) {
     let dataset: Dataset = quads.iter().cloned().collect();
     let hash_algorithm = if sha384 {
@@ -116,8 +97,6 @@ pub(crate) fn run_rdfc(root: &Path, entries: &[Entry], report: &mut Report) -> R
         let want = e
             .result
             .as_ref()
-            // The suite's git index is LF; a Windows checkout may rewrite it to CRLF. A raw CR
-            // cannot occur inside a canonical line (the serializer escapes it), so this is safe.
             .map(|r| {
                 std::fs::read_to_string(r)
                     .map(|t| t.replace("\r\n", "\n"))
@@ -125,8 +104,6 @@ pub(crate) fn run_rdfc(root: &Path, entries: &[Entry], report: &mut Report) -> R
             });
         let (lib, eng) = match (category, want) {
             ("negative", _) => {
-                // Pass means refused. Each layer runs under a time box on a thread: the poison
-                // graph does not return, and the limit has to refuse before any work starts.
                 let boxed = |run: fn(&[Quad], bool) -> Result<(), String>| {
                     let owned = quads.clone();
                     let (tx, rx) = std::sync::mpsc::channel();

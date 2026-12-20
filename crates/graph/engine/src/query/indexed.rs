@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `spareval`'s read of an [`IndexedDataset`] (the `query` feature).
-
 use std::cell::RefCell;
 use std::convert::Infallible;
 
@@ -15,7 +7,6 @@ use quadstore::{Dictionary, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
 
 impl IndexedDataset {
-    /// One query's read of the dataset through `view`, for `spareval`.
     pub fn read(&self, view: View) -> IndexedRead<'_> {
         IndexedRead {
             dataset: self,
@@ -26,7 +17,6 @@ impl IndexedDataset {
 }
 
 impl<'a> DerivedView<'a> {
-    /// Read this checked combined view through `spareval`.
     pub fn read(self) -> IndexedRead<'a> {
         IndexedRead {
             dataset: self.dataset,
@@ -36,12 +26,6 @@ impl<'a> DerivedView<'a> {
     }
 }
 
-/// One query's read of an [`IndexedDataset`]: the view, and the terms the
-/// query brings that the dataset lacks (constants, computed values).
-///
-/// Those are minted in a transient dictionary above the dataset's own ids,
-/// so they match no row yet externalize back to themselves, and equal terms
-/// get equal ids for joins and grouping. The transient terms die with the read.
 #[derive(Debug)]
 pub struct IndexedRead<'a> {
     dataset: &'a IndexedDataset,
@@ -67,7 +51,6 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         graph_name: Option<Option<&TermId>>,
     ) -> impl Iterator<Item = Result<InternalQuad<TermId>, Infallible>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
-        // spareval's `None` graph is any named graph, never the default one.
         let named_only = graph_name.is_none();
         dataset
             .pattern(

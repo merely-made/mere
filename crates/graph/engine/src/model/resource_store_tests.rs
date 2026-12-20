@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::model::SemanticStatementSpec;
 
@@ -39,7 +33,6 @@ fn a_record_write_returns_the_state_it_made_once() {
         panic!("a record delta: {delta:?}");
     };
     assert_eq!(record.as_ref().unwrap().facets[0].value_json, "\"one\"");
-    // Unchanged: no delta. Control: a changed facet makes one.
     assert_eq!(put(&mut store, &resource, "one"), None);
     assert!(put(&mut store, &resource, "two").is_some());
 }
@@ -59,7 +52,6 @@ fn a_resource_an_edge_touches_is_not_removed() {
         .unwrap();
     assert_eq!(store.remove_record(ia), None);
     assert!(store.resource(ia).is_some());
-    // Control: once the pair is empty the resource goes, and the delta says so.
     store.replace_edges(ia, ib, Vec::new()).unwrap();
     let removed = store.remove_record(ia).unwrap();
     assert_eq!(

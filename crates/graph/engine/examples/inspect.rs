@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The headless resource inspector (engine split P5, D141 F11; P6 L1).
-//!
-//! `inspect <file> [--base IRI] [--query SPARQL]` parses a Turtle, TriG,
-//! N-Quads or JSON-LD file with the engine's own entry points and reads the
-//! returned dataset through `IndexedDataset::quads`: resources, assertions per
-//! asserter (held and withdrawn, from the RDF 1.2 reifier metadata), named
-//! graphs with quad counts and reason keys. Those sections need no SPARQL;
-//! `--query` runs one query and needs the `query` feature. It depends on the
-//! engine alone. Run with `cargo run -p mere --example inspect -- <file>`. The
-//! logic is `inspect()`; `tests/inspect_example.rs` includes this file and
-//! calls it.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
@@ -31,7 +13,6 @@ const PROV: &str = "http://www.w3.org/ns/prov#";
 const RDF_REIFIES: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 
-/// Parse `text` by the file extension (`RdfFormat::from_extension`).
 pub fn parse(ext: &str, text: &str, base: Option<&str>) -> Result<IndexedDataset, String> {
     let format = mere::formats::RdfFormat::from_extension(ext)
         .ok_or_else(|| format!("unknown extension .{ext}: use ttl, trig, nq, nt, jsonld, rdf"))?;
@@ -39,33 +20,25 @@ pub fn parse(ext: &str, text: &str, base: Option<&str>) -> Result<IndexedDataset
         .map_err(|e| e.to_string())
 }
 
-/// Held and withdrawn assertion counts for one asserter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     pub held: usize,
     pub withdrawn: usize,
 }
 
-/// What the inspector found; `Display` is the text report.
 #[derive(Debug)]
 pub struct Report {
     pub rows: usize,
     pub terms: usize,
-    /// Resource IRI -> `predicate object [graph]` lines.
     pub resources: BTreeMap<String, Vec<String>>,
-    /// Asserter IRI (or `(none)`) -> counts.
     pub asserters: BTreeMap<String, Tally>,
-    /// One line per assertion: asserter, state, scope, reifier, reason.
     pub assertions: Vec<String>,
-    /// Graph name (`(default)` for the default graph) -> quad count.
     pub graphs: BTreeMap<String, usize>,
-    /// Reason key (the assertion method IRI) -> assertions citing it.
     pub reasons: BTreeMap<String, usize>,
     #[cfg(feature = "query")]
     pub query: Option<QueryRows>,
 }
 
-/// A term as the report shows it: the bare IRI or lexical value, `_:id` for a blank node.
 fn show(term: &Term) -> String {
     match term {
         Term::NamedNode(n) => n.as_str().to_string(),
@@ -75,7 +48,6 @@ fn show(term: &Term) -> String {
     }
 }
 
-/// One live quad with every position as report text; `None` is the default graph.
 struct Row {
     graph: Option<String>,
     subject: String,
@@ -83,10 +55,8 @@ struct Row {
     object: String,
 }
 
-/// What each node says, graph by graph: `(graph, subject)` -> `(predicate, object)` pairs.
 type Props = HashMap<(Option<String>, String), Vec<(String, String)>>;
 
-/// The first object of `subject`'s `predicate` in `graph`, by sorted text.
 fn first<'a>(
     props: &'a Props,
     graph: &Option<String>,
@@ -101,11 +71,6 @@ fn first<'a>(
         .min()
 }
 
-/// Read the dataset into a [`Report`], running `query` last when given.
-///
-/// # Errors
-///
-/// A query error, or `query` given when the `query` feature is off.
 pub fn inspect(ds: &IndexedDataset, query: Option<&str>) -> Result<Report, String> {
     let mut report = Report {
         rows: ds.len(),
@@ -140,7 +105,6 @@ pub fn inspect(ds: &IndexedDataset, query: Option<&str>) -> Result<Report, Strin
             .push((q.predicate.clone(), q.object.clone()));
     }
 
-    // Reifiers: every `?r rdf:reifies ?t`, with its metadata beside it, in any graph.
     let mut reifier_ids = BTreeSet::new();
     for q in quads.iter().filter(|q| q.predicate == RDF_REIFIES) {
         let (g, r) = (&q.graph, q.subject.as_str());
@@ -178,7 +142,6 @@ pub fn inspect(ds: &IndexedDataset, query: Option<&str>) -> Result<Report, Strin
     }
     report.assertions.sort();
 
-    // Quads: resources and the per-graph counts.
     for q in &quads {
         let g = q.graph.as_deref();
         *report

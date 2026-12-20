@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D32: the session manifest pins the core pack's digest for
-//! the journal, and pandect's baseline and checkpoint records pin it for
-//! their snapshots. A stored digest other than the embedded core's still
-//! reads through the embedded core, and records written before D32, with no
-//! pin, still read.
-
 mod support;
 
 use std::time::UNIX_EPOCH;
@@ -24,8 +15,6 @@ type Sessions = MereSessions<MemoryBackend, Surface>;
 
 const KEYS: [&str; 3] = ["manifest.json", "baseline.json", "checkpoint.json"];
 
-/// A session over a baseline, holding one cites edge, flushed and
-/// checkpointed.
 async fn cited_session(backend: &MemoryBackend) -> SessionId {
     let sessions = Sessions::new_with(backend.clone());
     let author = Author::person("l7-core-pin");
@@ -55,7 +44,6 @@ async fn stored(backend: &MemoryBackend, id: SessionId, file: &str) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-/// Rewrite each record's pin: `Some` sets it, `None` removes it.
 async fn repin(backend: &MemoryBackend, id: SessionId, pin: Option<&str>) {
     for file in KEYS {
         let mut record = stored(backend, id, file).await;
@@ -69,7 +57,6 @@ async fn repin(backend: &MemoryBackend, id: SessionId, pin: Option<&str>) {
     }
 }
 
-/// Whether the reopened session still holds the cites edge.
 async fn cites(backend: &MemoryBackend, id: SessionId) -> bool {
     let session = Sessions::new_with(backend.clone())
         .open_with(id)

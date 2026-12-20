@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable questions. Hosts resolve source identities anew under the current owner's policy.
-
 use crate::{Profile, RecordIndex, RecordLink, TermKind};
 use eidetic::pack::Pin;
 use mere::profile::lens::{AdmittedAs, SelectionRecord};
@@ -19,8 +14,6 @@ pub enum ViewQuery {
     Outgoing { record: String },
 }
 
-// The engine's selection record encodes multihashes as canonical CBOR byte
-// strings. Use their standard text form in the portable JSON document.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedPin {
@@ -70,14 +63,11 @@ pub struct SavedView {
     selection: SavedSelection,
 }
 
-/// The host supplies only sources currently disclosed to this reader. It builds
-/// the index from the identified revision under the supplied evaluation profile.
 pub struct AdmittedSource<'a> {
     pub revision: &'a str,
     pub index: &'a RecordIndex,
 }
 
-/// A missing revision is an unavailable source. An available source may have zero matches.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct SourceResult {
     pub source: String,
@@ -86,7 +76,6 @@ pub struct SourceResult {
 }
 
 impl SavedView {
-    /// Upper bound for a portable definition, excluding source contents and results.
     pub const MAX_BYTES: usize = 1024 * 1024;
 
     pub fn new(
@@ -172,8 +161,6 @@ impl SavedView {
         Ok(text)
     }
 
-    /// The recipe cannot discover sources or grant access. Check the active scope
-    /// and profile before asking the host to resolve any of its opaque identifiers.
     pub fn evaluate<'a>(
         &self,
         scope: &str,
@@ -187,8 +174,6 @@ impl SavedView {
             .collect()
     }
 
-    /// Evaluate a fallible source reader one document at a time. The owner can drop
-    /// each parsed graph before loading the next; only the matching rows survive.
     pub fn evaluate_loaded(
         &self,
         scope: &str,

@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Model stage: the assertion model and the resource graph (engine split P5 L3).
-//!
-//! The assertion rules live on [`EdgePayload`] and [`SemanticData`]: separate
-//! assertions per asserter, withdrawal retained until compaction, no revival by
-//! a stale assert, and reason keys ([`AssertionBasis::same_reason_as`]).
-//! [`ResourceGraph`] holds resources, the edges between them and their facets.
-//!
-//! These types moved here from `mere-kernel` (engine split P5 L3), whose surface
-//! graph now lives in Graphshell as incipit-graph: it composes over them and
-//! records every write to them through its journal. Every serialized shape is
-//! unchanged.
-
 pub mod assertion_handles;
 pub mod author;
 pub mod clock;

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pass, fail and skip counts per layer, manifest and category.
-
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -26,7 +18,6 @@ pub(crate) enum Outcome {
 
 #[derive(Default)]
 pub(crate) struct Report {
-    /// `(layer, manifest, category)` -> counts.
     pub(crate) leaf: BTreeMap<(String, String, String), Counts>,
 }
 

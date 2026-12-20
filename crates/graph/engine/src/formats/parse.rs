@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Format entry points that return a dataset (engine split P5 L4, F9).
-//!
-//! Each function parses one syntax with a base IRI and returns an
-//! [`IndexedDataset`], built through [`IndexedDataset::from_quads`], so the
-//! ledger's engine layer and the query path share one dataset type. The text
-//! is read as written: nothing is skolemized, nothing is dropped, and no graph
-//! is touched. Applying a dataset to a graph stays with the importers
-//! ([`from_quads`](crate::from_quads) and a surface graph's own, such as
-//! incipit-graph's `rdf`).
-//!
-//! `base_iri` resolves relative IRIs. `None` leaves them unresolved, which the
-//! syntaxes then reject. N-Triples and N-Quads have no relative IRIs, so they
-//! take the argument for a uniform signature and ignore it. RDF/XML is parse
-//! only (standards stance D142): the engine does not serialize it.
-//!
-//! Available without the `query` feature: the dataset needs no evaluator.
-
 use oxrdf::{GraphName, Quad};
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
@@ -42,12 +19,6 @@ fn in_default_graph(triples: impl IntoIterator<Item = oxrdf::Triple>) -> Vec<Qua
         .collect()
 }
 
-/// Parse **N-Triples** (RDF 1.2 included) into a dataset of default-graph quads.
-/// `base_iri` is ignored: the syntax has no relative IRIs.
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] with the parser's message.
 pub fn parse_ntriples(text: &str, _base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
     let triples = NTriplesParser::new()
         .for_slice(text.as_bytes())
@@ -56,11 +27,6 @@ pub fn parse_ntriples(text: &str, _base_iri: Option<&str>) -> Result<IndexedData
     Ok(dataset(in_default_graph(triples)))
 }
 
-/// Parse **N-Quads** into a dataset. `base_iri` is ignored, as for N-Triples.
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] with the parser's message.
 pub fn parse_nquads(text: &str, _base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
     let quads = NQuadsParser::new()
         .for_slice(text.as_bytes())
@@ -69,12 +35,6 @@ pub fn parse_nquads(text: &str, _base_iri: Option<&str>) -> Result<IndexedDatase
     Ok(dataset(quads))
 }
 
-/// Parse **Turtle** into a dataset of default-graph quads, resolving relative
-/// IRIs against `base_iri`.
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] for an invalid base IRI or a syntax error.
 pub fn parse_turtle(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
     let mut parser = TurtleParser::new();
     if let Some(base) = base_iri {
@@ -87,13 +47,6 @@ pub fn parse_turtle(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset
     Ok(dataset(in_default_graph(triples)))
 }
 
-/// Parse **TriG** into a dataset, resolving relative IRIs against `base_iri`.
-/// Unlike [`from_trig`](crate::from_trig) this keeps the vocabulary-alignment
-/// graph if the text carries one.
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] for an invalid base IRI or a syntax error.
 pub fn parse_trig(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
     let mut parser = TriGParser::new();
     if let Some(base) = base_iri {
@@ -106,12 +59,6 @@ pub fn parse_trig(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, 
     Ok(dataset(quads))
 }
 
-/// Parse **RDF/XML** into a dataset of default-graph quads, resolving relative
-/// IRIs against `base_iri`. Parse only.
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] for an invalid base IRI or a syntax error.
 pub fn parse_rdfxml(bytes: &[u8], base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
     let mut parser = oxrdfxml::RdfXmlParser::new();
     if let Some(base) = base_iri {
@@ -124,15 +71,9 @@ pub fn parse_rdfxml(bytes: &[u8], base_iri: Option<&str>) -> Result<IndexedDatas
     Ok(dataset(in_default_graph(triples)))
 }
 
-/// The JSON-LD processing mode (JSON-LD 1.1 Processing Algorithms and API,
-/// `processingMode`): `json-ld-1.1` unless a document or caller asks for
-/// `json-ld-1.0`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProcessingMode {
-    /// `json-ld-1.0`: 1.1-only features (scoped contexts, `@nest`, `@included`,
-    /// `@json` and the rest) are not processed.
     JsonLd1_0,
-    /// `json-ld-1.1`, the default.
     #[default]
     JsonLd1_1,
 }
@@ -146,25 +87,11 @@ impl From<ProcessingMode> for oxjsonld::JsonLdProcessingMode {
     }
 }
 
-/// What [`parse_jsonld`] takes besides the document, its contexts and base.
-/// The default is the 1.1 mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct JsonLdOptions {
-    /// The JSON-LD API's `processingMode` option.
     pub processing_mode: ProcessingMode,
 }
 
-/// Parse **JSON-LD** into a dataset (the `toRdf` algorithm) in
-/// `options.processing_mode` (1.1 by default), resolving relative IRIs
-/// against `base_iri`. A remote `@context` is served from `contexts` and never
-/// fetched; a URL absent from the cache is an error. The base is an expansion
-/// input, not a source-identity claim, as for
-/// [`from_jsonld_with_contexts_and_base_iri`](crate::from_jsonld_with_contexts_and_base_iri).
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] for an invalid base IRI, an unresolvable context or
-/// a syntax error.
 pub fn parse_jsonld(
     bytes: &[u8],
     contexts: ContextCache,
@@ -186,14 +113,6 @@ pub fn parse_jsonld(
     Ok(dataset(quads))
 }
 
-/// Parse `bytes` as `format`: the dispatch over the `parse_*` entry points.
-/// Text syntaxes must be UTF-8; `contexts` serves a JSON-LD remote `@context`,
-/// and JSON-LD runs in the default 1.1 mode (call [`parse_jsonld`] for 1.0).
-///
-/// # Errors
-///
-/// [`IngestError::Parse`] for a format the engine does not parse (N3), invalid
-/// UTF-8, or a parser failure.
 pub fn parse(
     format: oxrdfio::RdfFormat,
     bytes: &[u8],
@@ -273,7 +192,6 @@ mod tests {
 
     #[test]
     fn the_processing_mode_defaults_to_1_1_and_1_0_refuses_a_1_1_context() {
-        // `@version: 1.1` in a context is a processing mode conflict under json-ld-1.0.
         let doc = br#"{"@context":{"@version":1.1,"name":"http://schema.org/name"},"@id":"http://a/","name":"n"}"#;
         let parse = |mode| {
             let options = JsonLdOptions {

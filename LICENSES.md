@@ -1,10 +1,10 @@
 # Licenses in this repository
 
-**This repository: MPL-2.0.** Every file Mark wrote carries Exhibit A and the
-SPDX tag `MPL-2.0`, per the
+[Source notices by file](SOURCE-NOTICES.md)
+
+**This repository: MPL-2.0.** For the licensing policy, see the
 [license posture brief](design_docs/2026-08-22_license_posture_brief.md) of
-2026-08-22, except the frozen evidence below, which carries it through this
-ledger and the root licence. The full text is in [`LICENSE`](LICENSE).
+2026-08-22, with the frozen evidence covered by this ledger and the root license. The full text is in [`LICENSE`](LICENSE).
 
 This file is the provenance ledger. It is the authority for what the relicense
 tool skips: `scripts/relicense_headers.py` reads the backtick-quoted paths in
@@ -89,22 +89,19 @@ old roots, both byte forms and existing sealed-manifest discrepancies. The
 relocation does not change the historical license ruling or qualification.
 
 A receipt that does not pin its sources' bytes is not frozen evidence: its
-sources take the header like any other (so the 2026-09-20 resource resolution
+sources use the same notice ledger as other code (so the 2026-09-20 resource resolution
 probes do, under the same ruling).
 
 ## Derivatives carrying MPL-2.0 with an upstream notice retained
 
-These are **not** skipped. Each file receives Exhibit A and Mark's copyright
-line, and every upstream copyright line above it is kept verbatim. Apply with
-`--retain-notice`, which preserves foreign copyright lines while replacing
-Mark's own.
+These are **not** skipped. Keep upstream copyright notices verbatim alongside
+the applicable MPL notice in [Source notices](SOURCE-NOTICES.md).
 
 **None in this repository.**
 
 **This section is deliberately not the skip list.** The tool reads only the
 `## Retained licenses` and `## Frozen evidence` tables above. Adding a path
-here documents a disposition; it does not exempt the path from receiving a
-header.
+here documents a disposition; it does not exempt the path from the notice audit.
 
 ## Published grants that arrived with a crate
 
@@ -143,8 +140,8 @@ The three engine adapters — `scrying-engine`, `graft-engine` and `weld-engine`
 in Inker's repository since 2026-11-07 — are `publish = false` and have no published version, so nothing is held open
 for them.
 
-This section, like the one above it, is **not** the skip list. Every source in
-these crates carries Exhibit A already; the audit reports 0 without it.
+This section, like the one above it, is **not** the skip list. The audit includes
+these crates and checks the notices listed for their source paths.
 
 ## Exceptions under the fork/vendor criterion
 

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The personal-facts IRIs (declared-lens D49, D50). Records keep their
-//! content addresses, blake3 over the record's JSON. Subjects and external
-//! association targets are bare resources minted under the same root, each
-//! part percent-encoded so the IRI reads back to exactly what it names.
-
 use dramatis::resources::ResourceRef;
 use dramatis::subject::SubjectRef;
 use gaz::{Anchor, PersonaScope};
@@ -23,7 +12,6 @@ const PROFILE_PREFIX: &str = "mere://personal-facts/subject/profile/";
 const SUBJECT_CONTACT_PREFIX: &str = "mere://personal-facts/subject/contact/";
 const EXTERNAL_PREFIX: &str = "mere://personal-facts/external/";
 
-/// What a resource IRI under [`PREFIX`] names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Named {
     Birth,
@@ -32,7 +20,6 @@ pub enum Named {
     External(ResourceRef),
 }
 
-/// The IRI a subject's bare resource holds.
 pub fn subject_iri(subject: &SubjectRef) -> Result<String, String> {
     match subject {
         SubjectRef::Profile { id } => Ok(format!("{PROFILE_PREFIX}{}", encode(&id.0))),
@@ -45,9 +32,6 @@ pub fn subject_iri(subject: &SubjectRef) -> Result<String, String> {
     }
 }
 
-/// The IRI an association's target resource holds: a personal record's own
-/// address, or a minted one for another domain's resource, which keeps its
-/// domain, id and revision.
 pub fn target_iri(resource: &ResourceRef) -> String {
     if resource.domain == DOMAIN {
         return resource.id.clone();
@@ -60,8 +44,6 @@ pub fn target_iri(resource: &ResourceRef) -> String {
     )
 }
 
-/// The resource reference a target IRI names: a personal record by its
-/// content address, or the external reference minted into it.
 pub fn target_of(iri: &str) -> Result<ResourceRef, String> {
     match name(iri)? {
         Named::External(resource) => Ok(resource),
@@ -74,7 +56,6 @@ pub fn target_of(iri: &str) -> Result<ResourceRef, String> {
     }
 }
 
-/// The revision a record IRI's content address names.
 pub fn revision_of(iri: &str) -> Result<&str, String> {
     [BIRTH_PREFIX, CONTACT_PREFIX, ASSOCIATION_PREFIX]
         .iter()
@@ -85,7 +66,6 @@ pub fn revision_of(iri: &str) -> Result<&str, String> {
         .ok_or_else(|| "personal record has a noncanonical address".into())
 }
 
-/// What `iri`, under [`PREFIX`], names; a malformed IRI is refused.
 pub fn name(iri: &str) -> Result<Named, String> {
     if iri.starts_with(BIRTH_PREFIX) {
         revision_of(iri)?;
@@ -127,7 +107,6 @@ pub fn name(iri: &str) -> Result<Named, String> {
     Err("personal record has a noncanonical address".into())
 }
 
-/// `named` when minting it again gives `iri` exactly, so one thing has one IRI.
 fn canonical(iri: &str, named: Named) -> Result<Named, String> {
     let again = match &named {
         Named::Subject(subject) => subject_iri(subject)?,
@@ -148,7 +127,6 @@ fn parts<const N: usize>(rest: &str) -> Result<[&str; N], String> {
         .map_err(|_| "personal resource has a noncanonical address".into())
 }
 
-/// Percent-encode every byte outside RFC 3986's unreserved set.
 fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Codicils over the D245 surface (engine split D265, D266): saved and opened
-//! through an installed hook naming the surface's own schemas.
-
 mod support;
 
 use eidetic::Timestamp;
@@ -22,8 +16,6 @@ use uuid::Uuid;
 
 use support::{CODICIL as SURFACE, Surface};
 
-/// A hook naming Mere's own graph schemas over the surface: the control
-/// that another hook's schemas neither read nor list the surface's codicil.
 static FOREIGN: CodicilHook<Surface> = CodicilHook {
     graph_schema: GRAPH_SNAPSHOT_SCHEMA_ID,
     profiled_schema: PROFILED_GRAPH_SNAPSHOT_SCHEMA_ID,
@@ -61,7 +53,6 @@ fn a_codicil_saves_and_opens_through_an_installed_hook() {
             .unwrap();
         assert_eq!(listed.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
 
-        // A session opens from it through the sessions' installed hook.
         let author = Author::person("p8-codicil");
         let sessions = MereSessions::<_, Surface>::new_with(store.clone()).with_codicil(&SURFACE);
         let manifest = sessions
@@ -77,8 +68,6 @@ fn a_codicil_saves_and_opens_through_an_installed_hook() {
             Some(ResourceNode::for_term("https://p8.test/codicil").id())
         );
 
-        // Controls: sessions with no hook refuse; Mere's own schemas do not
-        // name the surface's codicil, nor list it.
         let bare = MereSessions::<_, Surface>::new_with(store.clone())
             .open_codicil_checked_with(id, author, |_| Ok(()))
             .await;
@@ -103,8 +92,6 @@ fn a_codicil_saves_and_opens_through_an_installed_hook() {
     });
 }
 
-/// A hook stores exactly what eidetic's typed layer stores under the hook's
-/// schema (D266): the same manifest and blob, byte for byte.
 #[test]
 fn a_hook_stores_what_the_typed_layer_stored() {
     use eidetic::{
@@ -115,7 +102,6 @@ fn a_hook_stores_what_the_typed_layer_stored() {
     use pandect::graph_codicil::GraphCodicil;
     use serde::{Deserialize, Serialize};
 
-    /// The surface's codicil as a typed payload under the hook's schema.
     #[derive(Serialize, Deserialize)]
     #[serde(transparent)]
     struct Typed(GraphCodicil<Surface>);
@@ -179,7 +165,6 @@ fn a_hook_stores_what_the_typed_layer_stored() {
         .unwrap();
         assert_eq!(id, typed_id);
         assert_eq!(contents(&hooked).await, contents(&typed).await);
-        // Control: another moment's save is another manifest.
         let mut later = MemoryBackend::new();
         save_graph_snapshot_codicil_sealed_with(
             &mut later,
@@ -196,9 +181,6 @@ fn a_hook_stores_what_the_typed_layer_stored() {
     });
 }
 
-/// A bare-snapshot codicil under the hook's v1 schema is an old form
-/// (graphshell long-runs D88, C-M4): listed, refused by name on load and on
-/// open, and left in the store as it is.
 #[test]
 fn a_bare_snapshot_codicil_is_refused_by_name() {
     use eidetic::{

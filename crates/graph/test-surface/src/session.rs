@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface as the graph a session holds.
-
 use std::collections::BTreeSet;
 
 use mere::model::{Attributed, Author, CoverageNote, JournalDelta, ResourceDelta, ResourceStore};
@@ -100,11 +92,8 @@ impl SessionGraph for Surface {
         self.replay_attributed(carry, entries, on_refusal)
     }
 
-    /// A checkpoint's snapshot holds every source it still shows; the carry
-    /// rides beside it.
     fn repair_checkpoint(_carry: &Carry, _graph: &mut Self) {}
 
-    /// With no baseline, only what the graph itself holds is carried.
     fn replay_tail(&mut self, entries: &[Attributed<Delta>]) -> Result<(), ReplayRefused> {
         let mut carry = Self::carry_from(self);
         self.replay_carried(&mut carry, entries, OnRefusal::Stop)
@@ -120,8 +109,6 @@ impl SessionGraph for Surface {
         Ok(replay.to_snapshot() == candidate.to_snapshot() && replay.facets == candidate.facets)
     }
 
-    /// A live edit names its author as the source of a statement that names
-    /// none, as its replay does.
     fn edit_of(delta: &Delta, author: &Author) -> Result<Delta, String> {
         if let JournalDelta::Surface(SurfaceDelta::Retired { note }) = delta {
             return Err(format!("a retired edit has no live form: {note}"));
@@ -179,7 +166,6 @@ impl SessionGraph for Surface {
         self.observed
     }
 
-    /// History starts from truth only: no pending links, no known coverage.
     fn clear_semantic_context(&mut self) {
         self.pending = PendingLinks::default();
         self.coverage = CoverageNote::default();

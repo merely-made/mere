@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Live custody checks on a backend handle, including metadata reads and deletes.
-
-// Native backend futures are Send. Browser stores may own thread-local JS handles.
 #[cfg(target_arch = "wasm32")]
 use std::marker::Sized as BackendBound;
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,14 +7,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use muniment::{Backend, StoreError, TransactFn, WriteOp};
 
-/// Whether custody currently allows access to the store.
 pub trait StoreCustody: Send + Sync {
-    /// Return the reason to display when custody is locked or unavailable.
     fn writable(&self) -> Result<(), String>;
 }
 
-/// Consult live custody at the start of each operation. Clones share the gate.
-/// Compose this over a sealed backend when the values must be encrypted at rest.
 #[derive(Clone)]
 pub struct Custodied<B> {
     backend: B,

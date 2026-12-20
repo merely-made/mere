@@ -1,13 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use oxrdf::GraphName;
 
 use super::ValidatedRuleSet;
 use crate::dataset::DerivedKey;
 
-/// Explicit input graphs for one materialization. Conclusions are written
-/// to the target graph. Premises keep their asserted graph names.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuleGraphScope {
     pub target: GraphName,
@@ -15,7 +10,6 @@ pub struct RuleGraphScope {
 }
 
 impl RuleGraphScope {
-    /// Identify the rules and graph selection at this journal cursor.
     #[must_use]
     pub fn key(&self, rules: &ValidatedRuleSet, cursor: muniment::journal::Seq) -> DerivedKey {
         let source_digest = rules.digest().0;

@@ -1,31 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! RFC 8288 `Link` header parsing and the discovery dereferencing needs. No
-//! maintained crate fits (see the L6b receipt), so this is a small parser:
-//! `<target>` then `; name=token|"quoted"` parameters, links comma-separated.
-//! Malformed link values are skipped, not fatal.
-
 use super::format_for_media_type;
 use crate::formats::RdfFormat;
 
-/// The JSON-LD relation that points at a context document.
 pub const JSON_LD_CONTEXT_REL: &str = "http://www.w3.org/ns/json-ld#context";
 
-/// One link value: the raw target and its parameters, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
-    /// The target URI-Reference as written, unresolved.
     pub target: String,
-    /// Parameter names (lowercased) and values (unquoted).
     pub params: Vec<(String, String)>,
 }
 
 impl Link {
-    /// The first value of parameter `name`.
     #[must_use]
     pub fn param(&self, name: &str) -> Option<&str> {
         self.params
@@ -34,19 +18,15 @@ impl Link {
             .map(|(_, v)| v.as_str())
     }
 
-    /// The relation types: the first `rel` parameter split on whitespace
-    /// (RFC 8288 section 3.3 ignores later `rel` parameters).
     pub fn rels(&self) -> impl Iterator<Item = &str> {
         self.param("rel").unwrap_or("").split_ascii_whitespace()
     }
 
-    /// Whether `rel` names `relation` (case-insensitive).
     #[must_use]
     pub fn has_rel(&self, relation: &str) -> bool {
         self.rels().any(|r| r.eq_ignore_ascii_case(relation))
     }
 
-    /// The target resolved against `base`; `None` if either is not an IRI.
     #[must_use]
     pub fn resolve(&self, base: &str) -> Option<String> {
         let base = oxiri::Iri::parse(base).ok()?;
@@ -58,7 +38,6 @@ impl Link {
     }
 }
 
-/// Parse a `Link` field value (several fields may be joined with commas).
 #[must_use]
 pub fn parse_links(value: &str) -> Vec<Link> {
     let mut links = Vec::new();
@@ -78,7 +57,6 @@ pub fn parse_links(value: &str) -> Vec<Link> {
     }
 }
 
-/// Past the next comma outside quotes and angle brackets.
 fn skip_to_comma(s: &str) -> &str {
     let (mut quoted, mut angled, mut escaped) = (false, false, false);
     for (i, c) in s.char_indices() {
@@ -95,7 +73,6 @@ fn skip_to_comma(s: &str) -> &str {
     ""
 }
 
-/// One `<target> *( ; param )`; returns the link and the text after it.
 fn link_value(s: &str) -> Option<(Link, &str)> {
     let s = s.strip_prefix('<')?;
     let end = s.find('>')?;
@@ -149,27 +126,19 @@ fn link_value(s: &str) -> Option<(Link, &str)> {
     Some((Link { target, params }, rest))
 }
 
-/// An alternate representation naming an RDF type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alternate {
-    /// The target, resolved against the response URL.
     pub iri: String,
     pub format: RdfFormat,
 }
 
-/// What a response's `Link` header offers a dereferencer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Discovery {
-    /// `rel=alternate` links whose `type` is an RDF format.
     pub alternates: Vec<Alternate>,
-    /// `rel=describedby` targets, resolved.
     pub described_by: Vec<String>,
-    /// JSON-LD context targets, resolved (for a plain `application/json` body).
     pub json_ld_contexts: Vec<String>,
 }
 
-/// Parse `header` and discover the relations dereferencing needs, resolving
-/// each target against `response_url`. A link that does not resolve is skipped.
 #[must_use]
 pub fn discover(header: &str, response_url: &str) -> Discovery {
     let mut found = Discovery::default();

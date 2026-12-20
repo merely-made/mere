@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Facts as statements under the dramatis pack (declared-lens D25, D26, D46,
-//! D48 to D50).
-
 use super::*;
 use dramatis::birth::{BirthPlace, BirthTime};
 use gaz::{Endpoint, EndpointKind, Handle, HandleKind};
 use mere::projection::RdfSource;
 
-/// Every held quad of the graph's projection, as text.
 fn exported(g: &Graph) -> Vec<String> {
     g.held_quads().map(|quad| quad.to_string()).collect()
 }
@@ -29,7 +19,6 @@ fn the_pack_ids_are_the_loaded_terms() {
             "{iri} is a predicate or a class of the pack"
         );
     }
-    // Control: a core predicate is not the pack's.
     assert!(vocab::predicate("https://mere.computer/ns/rel#cites").is_none());
 }
 
@@ -187,7 +176,6 @@ fn a_personal_record_with_an_undeclared_predicate_is_refused() {
         assert!(refusal.contains("undeclared predicate"), "{refusal}");
         assert!(births(&forged).is_err());
     }
-    // A dramatis literal off a personal record is refused too.
     let mut stray = g.clone();
     forge_literal(
         &mut stray,
@@ -202,7 +190,6 @@ fn a_personal_record_with_an_undeclared_predicate_is_refused() {
 fn a_noncanonical_spelling_of_a_record_is_refused() {
     let mut g = Graph::default();
     let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
-    // The same date, spelled otherwise: one record has one spelling.
     forge_literal(
         &mut g,
         &record.resource.id,
@@ -216,7 +203,6 @@ fn a_noncanonical_spelling_of_a_record_is_refused() {
 fn facts_export_and_a_json_ld_literal_still_exports() {
     let mut g = Graph::default();
     let record = save_birth(&mut g, ASSERTER, &facts(profile())).unwrap();
-    // An undeclared literal on an ordinary resource, as JSON-LD ingest writes one.
     forge_literal(
         &mut g,
         "https://a.test/",
@@ -265,7 +251,6 @@ fn old_facet_records_are_refused_and_not_read() {
         "{}".into(),
     );
     assert!(validate(&elsewhere).is_err());
-    // Control: the statement form of the same facts reads.
     let mut current = Graph::default();
     save_birth(&mut current, ASSERTER, &f).unwrap();
     assert_eq!(births(&current).unwrap(), vec![birth]);
@@ -288,6 +273,5 @@ fn subject_and_external_iris_read_back_to_what_they_name() {
     };
     let iri = target_iri(&external);
     assert_eq!(target_of(&iri).unwrap(), external);
-    // Control: a spelling that is not the minted one is refused.
     assert!(iri::name(&iri.replace("%20", "+")).is_err());
 }

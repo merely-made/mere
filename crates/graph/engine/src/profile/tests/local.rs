@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::model::author::Author;
 use crate::model::predicate_declarations::PredicateDeclaration;
@@ -32,15 +29,12 @@ fn declarations_layer_after_the_core_terms() {
     );
     let entry = table.entry("https://local.test/kept").unwrap();
     assert_eq!(entry.pack, DECLARATIONS_PACK_ID);
-    // The core ids stay where the generated constants say.
     assert_eq!(table.len(), core::terms().len() + 1);
     assert_eq!(table.id(core::iri(ids::REL_CITES)), Some(ids::REL_CITES));
-    // Negative control: an undeclared IRI takes the core default.
     assert_eq!(
         table.stratum("https://local.test/other"),
         GraphStratum::Resource
     );
-    // No declarations is the core table itself.
     assert_eq!(&layered([]).unwrap(), core::terms());
 }
 

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -143,8 +137,6 @@ fn exchange_preserves_dataset_scope_and_graph_inventory() {
     assert!(Context::decode(&[bytes.as_slice(), &[0]].concat()).is_err());
     for syntax in [Syntax::TriG, Syntax::NQuads] {
         let wire = c.export_rdf(syntax).unwrap();
-        // An independent consumer parses the complete document, with no
-        // knowledge of our per-line profile, inventory or freshening pass.
         let format = match syntax {
             Syntax::TriG => oxrdfio::RdfFormat::TriG,
             Syntax::NQuads => oxrdfio::RdfFormat::NQuads,

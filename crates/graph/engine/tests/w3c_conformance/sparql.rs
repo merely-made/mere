@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! SPARQL syntax and query evaluation tests; update evaluation is recorded as not run.
-
 use std::path::Path;
 
 #[cfg(feature = "query")]
@@ -31,7 +23,6 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             let out = match e.action.as_ref().map(std::fs::read) {
                 Some(Ok(bytes)) => {
                     let text = String::from_utf8_lossy(&bytes).into_owned();
-                    // The suite's relative IRIs resolve against the test's own address.
                     let base = test_base(root, e.action.as_ref().unwrap());
                     let parser = SparqlParser::new().with_base_iri(base).unwrap();
                     let r = if update {
@@ -107,13 +98,11 @@ fn fmt_of_path(p: &Path) -> Option<Fmt> {
     }
 }
 
-/// Load a data file; a named graph's triples go into the graph named by the file's address.
 #[cfg(feature = "query")]
 fn load(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, String> {
     load_with(root, path, named, parse_rdf)
 }
 
-/// Load a data file through the engine's dataset entry points.
 #[cfg(feature = "query")]
 fn load_engine(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, String> {
     load_with(root, path, named, crate::rdf::engine_parse)
@@ -153,7 +142,6 @@ fn load_with(
     Ok(out)
 }
 
-/// Numeric literals compare by value, as the suite's result comparison does.
 #[cfg(feature = "query")]
 fn norm(term: oxrdf::Term) -> oxrdf::Term {
     use oxrdf::Term;
@@ -172,9 +160,6 @@ fn norm(term: oxrdf::Term) -> oxrdf::Term {
     term
 }
 
-/// A solution sequence as one dataset: a blank node per row, one triple per bound variable.
-/// Isomorphism of two such datasets is multiset equality of rows up to blank-node renaming;
-/// row order is not checked.
 #[cfg(feature = "query")]
 fn rows_dataset(
     vars: &[String],
@@ -194,7 +179,6 @@ fn rows_dataset(
                 ));
             }
         }
-        // A row with no bindings still counts once.
         let marker = oxrdf::NamedNode::new("urn:row").unwrap();
         ds.insert(&oxrdf::Quad::new(
             subject,
@@ -209,7 +193,6 @@ fn rows_dataset(
 #[cfg(feature = "query")]
 type Rows = Vec<Vec<Option<oxrdf::Term>>>;
 
-/// Read an expected solution sequence: its variables and its rows.
 #[cfg(feature = "query")]
 fn expected_rows(
     format: sparesults::QueryResultsFormat,
@@ -231,7 +214,6 @@ fn expected_rows(
     }
 }
 
-/// The graph IRIs a query's FROM and FROM NAMED clauses name.
 #[cfg(feature = "query")]
 fn from_iris(text: &str, base: &str) -> Vec<oxrdf::NamedNode> {
     use spargebra::Query;
@@ -254,9 +236,6 @@ fn from_iris(text: &str, base: &str) -> Vec<oxrdf::NamedNode> {
         .collect()
 }
 
-/// Score one evaluation test on three layers: `spareval` over the loaded `oxrdf::Dataset`
-/// (parser), over the same quads loaded through `IndexedDataset::from_quads` (indexed), and
-/// over a dataset built from files read by `mere::parse_*` (engine).
 #[cfg(feature = "query")]
 fn query_eval(root: &Path, e: &Entry) -> (Outcome, Outcome, Outcome) {
     use mere::query::{IndexedDataset, View};
@@ -270,8 +249,6 @@ fn query_eval(root: &Path, e: &Entry) -> (Outcome, Outcome, Outcome) {
             evaluate(root, &q, &res, &text, held(&data).read(View::Live)),
         ),
     };
-    // The engine layer: every data file goes through the dataset entry points, and the
-    // merged quads are evaluated over the dataset the engine builds from them.
     let engine = match query_case(root, e, load_engine) {
         Err(out) => out,
         Ok((data, text, q, res)) => evaluate(root, &q, &res, &text, held(&data).read(View::Live)),
@@ -279,7 +256,6 @@ fn query_eval(root: &Path, e: &Entry) -> (Outcome, Outcome, Outcome) {
     (parser, indexed, engine)
 }
 
-/// A case's data (manifest data, graph data and FROM graphs), query text, query and result paths.
 #[cfg(feature = "query")]
 type Case = (
     oxrdf::Dataset,
@@ -323,8 +299,6 @@ fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, Outcome> {
     let Ok(text) = std::fs::read_to_string(q) else {
         return Err(Outcome::Fail("query file unreadable".into()));
     };
-    // FROM and FROM NAMED name graphs: one the manifest data does not hold is loaded from the
-    // suite directory, from the file the IRI addresses.
     for iri in from_iris(&text, &test_base(root, q)) {
         let held = data.iter().any(
             |d| matches!(d.graph_name, oxrdf::GraphNameRef::NamedNode(n) if n == iri.as_ref()),
@@ -348,7 +322,6 @@ fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, Outcome> {
     Ok((data, text, q.clone(), res.clone()))
 }
 
-/// The solution-result format a result file's extension names.
 #[cfg(feature = "query")]
 fn results_format(res: &Path) -> Option<sparesults::QueryResultsFormat> {
     use sparesults::QueryResultsFormat;
@@ -360,7 +333,6 @@ fn results_format(res: &Path) -> Option<sparesults::QueryResultsFormat> {
     }
 }
 
-/// Evaluate a case's query over `dataset` and compare with the expected result.
 #[cfg(feature = "query")]
 fn evaluate<'a>(
     root: &Path,
@@ -404,7 +376,6 @@ fn evaluate<'a>(
                 let Some((want_vars, want)) = expected_rows(format, &result_bytes)? else {
                     return Err("expected a boolean, got solutions".to_string());
                 };
-                // Compare over the expected variable list; a missing column is a mismatch.
                 let got: Rows = got
                     .iter()
                     .map(|row| {

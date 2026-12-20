@@ -1,4 +1,3 @@
-# Keep provenance and preservation artifacts byte-exact across checkouts.
 *.json -text whitespace=cr-at-eol
 *.patch -text -whitespace
 source-workspace.toml -text -whitespace

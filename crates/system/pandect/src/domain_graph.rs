@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph session lines in a mere's causal operation log.
-
 use catchment::SessionId;
 use mere::model::Attributed;
 use mere::session::{OnRefusal, SessionGraph};
@@ -20,8 +12,6 @@ pub struct GraphLineRecord<D> {
     pub event: GraphLineEvent<D>,
 }
 
-/// A typed graph grammar. Concurrent batches from the same basis remain
-/// visible as distinct heads in Stickleback's domain projection.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum GraphLineEvent<D> {
@@ -30,8 +20,6 @@ pub enum GraphLineEvent<D> {
     Edit {
         entries: Vec<Attributed<D>>,
     },
-    /// Reconcile named sibling heads. The caller explicitly chooses one
-    /// starting revision and supplies the edits resolving the other heads.
     Resolve {
         starting: RevisionId,
         entries: Vec<Attributed<D>>,

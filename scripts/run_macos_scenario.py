@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Run a Mandrake native scenario through macOS LaunchServices.
-
-The temporary application bundle launches the real binary without modifying
-its host or rendering path. Product profile isolation is supplied with --env.
-The Mandrake receipt, rather than open's exit status, determines success.
-"""
 
 import argparse
 import hashlib
@@ -25,19 +13,21 @@ import tempfile
 import time
 import uuid
 
+CLI_DESCRIPTION = """Run a Mandrake native scenario through macOS LaunchServices.
+
+The temporary application bundle launches the real binary without modifying
+its host or rendering path. Product profile isolation is supplied with --env.
+The Mandrake receipt, rather than open's exit status, determines success.
+"""
+
 
 def owns_executable(process: str, executable: Path) -> bool:
-    """Match this temporary product, including macOS's canonical /private path.
-
-    The generated executable path has no spaces. Compare only its complete
-    path or the same path followed by arguments, never another bundle's name.
-    """
     paths = {str(executable), str(executable.resolve())}
     return any(process == path or process.startswith(path + " ") for path in paths)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--prefix", required=True, help="Mandrake product environment prefix")
     parser.add_argument("--scenario", type=Path, required=True)
@@ -76,7 +66,6 @@ def main():
         app = Path(scratch) / "MandrakeAcceptance.app"
         executable = app / "Contents/MacOS/product"
         executable.parent.mkdir(parents=True)
-        # A copy keeps a concurrent rebuild from replacing the launched image.
         shutil.copy2(binary, executable)
         binary_hash = hashlib.sha256(executable.read_bytes()).hexdigest()
         with (app / "Contents/Info.plist").open("wb") as file:
@@ -95,8 +84,6 @@ def main():
         command += [str(app), "--args", *arguments]
         launch = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
-            # open -W can return before the app starts on macOS. Keep its
-            # bundle alive until the actual owned executable has exited.
             while True:
                 listing = subprocess.check_output(["ps", "-axo", "pid=,command="], text=True)
                 remaining = []
@@ -116,7 +103,6 @@ def main():
             stdout, stderr = launch.communicate(timeout=3)
         except subprocess.TimeoutExpired:
             timed_out = True
-            # Terminate only this runner's unique executable, not other apps.
             listing = subprocess.check_output(["ps", "-axo", "pid=,command="], text=True)
             owned = []
             for line in listing.splitlines():
@@ -124,7 +110,6 @@ def main():
                 process = process.lstrip()
                 if owns_executable(process, executable):
                     owned.append(int(pid))
-                    # Keep a bounded diagnostic before terminating only this app.
                     with (output / ("timeout-" + pid + ".sample")).open("x") as sample:
                         try:
                             subprocess.run(["/usr/bin/sample", pid, "1", "1"], stdout=sample,

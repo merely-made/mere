@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shape sets of an admitted declared lens. Each set is a separate graph.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -30,7 +22,6 @@ const OWL_IMPORTS: NamedNodeRef<'_> =
 const SH_ENTAILMENT: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#entailment");
 
-/// An active shape set with its independent graph and the pin that declared it.
 #[derive(Debug, Clone)]
 pub struct PackedShape {
     iri: String,
@@ -52,14 +43,12 @@ impl PackedShape {
     }
 }
 
-/// The loaded profile with explicitly activated and checked shape sets.
 #[derive(Debug, Clone)]
 pub struct ShapeProfile {
     profile: Profile,
     shapes: BTreeMap<String, PackedShape>,
 }
 
-/// Rules and validated shapes from one lens resolution and selection record.
 #[derive(Debug)]
 pub struct RuleShapeProfile {
     pub rules: Vec<ActiveRuleSet>,
@@ -67,10 +56,6 @@ pub struct RuleShapeProfile {
 }
 
 impl RuleShapeProfile {
-    /// Re-admit canonical bytes retained by the user and validate their active shapes.
-    ///
-    /// # Errors
-    /// Returns a pack, rule or shape refusal before any data is evaluated.
     pub fn load_local(bytes: &[u8], limits: &Limits) -> Result<Self, ShapeLoadError> {
         let selected =
             load_local_rule_shape_selection(bytes, limits).map_err(ShapeLoadError::Load)?;
@@ -189,12 +174,6 @@ impl fmt::Display for ShapeSetError {
 
 impl std::error::Error for ShapeLoadError {}
 
-/// Resolve and check inline shapes for a lens using the caller's pack source
-/// and trust policy. A refusal returns before the host can use a shape set.
-///
-/// # Errors
-///
-/// A pack load, shape identity, canonicalization or SHACL refusal.
 pub fn load_shape_profile<R: SignerReview>(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -204,13 +183,6 @@ pub fn load_shape_profile<R: SignerReview>(
     interpret(load_shape_selection(lens, source, policy, limits).map_err(ShapeLoadError::Load)?)
 }
 
-/// Load a canonical bare pack explicitly selected by the local user.
-/// The same bytes can be held by the caller and re-admitted offline.
-///
-/// # Errors
-///
-/// A pack load, shape identity, canonicalization or SHACL refusal, including
-/// a local pack whose lens selects no shape set.
 pub fn load_local_shape_pack(
     bytes: &[u8],
     limits: &Limits,
@@ -224,12 +196,6 @@ pub fn load_local_shape_pack(
     interpret(selected)
 }
 
-/// Produce the canonical inline N-Quads for a shape graph. The pack uses
-/// RDFC-1.0 with the default SHA-256 hash and bounded canonicalization work.
-///
-/// # Errors
-///
-/// An RDF 1.2 triple term or an exhausted RDFC work budget.
 pub fn canonical_shape_nquads(graph: &Graph) -> Result<String, CanonError> {
     let quads: Vec<Quad> = graph
         .iter()

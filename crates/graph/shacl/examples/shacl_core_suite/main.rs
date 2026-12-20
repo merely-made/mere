@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Run the W3C SHACL 1.0 Core or SPARQL manifest through Mere.
-//! Pass the local tests/core directory, or `--sparql` and the tests/sparql directory.
-//! Emits one TSV ROW per test, with separate conformance and report-graph verdicts.
-
 use std::collections::{BTreeSet, HashSet};
 use std::error::Error;
 use std::path::{Path, PathBuf};

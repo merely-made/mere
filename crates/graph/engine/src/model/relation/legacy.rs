@@ -1,32 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The names engines before L7 stored, as the IRIs they meant (D17). A stored
-//! record in that form is refused by name (graphshell long-runs D82); these
-//! conversions stay for the views' old ordinal tags and the link sidecar view,
-//! and for names views record today (a family's local name).
-//! Conversion, not dispatch (D21): a family name is its family term's local
-//! name, and a sub-kind name is the local name of the term in that family
-//! that matches it, compared without case or separators, so `FileSystem`
-//! finds `containment.filesystem`. A family the core pack does not hold (a
-//! workspace one) takes the scheme its IRIs were minted by, for the host's
-//! own table to recognise.
-
 use crate::profile::core::{self, ids};
 
 fn namespace(iri: &str) -> &str {
     iri.rsplit_once('#').map_or("", |(ns, _)| ns)
 }
 
-/// `https://mere.computer/ns/family#`, from the generated constants.
 fn family_namespace() -> String {
     format!("{}#", namespace(core::iri(ids::FAMILY_SEMANTIC)))
 }
 
-/// `https://mere.computer/ns/rel#`, from the generated constants.
 fn predicate_namespace() -> String {
     format!("{}#", namespace(core::iri(ids::REL_CITES)))
 }
@@ -49,17 +30,14 @@ fn kebab(name: &str) -> String {
     out
 }
 
-/// Whether a stored value is an IRI rather than a name.
 pub fn is_iri(value: &str) -> bool {
     value.contains(':')
 }
 
-/// The family IRI a stored family name (`Containment`) meant.
 pub fn family_iri(name: &str) -> String {
     format!("{}{}", family_namespace(), name.to_ascii_lowercase())
 }
 
-/// The predicate IRI a stored family and sub-kind name pair meant.
 pub fn predicate_iri(family: &str, sub_kind: &str) -> String {
     let semantic = core::iri(ids::FAMILY_SEMANTIC);
     let family_iri = family_iri(family);

@@ -4,8 +4,6 @@ version = "0.2.0"
 authors = ["@mark-ik"]
 license.workspace = true
 edition = "2024"
-# Checked free on crates.io (engine split D9); the name is claimed when the
-# crate publishes. Publishable because pandect is.
 publish = true
 
 rust-version = "1.97.1"
@@ -14,11 +12,7 @@ categories = ["data-structures"]
 description = "The reservoir service for Mere: a persona's catalog of meres by data domain, access decisions, store lifetimes and sealing. Names no graph."
 
 [features]
-# The default is the ids alone (serde and uuid), so the workspace vocabulary
-# (`incipit`) names them without the reservoir (engine split D8, D75).
 default = []
-# The reservoir service itself: catalog, access, store lifetimes, sealing and
-# the shared root.
 store = [
     "dep:async-trait",
     "dep:identity",
@@ -41,21 +35,14 @@ p2panda-store = { package = "p2mere-store", version = ">=0.13.0", optional = tru
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 async-trait = { version = "0.1", optional = true }
-# The persona the reservoir belongs to.
 identity = { workspace = true, optional = true }
-# The storage seam: every mere's store is a muniment backend.
 muniment = { workspace = true, optional = true }
-# PayloadSealer and the content hash, for sealed values.
 eidetic = { workspace = true, optional = true }
-# Where personas and the identity wallet live under the shared root.
 sporran = { workspace = true, optional = true }
-# The platform data dir, for the family-shared root.
 dirs = { version = "7", optional = true }
 serde_json = { version = "1", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The reservoir's durable index: muniment's redb file backend, whose exclusive
-# lock is the one-owner rule. A mere's own files live in its directory backend.
 muniment = { workspace = true, features = ["redb", "directory"], optional = true }
 
 [dev-dependencies]

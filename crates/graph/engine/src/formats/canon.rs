@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! RDF Dataset Canonicalization, RDFC-1.0 (engine split P6 L2, D143 F-R7).
-//!
-//! The algorithm is `mere-rdfc`, carried from `oxrdf`'s `rdfc-10` with the spec's poison-dataset
-//! budget, every mention kept and lazy permutations (see that crate's header and
-//! `testing/engine-split/rdfc_comparison.md`). This module takes a dataset or a quad slice.
-//!
-//! The work limit is a count of Hash N-Degree Quads calls and permutations, not of blank nodes: a
-//! blank-node count cannot tell a poison clique of ten from a legitimate graph of nineteen.
-//!
-//! RDFC-1.0 defines no RDF 1.2 triple terms, so a dataset carrying one is refused.
-//!
-//! [`sorted_nquads`] is the other canonical form here (engine-split D190): deduplicated, sorted
-//! RDF 1.2 N-Quads that keep triple terms and refuse blank nodes, the text the Resource digest
-//! hashes.
-//!
-//! Available without the `query` feature and on wasm32.
-
 use oxrdf::{GraphName, NamedOrBlankNode, Quad, Term};
 
 use crate::dataset::{IndexedDataset, View};
@@ -30,11 +7,6 @@ pub use mere_rdfc::{
     Error as CanonError, HashAlgorithm as CanonHash, Options as CanonOptions,
 };
 
-/// Canonicalize the rows of `dataset` visible in `view`.
-///
-/// # Errors
-///
-/// [`CanonError`] for a triple term or an exhausted work budget.
 pub fn canonicalize(
     dataset: &IndexedDataset,
     view: View,
@@ -44,20 +16,12 @@ pub fn canonicalize(
     canonicalize_quads(&quads, options)
 }
 
-/// Canonicalize a slice of quads (a repeated quad counts once, as in a dataset).
-///
-/// # Errors
-///
-/// [`CanonError`] for a triple term or an exhausted work budget.
 pub fn canonicalize_quads(quads: &[Quad], options: &CanonOptions) -> Result<Canonical, CanonError> {
     mere_rdfc::canonicalize(quads, options)
 }
 
-/// Why quads have no [`sorted_nquads`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SortedNQuadsError {
-    /// A quad holds a blank node, anywhere including inside a triple term; sorting alone cannot
-    /// label one canonically. `quad` is the first seen, as N-Quads.
     BlankNode { quad: String },
 }
 
@@ -71,14 +35,6 @@ impl std::fmt::Display for SortedNQuadsError {
 
 impl std::error::Error for SortedNQuadsError {}
 
-/// The deduplicated, sorted RDF 1.2 N-Quads of `quads`, triple terms included (engine-split
-/// D190): one `\n`-ended line per distinct quad, in code point order, each term written by the
-/// same `oxrdf` `Display` RDFC-1.0's serialization uses. A blank-free set without triple terms
-/// gives the same bytes as [`canonicalize_quads`]'s `nquads`.
-///
-/// # Errors
-///
-/// [`SortedNQuadsError::BlankNode`] if any quad holds a blank node.
 pub fn sorted_nquads(quads: impl IntoIterator<Item = Quad>) -> Result<String, SortedNQuadsError> {
     let mut lines = Vec::new();
     for quad in quads {
@@ -117,7 +73,6 @@ mod tests {
 
     use super::*;
 
-    /// A dataset read through `quads(View::Live)` canonicalizes, and the issued map is returned.
     #[test]
     fn a_dataset_is_canonicalized_with_its_issued_map() {
         let text = "_:e0 <http://example.org/p> <http://example.org/o> .\n";
@@ -130,8 +85,6 @@ mod tests {
         assert_eq!(out.issued.get("e0").map(String::as_str), Some("c14n0"));
     }
 
-    /// SHA-384 changes the hash, so a tied pair is labelled by a different order or the same
-    /// canonical text; either way it runs and issues both labels.
     #[test]
     fn sha384_runs() {
         let text = "_:a <urn:p> _:b .\n_:b <urn:p> _:a .\n";
@@ -144,7 +97,6 @@ mod tests {
         assert_eq!(out.issued.len(), 2);
     }
 
-    /// RDFC-1.0 defines no triple terms: the boundary refuses them.
     #[test]
     fn a_triple_term_is_refused() {
         let n = NamedNode::new_unchecked("urn:x");
@@ -164,8 +116,6 @@ mod tests {
         NamedNode::new_unchecked(s)
     }
 
-    /// A blank-free dataset without triple terms: both graph kinds, escapes, language tags,
-    /// datatypes, non-ASCII, prefix-sharing IRIs and repeats.
     fn plain_quads() -> Vec<Quad> {
         use oxrdf::Literal;
         let g = GraphName::NamedNode(iri("urn:g"));
@@ -213,7 +163,6 @@ mod tests {
         quads
     }
 
-    /// D190: for a blank-free set without triple terms, sorted N-Quads is RDFC-1.0's output.
     #[test]
     fn sorted_nquads_equal_rdfc_on_a_blank_free_set() {
         let quads = plain_quads();
@@ -232,7 +181,6 @@ mod tests {
         );
     }
 
-    /// Triple terms are kept, in their RDF 1.2 form, and the text does not depend on input order.
     #[test]
     fn sorted_nquads_keep_triple_terms() {
         let (s, p, o) = (iri("urn:s"), iri("urn:p"), iri("urn:o"));
@@ -261,7 +209,6 @@ mod tests {
         assert_ne!(without.unwrap(), text, "the triple-term row is in the text");
     }
 
-    /// D190: a blank node anywhere is refused, inside a triple term too.
     #[test]
     fn sorted_nquads_refuse_blank_nodes() {
         use oxrdf::BlankNode;
@@ -317,7 +264,6 @@ mod tests {
         );
     }
 
-    /// The suite's poison shape, a clique of ten blank nodes, is refused by the work budget.
     #[test]
     fn a_blank_node_clique_is_refused_by_the_budget() {
         let mut text = String::new();

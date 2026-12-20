@@ -1,17 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared-lens D21: no code in the Mere workspace names a predicate enum;
-//! relations are IRIs, matched through the core pack's generated ids. The
-//! check reads every Rust source under `crates/`, and proves itself on a
-//! planted match first.
-
 use std::path::{Path, PathBuf};
 
-/// The enums L7 removed, and their persisted mirrors.
 const REMOVED: [&str; 20] = [
     "EdgeFamily",
     "SemanticSubKind",
@@ -39,7 +27,6 @@ fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// The lines of `text` naming a removed enum as a whole identifier.
 fn offenders(text: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -76,7 +63,6 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 fn the_check_finds_a_planted_enum_match() {
     let planted = "match kind {\n    RelationKind::Semantic(SemanticSubKind::Cites) => 1,\n}";
     assert_eq!(offenders(planted).len(), 1);
-    // Negative controls: a longer identifier and a generated constant.
     assert!(offenders("let MyEdgeFamilyish = ids::FAMILY_SEMANTIC;").is_empty());
 }
 

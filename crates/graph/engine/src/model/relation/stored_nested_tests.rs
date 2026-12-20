@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::model::relation::stored::predicate_uuid;
 use crate::profile::core::{self, ids};
 use serde_json::json;
@@ -33,7 +27,6 @@ fn a_core_predicate_stores_its_uuid_alone_and_an_open_one_its_iri_too() {
         record(cites)
     );
 
-    // A workspace term is not a core one, so it keeps its IRI.
     let frame = "https://mere.computer/ns/rel#arrangement.frame-member";
     assert!(core::terms().entry(frame).is_none());
     for predicate in [frame, "urn:test:open"] {
@@ -45,7 +38,6 @@ fn a_core_predicate_stores_its_uuid_alone_and_an_open_one_its_iri_too() {
         );
     }
 
-    // Positional: both fields always, and the round trip holds.
     for predicate in [cites, "urn:test:open"] {
         let bytes = postcard::to_allocvec(&record(predicate)).unwrap();
         assert_eq!(
@@ -68,7 +60,6 @@ fn text_stored_before_d28_and_a_record_that_does_not_resolve_are_refused() {
             Some(crate::model::old_form::PREDICATE_TEXT)
         );
     }
-    // The control reads; each break is refused.
     let good =
         json!({ "predicate": { "uuid": predicate_uuid("urn:test:open"), "iri": "urn:test:open" } });
     assert!(serde_json::from_value::<Record>(good).is_ok());

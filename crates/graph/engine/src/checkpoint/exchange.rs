@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Dataset exchange for disclosed checkpoint selections. The TriG profile
-//! emits one complete block per line (including an empty inventory block).
-//! Reading only that profile avoids guessing declarations from arbitrary TriG.
 use super::*;
 use std::fmt::Write;
 
@@ -43,8 +34,6 @@ impl Context {
         Ok(out)
     }
 
-    /// Import this writer's standard RDF profile, apart from the graph-contribution
-    /// importer. One fresh blank-node scope covers the entire document.
     pub fn import_rdf(input: &str, syntax: Syntax, scope: Scope) -> Result<Self, String> {
         if input.len() > MAX_BYTES {
             return Err("oversized RDF context".into());

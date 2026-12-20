@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Coverage notes: what a supplied graph is known not to hold. Moved from the kernel (engine split P5 L3).
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -33,13 +25,10 @@ impl CoverageLayer {
 pub struct CoverageLimit {
     pub layer: CoverageLayer,
     pub reason: String,
-    /// Empty scope means the entire supplied graph. Hosts own these observations.
     #[serde(default)]
     pub resources: Vec<Uuid>,
-    /// Surface scope; empty scopes together mean the supplied graph.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Vec<Uuid>,
-    /// None means the number beyond this boundary is unknown.
     #[serde(default)]
     pub count: Option<usize>,
 }
@@ -56,8 +45,6 @@ impl CoverageLimit {
     }
 }
 
-/// An empty note means no known limit within this supplied graph.
-/// It never means all relevant data exists here or anywhere else.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageNote {
     pub limits: Vec<CoverageLimit>,

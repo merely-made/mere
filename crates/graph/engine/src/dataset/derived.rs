@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Local rule results in the same quad index as asserted facts (D275).
-
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
@@ -17,23 +9,18 @@ use quadstore::{Quad, QuadIndex, QuadMeta, TermId};
 
 use super::{IndexedDataset, ReadView, intern};
 
-/// The rules and journal position selected for one complete materialization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DerivedKey {
     pub rule_digest: Hash,
     pub cursor: Seq,
 }
 
-/// A rule evaluation's input identity, captured before the evaluator reads
-/// the asserted projection. It is also bound to that projection's identity.
 #[derive(Clone, Debug)]
 pub struct Derivation {
     key: DerivedKey,
     revision: Arc<()>,
 }
 
-/// An evaluation must originate from this bound revision or its clone, even
-/// when independently built datasets name the same cursor.
 #[derive(Clone, Debug)]
 pub(super) struct BoundRevision {
     pub(super) cursor: Seq,
@@ -49,32 +36,23 @@ impl BoundRevision {
     }
 }
 
-/// An independent support for a conclusion. Its premises name held quads in
-/// the input projection, including reifier quads when statement identity matters.
-/// An evaluator can flatten chains of rules into their held premises.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DerivedSupport {
     pub method: NamedNode,
     pub premises: Vec<oxrdf::Quad>,
 }
 
-/// One conclusion and its support. Repeat its quad for another support.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DerivedFact {
     pub quad: oxrdf::Quad,
     pub support: DerivedSupport,
 }
 
-/// Why a materialization could not be admitted or read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DerivedError {
-    /// The caller must bind the graph's journal cursor before deriving.
     Unbound,
-    /// The requested cursor or the evaluation's projection is stale.
     StaleRevision,
-    /// The requested rules have no complete materialization at this revision.
     Unavailable,
-    /// An evaluation's support requires a quad absent from the held projection.
     MissingPremise(Box<oxrdf::Quad>),
 }
 
@@ -99,9 +77,6 @@ pub(super) struct Materialization {
     entries: HashMap<Quad, Membership>,
 }
 
-/// One physical held row serves either membership. A withdrawn assertion
-/// still owns its separate history row. This ledger holds the support records
-/// and membership, while all pattern reads use the same sorted quad index.
 #[derive(Clone, Debug)]
 struct Membership {
     asserted: bool,
@@ -139,10 +114,6 @@ pub(super) fn held_assertion(
 }
 
 impl IndexedDataset {
-    /// Capture the input identity before evaluating rules over `View::Live`.
-    ///
-    /// # Errors
-    /// Returns an error if the dataset has no cursor or `key` names another cursor.
     pub fn begin_derivation(&self, key: DerivedKey) -> Result<Derivation, DerivedError> {
         let bound = self.bound.as_ref().ok_or(DerivedError::Unbound)?;
         if key.cursor != bound.cursor {
@@ -154,14 +125,6 @@ impl IndexedDataset {
         })
     }
 
-    /// Replace this index's local materialization with a complete evaluation.
-    /// Each distinct support is retained. Removing the last support leaves any
-    /// assertion in place. Journal edits and ordinary RDF exports remain
-    /// the asserted graph's responsibility.
-    ///
-    /// # Errors
-    /// Refuses stale evaluation identities or missing held premises before
-    /// interning conclusions or changing the current materialization.
     pub fn replace_derived(
         &mut self,
         derivation: Derivation,
@@ -215,11 +178,6 @@ impl IndexedDataset {
         Ok(())
     }
 
-    /// Read held assertions and derived facts together at this exact key.
-    ///
-    /// # Errors
-    /// Refuses a stale cursor or a missing materialization for the exact rule
-    /// digest and projection. A complete evaluation can have zero derived quads.
     pub fn derived_view(&self, key: &DerivedKey) -> Result<DerivedView<'_>, DerivedError> {
         let bound = self.bound.as_ref().ok_or(DerivedError::Unbound)?;
         if key.cursor != bound.cursor {
@@ -278,8 +236,6 @@ impl IndexedDataset {
     }
 }
 
-/// The combined RDF read for one checked materialization. It borrows the
-/// dataset so that refresh or replacement cannot change a read in progress.
 #[derive(Clone, Copy, Debug)]
 pub struct DerivedView<'a> {
     pub(crate) dataset: &'a IndexedDataset,
@@ -287,12 +243,10 @@ pub struct DerivedView<'a> {
 }
 
 impl<'a> DerivedView<'a> {
-    /// Held assertions and derived quads, each yielded once.
     pub fn quads(self) -> impl Iterator<Item = oxrdf::Quad> + 'a {
         self.dataset.read_quads(ReadView::Combined)
     }
 
-    /// Indexed pattern reads through the combined view. `None` is a wildcard.
     pub fn quads_matching(
         self,
         subject: Option<&NamedOrBlankNode>,
@@ -304,7 +258,6 @@ impl<'a> DerivedView<'a> {
             .read_matching(ReadView::Combined, subject, predicate, object, graph)
     }
 
-    /// The independent supports for `quad`, in no promised order.
     pub fn supports(self, quad: &oxrdf::Quad) -> Vec<DerivedSupport> {
         self.dataset
             .lookup_quad(quad)

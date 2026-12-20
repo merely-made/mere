@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::document::review::{MutationGate, Outcome, Review};
 use eidetic::Hash;
@@ -106,8 +100,6 @@ fn signed_conflict_requires_reconciliation_and_preserves_a_committed_receipt() {
     forged.decision.accept = false;
     assert!(forged.authenticate(QUEUE, admitted).is_err());
     assert!(accept.authenticate(OTHER_QUEUE, admitted).is_err());
-    // Even the same principal's other device cannot name this device and
-    // sign in its own custody to impersonate it.
     let borrowed = Actor {
         signing_key: right_device.signing_key,
         ..left_device
