@@ -1,7 +1,8 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status:** 2026-11-05: opened as a draft for Mark's review. D1 to D8 are
-ruled, including reservoir custody of Knot's operation store. The domain
+**Status: in progress, 2026-12-20.** D1 to D10 are ruled. D9 and D10
+cover project history and private drafts; project recovery is still open.
+The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
 M3 to M5 progress through 2026-12-12 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
@@ -123,6 +124,31 @@ yet; M0 writes it.
 
 Links: generalises D1 and D4 · summary every app is a client of its domain's
 mere; M0 writes the contract
+
+- **D9. Choose history by what changes together (Mark, 2026-12-20).**
+  Asked where Git fits alongside native collections, Mark said “It's a
+  standard for a reason” and, on the project/collection distinction,
+  “Okay, so I agree.” Prefer Git for an authored project reviewed and
+  restored as a whole, including a site. Prefer the domain's native
+  history for a living collection whose members change independently.
+  These are conventions, not restrictions by product or file type.
+  A project can select a particular recording from a collection. Restoring
+  the project restores that selection; it leaves the collection alone.
+  Blob storage and the choice of release format are separate decisions.
+  Outcome: refines Stack 6.
+
+  Links: area The stack · draws on domain-adoption D8 · summary Choose project or collection history by what changes together, independently of media storage and distribution.
+
+- **D10. Private drafts travel separately from commits (Mark, 2026-12-20).**
+  “Carry the project reference and private drafts (Recommended). Git owns
+  commits. Mere keeps uncommitted edits against a named base for explicit
+  recovery on another device.” This applies D2 to Git-backed projects.
+  The reservoir's existing log (O8) carries the reference and the person's
+  draft. Git remains the authority for committed project history. Receiving
+  a draft neither changes a checkout nor publishes anything. Outcome:
+  refines Stack 6.
+
+  Links: area The stack · draws on domain-adoption D2, domain-adoption D9 · summary Git owns commits; Mere carries private drafts against a named base for explicit recovery.
 
 ## The pattern every domain follows (proposed)
 
@@ -314,6 +340,22 @@ an uncached open. Eviction does not release the origin's durable lease.
   after a fetch, and evicting it locally loses nothing.
 - Needs: M4.
 
+### Git-backed projects and private recovery (D9, D10; open)
+
+Keep the project identity separate from its local checkout path and the
+person's reservoir identity. A draft names its project, exact base revision
+and affected project-relative files, with enough material to recover the
+edits. A moving branch alone cannot identify that base. A checkout on
+another device is a local binding. Compare the draft against its base and
+the current files before applying it; recheck the target at write time.
+
+**Done when:** recover a private edit in a different checkout of the same
+project on a paired device by explicit choice. A moved branch, missing
+base, different project or intervening file edit must be visible without
+losing either version. Sync alone leaves files, index and Git refs alone.
+Restoring a project that selects older media retrieves the named revision
+or reports it unavailable, without changing the source collection.
+
 ## Applications
 
 | Application | Domain (proposed) | What moves | Stays local | Readiness | Validator source | Blockers |
@@ -417,6 +459,12 @@ its data reaches a second device.
 
 ## Findings
 
+- 2026-12-20: [MereId](../../../crates/system/catchment/src/catalog.rs)
+  derives from persona and domain. [Pandect's document capture](../../../crates/system/pandect/src/document.rs)
+  already separates working source, baseline, assets and dependencies;
+  [restore](../../../crates/system/pandect/src/document/restore.rs)
+  rechecks the reviewed state. These are document-level precedents, not a
+  multi-file Git recovery implementation.
 - 2026-11-05: data inventories of all ten applications (from fresh clones)
   found only Cleromancy in the reservoir; no reservoir sealing; replication
   limited to Graphshell's personal graph; validator composition hard-coded to

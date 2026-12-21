@@ -113,12 +113,17 @@ reusable slot. Each mutable state has one owner; consumers borrow within
 its lifetime or carry their own handle or copy. The domains, death kinds and
 crossing rule are argued in the
 [data-oriented doctrine brief](2026-07-02_data_oriented_doctrine_brief.md) §7.
+Prefer Git for projects revised together and native domain history for
+independently changing collections. A project can select exact versions
+from a collection without owning its history. For Git-backed projects,
+Git owns commits; Mere carries the project reference and private drafts
+against a named base. Applying a draft on another device is explicit.
 
-Links: draws on graphshell:node-body-face-model D1, house-style D15 · summary Storage follows the death condition; mutable state has one owner, consumers borrow within its lifetime or carry a handle or copy; persist by durable identity.
+Links: draws on graphshell:node-body-face-model D1, house-style D15, domain-adoption D9, domain-adoption D10 · summary Storage follows lifetime and ownership; Git owns project commits, Mere carries private drafts and native collection history.
 
-*Refined 2026-11-02 (house-style D15): "Consolidate within the
-seven-statement budget (Recommended)"; ownership and lifetimes refine this
-statement. Node-body-face-model D1 continues to apply.*
+*Refined 2026-12-20 (domain adoption D9–D10). Mark: “Git owns commits. Mere
+keeps uncommitted edits against a named base for explicit recovery on
+another device.”*
 
 ### Stack 7. Source size
 
