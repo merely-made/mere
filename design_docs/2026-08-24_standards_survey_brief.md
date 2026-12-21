@@ -1316,9 +1316,9 @@ results: DCGKA, FSP, WGS 84, CCSDS orbit messages, IMA ADPCM, ARPAbet, KISS, ISO
 27002, the Firefox and Apple password exports, the IAU constellation boundaries
 and Nym. The text of the
 European Accessibility Act could not be opened, and the timing of the EU AI Act's
-Article 50 after the 2026 Omnibus is unconfirmed. The conformance counts in the
-registry were not refreshed: they come from the 2026-09-29 census, and a newer
-one ran on 2026-12-01.
+Article 50 after the 2026 Omnibus is unconfirmed. Genet's
+conformance counts were refreshed later the same day from the 2026-12-01 census.
+Most of the rise is in tests that reported nothing in September.
 
 ### What moved outside
 
