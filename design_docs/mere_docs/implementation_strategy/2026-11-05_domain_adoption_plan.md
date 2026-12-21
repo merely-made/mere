@@ -418,6 +418,37 @@ another project in the same checkout. Interrupt a multi-file recovery
 and reopen it. Restoring a project that selects older media retrieves the
 named revision or reports it unavailable, without changing the collection.
 
+### From private project to portable application (open)
+
+D12 decides what follows a person, not what another person receives.
+An application workflow is authored source. Its invocations, resolved
+sources, private overrides, grants and pending effects are not. Neither
+replicating a draft nor opening a working project requests publication.
+
+Graphshell C7 owns the dependency walk and application schema
+(`graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md`).
+Mere supplies exact retained inputs and checks whether each selected
+member may travel. A portable dependency must be an approved version,
+a reviewed disclosed replacement or a declaration for a local binding.
+The last carries the requested kind and role, not the original subject.
+Return an unresolved requirement when the project allows local binding.
+Refuse export when a mandatory embedded member cannot be supplied.
+
+**Proposed reuse.** [Pandect's document disclosure](../../../crates/system/pandect/src/document/disclose.rs)
+checks the exact role set and authorized substitutions, verifies the
+outgoing bundle under limits and reopens it for comparison. Use these
+checks with the application reader and its own root type. The existing
+[graph-selection decoder](../../../crates/system/pandect/src/product_codicil.rs)
+checks a different payload. An application is neither a graph backup
+nor a new site or clip entry in the [release log](2026-11-03_release_log_plan.md).
+
+**Done when:** on a fresh store, reconstruct the reviewed selection with
+only its approved members and declared external requirements. Distinguish
+an external requirement from a missing embedded body. Reject an altered
+child program, extra private member, forbidden replacement and truncated
+asset before admitting a candidate. A reopened application acquires
+neither the sender's source rights nor a route back to private drafts.
+
 ## Applications
 
 | Application | Domain (proposed) | What moves | Stays local | Readiness | Validator source | Blockers |
