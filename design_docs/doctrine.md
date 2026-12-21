@@ -231,25 +231,27 @@ Links: summary A catalogued surface has an open and dismiss seam; an intended on
 2026-10-26). Rulings 4 and 5 apply under it: cards are kinds of content the
 focus-card slot summons, and the dock contract is Cambium's shell's.*
 
-### Surfaces 3. A contribution is one of four kinds
+### Surfaces 3. A bundle declares its contributions
 
 What a pack or mod adds to a product's GUI is a presentation (a reader or a
 surface producer, which a node's resource opens into), a pane adapter (a feed
-into an existing pane), a pane (a new question), or a servitor (a participant
-under a grant). A manifest declares its contributions in a typed list beside
-its dependency names, and activation verifies the declaration: a mod that
-registers what it did not declare is refused. A presentation's declaration is
+into an existing pane), a pane (a new question), a servitor (a participant
+under a grant), or a command (an invocable operation). One bundle may
+contribute several. The loader treats a Lua command pack as a mod.
+A manifest declares contributions in a typed list beside its dependency
+names. Activation must refuse undeclared registrations. Graphshell C7
+tracks the remaining enforcement gaps. A presentation's declaration is
 one type, owned by the reader layer and carried by the manifest: what it
 presents, how it reaches the screen, what it accepts back, and which
 operations it exposes. Trust stays with the manifest's capabilities and the
 pack's requested scopes; leaves and clips stay graph facts that the
 operations act on.
 
-Links: draws on stack.3 · summary Four contribution kinds, declared in a typed manifest list and verified at activation; a presentation's declaration is one type the reader layer owns and the manifest carries.
+Links: draws on stack.3, graphshell:command-packs D1 · summary Packs and mods declare contributions including commands beside dependency names; verify each at activation.
 
-*Added 2026-10-28, outcome new, from the GUI catalog record §8 and its
-rulings 6 and 8 (Mark, 2026-10-26); the code landed 2026-10-27, as the
-record's §9 closing says.*
+*Refined 2026-12-21 from Graphshell command-packs D1 (2026-11-24):
+“In the existing mod.toml (Recommended)”. Commands joined the four
+contribution kinds of the GUI catalog record §8–9.*
 
 ### Surfaces 4. A surface names its five authorities
 

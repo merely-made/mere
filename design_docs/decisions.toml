@@ -3903,11 +3903,11 @@ area = "Surfaces"
 summary = "A catalogued surface has an open and dismiss seam; an intended one stays in its record until built; shell state has one owner, and the surface renders it."
 
 [statements."surfaces.3"]
-title = "A contribution is one of four kinds"
+title = "A bundle declares its contributions"
 source = "design_docs/doctrine.md"
 area = "Surfaces"
-summary = "Four contribution kinds, declared in a typed manifest list and verified at activation; a presentation's declaration is one type the reader layer owns and the manifest carries."
-draws_on = ["stack.3"]
+summary = "Packs and mods declare contributions including commands beside dependency names; verify each at activation."
+draws_on = ["stack.3", "graphshell:command-packs D1"]
 
 [statements."surfaces.4"]
 title = "A surface names its five authorities"

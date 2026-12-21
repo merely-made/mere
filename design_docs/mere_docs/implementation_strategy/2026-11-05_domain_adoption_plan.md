@@ -425,6 +425,11 @@ An application workflow is authored source. Its invocations, resolved
 sources, private overrides, grants and pending effects are not. Neither
 replicating a draft nor opening a working project requests publication.
 
+Graphshell W8 D11–D12 specifies an immutable application codicil with
+editable sources and optional, separately verified companion packages
+(`graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md`).
+Forking gives the recipient an editable project; the received edition
+remains unchanged. Providers retain their own admission requirements.
 Graphshell C7 owns the dependency walk and application schema
 (`graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md`).
 Mere supplies exact retained inputs and checks whether each selected
