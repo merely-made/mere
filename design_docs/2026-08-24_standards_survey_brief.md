@@ -75,6 +75,11 @@ in this brief with a status attached carries a verification date for that reason
 
 ## 2. Castellan: the vault
 
+**2026-12-21:** custody D14 and Turnstone D22 retired much of this section. Stored
+credentials, one-time codes, their import formats and the Secret Service server
+went to KeePassXC, the SSH agent to OpenSSH, and passkeys to the operating system.
+The derivation findings still hold for the older vault files. See §11.
+
 The primitives are right and this brief does not propose changing them.
 `personae` seals with Argon2id (RFC 9106) and ChaCha20-Poly1305 /
 XChaCha20-Poly1305 (RFC 8439), signs with Ed25519, uses a 16-byte salt and a
@@ -1284,3 +1289,97 @@ no cross-clock expiry or custody claim. Actual coded-frame delivery remains
 host loopback before recovered originals cross real QUIC; physical radio, MCU,
 worker execution and native UI are outside this receipt. The earlier finite
 loss/partition/restart experiment remains separate evidence.
+
+## 11. Full recheck of the registry — 2026-12-21
+
+Every spec row and claim in the registry was checked again, along with 53
+candidate standards that were missing from it. Mark ruled the results as one
+batch the same day: apply all the grades, keep ADOPT where nothing is built,
+add all the new rows, and give Cambium its own claims. The grades are in
+`merelyllc.com/content/specs.toml`; this section holds the reasons.
+
+### What was checked
+
+- **The standards.** All 503 specs were compared with a dated source: catalog or
+  RFC metadata for most, the publisher's own page for the rest. 87 of the claimed
+  changes and dates were then checked a second time by a reader who had not
+  made them. Eight were corrected.
+- **The code.** All 658 claims with a consumer were read against that repository.
+  406 held, 142 held in part, 108 did not hold, and two could not be told.
+- **The absences.** Every row left as "nothing built" was searched again with a
+  positive control per repository. One was false: Isocosm does write glTF
+  (`isometer-render/src/skinned/export.rs`, 2026-12-09).
+
+**Not read.** ISO 8601, ISO 16, WARC, LPC-10e, Adobe's swatch format and ID3v2
+could not be opened, and ISO 20677 only in part. Twelve more rest on search
+results: DCGKA, FSP, WGS 84, CCSDS orbit messages, IMA ADPCM, ARPAbet, KISS, ISO
+27002, the Firefox and Apple password exports, the IAU constellation boundaries
+and Nym. The text of the
+European Accessibility Act could not be opened, and the timing of the EU AI Act's
+Article 50 after the 2026 Omnibus is unconfirmed. The conformance counts in the
+registry were not refreshed: they come from the 2026-09-29 census, and a newer
+one ran on 2026-12-01.
+
+### What moved outside
+
+- **Leap seconds end on 20 May 2027.** The CGPM's 2026 Resolution 5 lets UT1 and
+  UTC drift apart by up to 3600 s. Turquet takes its UTC from hifitime and has
+  no leap table of its own, so code that treats UT1 as UTC is the part to watch.
+- **Encryption.** Encrypted Client Hello is RFC 9849, and the hybrid
+  post-quantum key exchange for TLS 1.3 is RFC 10024. X-Wing was kept on WATCH
+  until a standard hybrid existed, so its reason to stay on the list is now weak.
+- **Certificate Transparency.** RFC 6962 is obsoleted by RFC 9162, and in
+  practice both give way to the Static CT API. Let's Encrypt's published plan
+  shut its RFC 6962 logs on 28 February 2026.
+- **Cookies.** Partitioned cookies (CHIPS) is a discontinued draft. Its row went
+  from ADOPT to WATCH. The Sanitizer API moved into HTML and keeps its grade.
+- **Data.** Gaia DR4 was released on 2 December 2026 and replaces DR3 as
+  Turquet's target. CelesTrak ran out of five-digit catalog numbers on 11 July
+  2026, so new satellites have no two-line elements.
+- **Radio.** Reticulum is at 1.6.2, LXMF at 1.3.2 and MeshCore at 1.19.0. The
+  registry had named a Reticulum 1.5.7 that is not in the release list.
+- **Design tokens.** The registry linked the draft that says not to implement it.
+  The stable text is the 2025.10 report.
+
+### What was wrong at home
+
+- **Rulings the registry had missed.** Custody D14 gave stored credentials to
+  KeePassXC and SSH to the stock agent. Turnstone D22 gave passkeys and autofill
+  to the operating system and KeePassXC. Twenty-one rows still described our own
+  versions, and three more covered WebAssembly features Genet had left out.
+  Turnstone now carries the client side: WebAuthn, the KDBX file and
+  Secret Service.
+- **Built, and still marked as waiting or refused.** IndexedDB, WebSockets, HSTS,
+  WebAssembly, IntersectionObserver, ARIA roles, GGUF, Standard MIDI Files, JSON
+  Feed, Djot, AX.25 framing and glTF.
+- **Marked as built, with no code.** FLAC, SPIR-V in Netrender, loudness metering,
+  MLS, language tags in Mora, and the EU AI Act disclosure row, among others.
+- **Homes.** Murm had no claims at all, although it holds the QUIC, Noise, mDNS,
+  RaptorQ, WebRTC and LXMF code. Cambium holds the design-token, accessibility
+  tree and HDR work that was filed under Graphshell.
+
+### What was missing
+
+Seventeen new ADOPT rows are mostly standards the code already used without a
+row: COSE, CDDL, canonical JSON, `ni:` names, Data Integrity proofs, controlled
+identifiers, DID resolution, WebID, I2P, iroh and IPFS. IPFS is the odd one: a
+reader crate exists in Graphshell, and none of its design documents describe it.
+
+Sixteen PULL rows ask for room in a design now. The Genet group belongs together,
+because HTTPS DNS records carry the keys that Encrypted Client Hello needs.
+Structured Fields and Digest Fields come before HTTP Message Signatures, which
+Moot's publishing path plans to use.
+
+Sixteen WATCH rows and four SKIP rows are there so that the next review finds a
+reason instead of a gap. Media over QUIC is the one closest to our work. It
+relays live media over the same transport iroh uses, and it is still a draft.
+
+### Method notes
+
+- **A blank is not an answer.** Checkers who found no code sometimes left the
+  depth field empty, and the merge kept the old value. One row was graded as
+  built that way before a sample caught it. Require the field.
+- **Read the rulings before the code.** Three open questions about passkey
+  providers were already settled in Turnstone's records.
+- **Absence needs its own pass.** The second search cost minutes and found the
+  only false negative.
