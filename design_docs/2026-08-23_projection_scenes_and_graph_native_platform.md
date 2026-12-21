@@ -986,7 +986,7 @@ already projects its recursive layout into Genet's `TileTree`, with host
 events applied back to the owning layout. The missing bridge is from those
 existing identities, geometry and document sessions into the scene's forme
 presentation, not a second authoritative tile tree. The current
-Scenomise compiler (`cambium/crates/cambium/scenes/scenomise/src/projection.rs`)
+Scenomise compiler (`scenograph/crates/scenomise/src/projection.rs`)
 emits card representations; the richer mixed-content realization and generic
 presentation-rule editor still need integration. Graphshell supplies graph
 context, Pelt retained document viewing, and Turnstone their browsing
@@ -1237,7 +1237,7 @@ The first implementation adds pure, versioned recipe compilation in
 scenes, and shared Cambium occurrence controls and inspection. Graphshell admits
 recipes, supplies applied appearance and fonts, owns view state and rendering
 resources, and provides JSON input/export. Shared crates do not depend on a port
-or acquire domain stores. The scene README (`cambium/crates/cambium/scenes/README.md`)
+or acquire domain stores. The scene README (`scenograph/crates/README.md`)
 owns the API and reproduction details.
 
 Supplied facts retain source identity and revision. Repeated fret positions can

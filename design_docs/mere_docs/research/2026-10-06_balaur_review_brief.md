@@ -225,7 +225,7 @@ balaur's TOML document, not worth porting.
 holds a `ProjectionDraft`, which is small, `Clone`, `Eq` and serializable. It
 reduces typed actions (`reduce`, L265–309) and has no undo. Its preview already
 works the way balaur's mirror does. `ProjectionCompiler`
-(`cambium/crates/cambium/scenes/scenomise/src/projection.rs`, L530–614) compiles from the
+(`scenograph/crates/scenomise/src/projection.rs`, L530–614) compiles from the
 draft, the dataset and the host's item sizes as a pure function. So the
 preview is rebuilt from the document on every edit.
 
@@ -276,9 +276,9 @@ though, is bound to hecs entities and to get and apply hooks on balaur's
 
 *What it meets.* Rust types close most of Scenograph's authored surface:
 `Encoding`, `Arrangement`, `Interaction` and the rest, in
-`cambium/crates/cambium/scenes/scenograph/src/lib.rs`. The exception is
+`scenograph/crates/scenograph/src/lib.rs`. The exception is
 `Arrangement.options`, an open string map by design. Refusal already exists.
-`Options` in `cambium/crates/cambium/scenes/scenomise/src/catalog.rs` (L380–506)
+`Options` in `scenograph/crates/scenomise/src/catalog.rs` (L380–506)
 records every key a family reads through its typed readers: `finite`,
 `positive`, `count`, `depth`, `flag`, `choice` and `list`. `finish` refuses
 any other key with "does not read this option".
@@ -286,7 +286,7 @@ any other key with "does not read this option".
 What is missing is the declaration as data. A family's options exist only as
 the calls its code makes. So the projection editor can't list them, show their
 types, defaults or choices, or generate a row for each one.
-`SolverCapability` (`cambium/crates/cambium/scenes/scenomise/src/registry.rs`, L56)
+`SolverCapability` (`scenograph/crates/scenomise/src/registry.rs`, L56)
 advertises a solver's id, name, determinism, disclosures and tags, but not its
 options. A registered solver's options are just as invisible.
 
@@ -333,7 +333,7 @@ clip parse touches `balaur_script::Value` for the arguments of method tracks.
 `tween.rs` is bound to `Engine`, hecs, the component registry and Rune values.
 
 *What it meets.* L5 has partly landed since the expansion brief.
-`graphshell/crates/scenotime/src/transition.rs` derives a
+`scenograph/crates/scenotime/src/transition.rs` derives a
 `TransitionSchedule` from a validated `SceneDiff` and a `TransitionSpec`. It
 stages windows for exits, updates and entries, staggered in stable instance
 order. Its `sample_at(elapsed_ms)` is pure, and the host supplies the clock.
@@ -407,7 +407,7 @@ and S4 in `design_docs/archive_docs/2026-10-28/2026-10-04_stack_seams_plan.md`.
 - seiche is on rapier2d 0.33, with neither `enhanced-determinism` nor
   `parallel` on (`crates/conatus/seiche/Cargo.toml` *(historical citation)* <!-- doc-audit: historical-path -->).
 - On the Scenograph side (L4), scenotime's `SceneSnapshot`
-  (`graphshell/crates/scenotime/src/snapshot.rs`) crosses a wire with its
+  (`scenograph/crates/scenotime/src/snapshot.rs`) crosses a wire with its
   tombstones and revisions. Nothing stores one.
 
 *What G8 lacks that balaur has.*
@@ -491,16 +491,16 @@ override expansion is editor Rune over TOML. The ideas stand alone.
 
 *What it meets.* Scenograph's `ProjectionVariant`, applied by
 `AuthoredProjectionDefinition::arrangement_with_variant`
-(`cambium/crates/cambium/scenes/scenograph/src/lib.rs`, L671–696), already patches
+(`scenograph/crates/scenograph/src/lib.rs`, L671–696), already patches
 rather than replaces, one level deep. A variant names its definition and
 carries sparse arrangement options, inserted over the base. A variant for
 another definition is refused.
 
 On identity, sceno keeps `SourceRef` apart from `InstanceId`
-(`graphshell/crates/sceno/src/scene.rs`). `SourceRef` is the source's own
+(`scenograph/crates/sceno/src/scene.rs`). `SourceRef` is the source's own
 stable id, which the engine never interprets, and `InstanceId` is an index.
 scenotime never reuses an index within a `SceneEpoch`, and serializes
-tombstones (`graphshell/crates/scenotime/src/ids.rs`). That covers what
+tombstones (`scenograph/crates/scenotime/src/ids.rs`). That covers what
 balaur's prefixes do. Two instances of one source get distinct instance ids,
 and the source id survives a rename or reparent because it belongs to the
 source. It also avoids balaur's collision gap.

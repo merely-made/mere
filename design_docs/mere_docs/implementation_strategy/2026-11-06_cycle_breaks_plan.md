@@ -838,7 +838,7 @@ Verified against Murm `45b1cf47`, Gemot `df6da4a`, Mere `ad63714ec` (before this
 
 Verified against Graphshell `2f771813`, Murm `525d948b`, Mere `794a88c77` (the code commit).
 
-- **The crate: `sceno-backdrops`** (`graphshell/crates/sceno-backdrops`, 0.0.1, lib `sceno_backdrops`).
+- **The crate: `sceno-backdrops`** (`scenograph/crates/sceno-backdrops`, 0.0.1, lib `sceno_backdrops`).
   Named for what it is: the backdrop scene recipes over `sceno`, beside `sceno` and `scenotime`, which
   Graphshell already names with the `sceno` prefix; `scenomise` is the Mere crate it leaves, and
   `scene-` would break the prefix. The crate root is the old `backdrops` module and `template` is a
