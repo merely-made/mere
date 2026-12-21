@@ -1200,6 +1200,20 @@ area = "The stack"
 summary = "Git owns commits; Mere carries private drafts against a named base for explicit recovery."
 draws_on = ["domain-adoption D2", "domain-adoption D9"]
 
+[decisions."domain-adoption D11"]
+title = "A checkout can contain several projects (Mark, 2026-12-20)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md"
+area = "The stack"
+summary = "A named project declares its scope within a repository."
+draws_on = ["domain-adoption D9"]
+
+[decisions."domain-adoption D12"]
+title = "Draft scope follows authorship (Mark, 2026-12-20)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md"
+area = "The stack"
+summary = "Retain in-scope authored changes across editors; exclude generated and machine-private files."
+draws_on = ["domain-adoption D10", "domain-adoption D11"]
+
 [decisions."engine-split D1"]
 title = "The split (Mark, 2026-11-07)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
@@ -3852,8 +3866,8 @@ draws_on = ["isocosm:21", "isocosm:29", "isocosm:77", "isocosm:532", "isocosm:53
 title = "Storage follows the death condition"
 source = "design_docs/doctrine.md"
 area = "The stack"
-summary = "Storage follows lifetime and ownership; Git owns project commits, Mere carries private drafts and native collection history."
-draws_on = ["domain-adoption D9", "domain-adoption D10", "house-style D15", "graphshell:node-body-face-model D1"]
+summary = "Storage follows lifetime and ownership; Git owns project commits, Mere carries scoped drafts across editors and native collection history."
+draws_on = ["domain-adoption D9", "domain-adoption D10", "domain-adoption D11", "domain-adoption D12", "house-style D15", "graphshell:node-body-face-model D1"]
 
 [statements."stack.7"]
 title = "Source size"

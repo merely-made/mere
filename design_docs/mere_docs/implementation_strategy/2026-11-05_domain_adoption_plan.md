@@ -1,6 +1,6 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status: in progress, 2026-12-20.** D1 to D10 are ruled. D9 and D10
+**Status: in progress, 2026-12-20.** D1 to D12 are ruled. D9 to D12
 cover project history and private drafts; project recovery is still open.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
@@ -149,6 +149,23 @@ mere; M0 writes the contract
   refines Stack 6.
 
   Links: area The stack · draws on domain-adoption D2, domain-adoption D9 · summary Git owns commits; Mere carries private drafts against a named base for explicit recovery.
+
+- **D11. A checkout can contain several projects (Mark, 2026-12-20).**
+  “Named projects within a checkout (Recommended). Open the application,
+  its declared files and dependencies; expose the wider repository
+  separately. One repo can hold several projects.” Outcome: refines
+  Stack 6. Repository visibility does not enroll every file in a project.
+
+  Links: area The stack · draws on domain-adoption D9 · summary A named project declares its scope within a repository.
+
+- **D12. Draft scope follows authorship (Mark, 2026-12-20).**
+  “All authored changes in the bound project (Recommended). Include
+  external editor changes, deletions and new source files within declared
+  scope. Exclude generated and private machine files.” Outcome: refines
+  Stack 6. D2 includes unsaved work. File membership and authorship,
+  rather than which editor wrote a change, determine eligibility.
+
+  Links: area The stack · draws on domain-adoption D10, domain-adoption D11 · summary Retain in-scope authored changes across editors; exclude generated and machine-private files.
 
 ## The pattern every domain follows (proposed)
 
@@ -340,21 +357,66 @@ an uncached open. Eviction does not release the origin's durable lease.
   after a fetch, and evicting it locally loses nothing.
 - Needs: M4.
 
-### Git-backed projects and private recovery (D9, D10; open)
+### Git-backed projects and private recovery (D9–D12; open)
 
-Keep the project identity separate from its local checkout path and the
-person's reservoir identity. A draft names its project, exact base revision
-and affected project-relative files, with enough material to recover the
-edits. A moving branch alone cannot identify that base. A checkout on
-another device is a local binding. Compare the draft against its base and
-the current files before applying it; recheck the target at write time.
+**Proposed record boundaries.** Keep these records in the project
+domain, usable across applications. Names here describe responsibilities,
+not a committed wire format.
+
+| Record | Portable data | Remains local |
+| --- | --- | --- |
+| Project reference | Stable project ID, source identity, declared root and scope revision, named dependency selections | Checkout, path mapping, access and credentials |
+| Git base | Repository identity, object format, exact commit and project subtree at that commit | Branch, remote and cache locations. A branch name cannot recover the base. |
+| Private draft | Draft ID, project, base, predecessor heads, changed paths with before and after content references or explicit absence, relevant file modes and owned buffer state | File handles, watchers, write authority and recovery transaction |
+| Dependency selection | Source identity, exact version and role in the project | Live access, availability and local materialization |
+
+Project, application, checkout and [persona/domain identity](../../../crates/system/catchment/src/catalog.rs)
+are distinct. Moving a checkout need not change the project. Opening
+another project in that checkout cannot inherit its neighbor's drafts.
+A fork acquires its own identity and provenance. A reference to another
+project or a collection grants neither ownership nor permission to copy it.
+
+**Capture.** The bound source owner compares the declared files against
+the Git base. Preserve new files, changes, deletions and both sides of
+moves. Track staged, on-disk and unsaved versions distinctly when they
+differ. An editor buffer and a competing disk edit both survive. A scope
+change must not silently enroll unrelated files. Rescan after missed
+events. An unreadable path is not a deletion. Preserve exact bytes,
+including binary assets and line endings; use M5 references for bodies.
+Keep an unbased draft identifiable if a project has no first commit.
+
+Use [Pandect's multipart source and baseline](../../../crates/system/pandect/src/document.rs)
+for the document-level distinction. The last saved source can itself
+differ from the Git base. A change to either is visible during recovery.
+Use the domain's complete-candidate checks for membership, unique
+relative paths, reference consistency and draft ancestry. Validate from
+the record, independent of the receiving device's checkout. M4 replicates
+private revisions through the existing reservoir log. Git parents and
+M4 causal parents answer different questions. Keep concurrent heads
+until reconciled. A received record alone does not establish that its
+base and all required bodies are available.
+
+**Recovery.** Mere supplies the selected private revision and its
+availability. The local project owner compares base, draft and actual
+target, shows differences and asks for explicit recovery. Resolve the
+target within the bound root, checking link escapes, path aliases and
+collisions. Extend the [restore guard](../../../crates/system/pandect/src/document/restore.rs)
+to recheck the selected draft, checkout, base and every affected path
+(including expected absences) before writing. Reconcile divergent changes
+rather than replacing a dirty target. A partial write must identify
+completed paths and preserve material for recovery. Reopening must not
+apply a completed edit twice. Recovery does not stage, commit, push,
+install or grant access.
 
 **Done when:** recover a private edit in a different checkout of the same
 project on a paired device by explicit choice. A moved branch, missing
 base, different project or intervening file edit must be visible without
 losing either version. Sync alone leaves files, index and Git refs alone.
-Restoring a project that selects older media retrieves the named revision
-or reports it unavailable, without changing the source collection.
+Exercise an external rename, new source, deletion, concurrent buffer edit
+and missing body. Exclude generated output, machine-private files and
+another project in the same checkout. Interrupt a multi-file recovery
+and reopen it. Restoring a project that selects older media retrieves the
+named revision or reports it unavailable, without changing the collection.
 
 ## Applications
 

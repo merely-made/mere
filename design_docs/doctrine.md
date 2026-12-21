@@ -113,17 +113,17 @@ reusable slot. Each mutable state has one owner; consumers borrow within
 its lifetime or carry their own handle or copy. The domains, death kinds and
 crossing rule are argued in the
 [data-oriented doctrine brief](2026-07-02_data_oriented_doctrine_brief.md) §7.
-Prefer Git for projects revised together and native domain history for
-independently changing collections. A project can select exact versions
-from a collection without owning its history. For Git-backed projects,
-Git owns commits; Mere carries the project reference and private drafts
-against a named base. Applying a draft on another device is explicit.
+Prefer Git for projects revised together and native history for collections
+whose members change independently. A project selects versions without
+owning the collection. Each named project declares its scope in a checkout.
+Git owns commits; Mere carries the project reference and private drafts of
+all authored changes in scope, across editors, against a named base.
+Exclude generated and machine-private files. Recovery is explicit.
 
-Links: draws on graphshell:node-body-face-model D1, house-style D15, domain-adoption D9, domain-adoption D10 · summary Storage follows lifetime and ownership; Git owns project commits, Mere carries private drafts and native collection history.
+Links: draws on graphshell:node-body-face-model D1, house-style D15, domain-adoption D9, domain-adoption D10, domain-adoption D11, domain-adoption D12 · summary Storage follows lifetime and ownership; Git owns project commits, Mere carries scoped drafts across editors and native collection history.
 
-*Refined 2026-12-20 (domain adoption D9–D10). Mark: “Git owns commits. Mere
-keeps uncommitted edits against a named base for explicit recovery on
-another device.”*
+*Refined 2026-12-20 (domain adoption D11–D12). Mark: “One repo can hold
+several projects.” “All authored changes in the bound project (Recommended).”*
 
 ### Stack 7. Source size
 
