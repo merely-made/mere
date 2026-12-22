@@ -1,6 +1,8 @@
 # Application experience: link-first sharing and the browser companion
 
-**Status:** 2026-11-10. P0, S1 and B1 have partial implementation. Headed Chrome
+**Status:** 2026-12-22. P0, S1 and B1 have partial implementation. The browser
+half of [B2](#browser-companion) runs in headed Chrome and Firefox. B3 is in
+progress. S2 and S3 wait on release-log supplier work. Headed Chrome
 and Firefox runs cover bounded capture, restart, writer handover and read-only
 follower paths. S1's reference copy and open path has a headless Chromium run.
 N2's local Woodshed fixture passed on macOS desktop and in Chrome. Android and
@@ -341,6 +343,22 @@ captured context rather than requerying the live page; URL deduplication does
 not merge occurrence evidence; observed, traversed and inferred relations are
 distinguishable; pan/drag/open remain responsive during acquisition/layout.
 
+**Browser progress (2026-12-22).** The toolbar button or context menu reads one
+page, once, by the person's action. Each link keeps its own text range and
+surrounding words. The page and its links are kept in the local profile, reopen
+offline, show in a second view, and are forgotten with the page's address. A
+newer capture of a page replaces the older one. Sixty-four linked addresses are
+drawn by default, and the person can change that. Form fields, hidden parts
+(including closed `<details>`), frames, excluded sites and private windows are
+left out, and the inspector counts what was left out on the page. `activeTab`,
+`scripting` and `contextMenus` became install-time permissions. See the
+[browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-22--b2-page-links-in-chrome-and-firefox).
+
+Still open in the browser: the per-origin opt-in for ongoing observation,
+JSON-LD interpretation (the block is kept, not read), evidence on hover and
+keyboard focus (the run used clicks), a page that changes during capture in a
+real browser, and pan, drag and open under load, which Q1 measures.
+
 ### B3. Smolweb retrieval and search through replaceable gateways
 
 **Needs:** P0/S1; independent of release-log R1 and anonymous carriers.
@@ -373,6 +391,13 @@ parser work; cancel superseded requests. A shared gateway's deployment policy
 must prevent unintended private/loopback/link-local fetching, including after
 DNS resolution and redirects, and bound client resource use. An admitted own
 device can have a distinct explicitly configured local-network policy.
+
+**Supplier progress (2026-12-22).** `mere-pageload` has the wire format behind
+its `wire` feature (Inker `32d0f6d`). Errand can fetch over a connection the
+caller already dialed (`571d8ca4`) and can parse without its networking
+(`2a03f752`), so Nematic compiles for a browser (Inker `9fe09a1`). A gateway
+service and the extension's reader are written; neither is on main yet, and
+the reader has not run in a browser.
 
 Ship a replaceable provider catalog; endpoint hints are not resource authority.
 Prefer admitted own devices/selected contacts when present. Public defaults
