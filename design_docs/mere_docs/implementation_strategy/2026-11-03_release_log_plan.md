@@ -1,9 +1,11 @@
 # Release log: carrier-neutral sites, shares and clips
 
-**Status:** 2026-11-05: in progress. R2's first slice and R3's stream-sync
-slice landed; R1 published; R7, R4's grammar and R6's first slice landed;
-consumers move to `p2mere-*` in a family repin (see Findings, "Wave 2"). Sharing semantics
-refined in D9–D11 and R6. Phases rescoped 2026-11-03
+**Status:** 2026-12-22: in progress. R1, R2, R3 and R8 are met. Open: R4's
+onion hints, which wait on Tor; R5's holder in the
+resident, with scheduling and pools; R6's Turnstone half and links for named
+people; R7's Tor, live I2P and anonymous-holder read; R9, which needs R5
+and R7. D12's conversation half is deferred (Findings, "Wave 5"). Sharing
+semantics refined in D9–D11 and R6. Phases rescoped 2026-11-03
 after a redundancy pass over Eidetic, Murm, Gemot, Dramatis, Armillary, Errand,
 Distillery and Mere (Findings, "Redundancy pass"). Design:
 [release_log_brief](../../2026-11-03_release_log_brief.md).
@@ -917,8 +919,63 @@ or a precise reference alone, and no storage migration is selected here.
   rusqlite, so a Tor `Transport` is compile-clean, not link-clean, under the
   no-C rule.
 
+### Wave 5, 2026-12-22
+
+- **R1 met.** Every audited root resolves `p2mere-*` 0.13 and carries no
+  `mark-ik/p2panda` patch row; the ledger is `UPSTREAM.md` in p2mere, and
+  `merelyllc.com/ops/org-migration.toml` lists the repository.
+- **R2 met.** Gemot `77124ca`: a collection's declaration can carry a
+  `LogHandoff`, naming the log key and its last edition and signed by that key
+  for that collection, so a Moot can't claim a log it doesn't hold. The reader's
+  `VerifiedPublication::resolve_log` checks the hand-off against the log and
+  refuses a log that published past it. Rollback and forked-history refusals now
+  run through the Gemot adapter, corrupt remembered state through the site-log
+  adapter, and `EditionPolicy` through `OperationProcessor` (eidetic
+  `4edcf53`). This is log-to-Moot lineage; Moot-to-Moot stays Gemot P3's.
+- **R4 and R5 in Murm** (murm `f0b80f9`). A reader or holder names the edition
+  it already holds and receives what follows; a divergent log is sent whole, so
+  the conflict is caught. Publishers can push to agreed holders. Resolver and
+  holder run over iroh, Reticulum, Noise/TCP and I2P; I2P is tested through a
+  SAM fixture, not a live router. Agreements are recorded beside the editions,
+  so a restarted holder drops what its owner no longer agrees to (murm
+  `b93efed`).
+- **R3 met** (murm `f937536`). A 24 MiB snapshot crosses Reticulum over loopback
+  TCP: the reader asks for 512 KiB slices, checks each against the snapshot
+  digest (bao outboard) before keeping it, refuses a tampered one, and resumes
+  from the last that verified. It rides Retinue's request and Resource carriage
+  under `mere/content/v1`. Not run over a radio link.
+- **D15 mechanism** (eidetic `4edcf53`). `GroupEncryptionProfile` takes an
+  age limit beside the epoch count, measured from when an epoch was superseded.
+  Holds still win and the current epoch is never forgotten.
+  `bounded_durable()` keeps 8 epochs for 90 days, and Commons
+  (`ChatReplica::with_retention`) and Knot (`KnotDomain::with_retention`) start
+  from it. Asked for the age, Mark answered "configurable? or just 90 days?", read as both: it
+  is configurable with a 90-day default. The limit is per device: each device
+  forgets its own copies, and nothing is negotiated, so data is out of reach
+  for everyone only once the longest limit in the group has passed. Still open:
+  no app runs the chat or shared-vault pruning proposal yet, so neither the
+  limit nor a control for it reaches a user until a host does.
+- **R6, unassociated clip keys.** Armillary `90fe5e4` declares the two custody
+  operations and Dramatis `d8a2f76` carries them: an app mints a key and signs
+  with it, and a key answers only to the app that made it. Turnstone's side,
+  one fresh key per clip kept across restarts, is in hand. Found while there:
+  the associated tier signs every clip with one key from sequence 0, so a
+  second associated clip is a rival genesis. That tier is opt-in
+  (`TURNSTONE_CLIP_KEY_TIER=associated`); open.
+- **D12, conversations deferred.** Eidetic `2a39d88` (2026-11-14) removed
+  `MessageSession` and the message ratchet: it had no product caller and ran on
+  upstream's test-only ordering. Mark: "Eh, it's all in git history. If needed,
+  it'll be there." and "I wonder about 'forward secure conversations; on what
+  transport? Is that the only way?" A maintained scheme is still to be chosen.
+  Until then conversations use the bounded durable scheme, so D12's durable half
+  stands and its conversation half doesn't.
+- **R8 met.** The wave 3 evaluation is now recorded against R25 in the audit and
+  in Gemot's relay pools plan.
+
 ## Progress
 
+- 2026-12-22: wave 5. R1, R2, R3 and R8 closed; the R4/R5 Murm slice and D15's age
+  limit landed; D12's conversation half recorded as deferred.
 - 2026-11-04: D9–D11 record recipient control, link-first delivery and the
   owner's authority boundary; R6 separates references, bearer/public releases
   and identity-restricted grants. R9 distinguishes publication from retrieval
