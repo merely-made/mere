@@ -44,7 +44,8 @@ impl Recheck {
         keys.dedup();
         muniment::Reads {
             keys,
-            prefixes: self
+            prefixes: Vec::new(),
+            counts: self
                 .logs
                 .iter()
                 .map(|(log, ..)| format!("{log}/"))
@@ -57,7 +58,7 @@ impl Recheck {
             return Err(Rejection::ReadOnly(self.session));
         }
         for (log, stored, message) in &self.logs {
-            let held = reader.list(&format!("{log}/")).map_err(refused)?.len() as u64;
+            let held = reader.count(&format!("{log}/")).map_err(refused)? as u64;
             if held != stored.0 {
                 return Err(Rejection::Validation((*message).into()));
             }
