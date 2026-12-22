@@ -3,7 +3,9 @@
 **Status:** 2026-12-22. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
-local gateway and site; it still needs people to run public gateways. S2 and S3 wait on release-log supplier work. Headed Chrome
+local gateway and site; it still needs people to run public gateways. [S2](#s2-copy-a-link-to-an-owned-retained-edition)
+opens signed clips in the extension and in a plain page; native receiving is
+open. S3 waits on the release log's named-person links. Headed Chrome
 and Firefox runs cover bounded capture, restart, writer handover and read-only
 follower paths. S1's reference copy and open path has a headless Chromium run.
 N2's local Woodshed fixture passed on macOS desktop and in Chrome. Android and
@@ -487,6 +489,29 @@ truncated and known-rollback material refuses; an older authentic release
 states freshness limits; an independent copy reopens after the publisher and
 gateway disappear; edits acquire recipient lineage without original-author
 authority; no private history, grants or undeclared backing leaks into export.
+
+**Status, 2026-12-22: partial.** A clip travels as one static file, a
+Stickleback drop holding the signed edition and its payload, so no server
+program is needed. The link is `https://host/open.html#knot://…`. The browser
+keeps the part after `#`, though the host still sees which clip file is
+fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
+
+- Turnstone's **Share newest signed clip** writes the file and copies the link.
+- The extension opens the link or the bare address, tries listed clip hosts
+  when the first is gone, keeps the clip and reopens it offline.
+- `ports/graphshell/web/clip-page` opens the same link without the extension.
+  That page comes from the clip's own host, so it cannot vouch for itself; it
+  says so and gives the address to check elsewhere.
+
+Open:
+
+- Opening a clip link in native Turnstone.
+- A run of the share command in the running app.
+- Site editions, which use the same file only for clips today.
+- Availability states. The link is copied before the folder is online.
+- The associated clip key signs every clip as its first edition, so a second
+  associated clip looks like a rival history and is refused. That tier is off
+  by default and belongs to the release log.
 
 ### S3. Audience-restricted and live links
 
