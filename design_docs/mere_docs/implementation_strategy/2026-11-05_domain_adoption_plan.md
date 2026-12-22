@@ -2,8 +2,8 @@
 
 **Status: in progress, 2026-12-22.** D1 to D12 are ruled. D9 to D12
 cover project history and private drafts. Their records, capture and
-restore are built and tested between checkouts on one machine; serving
-them from the resident and the paired-device check are open.
+restore are built, the resident serves them, and the recovery passes
+between two paired replicas. No editor or command uses it yet.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
@@ -359,7 +359,7 @@ an uncached open. Eviction does not release the origin's durable lease.
   after a fetch, and evicting it locally loses nothing.
 - Needs: M4.
 
-### Git-backed projects and private recovery (D9–D12; in progress)
+### Git-backed projects and private recovery (D9–D12; built 2026-12-22)
 
 **Built 2026-12-22.** `crates/domain/projects` (`mere-projects`) holds the
 pure records of the `projects` domain and its complete-candidate validator:
@@ -379,8 +379,18 @@ shared with personal facts.
   not an edit. The bytes kept are the exact bytes on disk.
 - A path edited in the target is never replaced. The person supplies the
   reconciled text, and the earlier bytes stay in the recovery's folder.
-- **Open:** register the domain in the resident with causal history, carry
-  bodies through M5, and run the paired-device check below.
+- Graphshell's registry installs `projects` with causal history
+  (`host/ports/mere-resident/src/domain_registry.rs`). `ProjectsClient`
+  (`src/projects.rs`) captures and saves through the application route, and
+  carries bodies through M5. Because the domain has causal history, a device
+  without personal sync configured cannot serve it and says so.
+- The application route now offers `mere.session.resolve-heads` when a line
+  has concurrent edits. The client reads every head at one revision first,
+  and starts again if another arrives, so a resolution drops no record.
+- An embedded application starts personal sync for `projects` only when it
+  opens that domain or already holds such a mere.
+- **Open:** an interface. Nothing yet captures on an editor's behalf or shows
+  a review. Executable modes and symbolic links have not run on Unix.
 
 **Proposed record boundaries.** Keep these records in the project
 domain, usable across applications. Names here describe responsibilities,
@@ -646,3 +656,10 @@ its data reaches a second device.
   resumable restore landed (`mere-projects`, `mere-checkout`,
   `mere-records`). Tests stop a six-file recovery at four points on every
   file, reopen it, and check that a finished file is not written again.
+- 2026-12-22: the resident serves `projects` (Graphshell `f3055a10`). In
+  `mere-resident/src/sync/project_recovery_tests.rs` a draft with a changed
+  file, a new 150 kB file and an unsaved buffer crosses to a paired replica.
+  Capture and sync leave both checkouts byte-identical, `.git` included. A
+  missing body blocks only its own file. Only the chosen files are written,
+  and nothing is staged. Two concurrent drafts reach both replicas and stay
+  separate. Both replicas ran on one machine over live sync.
