@@ -157,3 +157,52 @@ fn a_candidate_commits_extra_writes_and_refuses_a_key_that_changed() {
         assert!(holds(&mere.open_with(id).await.unwrap(), 1));
     });
 }
+
+#[derive(Clone, Default)]
+struct DeclaredOnly(MemoryBackend);
+
+#[async_trait::async_trait]
+impl Backend for DeclaredOnly {
+    async fn get(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        self.0.get(key).await
+    }
+    async fn put(&self, key: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        self.0.put(key, bytes).await
+    }
+    async fn delete(&self, key: &str) -> Result<(), StoreError> {
+        self.0.delete(key).await
+    }
+    async fn list(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        self.0.list(prefix).await
+    }
+    async fn scan(&self, start: &str, end: &str) -> Result<Vec<String>, StoreError> {
+        self.0.scan(start, end).await
+    }
+    async fn apply(&self, ops: &[WriteOp]) -> Result<(), StoreError> {
+        self.0.apply(ops).await
+    }
+    async fn transact_reading(
+        &self,
+        reads: muniment::Reads,
+        f: muniment::TransactFn,
+    ) -> Result<(), StoreError> {
+        self.0.transact_reading(reads, f).await
+    }
+}
+
+#[test]
+fn a_save_names_what_it_reads_instead_of_loading_the_store() {
+    pollster::block_on(async {
+        let mere = MereSessions::<DeclaredOnly, Surface>::new_with(DeclaredOnly::default());
+        let id = mere.mint(person(), None).await.unwrap().session_id;
+        let mut session = mere.open_with(id).await.unwrap();
+        for n in 1..=3 {
+            session
+                .transact_deltas(person(), add_delta(n), SystemTime::UNIX_EPOCH)
+                .await
+                .unwrap();
+        }
+        let stored = mere.open_with(id).await.unwrap();
+        assert!((1..=3).all(|n| stored.graph().shown(Uuid::from_u128(n)).is_some()));
+    });
+}

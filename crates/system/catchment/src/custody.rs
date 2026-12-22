@@ -5,7 +5,7 @@ use std::marker::Sync as BackendBound;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use muniment::{Backend, StoreError, TransactFn, WriteOp};
+use muniment::{Backend, Reads, StoreError, TransactFn, WriteOp};
 
 pub trait StoreCustody: Send + Sync {
     fn writable(&self) -> Result<(), String>;
@@ -63,6 +63,16 @@ impl<B: Backend + BackendBound> Backend for Custodied<B> {
     async fn transact(&self, f: TransactFn) -> Result<(), StoreError> {
         self.check_access().map_err(StoreError::Backend)?;
         self.backend.transact(f).await
+    }
+
+    async fn get_many(&self, keys: &[String]) -> Result<Vec<Option<Vec<u8>>>, StoreError> {
+        self.check_access().map_err(StoreError::Backend)?;
+        self.backend.get_many(keys).await
+    }
+
+    async fn transact_reading(&self, reads: Reads, f: TransactFn) -> Result<(), StoreError> {
+        self.check_access().map_err(StoreError::Backend)?;
+        self.backend.transact_reading(reads, f).await
     }
 
     fn single_owner(&self) -> bool {

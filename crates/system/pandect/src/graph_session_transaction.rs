@@ -31,6 +31,27 @@ struct Recheck {
 }
 
 impl Recheck {
+    fn reads(&self) -> muniment::Reads {
+        let tails = self.tails.iter().map(|tail| match tail {
+            WriteOp::Put { key, .. } | WriteOp::Delete { key } => key,
+        });
+        let mut keys: Vec<_> = std::iter::once(&self.merged)
+            .chain(tails)
+            .chain(self.keys.iter().map(|(key, _)| key))
+            .cloned()
+            .collect();
+        keys.sort();
+        keys.dedup();
+        muniment::Reads {
+            keys,
+            prefixes: self
+                .logs
+                .iter()
+                .map(|(log, ..)| format!("{log}/"))
+                .collect(),
+        }
+    }
+
     fn run(&self, reader: &dyn muniment::TransactionReader) -> Result<(), Rejection> {
         if reader.get(&self.merged).map_err(refused)?.is_some() {
             return Err(Rejection::ReadOnly(self.session));
@@ -95,6 +116,7 @@ impl<B: LegacyTransactionBackend, G: SessionGraph> GraphSession<B, G> {
         let mut ops = pending.ops().to_vec();
         ops.extend(extra.ops);
         let decide = extra.decide;
+        let reads = decide.is_none().then(|| check.reads());
         let rejection = Arc::new(Mutex::new(None));
         let rejected = rejection.clone();
         let transaction = Box::new(move |reader: &dyn muniment::TransactionReader| {
@@ -114,7 +136,11 @@ impl<B: LegacyTransactionBackend, G: SessionGraph> GraphSession<B, G> {
                 },
             }
         });
-        self.slots.backend().transact(transaction).await?;
+        let backend = self.slots.backend();
+        match reads {
+            Some(reads) => backend.transact_reading(reads, transaction).await?,
+            None => backend.transact(transaction).await?,
+        }
         match rejection.lock().expect("transaction rejection").take() {
             Some(Rejection::ReadOnly(id)) => return Err(SessionError::ReadOnly(id)),
             Some(Rejection::Validation(error)) => return Err(SessionError::Validation(error)),

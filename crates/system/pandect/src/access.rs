@@ -1,7 +1,7 @@
 use eidetic::{
     BlobSource, Hash, ManifestId, MereNativeFieldSpec, MereNativeSchemaBuilder, ModerationState,
     NoFetcher, PayloadSealer, PrivacyClass, ProvenanceOrigin, ProvenanceRecord, SchemaDefinition,
-    SchemaRef, Timestamp, TrustEnvelope, TrustLevel, TypedPayload, list_typed, load_typed_sealed,
+    SchemaRef, Timestamp, TrustEnvelope, TrustLevel, TypedPayload, load_all_typed_sealed,
     save_schema, save_typed_sealed,
 };
 use muniment::Backend;
@@ -224,18 +224,12 @@ pub async fn query_access_records_sealed<B: Backend>(
     sealer: Option<&dyn PayloadSealer>,
     filter: &AccessRecordFilter,
 ) -> Result<Vec<AccessRecord>, eidetic::Error> {
-    let mut records = Vec::new();
-    let mut fetcher = NoFetcher;
-    for manifest in list_typed::<AccessRecord>(store).await? {
-        let Some(record) =
-            load_typed_sealed::<AccessRecord>(store, &mut fetcher, sealer, manifest.id).await?
-        else {
-            continue;
-        };
-        if filter.matches(&record) {
-            records.push(record);
-        }
-    }
+    let mut records: Vec<AccessRecord> = load_all_typed_sealed(store, &mut NoFetcher, sealer)
+        .await?
+        .into_iter()
+        .map(|(_, record)| record)
+        .filter(|record| filter.matches(record))
+        .collect();
     records.sort_by_key(|record| (record.at_ms, record.record_id));
     Ok(records)
 }

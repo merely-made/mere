@@ -53,6 +53,18 @@ impl Backend for SessionBackend<'_> {
         self.0.transact(f).await
     }
 
+    async fn get_many(&self, keys: &[String]) -> Result<Vec<Option<Vec<u8>>>, StoreError> {
+        self.0.get_many(keys).await
+    }
+
+    async fn transact_reading(
+        &self,
+        reads: muniment::Reads,
+        f: muniment::TransactFn,
+    ) -> Result<(), StoreError> {
+        self.0.transact_reading(reads, f).await
+    }
+
     fn single_owner(&self) -> bool {
         self.0.single_owner()
     }

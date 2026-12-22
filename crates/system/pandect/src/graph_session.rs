@@ -483,15 +483,15 @@ async fn load_retained_source<B: Backend, G: SessionGraph>(
         .backend()
         .scan(&format!("{journal_prefix}/"), &format!("{journal_prefix}0"))
         .await?;
-    let mut entries = Vec::new();
-    for key in entry_keys {
-        let value = slots
-            .backend()
-            .get(&key)
-            .await?
-            .ok_or_else(|| SessionError::Corrupt(format!("{key}: vanished retained entry")))?;
-        entries.push((key, value));
-    }
+    let values = slots.backend().get_many(&entry_keys).await?;
+    let entries = entry_keys
+        .into_iter()
+        .zip(values)
+        .map(|(key, value)| match value {
+            Some(value) => Ok((key, value)),
+            None => Err(SessionError::Corrupt(format!("{key}: vanished retained entry"))),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let writes: Vec<_> = entries
         .iter()
         .map(|(key, value)| WriteOp::Put {
