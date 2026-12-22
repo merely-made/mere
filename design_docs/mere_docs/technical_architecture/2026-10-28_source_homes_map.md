@@ -603,21 +603,18 @@ Outside Mere, five Errand crates and Gemot's `moothold` have no consumer.
 - **Repository cycles.** Gemot, Dramatis, ESP, Armillary and Eidetic sit
   upstream of Mere. A product or adapter that moves into one of them and keeps
   a Mere dependency creates a repository cycle, even when the package graph has
-  none. Mere↔Knot and Mere↔Cleromancy already work this way, and
-  their renames on 2026-10-25 showed the price: lockfiles regenerated before a
-  push, and consumers updated in supplier-first order.
-  Eidetic↔ESP no longer works this way: `eidetic-search` keeps the `GoalEmbedder` trait and
-  the ESP adapter, its MiniLM calibration test and the `eidetic-recall` example live in ESP
-  (cycle breaks D2, P4, 2026-11-06).
-  Gemot↔Murm no longer works this way: `murm-resolve` owns the `ReleaseAddress` trait and Gemot
-  implements it in `gemot-site-host` (cycle breaks D3, P5, 2026-11-06). Mere↔Murm still does, by
-  one isolated root: `signalman-desktop` (cycle breaks D17); `mere-comms` moved into Murm (D4, P6)
-  and the `backdrops` slice of `scenomise` moved to Graphshell as `sceno-backdrops` (D17, 2026-11-06),
-  so no Murm lock outside that root names Mere.
-  Mere↔Woodshed no longer works this way: Woodshed's progression adapter and notation view are a
-  guest component (`woodshedding` feature `blocks`, `woodshed-notation` feature `block-guest`)
-  that Mere's block pane loads under review through the `block-guest` world in the Graphshell
-  protocol; no Mere lock holds a Woodshed package (cycle breaks D5, D12, D13, D16, P7).
+  none. The renames of 2026-10-25 showed the price, when Mere↔Knot and
+  Mere↔Cleromancy were cycles: lockfiles regenerated before a push, and
+  consumers updated in supplier-first order.
+  No cycle between workspaces remains (cycle breaks P8, 2026-12-22): `house cycles`
+  passes over the family with an empty allowlist, and every push runs it.
+  What remains is repositories that hold more than one workspace, where the
+  repositories point at each other and the workspaces do not:
+  - Dramatis: `identity/` (`personae`, `insigne`, `notochord`) is below Eidetic;
+    the custody crates are above it (D27).
+  - Retinue: Signalman and `station-route` are above Murm and Graphshell's host;
+    the core is below both (D28).
+  - Graphshell: the protocol workspace is below Distillery; `host/` is above it (D29).
   - A separate workspace root inside the receiving repository keeps that
     repository's lockfile and CI scope free of Mere. Murm's
     `apps/signalman-desktop` already does this.

@@ -500,6 +500,38 @@ area = "stack"
 summary = "Dramatis serves its roster and quarantine review as portable cards plus bounded action forms that hosts present as a pane, in process until the stdio carrier authenticates its peer; the window application is removed."
 draws_on = ["stack.3"]
 
+[decisions."cycle-breaks D27"]
+title = "Dramatis's identity crates become a workspace of their own (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md"
+area = "stack"
+summary = "Personae, insigne and notochord are their own workspace inside the Dramatis repository, so Eidetic can build on them while custody builds on Eidetic."
+draws_on = ["cycle-breaks D6"]
+plans = ["cycle-breaks"]
+
+[decisions."cycle-breaks D28"]
+title = "Signalman and `station-route` leave Retinue's root workspace (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md"
+area = "stack"
+summary = "Signalman and station-route are their own workspace roots inside Retinue, so Retinue's core names neither Murm nor Graphshell's host."
+draws_on = ["cycle-breaks D6"]
+plans = ["cycle-breaks"]
+
+[decisions."cycle-breaks D29"]
+title = "The shelfmark types live in `chirograph` (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md"
+area = "stack"
+summary = "The shelfmark is part of the projection contract in chirograph; incipit re-exports it and Distillery no longer names Graphshell's host."
+draws_on = ["cycle-breaks D7"]
+plans = ["cycle-breaks"]
+
+[decisions."cycle-breaks D30"]
+title = "Every push runs the cycle check (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md"
+area = "stack"
+summary = "The pre-push hook in every family repository runs a manifests-only cycle check that refuses a cycle through the repository being pushed."
+draws_on = ["cycle-breaks D6"]
+plans = ["cycle-breaks"]
+
 [decisions."declared-lens D1"]
 title = "A lens is a pack of kind `lens` (Mark, 2026-11-12)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-12_declared_lens_plan.md"

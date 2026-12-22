@@ -1,6 +1,9 @@
 # Cycle breaks plan
 
-**Status:** 2026-11-06: in progress. D1 to D5 settle the break for each open
+**Status (2026-12-22): done, P0 to P8.** `house cycles --remote` exits 0 with an empty allowlist, and every push
+runs the quick form of it (D30). D27 to D30 broke the last five connections. The status as it ran:
+
+2026-11-06: in progress. D1 to D5 settle the break for each open
 family dependency cycle; the Genet/Murm cycle needs no break (Findings). Two forks remain
 open (F1, F2). D6 (dev edges count) added the same day. D7 to D9 (Mark, 2026-11-06) ruled
 the [host/guest contract brief](../research/2026-11-06_host_guest_contract_brief.md) and
@@ -71,6 +74,8 @@ allowlist entry.
 gate script exists in Mere to carry it), and its allowlist holds only the ruled, still-open D1
 back edges and the D17 isolated root, because C3, C5 and C6 are already broken and the
 checker found cycles this plan did not list.
+
+**In the gate since 2026-12-22 (D30):** `house cycles --pushed` runs at pre-push from the family's generated hook file.
 
 ### P1. D1 seam design (before any code moves)
 
@@ -282,6 +287,9 @@ Done when (amended by D12):
 
 Done when the P0 allowlist holds only the isolated Genet/Murm entry, and the source homes
 map's "Repository cycles" bullet is rewritten from "already work this way" to what remains.
+
+**Done 2026-12-22.** The allowlist is empty: the isolated Genet/Murm entry went with D20, so it holds less than this
+condition allowed. The map is rewritten.
 
 ## Open forks
 
@@ -588,6 +596,28 @@ map's "Repository cycles" bullet is rewritten from "already work this way" to wh
   window, the `cambium`, `cambium-desktop`, `mandrake` and `taproot` rows and the dev `luggage` row.
 
   Links: area stack · draws on stack.3 · summary Dramatis serves its roster and quarantine review as portable cards plus bounded action forms that hosts present as a pane, in process until the stdio carrier authenticates its peer; the window application is removed.
+
+- **D27. Dramatis's identity crates become a workspace of their own (Mark, 2026-12-22):** four questions with
+  lettered options were put to Mark after the check failed again (Findings, "The check again, 2026-12-21"); the
+  answer was "aaaa", read as option A to each (D27 to D30). Here, A: `personae`, `insigne` and `notochord` move to
+  `identity/` in the Dramatis repository, a second workspace beside the custody crates, and keep their package
+  names, so no consumer's row changes. Refused: B, a new repository.
+
+  Links: area stack · draws on cycle-breaks D6 · plans cycle-breaks P8 · summary Personae, insigne and notochord are their own workspace inside the Dramatis repository, so Eidetic can build on them while custody builds on Eidetic.
+- **D28. Signalman and `station-route` leave Retinue's root workspace (Mark, 2026-12-22):** option A of the same
+  round. Each becomes its own workspace root in the Retinue repository, as `signalman-desktop` and `station-custody`
+  already are. Refused: B, a repository of their own.
+
+  Links: area stack · draws on cycle-breaks D6 · plans cycle-breaks P8 · summary Signalman and station-route are their own workspace roots inside Retinue, so Retinue's core names neither Murm nor Graphshell's host.
+- **D29. The shelfmark types live in `chirograph` (Mark, 2026-12-22):** option A of the same round. `incipit`
+  re-exports them, and Distillery takes them from `chirograph`. Refused: B, a new contract crate.
+
+  Links: area stack · draws on cycle-breaks D7 · plans cycle-breaks P8 · summary The shelfmark is part of the projection contract in chirograph; incipit re-exports it and Distillery no longer names Graphshell's host.
+- **D30. Every push runs the cycle check (Mark, 2026-12-22):** option A of the same round. `house cycles --pushed`
+  reads committed manifests only, so it takes seconds, and refuses a push only for a cycle through the repository
+  being pushed. It joins the family's generated hook file. Refused: B, running the check by hand.
+
+  Links: area stack · draws on cycle-breaks D6 · plans cycle-breaks P8 · summary The pre-push hook in every family repository runs a manifests-only cycle check that refuses a cycle through the repository being pushed.
 
 ## Findings
 
@@ -1169,6 +1199,25 @@ cross-repository manifest edges, 91 lock roots. Exit 1.
 - The plan's "Findings" cycle list C1 to C6 predates the Dramatis, Inker and Genet rows; whether these
   are new rows or were missed is not known (the cycle map's raw edges are not committed).
 
+### The check again, 2026-12-21
+
+`house cycles --remote`, empty allowlist: **exit 1**. 34 repositories, 112 lock roots, 1,530 manifest edges; one
+normal/build knot of 13 workspaces (Cambium, Distillery, Dramatis, Eidetic, Gemot with `site-host` and `site-model`,
+Graphshell and its `host`, Inker, Murm, Retinue, Scenograph). Counting dev rows, Mere and Seiche join it. The last
+recorded pass is 2026-11-12. P0's done-condition that the check runs in the local gate was never met, so the rows
+below arrived without anything refusing them.
+
+Leaving these edges out of the graph leaves no cycle, normal or dev (tested on `origin/main` manifests):
+
+- `scenograph -> cambium`: `backstep` and `workbench`, behind Scenograph's `editor` and `authoring` features; and the
+  dev row `scenograph -> inker` (`script-didge`, one test). Scenograph's engine plan D6 already rules this one: moved
+  as it was, cut after.
+- `eidetic -> dramatis`: `personae` and `insigne`, in `eidetic-core` (optional), `servitor` and `stickleback`.
+  Dramatis's custody crates and `gaz` take `eidetic` and `muniment` back.
+- `distillery -> graphshell/host`: `incipit`, for the three shelfmark types and nothing else.
+- `retinue -> graphshell/host`: `graphshell-door`, behind `station-route`'s `serve` feature.
+- `retinue -> murm`: `mere-comms`, behind Signalman's `comms` feature.
+
 ## Progress
 
 - 2026-11-06: plan written from the cycle map; D1 to D5 recorded; nothing implemented.
@@ -1468,6 +1517,18 @@ cross-repository manifest edges, 91 lock roots. Exit 1.
   refused, serving authority is gone, the door refuses a new connection, the lease and bytes remain, and a re-grant rebuilds
   serving. `cargo check --workspace` clean in both repositories; checker exit 0. (1) **Not done: `block_editing`.** See
   P2 remainder, "Stopped on `block_editing`".
+- 2026-12-22: D27 to D30 built and on each repository's main; P8 closed.
+  - **Scenograph and Cambium** (Scenograph engine plan D6): Scenograph `a7d8a33` kept the drafts and `2ee9281` removed the
+    `editor` and `authoring` features and every Cambium and Inker row. Undo, panels and saving are the new
+    `projection-editor` crate in Cambium (`8f51a113`; the leftover self-patch went in `036bcff1`). The Lua rule test is in
+    Inker (`b82da90`). Consumers: Turnstone `8f4f21da`, Graphshell `5298666a`.
+  - **D27:** Dramatis `f39ed63`. **D28:** Retinue `2d050358287`. **D29:** Graphshell `5298666a`, Distillery `e3a6cbe`.
+  - **D30:** Eidetic `d4394de` (`house` 0.0.15). The hook is in the 25 repositories that carry the
+    generated hook file. Genet, Emblem, Bole, Vano, Didgeridoo and P2mere have no generated file, so nothing checks their
+    pushes; a cycle through one of them is refused at the next push from a hooked repository on that cycle.
+  - `house cycles --remote`: exit 0, 34 repositories, 115 lock roots, 1,537 manifest edges. It still warns about cycles
+    inside recorded lock notes, which describe commits from before the cuts; each goes when that repository next records.
+  - Test counts, and the four tests that fail without this change, are in the receipts.
 
 ### P2 remainder (2026-11-08)
 

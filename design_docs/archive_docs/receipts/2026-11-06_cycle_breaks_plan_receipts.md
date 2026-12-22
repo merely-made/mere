@@ -117,3 +117,28 @@
   Murm to Mere none; Mere to Murm in the Mere root, `ports/graphshell/web`, `testing/moot-ocapn-coop`.
   Skipped: Mere `guest-settings`, `native-id-consumer`, `luggage-comparison`, Murm `fuzz` (stale
   locks or network; none names `murm` or `mere-comms`).
+
+## 2026-12-22, D27 to D30 and P8
+
+Dev profile, no debug info, Windows (O-PC), each in its own worktree at the commits in the plan's Progress.
+
+| Repository | Command | Result |
+| --- | --- | --- |
+| Scenograph, second half | `cargo test --workspace --all-features`; default and wasm32 `cargo check` | 524 passed; clean; no `cambium.git` in the lock |
+| Inker | `didge` with the moved Lua rule test | 70, 3 and 9 passed |
+| Cambium | `-p cambium -p projection-editor` | 503, 2, 27 and 1 passed |
+| Graphshell | `chirograph`; `incipit`; `mere-view` | 109, 2, 5; 1, 28, 1, 1; 41, 1, 2 passed |
+| Turnstone | `-p graphshell --features workspace-editor`; `ports/graphshell/web` wasm32 check | lib 330 passed, 1 failed; one other target failed (below); web clean |
+| Dramatis | `identity` workspace, all features; root `cargo check --workspace --all-targets` after the rebase | all passed; clean |
+| Retinue | Signalman (`comms`, `portable-scenes`), `station-route`, root, desktop and custody checks | all passed but one test (below) |
+| Distillery | `-p distillery` | all passed |
+| Eidetic | `crates/house` | all passed |
+
+Failing without this change as well:
+
+- Turnstone `app::tests::h4_exportable_identity_cards_and_access_survive_scene_reopen_as_projections` ("projected signing
+  history") and `capture_conflict_fixture`, both rerun on `origin/main` `1951f2cf`.
+- Retinue `reliable_exchange_survives_loss_including_identify`: a 20 s limit, passed in 18.6 s and 19.0 s on `origin/main`
+  and failed twice there with the CPU at 100%, as it did on the branch. The dependency trees are identical.
+- Dramatis `gaz`, doctest in `tests/doctests.md`: needs the `jscontact` feature, which no manifest enables. Read from the
+  manifests, not rerun on main.
