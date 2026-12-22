@@ -1,9 +1,9 @@
 # Declared-lens plan: packs, lenses and the engine's loader
 
 **Date**: 2026-11-12
-**Status**: in progress, 2026-12-22 (written 2026-11-12); L0 done the day it was written: Mark ruled M1 to M9, each on its
+**Status**: done, 2026-12-22 (written 2026-11-12); L0 done the day it was written: Mark ruled M1 to M9, each on its
 recommendation (D1 to D9), and the first reader's R1 to R9 and the conflict readings stand as
-argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. A lens can also select the first-party RDFS and OWL 2 RL packs. **L4 is done, 2026-12-22**, with SHACL rules lowered into pack rules and the OWL 2 RL pack scored against the W3C cases. L5, L7 and L8 are done. **L6 is open**: `mere.pack/v1` is still in `eidetic-core` and in Graphshell's moot port.
+argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. A lens can also select the first-party RDFS and OWL 2 RL packs. **L4 is done, 2026-12-22**, with SHACL rules lowered into pack rules and the OWL 2 RL pack scored against the W3C cases. L5, L7 and L8 are done. **L6 is done, 2026-12-22**: every consumer reads `mere.pack/2`, and `mere.pack/v1` is deleted from Eidetic (D52).
 **For**: the plan the [linked-data platform lessons brief](../research/2026-11-06_linked_data_platform_lessons_brief.md)
 owes. Its Open says of D2: "What remains is the stance doc rewrite ('closed lens' to 'declared
 lenses') and a declared-lens plan to carry the work. Neither is written yet." The
@@ -205,8 +205,8 @@ SHA-256, which D22 also accepts, is one more `HashFn` variant of the same length
     table: "SHACL against a declared view");
   - `entail`: whether RDFS and OWL 2 RL are on;
   - `present`: a term or class IRI with its presentation class and what it opens into.
-- **Participant.** The body holds today's `mere.pack/v1` content, the requested scopes and the part
-  inventory (§3.7).
+- **Participant.** The body holds the pack's display `label`. The requested scopes and the part
+  inventory are the header's (§3.7).
 
 Inline or referenced: terms, rules and shapes are inline in the canonical body, because the engine
 interprets them. Wasm, scripts and assets are referenced parts, held as muniment blobs as `mere.pack/v1`
@@ -308,9 +308,12 @@ The check the P6 assessment asked for, at Eidetic `origin/main` `1371574`, confi
 
 `v1` is live in three repositories:
 - Graphshell's authority guest verifies it (`graphshell/host/ports/mere-resident/src/authority_guest.rs:39, 326-332`);
+- Turnstone's capsule applets review it, and its pages check it again in the browser
+  (`ports/graphshell/src/capsule_applet.rs`, `web/applets/verify.mjs`), which this list missed until L6;
 - Turnstone's blocks port builds it in its tests and an example (`turnstone/ports/graphshell/blocks/src/main.rs:426-447`, inside `mod tests`; `examples/render_view.rs:14`);
 - Woodshed's notation crate builds and verifies it (`woodshed/crates/woodshed-notation/tests/block_conformance.rs:10, 59`),
-  read at Woodshed `origin/main`.
+  read at Woodshed `origin/main`;
+- Graphshell's moot examples and Cleromancy's divination guest helper build it, also missed until L6.
 
 The authority guest's wire is `SignedPack` decoded with `serde_json`, and its pack address is
 BLAKE3 over those JSON bytes (`authority_guest.rs:327, 330`). That is a source-text identity, which
@@ -538,6 +541,9 @@ kind, and v1 is deleted.
 - Done when: the three consumers' tests pass on v2; the authority guest addresses packs by canonical
   digest; a stored `Pin` still compares `Agree` after conversion; `PACK_SCHEMA` (`mere.pack/v1`) no
   longer appears at Eidetic `origin/main`.
+- Passed 2026-12-22. A signed participant pack travels as one `mere.signed-pack/1` file (D52).
+  Eidetic `0c489ab` added it; Graphshell `037b8a26`, Turnstone `6b435244`, Woodshed `393bdddb` and
+  Cleromancy `3c0f939` moved; Eidetic `8df7e27` deleted v1. See Progress.
 
 ### L7. The core pack replaces the predicate enums
 This is the debt D6 and D8 name. The steps, as ruled at its assessment (D16 to D27,
@@ -964,6 +970,10 @@ removes it.
 
   Links: area The stack · draws on linked-data-platform-lessons D24 · plans engine-split P6 · summary An OWL 2 RL contradiction is a derived violates fact naming its rule, supported by its premises.
 
+- **D52. A signed participant pack travels as one `mere.signed-pack/1` file, addressed by its pack's digest (first reader, 2026-12-22, listed to Mark):** D6 keeps signatures detached and D10 keeps the digest beside the document, so L6 needed a file that holds both. It is a canonical CBOR map of `format`, `pack` (the canonical `mere.pack/2` bytes) and `signatures` (the `cose-sign1:` bindings). It opens only for exactly one valid signer. The authority guest's address is the digest of `pack` alone, so a pack signed again keeps its address. Trust level and moderation state are left out because no signature covers them. Moot and capsule links keep the digest of the stored file, which is what the blob store fetches by. Against `serde_json` around the envelope, whose address is a source-text identity. Outcome: applies D5, D6.
+
+  Links: area The stack · draws on declared-lens D5, declared-lens D6, declared-lens D10 · plans declared-lens L6 · summary A signed participant pack is one canonical CBOR file; its address is the digest of the pack, not of the file.
+
 ## Findings
 
 - 2026-11-12: read at Mere `origin/main` `48fbe3d8d`, Eidetic `1371574`, Graphshell `a377c352`,
@@ -1033,3 +1043,16 @@ removes it.
 - 2026-12-22: L4 closed. The OWL 2 RL pack and SHACL-rule lowering landed, D51 fixed the shape of a
   contradiction, and `=` in a rule filter now compares literals by value. The refused SHACL cases are
   named in the ledger. L6 is the one phase left.
+- 2026-12-22 (L6): v1 is deleted and its consumers read `mere.pack/2`.
+  - Tests passing on the new format: Eidetic's pack tests; the eight authority-guest tests in
+    `mere-resident`, one of which compares a pin stored before the change and still gets `Agree`; the capsule
+    library example, run through its host, index and native processes; Turnstone's block window and
+    capsule tests, with a wasm check of its web build; Woodshed's block conformance; Cleromancy's
+    authority corpus, embedded guest and development approval tests.
+  - The pages' reader (`applets/pack.mjs`) passes RFC 8949 Appendix A values and refuses
+    non-canonical ones. It opens a pack Eidetic sealed and refuses it with any one byte changed. It
+    also opened the packs from the Graphshell run and Woodshed's builder.
+  - Not run: the capsule and block pages in a real browser. Their build needs npm packages that are
+    not on this machine.
+  - No stored v1 pack was found on O-PC. The other machines were not searched. A development
+    profile holding a guest approved before this must approve it again; its pin stays.

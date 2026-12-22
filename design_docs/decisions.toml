@@ -940,6 +940,14 @@ summary = "An OWL 2 RL contradiction is a derived violates fact naming its rule,
 draws_on = ["linked-data-platform-lessons D24"]
 plans = ["engine-split"]
 
+[decisions."declared-lens D52"]
+title = "A signed participant pack travels as one `mere.signed-pack/1` file, addressed by its pack's digest (first reader, 2026-12-22, listed to Mark)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-12_declared_lens_plan.md"
+area = "The stack"
+summary = "A signed participant pack is one canonical CBOR file; its address is the digest of the pack, not of the file."
+draws_on = ["declared-lens D5", "declared-lens D6", "declared-lens D10"]
+plans = ["declared-lens"]
+
 [decisions."document-checkpoints D1"]
 title = "Save creates a checkpoint (1A)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
