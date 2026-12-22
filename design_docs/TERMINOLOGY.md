@@ -116,7 +116,8 @@ the product. The active execution plan is the
   semantic rule. The `murmuring` package was folded into `murm` on 2026-07-14.
   Use role-descriptive internal names and keep the product words for product
   concepts.
-- **Gazetteer** — handle-resolution index: turns a name / handle / key into reachable, trust-stated endpoints (WebFinger today; NIP-05 / atproto-did / moot web-of-trust to come). An index / *directory*, not a broadcast *gazette*, so it sits on the persona / identity tier (`ports/gazette`; the crate is `gaz`), promoted out of the murm supercrate 2026-07-08. Incubating — no consumer wired yet, and its blocking HTTP needs an async port first.
+- **gazette** — looks up where someone can be reached. Given a handle, it returns their published addresses. WebFinger works today; NIP-05, atproto DIDs and lookup through moots are planned. It can hand what it finds to gaz as unverified addresses. No application uses it yet, and its blocking HTTP fetch is due to be removed so the caller supplies HTTP. Lives in Dramatis (`dramatis/crates/gazette`).
+- **gaz** — your contacts: the names you give people, their keys, and their handles and addresses with how far you trust each one. Each persona has its own contacts. It does no lookups, and the name is not short for gazetteer. Lives in Dramatis (`dramatis/crates/gaz`).
 
 ## In-product vocabulary
 

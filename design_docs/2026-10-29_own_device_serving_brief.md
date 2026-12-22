@@ -79,7 +79,7 @@ The closing lesson is that mission needs product-market fit.
 | No safe multi-device sync | Knot device resident V1: paired devices replicate, and unpairing revokes serving and fetch. Physical two-device receipts remain open. |
 | Weak APIs, web thick-client friction | Native hosts and contributions, not injected web APIs. |
 | Availability | This brief (§2). |
-| Discovery | Announces on Reticulum/retinue, iroh discovery; Gazetteer is incubating. |
+| Discovery | Announces on Reticulum/retinue, iroh discovery; gazette resolves WebFinger handles, but no application uses it yet. |
 | Stickiness | Knot must be useful offline and alone as a writing environment. Publishing adds to that value; it is not the whole of it. |
 
 ## 2. Serving across your own devices
