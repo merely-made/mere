@@ -179,3 +179,33 @@ extension Node smokes passed, except `smoke-native-host.mjs`, which was not run.
 
 Screenshots and results are under `Code/testing/turnstone/smolweb/` and
 `Code/testing/turnstone/page-links/`.
+
+## 2026-12-22 — S2 signed clips in Chrome and Firefox
+
+Built the Turnstone Graphshell web port in release mode from `966cc7d2` plus
+the signed-clip change, which landed as `bf2e3c2e` after moving onto a newer
+main. The moved version passed a compile check, 87 native tests and the commit
+checks; the browser runs were not repeated on it. Both packages held the same
+`graphshell_web_bg.wasm`, SHA-256
+`05a51a670edc15a5284f48114f152f883b905e2527e607745cfb32a9660cecad`. The clip page's
+`clip_page_bg.wasm` was
+`283907cd6e03991db223b14edec6c6efdc99dc186fab911144cf7e77d330b7a0`. Runs were
+headed on Windows 11 with a new profile and two local static hosts.
+
+`qualify-signed-clips.mjs` passed its 13 checks in Chrome 159.0.8154.113 and
+Firefox 162.0.2:
+
+- An ordinary page checked and showed a clip. A script inside the clip stayed
+  text, and the address did not reach the host.
+- A file with one changed byte was refused in the page and in the extension.
+- With the first host gone, a second host supplied the clip. The inspector
+  named the host that failed.
+- A second history from the same key was refused.
+- After a restart with both hosts shut down, the clip reopened with no request.
+
+The clips came from the `sign_test_clip` example, not from the Turnstone app.
+The share command has a native test that writes a file and opens it by its link.
+`qualify-smolweb.mjs` passed again in both browsers, as did the extension Node
+smokes except `smoke-native-host.mjs`, which was not run.
+
+Screenshots and results are under `Code/testing/turnstone/signed-clips/`.
