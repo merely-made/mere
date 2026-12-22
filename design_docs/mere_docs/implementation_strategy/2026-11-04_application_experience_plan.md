@@ -4,8 +4,7 @@
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
 local gateway and site; it still needs people to run public gateways. [S2](#s2-copy-a-link-to-an-owned-retained-edition)
-opens signed clips in the extension and in a plain page; native receiving is
-open. S3 waits on the release log's named-person links. Headed Chrome
+opens signed clips in Turnstone, in the extension and in a plain page. S3 waits on the release log's named-person links. Headed Chrome
 and Firefox runs cover bounded capture, restart, writer handover and read-only
 follower paths. S1's reference copy and open path has a headless Chromium run.
 N2's local Woodshed fixture passed on macOS desktop and in Chrome. Android and
@@ -497,6 +496,9 @@ keeps the part after `#`, though the host still sees which clip file is
 fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
 
 - Turnstone's **Share newest signed clip** writes the file and copies the link.
+  Signing follows the profile as it unlocks and locks.
+- Turnstone opens the link itself, checks the file and shows the clip with its
+  source and key. If the file is missing or changed, it says so.
 - The extension opens the link or the bare address, tries listed clip hosts
   when the first is gone, keeps the clip and reopens it offline.
 - `ports/graphshell/web/clip-page` opens the same link without the extension.
@@ -505,8 +507,10 @@ fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
 
 Open:
 
-- Opening a clip link in native Turnstone.
-- A run of the share command in the running app.
+- Turnstone does not keep an opened clip for offline reading by itself, and it
+  has no host to ask for a bare `knot://` address.
+- On a 2x display, dragging across a paragraph selected the heading above it, so
+  the clip held the wrong passage. The fault is in reader selection.
 - Site editions, which use the same file only for clips today.
 - Availability states. The link is copied before the folder is online.
 - The associated clip key signs every clip as its first edition, so a second

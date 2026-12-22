@@ -209,3 +209,27 @@ The share command has a native test that writes a file and opens it by its link.
 smokes except `smoke-native-host.mjs`, which was not run.
 
 Screenshots and results are under `Code/testing/turnstone/signed-clips/`.
+
+## 2026-12-22 — S2 signed clips in the running Turnstone app
+
+Ran `scenarios/run_signed_clip.mjs` on Windows 11 with a debug `authoring`
+build of the change that landed as `ca7821d0`. Afterwards only formatting and the
+build without `authoring` changed; the native clip, browsing and command tests
+then passed (215, 8 ignored). The run used a throwaway profile, a resident with
+a fixture custodian, and a static site on loopback.
+
+- The app opened a page, clipped a passage into a research note, signed it, and
+  wrote the clip file and link.
+- A second app profile opened that link and showed the clip with its source and
+  key. It asked the host for the clip file and nothing else.
+- After one byte of the file was changed, a third profile showed "This clip
+  can't be opened" and the reason.
+
+The scripted drag across "Mind the bins" selected the heading "Compost", so the
+clip held the heading. The same input code serves an ordinary mouse, but no
+person has tried it. The run writes the link to a file, not the clipboard.
+
+The first runs showed that clips had never been signed in the app: the profile
+unlocks after startup, and research-note clips had no signing attached.
+
+Screenshots and logs are under `Code/testing/turnstone/signed-clips/app-111215/`.
