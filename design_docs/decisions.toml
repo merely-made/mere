@@ -1194,6 +1194,22 @@ summary = "Run physical checks on one private interface without relay discovery 
 amends = ["document-checkpoints D31"]
 plans = ["document-checkpoints"]
 
+[decisions."document-checkpoints D35"]
+title = "Visited documents keep no history here"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "A visitor may copy the version they were sent but keeps no ongoing history of someone else's document."
+draws_on = ["document-checkpoints D32"]
+plans = ["document-checkpoints"]
+
+[decisions."document-checkpoints D36"]
+title = "One version-keeping implementation"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
+area = "Surfaces"
+summary = "Turnstone and standalone Knot keep versions through one shared crate in the Knot repository."
+draws_on = ["document-checkpoints D9"]
+plans = ["document-checkpoints"]
+
 [decisions."domain-adoption D9"]
 title = "Choose history by what changes together (Mark, 2026-12-20)"
 source = "design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md"

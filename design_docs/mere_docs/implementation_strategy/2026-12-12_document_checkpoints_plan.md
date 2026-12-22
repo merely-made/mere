@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-13):** In progress. D1–D33 ruled; qualification open.
+**Status (2026-12-22):** In progress. D1–D36 ruled; qualification open.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -235,6 +235,14 @@ Mark, 2026-12-13, locked personal custody:
 - **D34. Direct physical qualification.** Mark, 2026-12-13: “Include Murm in scope and add an explicit LAN-only, no-port-mapping option before running the direct physical tests.” Outcome: refines D31 and D33. Murm's `murm_under_p2mere D46` governs the bind. Use direct private tickets with disposable peers. Keep collection transfer, paired decisions and version-group grants separate in the results.
 
   Links: area Surfaces · amends document-checkpoints D31 · plans document-checkpoints P3 · summary Run physical checks on one private interface without relay discovery or router mappings.
+
+- **D35. Visited documents keep no history here.** Mark, 2026-12-22: “i guess you defacto have whatever version they send you, which you could copy, but keeping a view of a thing ongoing as it changes is maybe something you don't get.” Outcome: new. Read as agreement with the recommended no, with his “maybe” kept. A document visited in someone else's Place offers no Keep version. The visitor can copy the version they were sent. An explicit grant under D32 remains the way to share history.
+
+  Links: area Surfaces · draws on document-checkpoints D32 · plans document-checkpoints P1 · summary A visitor may copy the version they were sent but keeps no ongoing history of someone else's document.
+
+- **D36. One version-keeping implementation.** Asked whether Turnstone's version-keeping code should move into a shared crate in the Knot repository (Recommended), so standalone Knot uses the same history format and tests, Mark, 2026-12-22: “ok.” Outcome: new. The move follows Turnstone's own tests passing. Turnstone keeps its shell, resident route and Place grants.
+
+  Links: area Surfaces · draws on document-checkpoints D9 · plans document-checkpoints P1 · summary Turnstone and standalone Knot keep versions through one shared crate in the Knot repository.
 
 ## What the writer sees
 
@@ -758,13 +766,13 @@ Document the commands and settings in the user-facing guides at delivery.
 
 ## Open design questions
 
-D1–D34 stand. A signature alone cannot establish the current file base.
+D1–D36 stand. A signature alone cannot establish the current file base.
 The ordinary Stickleback session welcome distributes earlier epoch keys,
 so it cannot admit a new document reader as-is. A broad grant prefix is
 not an exact historical grant.
 
 Remaining technical work includes petition proof transport, grant representation,
-portable filesystem identity evidence and conformance vectors. Absence of a manifest version stays fixed at v1. D16's fidelity
+and portable filesystem identity evidence. Absence of a manifest version stays fixed at v1. D16's fidelity
 requirement still applies. Periodic cadence and storage budgets are configurable.
 
 ## Findings
@@ -800,6 +808,15 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+- 2026-12-22: Pandect's `document::history` holds the record a person's devices
+  exchange: the signed version, its contents in 512 KiB pieces, and signed
+  releases. An adopting device must reproduce the exact root its owner signed.
+  Records fold to the same result in any order, and a release spares bodies
+  another version still uses. The engine's `checkpoint/vectors` fix the exact
+  version one context bytes, closing the conformance vector item above.
+  All 123 Pandect library tests and the five checkpoint engine tests passed;
+  one opt-in browser test was not run. Delivery between devices is Graphshell's
+  and Turnstone's and is recorded when their suites pass.
 - 2026-12-13, physical results (D31–D34). Three separate gates passed.
   The resident review result is below. Windows sent Chrome's returned
   collection to Fedora over direct Murm QUIC. Fedora verified the nested

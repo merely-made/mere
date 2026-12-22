@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 pub mod disclose;
+pub mod history;
 pub mod owner;
 pub mod policy;
 pub mod profile;

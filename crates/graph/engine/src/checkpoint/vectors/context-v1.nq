@@ -1,0 +1,7 @@
+<urn:doc> <urn:cites> <urn:peer> <urn:ctx> .
+<urn:doc> <urn:claims> <<( _:b0 <urn:sees> <<( <urn:doc> <urn:cites> <urn:peer> )>> )>> .
+<urn:doc> <urn:count> "01"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:doc> <urn:title> "summer"@en _:b0 .
+<urn:doc> <urn:title> "été"@fr--ltr _:b0 .
+<urn:mere:statement:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <urn:doc> <urn:cites> <urn:peer> )>> <urn:ctx> .
+<urn:mere:statement:a> <http://www.w3.org/ns/prov#wasAttributedTo> <urn:alice> <urn:ctx> .

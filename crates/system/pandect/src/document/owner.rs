@@ -267,7 +267,50 @@ impl Owner<'_> {
         }
         profile::open(parts.get(&root.store_key()).ok_or("missing root")?, &parts)
     }
-    async fn stage(&mut self, i: &Intent) -> Result<ManifestId, String> {
+    /// The verified members of a complete version, for carrying to another device.
+    pub async fn members(
+        &mut self,
+        root: ManifestId,
+    ) -> Result<(BTreeMap<String, Part>, BTreeMap<String, ManifestId>), String> {
+        let capture = self.open(root).await?;
+        Ok((capture.members()?, capture.dependencies))
+    }
+
+    /// Takes in a version kept on another device of the same claimant.
+    /// Its contents must reproduce the exact root its owner signed.
+    pub async fn adopt(
+        &mut self,
+        event: &Retained,
+        inputs: BTreeMap<String, Part>,
+        dependencies: BTreeMap<String, ManifestId>,
+        gate: &mut impl Admission,
+    ) -> Result<(), String> {
+        let id = event.request.id;
+        if event.request.claimant != self.scope {
+            return Err("a kept version belongs to another claimant".into());
+        }
+        if self.read(id).await?.is_none() {
+            let mut intent = Intent {
+                request: event.request.clone(),
+                binding: event.binding.clone(),
+                fingerprint: event.event()?,
+                inputs,
+                dependencies,
+                state: State::Ready,
+            };
+            // An abandoned stage would refuse the genuine version later, so check first.
+            if self.write_members(&intent).await? != event.root {
+                return Err("a kept version does not match its signed root".into());
+            }
+            intent.state = State::Staged(self.stage(&intent).await?);
+            self.persist(&intent).await?;
+        }
+        if self.complete(id, gate).await? != *event {
+            return Err("capture id reused".into());
+        }
+        Ok(())
+    }
+    async fn write_members(&mut self, i: &Intent) -> Result<ManifestId, String> {
         let sealer = Some(self.sealer.as_ref() as &dyn PayloadSealer);
         let mut ids = BTreeMap::new();
         for (name, part) in &i.inputs {
@@ -284,7 +327,7 @@ impl Owner<'_> {
             ids.insert(name.clone(), id);
         }
         let b = profile::bundle(i.binding.document, ids, &i.dependencies);
-        let root = save_scoped_payload(
+        save_scoped_payload(
             self.store,
             sealer,
             self.scope,
@@ -293,7 +336,11 @@ impl Owner<'_> {
             self.privacy,
         )
         .await
-        .map_err(err)?;
+        .map_err(err)
+    }
+    async fn stage(&mut self, i: &Intent) -> Result<ManifestId, String> {
+        let root = self.write_members(i).await?;
+        let sealer = Some(self.sealer.as_ref() as &dyn PayloadSealer);
         holds::stage_bundle(
             self.store,
             sealer,

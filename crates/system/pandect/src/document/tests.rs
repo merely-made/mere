@@ -6,6 +6,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 mod collection;
 mod disclosure;
+mod history;
 #[cfg(not(target_arch = "wasm32"))]
 mod interruptions;
 

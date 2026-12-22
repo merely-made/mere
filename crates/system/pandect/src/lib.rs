@@ -69,7 +69,7 @@ pub use manifest::{
 };
 pub use catchment::{
     DEFAULT_KEPT_BYTES, DomainId, KEEP_SETTING_SCHEMA, KEEP_SETTING_SLOT, KeepPageText, Keeping,
-    MAX_KEPT_BYTES, MERE_RECORD_SCHEMA, MERES_DIR, MereId, MereRecord, PlainCustody,
+    MAX_KEPT_BYTES, MERE_RECORD_SCHEMA, MERES_DIR, MereBlobRef, MereId, MereRecord, PlainCustody,
     RESERVOIR_DB_FILENAME, RESERVOIR_DIR, RETAINED_DB_FILENAME, ReservoirError, RetainedCustody,
     RetainedText, SealedValues, SharedSealer, mere_dir, reservoir_dir, retained_path,
 };
