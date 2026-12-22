@@ -1375,6 +1375,14 @@ Sixteen WATCH rows and four SKIP rows are there so that the next review finds a
 reason instead of a gap. Media over QUIC is the one closest to our work. It
 relays live media over the same transport iroh uses, and it is still a draft.
 
+### CSS standards added later the same day
+
+Genet had test results for 28 CSS folders with no registry row. Mark approved
+rows for the 36 standards behind them. Nesting is ADOPT with nothing built,
+because ordinary stylesheets use it. Scroll snap, overscroll, scroll anchoring
+and scrollbar styling are PULL together, so the scrolling code leaves room for
+all four.
+
 ### Method notes
 
 - **A blank is not an answer.** Checkers who found no code sometimes left the
