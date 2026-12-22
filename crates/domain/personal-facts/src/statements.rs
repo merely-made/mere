@@ -291,6 +291,10 @@ pub fn handle(record: &str, predicate: &str) -> String {
     format!("{record}#{local}")
 }
 
+pub fn subject_handle(record: &str) -> String {
+    handle(record, vocab::iri(ids::SUBJECT))
+}
+
 fn by_predicate(fields: &[Field]) -> Result<BTreeMap<TermId, Field>, String> {
     let mut held = BTreeMap::new();
     for f in fields {

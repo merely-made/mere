@@ -1,0 +1,16 @@
+[package]
+name = "mere-records"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.97.1"
+license.workspace = true
+repository.workspace = true
+description = "Immutable resource records and statements that a pure Mere domain writes to and reads from a session graph."
+
+[dependencies]
+mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

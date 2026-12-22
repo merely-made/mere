@@ -12,6 +12,7 @@ blake3.workspace = true
 gaz.workspace = true
 dramatis.workspace = true
 mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
+mere-records = { version = "0.1.0", path = "../records" }
 eidetic = { version = ">=0.0.3", default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 serde.workspace = true
 serde_json.workspace = true

@@ -16,7 +16,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/domain/personal-facts/src/iri.rs`
 - `crates/domain/personal-facts/src/statements.rs`
 - `crates/domain/personal-facts/src/statements_tests.rs`
-- `crates/domain/personal-facts/src/store.rs`
+- `crates/domain/records/src/lib.rs`
 - `crates/domain/personal-facts/src/tests.rs`
 - `crates/domain/personal-facts/src/vocab.rs`
 - `crates/domain/personal-facts/tests/resource_digest.rs`

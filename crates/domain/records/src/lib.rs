@@ -4,11 +4,7 @@ use mere::model::{
     PersistedResourceFacet, PersistedResourceRecord, PersistedSemanticStatement,
     RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, ResourceNode,
 };
-use mere::profile::intern::TermId;
 use mere::session::SessionGraph;
-
-use crate::statements::{Field, handle, properties};
-use crate::vocab::{self, ids};
 
 pub struct HeldResource {
     pub iri: String,
@@ -70,21 +66,21 @@ impl Held {
     pub fn outgoing<'a>(
         &'a self,
         from: &'a str,
-        predicate: TermId,
+        predicate: &'a str,
     ) -> impl Iterator<Item = &'a HeldStatement> + 'a {
         self.statements
             .iter()
-            .filter(move |s| s.from == from && s.predicate == vocab::iri(predicate))
+            .filter(move |s| s.from == from && s.predicate == predicate)
     }
 }
 
-pub fn class_variant(record: &str, class: TermId) -> ClassificationVariant {
+pub fn class_variant(record: &str, class: &str) -> ClassificationVariant {
     ClassificationVariant {
         variant_id: format!("{record}#type"),
         original_variant_id: None,
         classification: NodeClassification {
             scheme: ClassificationScheme::Custom("rdf:type".into()),
-            value: vocab::iri(class).to_owned(),
+            value: class.to_owned(),
             label: None,
             confidence: 1.0,
             provenance: ClassificationProvenance::UserAuthored,
@@ -97,8 +93,8 @@ pub fn class_variant(record: &str, class: TermId) -> ClassificationVariant {
 
 pub fn record_of(
     iri: &str,
-    class: TermId,
-    fields: &[Field],
+    class: &str,
+    properties: &[NodeProperty],
 ) -> Result<PersistedResourceRecord, String> {
     Ok(PersistedResourceRecord {
         canonical_iri: iri.to_owned(),
@@ -109,7 +105,7 @@ pub fn record_of(
             },
             PersistedResourceFacet {
                 facet: RESOURCE_PROPERTIES.into(),
-                value_json: json(&properties(iri, fields))?,
+                value_json: json(&properties)?,
             },
         ],
     })
@@ -128,7 +124,7 @@ pub fn put_record<G: SessionGraph>(
         return if same_record(&held, &record) {
             Ok(())
         } else {
-            Err("immutable personal resource cannot be overwritten".into())
+            Err("immutable resource cannot be overwritten".into())
         };
     }
     let _ = SessionGraph::write_resource_record(
@@ -139,7 +135,7 @@ pub fn put_record<G: SessionGraph>(
     );
     match graph.resources().resource_record(resource.id()) {
         Some(held) if same_record(&held, &record) => Ok(()),
-        _ => Err("personal resource could not be written".into()),
+        _ => Err("resource could not be written".into()),
     }
 }
 
@@ -172,10 +168,11 @@ pub fn put_statement<G: SessionGraph>(
     from: &str,
     to: &str,
     id: &str,
-    predicate: TermId,
+    predicate: &str,
 ) -> Result<(), String> {
-    let predicate = vocab::iri(predicate);
-    crate::require_asserter(asserter)?;
+    if asserter.trim().is_empty() {
+        return Err("a statement needs its asserter".into());
+    }
     let (source, target) = (
         ResourceNode::for_term(from).id(),
         ResourceNode::for_term(to).id(),
@@ -189,7 +186,7 @@ pub fn put_statement<G: SessionGraph>(
         return if held.predicate == predicate && held.withdrawn.is_none() {
             Ok(())
         } else {
-            Err("immutable personal statement cannot be overwritten".into())
+            Err("immutable statement cannot be overwritten".into())
         };
     }
     let statement = PersistedSemanticStatement {
@@ -225,10 +222,6 @@ pub fn put_statement<G: SessionGraph>(
     if written {
         Ok(())
     } else {
-        Err("personal statement could not be written".into())
+        Err("statement could not be written".into())
     }
-}
-
-pub fn subject_handle(record: &str) -> String {
-    handle(record, vocab::iri(ids::SUBJECT))
 }

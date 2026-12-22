@@ -1,0 +1,45 @@
+id = "pack:projects"
+version = "0.1.0"
+kind = ["vocabulary", "lens"]
+licence = "MPL-2.0"
+credit = ["Mark Alan Boykin"]
+provides = ["projects:"]
+requires = [{ pack = "pack:core", version = "0.1.0" }]
+
+[prefixes]
+pack = "https://mere.computer/packs/"
+projects = "https://mere.computer/ns/projects#"
+axis = "https://mere.computer/ns/axis#"
+stratum = "https://mere.computer/ns/stratum#"
+
+[lens]
+
+[[vocabulary.terms]]
+iri = "projects:ProjectReference"
+kind = "class"
+labels = { en = "Project reference" }
+
+[[vocabulary.terms]]
+iri = "projects:PrivateDraft"
+kind = "class"
+labels = { en = "Private draft" }
+
+[[vocabulary.terms]]
+iri = "projects:record"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Record" }
+
+[[vocabulary.terms]]
+iri = "projects:follows"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Follows" }
+inverse-labels = { en = "Followed by" }
+
+[[vocabulary.terms]]
+iri = "projects:draftOf"
+kind = "predicate"
+axes = { "axis:stratum" = "stratum:resource" }
+labels = { en = "Draft of" }
+inverse-labels = { en = "Has draft" }

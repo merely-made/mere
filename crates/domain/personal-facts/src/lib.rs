@@ -1,6 +1,5 @@
 mod iri;
 mod statements;
-mod store;
 pub mod vocab;
 
 use dramatis::{
@@ -12,15 +11,18 @@ use gaz::{Contact, LocalId, PersonaScope};
 use mere::model::{RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES};
 use mere::profile::intern::TermId;
 use mere::session::SessionGraph;
+use mere_records::{
+    Held, HeldResource, HeldStatement, class_variant, put_bare, put_record, put_statement,
+    record_of,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub use iri::{ASSOCIATION_PREFIX, BIRTH_PREFIX, CONTACT_PREFIX, PREFIX};
 use iri::{Named, subject_iri, target_iri, target_of};
-use statements::{Field, birth_fields, birth_from, contact_fields, contact_from, fields_of};
-use store::{
-    Held, HeldResource, HeldStatement, class_variant, put_bare, put_record, put_statement,
-    record_of, subject_handle,
+use statements::{
+    Field, birth_fields, birth_from, contact_fields, contact_from, fields_of, properties,
+    subject_handle,
 };
 use vocab::ids;
 
@@ -328,10 +330,10 @@ fn record_parts(held: &Held, resource: &HeldResource, class: TermId) -> Result<S
     if facets != [RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES] {
         return Err("personal record holds other facts".into());
     }
-    if resource.classes != [class_variant(&resource.iri, class)] {
+    if resource.classes != [class_variant(&resource.iri, vocab::iri(class))] {
         return Err("personal record's class differs from its kind".into());
     }
-    let mut subjects = held.outgoing(&resource.iri, ids::SUBJECT);
+    let mut subjects = held.outgoing(&resource.iri, vocab::iri(ids::SUBJECT));
     match (subjects.next(), subjects.next()) {
         (Some(edge), None) => match iri::name(&edge.to)? {
             Named::Subject(subject) => Ok(subject),
@@ -432,7 +434,10 @@ fn put_personal<G: SessionGraph>(
     subject: &SubjectRef,
 ) -> Result<(), String> {
     let subject = subject_iri(subject)?;
-    put_record(graph, record_of(address, class, fields)?)?;
+    put_record(
+        graph,
+        record_of(address, vocab::iri(class), &properties(address, fields))?,
+    )?;
     put_bare(graph, &subject)?;
     put_statement(
         graph,
@@ -440,7 +445,7 @@ fn put_personal<G: SessionGraph>(
         address,
         &subject,
         &subject_handle(address),
-        ids::SUBJECT,
+        vocab::iri(ids::SUBJECT),
     )
 }
 
@@ -460,7 +465,14 @@ fn put_association<G: SessionGraph>(
     }
     put_bare(graph, &subject)?;
     let handle = format!("{ASSOCIATION_PREFIX}{}", digest(value)?);
-    put_statement(graph, asserter, &target, &subject, &handle, predicate)
+    put_statement(
+        graph,
+        asserter,
+        &target,
+        &subject,
+        &handle,
+        vocab::iri(predicate),
+    )
 }
 fn require_asserter(asserter: &str) -> Result<(), String> {
     if asserter.trim().is_empty() {

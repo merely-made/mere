@@ -1,0 +1,24 @@
+[package]
+name = "mere-projects"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.97.1"
+license.workspace = true
+repository.workspace = true
+description = "Project references and private draft revisions against a named Git base, as validated Mere records."
+
+[dependencies]
+blake3.workspace = true
+catchment.workspace = true
+mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
+mere-records = { version = "0.1.0", path = "../records" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+mere-test-surface = { path = "../../graph/test-surface" }
+
+[lints]
+workspace = true

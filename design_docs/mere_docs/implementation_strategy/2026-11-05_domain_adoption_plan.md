@@ -1,7 +1,9 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status: in progress, 2026-12-20.** D1 to D12 are ruled. D9 to D12
-cover project history and private drafts; project recovery is still open.
+**Status: in progress, 2026-12-22.** D1 to D12 are ruled. D9 to D12
+cover project history and private drafts. Their records, capture and
+restore are built and tested between checkouts on one machine; serving
+them from the resident and the paired-device check are open.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
@@ -357,7 +359,28 @@ an uncached open. Eviction does not release the origin's durable lease.
   after a fetch, and evicting it locally loses nothing.
 - Needs: M4.
 
-### Git-backed projects and private recovery (D9–D12; open)
+### Git-backed projects and private recovery (D9–D12; in progress)
+
+**Built 2026-12-22.** `crates/domain/projects` (`mere-projects`) holds the
+pure records of the `projects` domain and its complete-candidate validator:
+`ProjectReference` (with its scope and dependency selections), `GitBase` and
+`PrivateDraft`. Records are immutable and addressed by content, so concurrent
+drafts stay separate heads until one follows both. `crates/system/checkout`
+(`mere-checkout`) is the local project owner: capture, review, merge and
+restore. It reads Git through the `git` command and never writes the index
+or refs. `crates/domain/records` (`mere-records`) holds the record writing
+shared with personal facts.
+
+- A repository is named by its root commits. A shallow clone cannot be
+  named, and says so.
+- Ignored files are treated as generated. Private names (`.env`, `*.key`
+  and the like) are withheld and reported unless the scope lists the file.
+- Files are compared as Git would store them, so line-ending conversion is
+  not an edit. The bytes kept are the exact bytes on disk.
+- A path edited in the target is never replaced. The person supplies the
+  reconciled text, and the earlier bytes stay in the recovery's folder.
+- **Open:** register the domain in the resident with causal history, carry
+  bodies through M5, and run the paired-device check below.
 
 **Proposed record boundaries.** Keep these records in the project
 domain, usable across applications. Names here describe responsibilities,
@@ -557,6 +580,10 @@ its data reaches a second device.
 
 ## Findings
 
+- 2026-12-22: `git diff-files` misses files marked assume-unchanged or
+  skip-worktree, so capture reads those paths itself. An absent
+  skip-worktree file is a sparse checkout, not a deletion.
+
 - 2026-12-20: [MereId](../../../crates/system/catchment/src/catalog.rs)
   derives from persona and domain. [Pandect's document capture](../../../crates/system/pandect/src/document.rs)
   already separates working source, baseline, assets and dependencies;
@@ -615,3 +642,7 @@ its data reaches a second device.
   refused. A locked signing custodian refused the first edit without
   appending it. These runs use a synthetic music validator. They do not
   exercise Woodshed's product grammar or migrate existing applications.
+- 2026-12-22: project recovery's records, validator, Git capture, review and
+  resumable restore landed (`mere-projects`, `mere-checkout`,
+  `mere-records`). Tests stop a six-file recovery at four points on every
+  file, reopen it, and check that a finished file is not written again.
