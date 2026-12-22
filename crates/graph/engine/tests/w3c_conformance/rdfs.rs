@@ -133,7 +133,7 @@ fn read_graph(repo: &Path, path: &Path) -> Vec<Quad> {
         .collect()
 }
 
-fn entails_graph(closure: &IndexedDataset, goal: &[Quad]) -> bool {
+pub(crate) fn entails_graph(closure: &IndexedDataset, goal: &[Quad]) -> bool {
     let pattern: String = goal.iter().map(|quad| format!("{quad} .\n")).collect();
     let query = SparqlParser::new()
         .parse_query(&format!("ASK WHERE {{ {pattern} }}"))

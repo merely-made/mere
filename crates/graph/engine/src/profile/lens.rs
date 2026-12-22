@@ -2,6 +2,7 @@ use eidetic::pack::{CanonicalError, Entail, LensBody, Pin, Presentation, to_cano
 use serde::{Deserialize, Serialize};
 
 use super::load::Diagnostic;
+use super::owl2rl::OWL2_RL_RULE_SET;
 use super::rdfs::RDFS_RULE_SET;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,13 +47,17 @@ pub(crate) fn choices(
     read_rules: bool,
 ) -> LensChoices {
     let mut rules = body.rules.clone();
-    if body.entail.rdfs && !rules.iter().any(|iri| iri == RDFS_RULE_SET) {
-        rules.push(RDFS_RULE_SET.to_owned());
+    for (on, set) in [
+        (body.entail.rdfs, RDFS_RULE_SET),
+        (body.entail.owl2_rl, OWL2_RL_RULE_SET),
+    ] {
+        if on && !rules.iter().any(|iri| iri == set) {
+            rules.push(set.to_owned());
+        }
     }
     for (what, pending) in [
         ("rule sets", !read_rules && !rules.is_empty()),
         ("shape sets", !read_shapes && !body.shapes.is_empty()),
-        ("OWL 2 RL entailment", body.entail.owl2_rl),
     ] {
         if pending {
             diagnostics.push(Diagnostic::NotYetInterpreted {

@@ -235,3 +235,42 @@ fn crossing_trust_still_requires_accepted_signature() {
         AdmittedAs::Release
     );
 }
+
+#[test]
+fn an_entailment_directive_carries_its_rules() {
+    let shapes = |regime: &str| {
+        canonical_turtle(&format!(
+            r#"{PERSON_SHAPE}
+            <urn:graph> sh:entailment {regime} .
+            <urn:Named> a sh:RuleSet ; sh:hasRule <urn:NameRule> .
+            <urn:NameRule> a sh:SPARQLRule ;
+              sh:construct "CONSTRUCT {{ ?a <urn:name> ?n }} WHERE {{ ?a <urn:nick> ?n }}" ."#
+        ))
+    };
+    let data = mere::parse_nquads("<urn:person> <urn:nick> \"Ada\" .", None).unwrap();
+    for regime in ["sh:RulesEntailment", "<urn:Named>"] {
+        let profile = load(&header(SHAPES, shapes(regime))).expect("admit");
+        let shape = profile.shape(SHAPES).unwrap();
+        let facts = mere::rules::evaluate(&data, &shape.rules().unwrap().set).unwrap();
+        let derived = facts.into_iter().map(|fact| fact.quad);
+        let quads = data.quads(View::Live).chain(derived);
+        let all = IndexedDataset::from_quads(quads.map(|quad| (quad, true)));
+        let check = |data: IndexedDataset| {
+            validate(data, View::Live, GraphSelector::Default, shape.graph())
+        };
+        assert!(!check(data.clone()).unwrap().conforms);
+        assert!(check(all).unwrap().conforms);
+    }
+    assert!(matches!(
+        load(&header(
+            SHAPES,
+            shapes("<http://www.w3.org/ns/entailment/D>")
+        )),
+        Err(ShapeLoadError::Set {
+            error: ShapeSetError::UnsupportedDirective(_),
+            ..
+        })
+    ));
+    let plain = load(&header(SHAPES, canonical_turtle(PERSON_SHAPE))).unwrap();
+    assert!(plain.shape(SHAPES).unwrap().rules().is_none());
+}

@@ -903,6 +903,14 @@ summary = "Associations are single dramatis:about edges, subjects are bare resou
 draws_on = ["declared-lens D25", "declared-lens D26", "engine-split D246", "engine-split D257"]
 plans = ["engine-split"]
 
+[decisions."declared-lens D51"]
+title = "An OWL contradiction shows up as a fact (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-12_declared_lens_plan.md"
+area = "The stack"
+summary = "An OWL 2 RL contradiction is a derived violates fact naming its rule, supported by its premises."
+draws_on = ["linked-data-platform-lessons D24"]
+plans = ["engine-split"]
+
 [decisions."document-checkpoints D1"]
 title = "Save creates a checkpoint (1A)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md"
@@ -3418,6 +3426,15 @@ source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_
 area = "The stack"
 summary = "A reopened journal pin reuses its original clock and generated identifiers for rule evaluation."
 draws_on = ["engine-split D143", "engine-split D275", "linked-data-platform-lessons D25"]
+plans = ["engine-split"]
+
+[decisions."engine-split D277"]
+title = "Our own rule evaluator stays, and must do as well as the library (Mark, 2026-12-22)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md"
+area = "The stack"
+summary = "The engine keeps its own rule evaluator, held to differential-dataflow's edit time, full run and memory; P6 closes on it."
+draws_on = ["engine-split D143", "engine-split D275"]
+amends = ["linked-data-platform-lessons D29"]
 plans = ["engine-split"]
 
 [decisions."house-style D1"]

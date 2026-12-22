@@ -4,7 +4,7 @@ use oxiri::Iri;
 use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Triple, Variable};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::Query;
-use spargebra::algebra::{AggregateExpression, Expression, GraphPattern};
+use spargebra::algebra::{AggregateExpression, Expression, Function, GraphPattern};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
 use super::path::path_edges;
@@ -148,7 +148,7 @@ impl<'a> Context<'a> {
                 {
                     let (expression, evaluator) = context.expression(expression);
                     let evaluate = GraphPattern::Extend {
-                        inner: Box::new(unit()),
+                        inner: Box::new(literal_row(&row.bindings)),
                         variable: variable.clone(),
                         expression,
                     };
@@ -188,6 +188,8 @@ impl<'a> Context<'a> {
         for pattern in patterns {
             let mut joined = Vec::new();
             for solution in solutions {
+                let subject = bound(&pattern.subject, &solution.bindings);
+                let object = bound(&pattern.object, &solution.bindings);
                 let predicate = match &pattern.predicate {
                     NamedNodePattern::NamedNode(name) => Some(name),
                     NamedNodePattern::Variable(variable) => {
@@ -198,16 +200,12 @@ impl<'a> Context<'a> {
                         }
                     },
                 };
-                let buckets = match predicate {
-                    Some(predicate) => EitherBuckets::One(relation.0.get(predicate)),
-                    None => EitherBuckets::All(relation.0.values()),
-                };
-                for bucket in buckets {
-                    for (triple, support) in bucket {
-                        let mut bindings = solution.bindings.clone();
-                        if match_triple(pattern, triple, &mut bindings) {
-                            joined.push(Solution::new(bindings, solution.supports.join(support)));
-                        }
+                for (triple, support) in
+                    relation.matching(subject.as_ref(), predicate, object.as_ref())
+                {
+                    let mut bindings = solution.bindings.clone();
+                    if match_triple(pattern, triple, &mut bindings) {
+                        joined.push(Solution::new(bindings, solution.supports.join(support)));
                     }
                 }
             }
@@ -237,13 +235,22 @@ impl<'a> Context<'a> {
                 return Ok(self.step(0).filter(left, ground, bindings)?
                     && self.step(1).filter(right, ground, bindings)?);
             },
-            _ => {},
+            Expression::Not(inner) => {
+                if let Some(holds) = direct(inner, bindings) {
+                    return Ok(!holds);
+                }
+            },
+            _ => {
+                if let Some(holds) = direct(expression, bindings) {
+                    return Ok(holds);
+                }
+            },
         }
         let (expr, evaluator) = self.expression(expression);
         Ok(scalar(
             GraphPattern::Filter {
                 expr,
-                inner: Box::new(unit()),
+                inner: Box::new(literal_row(bindings)),
             },
             bindings,
             Vec::new(),
@@ -254,26 +261,45 @@ impl<'a> Context<'a> {
     }
 
     fn expression(&self, expression: &Expression) -> (Expression, QueryEvaluator) {
-        self.replay.as_ref().map_or_else(
+        let (expression, evaluator) = self.replay.as_ref().map_or_else(
             || (expression.clone(), QueryEvaluator::new()),
             |site| site.expression(expression),
-        )
+        );
+        (expression, super::working::with_names(evaluator))
     }
 }
 
-enum EitherBuckets<'a> {
-    One(Option<&'a HashMap<Triple, Supports>>),
-    All(std::collections::hash_map::Values<'a, NamedNode, HashMap<Triple, Supports>>),
+fn bound(pattern: &TermPattern, bindings: &Bindings) -> Option<Term> {
+    match pattern {
+        TermPattern::Variable(variable) => bindings.variables.get(variable).cloned(),
+        TermPattern::BlankNode(label) => bindings.anonymous.get(label.as_str()).cloned(),
+        TermPattern::NamedNode(node) => Some(node.clone().into()),
+        TermPattern::Literal(literal) => Some(literal.clone().into()),
+        TermPattern::Triple(_) => None,
+    }
 }
 
-impl<'a> Iterator for EitherBuckets<'a> {
-    type Item = &'a HashMap<Triple, Supports>;
+fn direct(expression: &Expression, bindings: &Bindings) -> Option<bool> {
+    let value = |expression: &Expression| match expression {
+        Expression::Variable(variable) => bindings.variables.get(variable).cloned(),
+        Expression::NamedNode(name) => Some(name.clone().into()),
+        _ => None,
+    };
+    match expression {
+        Expression::SameTerm(left, right) => Some(value(left)? == value(right)?),
+        Expression::FunctionCall(Function::Custom(name), arguments) => {
+            let arguments: Vec<_> = arguments.iter().map(value).collect::<Option<_>>()?;
+            super::working::test(name, &arguments)
+        },
+        _ => None,
+    }
+}
 
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Self::One(one) => one.take(),
-            Self::All(all) => all.next(),
-        }
+pub(super) fn has_negation(expression: &Expression) -> bool {
+    match expression {
+        Expression::And(left, right) => has_negation(left) || has_negation(right),
+        Expression::Not(inner) => matches!(inner.as_ref(), Expression::Exists(_)),
+        _ => false,
     }
 }
 
@@ -339,6 +365,20 @@ fn unit() -> GraphPattern {
     }
 }
 
+fn literal_row(bindings: &Bindings) -> GraphPattern {
+    bindings
+        .variables
+        .iter()
+        .fold(unit(), |inner, (variable, term)| match term {
+            Term::Literal(literal) => GraphPattern::Extend {
+                inner: Box::new(inner),
+                variable: variable.clone(),
+                expression: Expression::Literal(literal.clone()),
+            },
+            _ => inner,
+        })
+}
+
 fn scalar(
     pattern: GraphPattern,
     input: &Bindings,
@@ -356,7 +396,9 @@ fn scalar(
     let query = select(pattern, variables, base_iri.cloned());
     let mut prepared = evaluator.prepare(&query);
     for (variable, term) in &input.variables {
-        prepared = prepared.substitute_variable(variable.clone(), term.clone());
+        if !matches!(term, Term::Literal(_)) {
+            prepared = prepared.substitute_variable(variable.clone(), term.clone());
+        }
     }
     let QueryResults::Solutions(mut solutions) = prepared
         .execute(empty.read(View::Live))

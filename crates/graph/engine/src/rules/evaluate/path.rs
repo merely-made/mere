@@ -13,10 +13,7 @@ pub(super) fn path_edges(
 ) -> Result<PathEdges, RuleEvalError> {
     Ok(match path {
         PropertyPathExpression::NamedNode(predicate) => relation
-            .0
-            .get(predicate)
-            .into_iter()
-            .flatten()
+            .matching(None, Some(predicate), None)
             .map(|(triple, supports)| {
                 (
                     triple.subject.clone().into(),

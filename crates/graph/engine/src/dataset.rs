@@ -9,8 +9,10 @@ pub use quadstore::View;
 use quadstore::{Dictionary, Quad, QuadIndex, QuadMeta, TermId};
 
 mod derived;
+mod promotion;
 mod refresh;
 pub use derived::{Derivation, DerivedError, DerivedFact, DerivedKey, DerivedSupport, DerivedView};
+pub use promotion::PromotionError;
 pub use refresh::Refresh;
 
 const WITHDRAWN: QuadMeta = QuadMeta {

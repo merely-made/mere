@@ -12,7 +12,8 @@ use mere::profile::load::{
 };
 use mere::profile::resolve::{PackRef, PackSource};
 use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_selection};
-use oxrdf::{Graph, GraphName, NamedNodeRef, Quad, Triple};
+use mere::rules::shacl::{LowerError, LoweredRules, lower};
+use oxrdf::{Graph, GraphName, NamedNode, NamedNodeRef, Quad, TermRef, Triple};
 
 use crate::{GraphSelector, ValidationError, ValidationReport, compile_shapes, validate_compiled};
 
@@ -21,12 +22,15 @@ const OWL_IMPORTS: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/2002/07/owl#imports");
 const SH_ENTAILMENT: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#entailment");
+const SH_RULES: NamedNodeRef<'_> =
+    NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#RulesEntailment");
 
 #[derive(Debug, Clone)]
 pub struct PackedShape {
     iri: String,
     pack_pin: Pin,
     graph: Graph,
+    rules: Option<LoweredRules>,
 }
 
 impl PackedShape {
@@ -40,6 +44,11 @@ impl PackedShape {
 
     pub fn graph(&self) -> &Graph {
         &self.graph
+    }
+
+    /// The rules `sh:entailment` names. The host derives from them before it validates.
+    pub fn rules(&self) -> Option<&LoweredRules> {
+        self.rules.as_ref()
     }
 }
 
@@ -127,6 +136,7 @@ pub enum ShapeSetError {
     Canonicalization(CanonError),
     NonCanonical,
     UnsupportedDirective(NamedNodeRef<'static>),
+    Rules(LowerError),
     InvalidShape(ValidationError),
     MetaReport(Box<ValidationReport>),
 }
@@ -160,6 +170,7 @@ impl fmt::Display for ShapeSetError {
             Self::Canonicalization(error) => write!(formatter, "RDFC-1.0 refused the set: {error}"),
             Self::NonCanonical => formatter.write_str("Expected RDFC-1.0 canonical N-Quads"),
             Self::UnsupportedDirective(iri) => write!(formatter, "Unsupported directive {iri}"),
+            Self::Rules(error) => write!(formatter, "{error}"),
             Self::InvalidShape(error) => write!(formatter, "Could not compile SHACL: {error}"),
             Self::MetaReport(report) => {
                 write!(
@@ -228,13 +239,14 @@ fn interpret(selected: ShapeSelection) -> Result<ShapeProfile, ShapeLoadError> {
                         packs: [prior.pack_pin.id.clone(), pack.pin.id.clone()],
                     });
                 }
-                let graph = check_set(pack, iri, text, &meta).map_err(refusal)?;
+                let (graph, rules) = check_set(pack, iri, text, &meta).map_err(refusal)?;
                 declared.insert(
                     iri.clone(),
                     PackedShape {
                         iri: iri.clone(),
                         pack_pin: pack.pin.clone(),
                         graph,
+                        rules,
                     },
                 );
             }
@@ -266,7 +278,7 @@ fn check_set(
     iri: &str,
     value: &BodyValue,
     meta: &CompiledShapes,
-) -> Result<Graph, ShapeSetError> {
+) -> Result<(Graph, Option<LoweredRules>), ShapeSetError> {
     NamedNodeRef::new(iri).map_err(|_| ShapeSetError::InvalidIri)?;
     if !pack
         .provides
@@ -291,11 +303,10 @@ fn check_set(
     if canonical != *text {
         return Err(ShapeSetError::NonCanonical);
     }
-    for directive in [OWL_IMPORTS, SH_ENTAILMENT] {
-        if graph.triples_for_predicate(directive).next().is_some() {
-            return Err(ShapeSetError::UnsupportedDirective(directive));
-        }
+    if graph.triples_for_predicate(OWL_IMPORTS).next().is_some() {
+        return Err(ShapeSetError::UnsupportedDirective(OWL_IMPORTS));
     }
+    let rules = entailed_rules(&graph)?;
     let report = validate_compiled(
         IndexedRead::asserted(data, View::Live),
         GraphSelector::Default,
@@ -306,7 +317,25 @@ fn check_set(
         return Err(ShapeSetError::MetaReport(Box::new(report)));
     }
     compile_shapes(&graph).map_err(ShapeSetError::InvalidShape)?;
-    Ok(graph)
+    Ok((graph, rules))
+}
+
+fn entailed_rules(graph: &Graph) -> Result<Option<LoweredRules>, ShapeSetError> {
+    let sets = graph
+        .triples_for_predicate(SH_ENTAILMENT)
+        .map(|triple| match triple.object {
+            TermRef::NamedNode(regime)
+                if regime == SH_RULES || graph.triples_for_subject(regime).next().is_some() =>
+            {
+                Ok(regime.into_owned())
+            },
+            _ => Err(ShapeSetError::UnsupportedDirective(SH_ENTAILMENT)),
+        })
+        .collect::<Result<Vec<NamedNode>, _>>()?;
+    if sets.is_empty() {
+        return Ok(None);
+    }
+    lower(graph, &sets).map(Some).map_err(ShapeSetError::Rules)
 }
 
 fn graph_from(dataset: &IndexedDataset) -> Graph {

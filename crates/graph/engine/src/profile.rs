@@ -3,6 +3,7 @@ pub mod intern;
 pub mod lens;
 pub mod load;
 pub mod local;
+pub mod owl2rl;
 pub mod pack;
 pub mod rdfs;
 pub mod resolve;

@@ -1,12 +1,15 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+#[path = "src/profile/owl2rl/identity.rs"]
+mod owl2rl_identity;
 #[path = "src/profile/rdfs/identity.rs"]
 mod rdfs_identity;
 
 const CORE: &str = "src/profile/core/pack.toml";
 const ALIGNMENT: &str = "src/profile/alignment/pack.toml";
 const RDFS: &str = "src/profile/rdfs/rules.srl";
+const OWL2_RL: &str = "src/profile/owl2rl/rules.srl";
 const NS: &str = "https://mere.computer/ns/";
 
 fn prefixes(text: &str) -> String {
@@ -42,6 +45,7 @@ fn main() {
     println!("cargo:rerun-if-changed={CORE}");
     println!("cargo:rerun-if-changed={ALIGNMENT}");
     println!("cargo:rerun-if-changed={RDFS}");
+    println!("cargo:rerun-if-changed={OWL2_RL}");
     let text = std::fs::read_to_string(CORE).expect("the core pack is readable");
     let (header, canonical) = eidetic::pack::compile_authored(&text)
         .unwrap_or_else(|e| panic!("{CORE} does not compile: {e}"));
@@ -84,20 +88,42 @@ fn main() {
     let (_, alignment) = eidetic::pack::compile_authored(&text)
         .unwrap_or_else(|e| panic!("{ALIGNMENT} does not compile: {e}"));
     std::fs::write(out.join("alignment_pack.cbor"), alignment).expect("OUT_DIR is writable");
-    std::fs::write(out.join("rdfs_pack.cbor"), rdfs_pack()).expect("OUT_DIR is writable");
+    let rdfs = rules_pack(&RulesPack {
+        path: RDFS,
+        id: rdfs_identity::RDFS_PACK_ID,
+        set: rdfs_identity::RDFS_RULE_SET,
+        credit: "W3C RDF 1.1 Semantics",
+        digest: "1e20c25c244251c3bd4f0892a43d9b1f617336bd3518135a8811391537c9a5e60d7a",
+    });
+    std::fs::write(out.join("rdfs_pack.cbor"), rdfs).expect("OUT_DIR is writable");
+    let owl = rules_pack(&RulesPack {
+        path: OWL2_RL,
+        id: owl2rl_identity::OWL2_RL_PACK_ID,
+        set: owl2rl_identity::OWL2_RL_RULE_SET,
+        credit: "W3C OWL 2 Web Ontology Language Profiles",
+        digest: "1e20a9b2e806e2512f2eb0b3b6b2ada81c9a6d44855ab6d0f7895f432b9302ee8aa9",
+    });
+    std::fs::write(out.join("owl2_rl_pack.cbor"), owl).expect("OUT_DIR is writable");
 }
 
-fn rdfs_pack() -> Vec<u8> {
-    use eidetic::pack::{BodyValue, PACK2_FORMAT, PackHeader, PackKind};
-    use rdfs_identity::{RDFS_PACK_ID, RDFS_RULE_SET};
+struct RulesPack {
+    path: &'static str,
+    id: &'static str,
+    set: &'static str,
+    credit: &'static str,
+    digest: &'static str,
+}
 
-    const RULE_DIGEST: &[u8] = &[
-        30, 32, 194, 92, 36, 66, 81, 195, 189, 79, 8, 146, 164, 61, 155, 31, 97, 115, 54, 189, 53,
-        24, 19, 90, 136, 17, 57, 21, 55, 201, 165, 230, 13, 122,
-    ];
-    let text = std::fs::read_to_string(RDFS)
-        .expect("the RDFS rules are readable")
+fn rules_pack(pack: &RulesPack) -> Vec<u8> {
+    use eidetic::pack::{BodyValue, PACK2_FORMAT, PackHeader, PackKind};
+
+    let text = std::fs::read_to_string(pack.path)
+        .unwrap_or_else(|e| panic!("{} is unreadable: {e}", pack.path))
         .replace("\r\n", "\n");
+    let digest = (0..pack.digest.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&pack.digest[at..at + 2], 16).expect("a hex digest"))
+        .collect();
     let fields = BodyValue::Map(
         [
             (
@@ -109,28 +135,28 @@ fn rdfs_pack() -> Vec<u8> {
                 BodyValue::Text("https://www.w3.org/TR/2026/WD-sparql12-rl-20261126/".into()),
             ),
             ("text".into(), BodyValue::Text(text)),
-            ("digest".into(), BodyValue::Bytes(RULE_DIGEST.to_vec())),
+            ("digest".into(), BodyValue::Bytes(digest)),
         ]
         .into(),
     );
     PackHeader {
         format: PACK2_FORMAT.into(),
-        id: RDFS_PACK_ID.into(),
+        id: pack.id.into(),
         version: "0.1.0".into(),
         kind: vec![PackKind::Rules],
         licence: "MPL-2.0".into(),
-        credit: vec!["Mark Alan Boykin".into(), "W3C RDF 1.1 Semantics".into()],
+        credit: vec!["Mark Alan Boykin".into(), pack.credit.into()],
         requires: Vec::new(),
-        provides: vec![format!("{RDFS_PACK_ID}#")],
+        provides: vec![format!("{}#", pack.id)],
         contributes: Vec::new(),
         scopes: Default::default(),
         parts: Vec::new(),
         body: [(
             PackKind::Rules,
-            BodyValue::Map([(RDFS_RULE_SET.into(), fields)].into()),
+            BodyValue::Map([(pack.set.into(), fields)].into()),
         )]
         .into(),
     }
     .to_canonical()
-    .expect("the embedded RDFS pack is canonical")
+    .expect("the embedded rules pack is canonical")
 }

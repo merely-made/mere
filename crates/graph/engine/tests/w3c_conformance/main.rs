@@ -9,6 +9,8 @@ mod rdfs;
 #[cfg(feature = "query")]
 mod rules_eval;
 #[cfg(feature = "query")]
+mod owl;
+#[cfg(feature = "query")]
 mod sparql;
 
 use std::path::{Path, PathBuf};

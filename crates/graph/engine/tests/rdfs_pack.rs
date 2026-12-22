@@ -7,7 +7,8 @@ use mere::model::{
     AssertionWithdrawal, EdgePayload, PersistedResourceRecord, ResourceNode, ResourceStore,
     SemanticStatementSpec,
 };
-use mere::profile::load::{Diagnostic, Limits, load_local_lens};
+use mere::profile::load::{Limits, load_local_lens};
+use mere::profile::owl2rl::OWL2_RL_RULE_SET;
 use mere::profile::pack::decode;
 use mere::profile::rdfs::{RDFS_PACK, RDFS_PACK_ID, RDFS_RULE_SET};
 use mere::profile::resolve::{Offered, PackRef, PackSource};
@@ -120,11 +121,14 @@ fn rdfs_lens_selects_one_exact_pack_pin_in_both_loaders() {
             .any(|pin| pin.pin == embedded.pin)
     );
     let owl = selection(&disabled.replace("owl2-rl = false", "owl2-rl = true"));
-    assert!(owl.rules.is_empty());
+    let [active] = owl.rules.as_slice() else {
+        panic!("one OWL 2 RL rule set")
+    };
+    assert_eq!(active.iri, OWL2_RL_RULE_SET);
     assert!(owl.shapes.profile.lens.entail.owl2_rl);
-    assert!(owl.shapes.profile.diagnostics.iter().any(|entry| matches!(
-        entry, Diagnostic::NotYetInterpreted { what, .. } if what == "OWL 2 RL entailment"
-    )));
+    let both = selection(&LENS.replace("owl2-rl = false", "owl2-rl = true"));
+    let sets: Vec<_> = both.rules.iter().map(|rule| rule.iri.as_str()).collect();
+    assert_eq!(sets, [RDFS_RULE_SET, OWL2_RL_RULE_SET]);
 }
 
 fn quad(s: &str, p: &str, o: &str) -> Quad {

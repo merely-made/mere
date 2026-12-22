@@ -1,5 +1,6 @@
 mod evaluate;
 mod parse;
+pub mod shacl;
 mod validate;
 
 pub use evaluate::{
@@ -18,6 +19,7 @@ pub use crate::profile::load::DEFAULT_MAX_RULES;
 pub const LANGUAGE: &str = "https://www.w3.org/TR/sparql12-rl/";
 pub const REVISION: &str = "https://www.w3.org/TR/2026/WD-sparql12-rl-20261126/";
 pub const BASE_GRAPH: &str = "urn:mere:sparql-rl:base";
+pub const WORKING: &str = "urn:mere:sparql-rl:working:";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleError {

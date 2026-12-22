@@ -1,17 +1,21 @@
 mod algebra;
 mod path;
+mod relation;
 mod replay;
 mod scope;
+mod working;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term, Triple, Variable};
+use spargebra::algebra::GraphPattern;
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
-use super::ValidatedRuleSet;
+use super::{ValidatedRuleSet, WORKING};
 use crate::dataset::{DerivedError, DerivedFact, DerivedKey, DerivedSupport, IndexedDataset, View};
+use relation::Relation;
 pub use replay::RuleReplayContext;
 pub use scope::RuleGraphScope;
 
@@ -192,6 +196,7 @@ fn evaluate_inner(
     let mut held: Vec<_> = graphs
         .into_iter()
         .flat_map(|graph| dataset.quads_matching(View::Live, None, None, None, Some(graph)))
+        .filter(|quad| !quad.predicate.as_str().starts_with(WORKING))
         .collect();
     held.sort_by_cached_key(ToString::to_string);
     let rule_digest = hex(&set.digest().0.to_multihash_bytes());
@@ -246,7 +251,7 @@ fn evaluate_inner(
         for pass in 0..options.max_passes_per_stratum {
             let mut changed = false;
             for (index, rule) in stratum.iter() {
-                if pass > 0 && rule.run_once() {
+                if pass > 0 && (rule.run_once() || reads_base_only(rule.body())) {
                     continue;
                 }
                 let context = algebra::Context {
@@ -317,6 +322,7 @@ fn evaluate_inner(
         .collect();
     Ok(derived
         .into_iter()
+        .filter(|((_, triple), _)| !triple.predicate.as_str().starts_with(WORKING))
         .flat_map(|((index, triple), supports)| {
             let method = methods[index].clone();
             let quad = triple.in_graph(scope.target.clone());
@@ -339,6 +345,16 @@ impl ValidatedRuleSet {
         self.rules()
             .iter()
             .any(|rule| replay::requires_replay(rule.body()))
+    }
+}
+
+fn reads_base_only(pattern: &GraphPattern) -> bool {
+    match pattern {
+        GraphPattern::Graph { .. } => true,
+        GraphPattern::Filter { inner, expr } => {
+            reads_base_only(inner) && !algebra::has_negation(expr)
+        },
+        _ => false,
     }
 }
 
@@ -457,20 +473,6 @@ impl Supports {
 
 fn subset(left: &[usize], right: &[usize]) -> bool {
     left.iter().all(|item| right.binary_search(item).is_ok())
-}
-
-#[derive(Clone, Default)]
-struct Relation(HashMap<NamedNode, HashMap<Triple, Supports>>);
-
-impl Relation {
-    fn insert(&mut self, triple: Triple, support: Vec<usize>) -> bool {
-        self.0
-            .entry(triple.predicate.clone())
-            .or_default()
-            .entry(triple)
-            .or_default()
-            .insert(support)
-    }
 }
 
 struct Solution {

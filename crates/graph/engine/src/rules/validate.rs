@@ -92,6 +92,16 @@ pub(super) fn contains_variable(triple: &TriplePattern) -> bool {
     !names.is_empty()
 }
 
+pub(super) fn allocates_blank(triple: &TriplePattern) -> bool {
+    [&triple.subject, &triple.object]
+        .iter()
+        .any(|term| match term {
+            TermPattern::BlankNode(_) => true,
+            TermPattern::Triple(triple) => allocates_blank(triple),
+            _ => false,
+        })
+}
+
 pub(super) fn allocates_head(triple: &TriplePattern) -> bool {
     [&triple.subject, &triple.object]
         .iter()
@@ -292,6 +302,12 @@ fn contains(operand: &Operand, variable: &Operand) -> bool {
 }
 
 fn triples_match(body: &TriplePattern, head: &TriplePattern) -> bool {
+    if let (NamedNodePattern::Variable(_), NamedNodePattern::NamedNode(name)) =
+        (&body.predicate, &head.predicate)
+        && name.as_str().starts_with(super::WORKING)
+    {
+        return false;
+    }
     let mut pending: Vec<_> = operands(body, false)
         .into_iter()
         .zip(operands(head, true))
@@ -330,7 +346,7 @@ fn negative_dependencies(expression: &Expression, head: &[TriplePattern]) -> Opt
     }
 }
 
-fn dependency(body: &GraphPattern, head: &[TriplePattern], closed: bool) -> Option<usize> {
+pub(super) fn dependency(body: &GraphPattern, head: &[TriplePattern], closed: bool) -> Option<usize> {
     use GraphPattern::*;
     match body {
         Bgp { patterns } => patterns

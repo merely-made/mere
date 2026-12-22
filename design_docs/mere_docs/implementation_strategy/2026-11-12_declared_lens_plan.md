@@ -1,9 +1,9 @@
 # Declared-lens plan: packs, lenses and the engine's loader
 
 **Date**: 2026-11-12
-**Status**: plan, 2026-11-12; L0 done the same day: Mark ruled M1 to M9, each on its
+**Status**: in progress, 2026-12-22 (written 2026-11-12); L0 done the day it was written: Mark ruled M1 to M9, each on its
 recommendation (D1 to D9), and the first reader's R1 to R9 and the conflict readings stand as
-argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. A lens can also select the first-party RDFS pack. The OWL 2 RL pack and SHACL-rule lowering remain open.
+argued (D10). L1 (the header and envelope) landed on `eidetic` main `c96bea1` the same day; D11 and D12 followed. L2 (the bodies, the loader and the core pack) landed on `eidetic` main `41ec454` and Mere main `47a2b976a` and `f23d3cb4d` on 2026-11-13 (D13, D14). L3 (the hot-path probe) is done the same day, within D9's bound by D15. L4's shapes loader supplies the second native [page-to-SHACL pass](2026-11-07_engine_split_plan.md#shared-milestone-a-pages-claims-to-a-shacl-finding). The rule loader and evaluator passed the pinned SPARQL 1.2 RL suite on 2026-12-01. A lens can also select the first-party RDFS and OWL 2 RL packs. **L4 is done, 2026-12-22**, with SHACL rules lowered into pack rules and the OWL 2 RL pack scored against the W3C cases. L5, L7 and L8 are done. **L6 is open**: `mere.pack/v1` is still in `eidetic-core` and in Graphshell's moot port.
 **For**: the plan the [linked-data platform lessons brief](../research/2026-11-06_linked_data_platform_lessons_brief.md)
 owes. Its Open says of D2: "What remains is the stance doc rewrite ('closed lens' to 'declared
 lenses') and a declared-lens plan to carry the work. Neither is written yet." The
@@ -193,8 +193,8 @@ SHA-256, which D22 also accepts, is one more `HashFn` variant of the same length
   SHACL 1.2 inference rules) can be carried in a shapes graph and lowered at load, in
   `mere::interpret::derive` (D143 F-R9). The RDFS and OWL 2 RL rulesets ship as first-party rules
   packs that a lens switches on (R9). OWL 2 RL is specified as rule tables in OWL 2 Profiles §4.3.
-  Whether SPARQL 1.2 RL can express its list rules (for example `prp-spo2` and `cls-int1`) is
-  unverified, and the first rules lane checks it.
+  The first rules lane checked its list rules on 2026-12-22 (L4): `cls-int1` is plain recursion;
+  `prp-spo2` and `prp-key` need one engine function that names a list node.
 - **Shapes.** The body holds SHACL shapes graphs as RDF. Their canonical form is fork M9; the
   recommendation is RDFC-1.0 canonical N-Quads (W3C Recommendation), computed by the RDFC stage P6
   builds through `oxrdf`'s `rdfc-10` (D143 F-R7).
@@ -460,8 +460,8 @@ keys each inline set by an absolute IRI under the pack's `provides` namespaces. 
 RDFC-1.0 SHA-256 canonical N-Quads text of one default graph. The root lens names the active set IRIs.
 The loader refuses an unresolved or multiply declared set, an RDF 1.2 triple term, a named graph,
 and an exhausted RDFC budget. It checks admitted sets using the frozen W3C SHACL 1.0 SHACL-SHACL
-fixture and returns the RDF report for a syntax violation. Shape imports and entailment directives
-are refused in this offline path.
+fixture and returns the RDF report for a syntax violation. Shape imports, and entailment regimes
+other than SHACL's rules, are refused in this offline path.
 
 `mere_shacl::load_local_shape_pack` takes bare canonical bytes for a lens with its shapes, selected
 explicitly by the host's user. It resolves with the embedded core alone. The host can retain those
@@ -478,6 +478,43 @@ Setting `entail.rdfs` selects the embedded RDFS 0.1.0 pack and records its exact
 The evaluator applies its 17 named rules and 45 axioms to the held default graph.
 The W3C RDF 1.1 manifest supplied seven positive and five negative graph-entailment
 cases in this profile. All twelve passed. [Profile and exclusions](../../../support/receipts/p6-rdfs-pack-20261201.md)
+
+Setting `entail.owl2-rl` selects the embedded OWL 2 RL 0.1.0 pack (2026-12-22). It carries the
+tables of OWL 2 Profiles §4.3 as named SPARQL 1.2 RL rules, and each rule outside the list
+plumbing has a test with a control that removes its premise (`crates/graph/engine/tests/owl2rl_pack.rs`).
+- **List rules.** `cls-int1` walks its list by plain recursion. `prp-spo2` and `prp-key` carry a
+  start, an end and a list position, and the draft makes any rule with a variable triple term in its
+  head run once, so it cannot recurse. The engine supplies `urn:mere:sparql-rl:working:name`, which
+  names a list node, and the rules use that name as a predicate. Chains and keys of any length work.
+  Their lists are read from the held graph.
+- **Working triples.** A triple whose predicate is under `urn:mere:sparql-rl:working:` lives only
+  during evaluation. Held triples under that prefix are ignored and derived ones are never returned.
+- **Inconsistency.** A table row that concludes `false` derives
+  `?x <https://mere.computer/packs/owl2-rl#violates> <rule>`, with its premises as support. Nothing
+  else follows from it (D51).
+- **Left out.** `eq-ref` is not materialized, since it states that every term equals itself; the
+  violations it feeds have rules of their own. `dt-type2`, `dt-eq` and `dt-diff` conclude on literal
+  subjects, which RDF does not hold; two different values under a functional or max-one property are
+  reported as a violation instead. `dt-not-type` covers the numeric, boolean, date-time, hexBinary,
+  language, normalizedString and token datatypes.
+- **With RDFS.** A lens that turns on both gets two rule sets, each with its own digest and closure.
+
+The lane also corrected the evaluator: `=` in a rule filter compared literals by term, so `41` and
+`41.0` differed. It now compares by value. Rule matching uses subject and object indexes.
+
+**SHACL rules** (D142, 2026-12-22). `mere::rules::shacl::lower` turns the inference rules of a shapes
+graph into SPARQL 1.2 RL text and admits it, so one evaluator runs both. A shape set whose
+`sh:entailment` names `sh:RulesEntailment` or one of its rule sets loads with its lowered rules
+(`PackedShape::rules`), and the host derives from them before it validates.
+- Alternatives in a query become one rule each. Repeated paths, focus nodes and conditions become
+  generated rules over working triples.
+- SHACL runs layers in order and a rule set here is stratified by what its rules read. A set is
+  admitted only where both readings must agree (`shacl/order.rs`), and is otherwise refused with
+  the reason. A failure SHACL itself requires is a separate error.
+- Refused: `sh:expectedPredicate`, `sh:tempTriple`, OPTIONAL, MINUS, VALUES, LIMIT, aggregates, rules
+  that create nodes without `sh:runOnce`, rules that read the absence of what they infer, and the
+  targets, conditions and node expressions that `shape.rs` and `expression.rs` do not name.
+- W3C `shacl12-inference-rules`: the [ledger row](../testing/2026-11-09_conformance_ledger.md#rows).
 
 - Needs: L2; M7, M9; P6's RDFC, SHACL and derive lanes (P6 assessment §5, L2, L4 and L5).
 - Done when:
@@ -923,6 +960,10 @@ removes it.
 
   Links: area The stack · draws on declared-lens D25, declared-lens D26, engine-split D246, engine-split D257 · plans engine-split P8 · summary Associations are single dramatis:about edges, subjects are bare resources, old facets are refused, and the engine gains a resource-edge write.
 
+- **D51. An OWL contradiction shows up as a fact (Mark, 2026-12-22):** OWL 2 Profiles §4.3 concludes only `false`. The options were a fact naming the rule, with the statements that caused it as support, or an error that stops evaluation. Mark: "all contradiction should show up as a fact", corrected to "OWL contradiction". The pack derives `?x <https://mere.computer/packs/owl2-rl#violates> <rule>`, and nothing else follows from it.
+
+  Links: area The stack · draws on linked-data-platform-lessons D24 · plans engine-split P6 · summary An OWL 2 RL contradiction is a derived violates fact naming its rule, supported by its premises.
+
 ## Findings
 
 - 2026-11-12: read at Mere `origin/main` `48fbe3d8d`, Eidetic `1371574`, Graphshell `a377c352`,
@@ -989,3 +1030,6 @@ removes it.
   real-process failures fail at main too: four name a `/tmp/*.sock` door on Windows, os error 123, and three
   inference tests lose their broker's error); Cleromancy 221/1/2 unchanged. Every new rule has a
   break-and-restore control. From git, Graphshell resolves mere-facts at 5f6a522d3. L7's done-conditions hold.
+- 2026-12-22: L4 closed. The OWL 2 RL pack and SHACL-rule lowering landed, D51 fixed the shape of a
+  contradiction, and `=` in a rule filter now compares literals by value. The refused SHACL cases are
+  named in the ledger. L6 is the one phase left.

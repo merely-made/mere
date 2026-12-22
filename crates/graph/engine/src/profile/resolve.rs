@@ -7,6 +7,7 @@ use eidetic::schema::TrustEnvelope;
 
 use super::lens::AdmittedAs;
 use super::load::{Limits, LoadRefusal};
+use super::owl2rl::{OWL2_RL_PACK, OWL2_RL_PACK_ID};
 use super::pack::{DecodedPack, decode};
 use super::rdfs::{RDFS_PACK, RDFS_PACK_ID};
 
@@ -95,7 +96,10 @@ pub(crate) fn resolve(
     let Some(body) = &lens_pack.lens else {
         return Err(LoadRefusal::NotALens { pack: lens_id });
     };
-    let entail_rdfs = body.entail.rdfs;
+    let entailed = [
+        (body.entail.rdfs, RDFS_PACK_ID),
+        (body.entail.owl2_rl, OWL2_RL_PACK_ID),
+    ];
     let mut queue: VecDeque<(String, Requirement)> = body
         .select
         .iter()
@@ -107,11 +111,11 @@ pub(crate) fn resolve(
             (lens_id.clone(), req)
         })
         .collect();
-    if entail_rdfs {
+    for (_, embedded) in entailed.into_iter().filter(|(on, _)| *on) {
         let (pack, offer) = r
-            .decoded(RDFS_PACK_ID)?
+            .decoded(embedded)?
             .pop()
-            .expect("the embedded RDFS offer");
+            .expect("the embedded entailment offer");
         let id = r.choose(pack, &offer)?;
         r.edges.entry(lens_id.clone()).or_default().insert(id);
     }
@@ -219,14 +223,18 @@ impl Resolver<'_> {
     }
 
     fn decoded(&self, id: &str) -> Result<Vec<(DecodedPack, Offered)>, LoadRefusal> {
-        let offers = if id == RDFS_PACK_ID {
-            vec![Offered {
-                canonical: RDFS_PACK.to_vec(),
+        let embedded = match id {
+            RDFS_PACK_ID => Some(RDFS_PACK),
+            OWL2_RL_PACK_ID => Some(OWL2_RL_PACK),
+            _ => None,
+        };
+        let offers = match embedded {
+            Some(bytes) => vec![Offered {
+                canonical: bytes.to_vec(),
                 envelope: TrustEnvelope::self_asserted(),
                 origin: Origin::Local,
-            }]
-        } else {
-            self.source.offer(id)
+            }],
+            None => self.source.offer(id),
         };
         offers
             .into_iter()

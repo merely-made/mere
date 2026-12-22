@@ -1,6 +1,6 @@
 # Engine split plan: Mere as the semantic-web engine, Graphshell as the host, Inker and Conatus as suppliers
 
-**Status:** 2026-11-20. D1 to D194 are ruled. P1 (Inker) and P2 (Seiche) are done: `merely-made/inker`
+**Status:** 2026-12-22. D1 to D277 are ruled. P1 (Inker) and P2 (Seiche) are done: `merely-made/inker`
 holds eleven crates and `merely-made/seiche` the seven spatial crates, each taken as a `branch = "main"`
 git dependency. **P3 (Graphshell: the host) is done, 2026-11-12:** the toolkit and the `mere-resident`
 assembly are Graphshell's `host/`, the reference app is Turnstone's `ports/graphshell`, and Mere's workspace
@@ -13,7 +13,7 @@ crate, additive) and L3 (the model seam: the assertion model and `ResourceGraph`
 composed over it) and L4 (format entry points that take a base IRI and return a dataset; the ledger's `engine`
 layer) and L5 (the dataset and the formats without `query`; Graphshell repointed to `mere`; the `mere-rdf` shim
 deleted), L6a (the headless inspector) and L6b (content negotiation and Link headers, D142's P5 row) landed
-2026-11-12, and its four done-conditions are checked under P5 ("Done-conditions, 2026-11-12"). **P6 is under way:** RDFC-1.0 (`mere-rdfc`, with its rows), the differential-dataflow probe and the declared-lens plan's L1 (the pack header, `eidetic` `c96bea1`) and L2 (the pack loader and core pack, Mere `47a2b976a`, `eidetic` `41ec454`) have landed; lens L3's hot-path probe passed (declared-lens D15). The SHACL reader and the shapes portion of lens L4 have landed. D275 (2026-11-29) resolves the derived-facts storage choice to one quad index with asserted and derived markers, based on the 100k-node benchmark. Mere `7cba32092` implements the indexed views and preserves asserted exports through journal reopen. The P6 thin slice and declared-lens L5 passed the [directory reopen test](../../../support/receipts/p6-rule-reopen-20261201.md) on 2026-12-01. The [P6 rows](../testing/2026-11-09_conformance_ledger.md#rows) now cover RDFS graph entailment, identity resolution and the first EdDSA cryptosuite. **P7 is closed (2026-11-30).** Turnstone `841b160e` verified a real browsing trail in a fresh store. Graphshell loaded its workspace pack through Mere and reopened an independently authored arrangement with all 41 RDF quads intact. The P7 acceptance record below covers both paths. **P8 is closed (2026-11-29):** current consumer manifests, dated contract rulings, three probes, envelope/schema/vectors and the D146 kernel move meet the done-condition; see P8 below. Turnstone now selects historical revisions for kept-source findings. Selecting a historical revision for an entire workspace scene remains open. Of the consolidations C, `wavicle` folded into Woodshed on 2026-11-18 (Progress); its repository is not yet archived. A shared milestone across Turnstone, Mere and Graphshell (a page's claims to a SHACL finding, D184 to D186) is written under P8, with acceptance lines added to P6, P7 and P8 on 2026-11-19; the Mere reader and kept-source journal path are implemented. Both native passes are verified. The direct call reopened offline at cursor 1. The local Graphshell projection validated a selected shapes pack and refused stale evidence after an independent edit. Its native tests cover offline reopening at the live head and at a selected historical cursor. Open forks are in Open questions.
+2026-11-12, and its four done-conditions are checked under P5 ("Done-conditions, 2026-11-12"). **P6 is done, 2026-12-22:** its four done-conditions, read as D143 reads them, are checked under P6 ("Done-conditions, 2026-12-22"). D142's other standards stay open there and do not hold it. The rule evaluator is our own (D277) and is held to the library's speed by the [rule evaluator plan](2026-12-22_rule_evaluator_plan.md). **P7 is closed (2026-11-30).** Turnstone `841b160e` verified a real browsing trail in a fresh store. Graphshell loaded its workspace pack through Mere and reopened an independently authored arrangement with all 41 RDF quads intact. The P7 acceptance record below covers both paths. **P8 is closed (2026-11-29):** current consumer manifests, dated contract rulings, three probes, envelope/schema/vectors and the D146 kernel move meet the done-condition; see P8 below. Turnstone now selects historical revisions for kept-source findings. Selecting a historical revision for an entire workspace scene remains open. Of the consolidations C, `wavicle` folded into Woodshed on 2026-11-18 (Progress), and its old repository is no longer on GitHub, so C has nothing left to do. A shared milestone across Turnstone, Mere and Graphshell (a page's claims to a SHACL finding, D184 to D186) is written under P8, with acceptance lines added to P6, P7 and P8 on 2026-11-19; the Mere reader and kept-source journal path are implemented. Both native passes are verified. The direct call reopened offline at cursor 1. The local Graphshell projection validated a selected shapes pack and refused stale evidence after an independent edit. Its native tests cover offline reopening at the live head and at a selected historical cursor. Open forks are in Open questions.
 
 **For:** making Mere what its name and design record describe, the engine for a person's
 linked-data graph, in the posture Genet takes toward the web platform: dereference, parse,
@@ -810,7 +810,9 @@ shape violation, reopen the same revision with the same results.
   one resolution. The evaluator records the supporting assertions and rule for each derived quad.
   The pinned draft suite passed all [292 admission cases](../../../support/receipts/sparql-rl-admission-20261201.md)
   and [75 expected result graphs](../../../support/receipts/p6-sparql-rl-evaluation-20261201.md).
-  Automatic scheduling, the OWL 2 RL pack and SHACL-rule lowering remain open.
+  Automatic scheduling remains open. The OWL 2 RL pack and SHACL-rule lowering landed on 2026-12-22
+  ([declared-lens L4](2026-11-12_declared_lens_plan.md#l4-rules-and-shapes-in-packs)), both scored
+  against W3C cases in the [ledger](../testing/2026-11-09_conformance_ledger.md#rows).
 - P6 thin slice, 2026-12-01. Pandect loaded a Turtle resource, journaled its assertion and applied a retained
   local rule-and-shape pack. Reopening the historical cursor reproduced the pack selection, the rule's
   supported conclusion and the canonical missing-title report. Fresh evaluation at the later cursor
@@ -828,6 +830,29 @@ shape violation, reopen the same revision with the same results.
 - `mere::identity::proof` verifies a single `eddsa-rdfc-2022` assertion against the expected controller.
   Both published Appendix B vectors verified offline after the JSON-LD parser retained successive
   type-scoped contexts. ECDSA-RDFC and the JCS suites remain open. [Known answers and refusals](../../../support/receipts/p6-eddsa-data-integrity-20261201.md)
+- Done-conditions, 2026-12-22:
+  - the thin slice passes as a test: `crates/system/pandect/tests/p6_interpret_reopen.rs`;
+  - SHACL and RDFC-1.0 rows exist with results: SHACL 1.0 Core and SPARQL, SHACL 1.2 Inference Rules,
+    RDFC-1.0. SHACL 1.2 Core and SPARQL are not run;
+  - Data Integrity verification and DID resolution have their rows, and their tests are the gates;
+  - the lessons modules are named below. D25's promotion and D28's flag had none before today:
+    `IndexedDataset::promotion` builds the assertion a person would make from a derived fact, and
+    `withdrawn_basis` lists the premises that no longer hold. No host calls either yet.
+- Lessons rulings and the modules that carry them, 2026-12-22 (paths under `crates/graph/engine/src`
+  unless named):
+
+  | Ruling | Module |
+  | --- | --- |
+  | D17, D18, D19 (did:webvh) | none, by D19: no code until didwebvh-rs reaches 1.0 or gains a second maintainer |
+  | D20 (signing), D22 (digests) | `eidetic::pack`, judged at load by `profile/load.rs` |
+  | D21 (axes, optional handler) | `profile/intern.rs`, with handler ids checked in `profile/pack.rs` |
+  | D23 (WebID to DID) | `identity/webid.rs` |
+  | D24 (RDFS and OWL 2 RL) | `profile/rdfs.rs`, `profile/owl2rl.rs` |
+  | D25 (local layer, promotion) | `dataset/derived.rs`, `dataset/promotion.rs` |
+  | D26 (rule language, derivation axis) | `rules.rs`, `profile/intern.rs` |
+  | D27 (Lua feeds facts) | Didgeridoo's determinism; no script feeds the engine yet |
+  | D28 (withdrawn basis) | `dataset/promotion.rs`: `withdrawn_basis` |
+  | D29 (rule engine) | `rules/evaluate.rs`, our own evaluator, under D277 |
 
 ### P7. The experience vocabulary as the first external pack
 
@@ -879,6 +904,11 @@ the scry and weld demo crates folded, the three `keyutils.rs` copies deduplicate
 - Done when: each folded repository is archived with a pointer to its new home; its crates
   publish from the receiver under their existing names; every consumer resolves them from
   one source; the family's repository count is recorded.
+- Done-conditions, 2026-12-22: `wavicle` is the only repository C still folded. GitHub answers 404 for
+  it under `merely-made` and `mark-ik`, so there is no repository to archive or to carry a pointer; who
+  removed it, and when, is not recorded. Its code and imported history are `crates/wavicle` in Woodshed
+  (`e0b5a680`), and 0.2.0 is published from there under the same name. Woodshed's own crates take it by
+  path. `merely-made` holds 34 repositories, none archived.
 - Needs: nothing in this plan for wavicle. Errand stays under D32; emblem left this section under iconography D1.
 
 ### P8. Cutover and the engine-to-workspace contract
@@ -3418,6 +3448,18 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   and rebuildable under D275.
 
   Links: area The stack · draws on engine-split D143, engine-split D275, linked-data-platform-lessons D25 · plans engine-split P6 · summary A reopened journal pin reuses its original clock and generated identifiers for rule evaluation.
+
+- **D277. Our own rule evaluator stays, and must do as well as the library (Mark, 2026-12-22):**
+  Lessons D29 picked differential-dataflow; the evaluator that landed on 2026-12-01 is a
+  fixed-point loop of our own, which passes the 75 W3C evaluation cases and starts over after each
+  edit. On whether P6 can close on it: "I'm okay with closing P6 on ours". On the library: "We can
+  keep it if we can do as well or better than the library by just implementing some of the obvious
+  and clear methodologies that they blaze that trail", since adapting the library "would be a
+  vendored fork". The bar is the library on the same data, rules and machine: edit time, full run
+  and memory. That work has its own plan and does not hold P6. Outcome: replaces the choice of
+  library in lessons D29.
+
+  Links: area The stack · draws on engine-split D143, engine-split D275 · amends linked-data-platform-lessons D29 · plans engine-split P6 · summary The engine keeps its own rule evaluator, held to differential-dataflow's edit time, full run and memory; P6 closes on it.
 
 ## Open questions
 

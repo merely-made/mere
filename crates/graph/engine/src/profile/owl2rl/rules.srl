@@ -1,0 +1,263 @@
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX o: <https://mere.computer/packs/owl2-rl#>
+PREFIX w: <urn:mere:sparql-rl:working:>
+
+DATA {
+    owl:Thing rdf:type owl:Class .
+    owl:Nothing rdf:type owl:Class .
+    rdfs:label rdf:type owl:AnnotationProperty .
+    rdfs:comment rdf:type owl:AnnotationProperty .
+    rdfs:seeAlso rdf:type owl:AnnotationProperty .
+    rdfs:isDefinedBy rdf:type owl:AnnotationProperty .
+    owl:deprecated rdf:type owl:AnnotationProperty .
+    owl:versionInfo rdf:type owl:AnnotationProperty .
+    owl:priorVersion rdf:type owl:AnnotationProperty .
+    owl:backwardCompatibleWith rdf:type owl:AnnotationProperty .
+    owl:incompatibleWith rdf:type owl:AnnotationProperty .
+    rdf:PlainLiteral rdf:type rdfs:Datatype .
+    rdf:XMLLiteral rdf:type rdfs:Datatype .
+    rdfs:Literal rdf:type rdfs:Datatype .
+    xsd:decimal rdf:type rdfs:Datatype .
+    xsd:integer rdf:type rdfs:Datatype .
+    xsd:nonNegativeInteger rdf:type rdfs:Datatype .
+    xsd:nonPositiveInteger rdf:type rdfs:Datatype .
+    xsd:positiveInteger rdf:type rdfs:Datatype .
+    xsd:negativeInteger rdf:type rdfs:Datatype .
+    xsd:long rdf:type rdfs:Datatype .
+    xsd:int rdf:type rdfs:Datatype .
+    xsd:short rdf:type rdfs:Datatype .
+    xsd:byte rdf:type rdfs:Datatype .
+    xsd:unsignedLong rdf:type rdfs:Datatype .
+    xsd:unsignedInt rdf:type rdfs:Datatype .
+    xsd:unsignedShort rdf:type rdfs:Datatype .
+    xsd:unsignedByte rdf:type rdfs:Datatype .
+    xsd:float rdf:type rdfs:Datatype .
+    xsd:double rdf:type rdfs:Datatype .
+    xsd:string rdf:type rdfs:Datatype .
+    xsd:normalizedString rdf:type rdfs:Datatype .
+    xsd:token rdf:type rdfs:Datatype .
+    xsd:language rdf:type rdfs:Datatype .
+    xsd:Name rdf:type rdfs:Datatype .
+    xsd:NCName rdf:type rdfs:Datatype .
+    xsd:NMTOKEN rdf:type rdfs:Datatype .
+    xsd:boolean rdf:type rdfs:Datatype .
+    xsd:hexBinary rdf:type rdfs:Datatype .
+    xsd:base64Binary rdf:type rdfs:Datatype .
+    xsd:anyURI rdf:type rdfs:Datatype .
+    xsd:dateTime rdf:type rdfs:Datatype .
+    xsd:dateTimeStamp rdf:type rdfs:Datatype .
+}
+
+RULE o:list-intersection { ?h w:cell ?h } WHERE { ?c owl:intersectionOf ?h . ?h rdf:rest ?r }
+RULE o:list-union { ?h w:cell ?h } WHERE { ?c owl:unionOf ?h . ?h rdf:rest ?r }
+RULE o:list-one-of { ?h w:cell ?h } WHERE { ?c owl:oneOf ?h . ?h rdf:rest ?r }
+RULE o:list-members { ?h w:cell ?h } WHERE { ?c owl:members ?h . ?h rdf:rest ?r }
+RULE o:list-distinct { ?h w:cell ?h } WHERE { ?c owl:distinctMembers ?h . ?h rdf:rest ?r }
+RULE o:list-chain { ?h w:cell ?h } WHERE { ?c owl:propertyChainAxiom ?h . ?h rdf:rest ?r }
+RULE o:list-key { ?h w:cell ?h } WHERE { ?c owl:hasKey ?h . ?h rdf:rest ?r }
+RULE o:list-next { ?h w:cell ?m } WHERE { ?h w:cell ?l . ?l rdf:rest ?m . ?m rdf:rest ?r }
+RULE o:list-path { ?l w:path ?path } WHERE GROUND {
+    ?l rdf:rest ?r . SET(?path := w:name("path", ?l))
+}
+RULE o:list-agree { ?l w:agree ?agree } WHERE GROUND {
+    ?l rdf:rest ?r . SET(?agree := w:name("agree", ?l))
+}
+
+RULE o:eq-sym { ?y owl:sameAs ?x } WHERE { ?x owl:sameAs ?y }
+RULE o:eq-trans { ?x owl:sameAs ?z }
+WHERE { ?x owl:sameAs ?y . ?y owl:sameAs ?z . FILTER(!sameTerm(?x, ?z)) }
+RULE o:eq-rep-s { ?t ?p ?o } WHERE { ?s owl:sameAs ?t . ?s ?p ?o }
+RULE o:eq-rep-p { ?s ?q ?o } WHERE { ?p owl:sameAs ?q . ?s ?p ?o }
+RULE o:eq-rep-o { ?s ?p ?t } WHERE { ?o owl:sameAs ?t . ?s ?p ?o }
+RULE o:eq-diff1 { ?x o:violates o:eq-diff1 } WHERE { ?x owl:differentFrom ?y . ?x owl:sameAs ?y }
+RULE o:eq-diff1-self { ?x o:violates o:eq-diff1 } WHERE { ?x owl:differentFrom ?x }
+RULE o:eq-diff2 { ?a o:violates o:eq-diff2 } WHERE {
+    ?x rdf:type owl:AllDifferent ; owl:members ?h . ?h w:cell ?i . ?i rdf:first ?a .
+    ?a owl:sameAs ?b . ?j rdf:first ?b . ?h w:cell ?j . FILTER(!sameTerm(?i, ?j))
+}
+RULE o:eq-diff2-self { ?a o:violates o:eq-diff2 } WHERE {
+    ?x rdf:type owl:AllDifferent ; owl:members ?h . ?h w:cell ?i . ?i rdf:first ?a .
+    ?j rdf:first ?a . ?h w:cell ?j . FILTER(!sameTerm(?i, ?j))
+}
+RULE o:eq-diff3 { ?a o:violates o:eq-diff3 } WHERE {
+    ?x rdf:type owl:AllDifferent ; owl:distinctMembers ?h . ?h w:cell ?i . ?i rdf:first ?a .
+    ?a owl:sameAs ?b . ?j rdf:first ?b . ?h w:cell ?j . FILTER(!sameTerm(?i, ?j))
+}
+RULE o:eq-diff3-self { ?a o:violates o:eq-diff3 } WHERE {
+    ?x rdf:type owl:AllDifferent ; owl:distinctMembers ?h . ?h w:cell ?i . ?i rdf:first ?a .
+    ?j rdf:first ?a . ?h w:cell ?j . FILTER(!sameTerm(?i, ?j))
+}
+
+RULE o:prp-dom { ?x rdf:type ?c } WHERE { ?p rdfs:domain ?c . ?x ?p ?y }
+RULE o:prp-rng { ?y rdf:type ?c } WHERE { ?p rdfs:range ?c . ?x ?p ?y }
+RULE o:prp-fp { ?a owl:sameAs ?b } WHERE {
+    ?p rdf:type owl:FunctionalProperty . ?x ?p ?a . ?x ?p ?b . FILTER(!sameTerm(?a, ?b))
+}
+RULE o:prp-fp-value { ?x o:violates o:prp-fp } WHERE {
+    ?p rdf:type owl:FunctionalProperty . ?x ?p ?a . ?x ?p ?b .
+    FILTER(!sameTerm(?a, ?b) && isLiteral(?a) && isLiteral(?b) && ?a != ?b)
+}
+RULE o:prp-ifp { ?a owl:sameAs ?b } WHERE {
+    ?p rdf:type owl:InverseFunctionalProperty . ?a ?p ?y . ?b ?p ?y . FILTER(!sameTerm(?a, ?b))
+}
+RULE o:prp-irp { ?x o:violates o:prp-irp } WHERE { ?p rdf:type owl:IrreflexiveProperty . ?x ?p ?x }
+RULE o:prp-symp { ?y ?p ?x } WHERE { ?p rdf:type owl:SymmetricProperty . ?x ?p ?y }
+RULE o:prp-asyp { ?x o:violates o:prp-asyp }
+WHERE { ?p rdf:type owl:AsymmetricProperty . ?x ?p ?y . ?y ?p ?x }
+RULE o:prp-trp { ?x ?p ?z } WHERE { ?p rdf:type owl:TransitiveProperty . ?x ?p ?y . ?y ?p ?z }
+RULE o:prp-spo1 { ?x ?q ?y } WHERE { ?p rdfs:subPropertyOf ?q . ?x ?p ?y }
+RULE o:prp-spo2-last { ?u ?path ?v } WHERE {
+    ?q owl:propertyChainAxiom ?h . ?h w:cell ?l . ?l rdf:rest rdf:nil ; rdf:first ?p ; w:path ?path .
+    ?u ?p ?v
+}
+RULE o:prp-spo2-step { ?u ?path ?v } WHERE {
+    ?q owl:propertyChainAxiom ?h . ?h w:cell ?l . ?l rdf:rest ?r ; rdf:first ?p ; w:path ?path .
+    ?r w:path ?tail . ?u ?p ?m . ?m ?tail ?v
+}
+RULE o:prp-spo2 { ?u ?q ?v }
+WHERE { ?q owl:propertyChainAxiom ?h . ?h w:path ?path . ?u ?path ?v }
+RULE o:prp-eqp1 { ?x ?q ?y } WHERE { ?p owl:equivalentProperty ?q . ?x ?p ?y }
+RULE o:prp-eqp2 { ?x ?p ?y } WHERE { ?p owl:equivalentProperty ?q . ?x ?q ?y }
+RULE o:prp-pdw { ?x o:violates o:prp-pdw }
+WHERE { ?p owl:propertyDisjointWith ?q . ?x ?p ?y . ?x ?q ?y }
+RULE o:prp-adp { ?u o:violates o:prp-adp } WHERE {
+    ?x rdf:type owl:AllDisjointProperties ; owl:members ?h . ?h w:cell ?i . ?i rdf:first ?p .
+    ?h w:cell ?j . ?j rdf:first ?q . ?u ?p ?v . ?u ?q ?v . FILTER(!sameTerm(?i, ?j))
+}
+RULE o:prp-inv1 { ?y ?q ?x } WHERE { ?p owl:inverseOf ?q . ?x ?p ?y }
+RULE o:prp-inv2 { ?y ?p ?x } WHERE { ?p owl:inverseOf ?q . ?x ?q ?y }
+RULE o:prp-key-last { ?x ?agree ?y } WHERE {
+    ?c owl:hasKey ?h . ?h w:cell ?l . ?l rdf:rest rdf:nil ; rdf:first ?p ; w:agree ?agree .
+    ?x ?p ?z . ?y ?p ?z . FILTER(!sameTerm(?x, ?y))
+}
+RULE o:prp-key-step { ?x ?agree ?y } WHERE {
+    ?c owl:hasKey ?h . ?h w:cell ?l . ?l rdf:rest ?r ; rdf:first ?p ; w:agree ?agree .
+    ?r w:agree ?tail . ?x ?tail ?y . ?x ?p ?z . ?y ?p ?z
+}
+RULE o:prp-key { ?x owl:sameAs ?y } WHERE {
+    ?c owl:hasKey ?h . ?h w:agree ?agree . ?x ?agree ?y . ?x rdf:type ?c . ?y rdf:type ?c
+}
+RULE o:prp-npa1 { ?i o:violates o:prp-npa1 } WHERE {
+    ?x owl:sourceIndividual ?i ; owl:assertionProperty ?p ; owl:targetIndividual ?j . ?i ?p ?j
+}
+RULE o:prp-npa2 { ?i o:violates o:prp-npa2 } WHERE {
+    ?x owl:sourceIndividual ?i ; owl:assertionProperty ?p ; owl:targetValue ?v . ?i ?p ?v
+}
+
+RULE o:cls-nothing2 { ?x o:violates o:cls-nothing2 } WHERE { ?x rdf:type owl:Nothing }
+RULE o:cls-int1-last { ?l w:all ?y } WHERE {
+    ?c owl:intersectionOf ?h . ?h w:cell ?l . ?l rdf:rest rdf:nil ; rdf:first ?d . ?y rdf:type ?d
+}
+RULE o:cls-int1-step { ?l w:all ?y } WHERE {
+    ?c owl:intersectionOf ?h . ?h w:cell ?l . ?l rdf:rest ?r ; rdf:first ?d .
+    ?r w:all ?y . ?y rdf:type ?d
+}
+RULE o:cls-int1 { ?y rdf:type ?c } WHERE { ?c owl:intersectionOf ?h . ?h w:all ?y }
+RULE o:cls-int2 { ?y rdf:type ?d }
+WHERE { ?c owl:intersectionOf ?h . ?h w:cell ?l . ?l rdf:first ?d . ?y rdf:type ?c }
+RULE o:cls-uni { ?y rdf:type ?c }
+WHERE { ?c owl:unionOf ?h . ?h w:cell ?l . ?l rdf:first ?d . ?y rdf:type ?d }
+RULE o:cls-com { ?x o:violates o:cls-com }
+WHERE { ?c owl:complementOf ?d . ?x rdf:type ?c . ?x rdf:type ?d }
+RULE o:cls-svf1 { ?u rdf:type ?x }
+WHERE { ?x owl:someValuesFrom ?y ; owl:onProperty ?p . ?u ?p ?v . ?v rdf:type ?y }
+RULE o:cls-svf2 { ?u rdf:type ?x }
+WHERE { ?x owl:someValuesFrom owl:Thing ; owl:onProperty ?p . ?u ?p ?v }
+RULE o:cls-avf { ?v rdf:type ?y }
+WHERE { ?x owl:allValuesFrom ?y ; owl:onProperty ?p . ?u rdf:type ?x . ?u ?p ?v }
+RULE o:cls-hv1 { ?u ?p ?y } WHERE { ?x owl:hasValue ?y ; owl:onProperty ?p . ?u rdf:type ?x }
+RULE o:cls-hv2 { ?u rdf:type ?x } WHERE { ?x owl:hasValue ?y ; owl:onProperty ?p . ?u ?p ?y }
+RULE o:cls-maxc1 { ?u o:violates o:cls-maxc1 } WHERE {
+    ?x owl:maxCardinality "0"^^xsd:nonNegativeInteger ; owl:onProperty ?p .
+    ?u rdf:type ?x . ?u ?p ?y
+}
+RULE o:cls-maxc2 { ?a owl:sameAs ?b } WHERE {
+    ?x owl:maxCardinality "1"^^xsd:nonNegativeInteger ; owl:onProperty ?p .
+    ?u rdf:type ?x . ?u ?p ?a . ?u ?p ?b . FILTER(!sameTerm(?a, ?b))
+}
+RULE o:cls-maxc2-value { ?u o:violates o:cls-maxc2 } WHERE {
+    ?x owl:maxCardinality "1"^^xsd:nonNegativeInteger ; owl:onProperty ?p .
+    ?u rdf:type ?x . ?u ?p ?a . ?u ?p ?b .
+    FILTER(!sameTerm(?a, ?b) && isLiteral(?a) && isLiteral(?b) && ?a != ?b)
+}
+RULE o:cls-maxqc1 { ?u o:violates o:cls-maxqc1 } WHERE {
+    ?x owl:maxQualifiedCardinality "0"^^xsd:nonNegativeInteger ; owl:onProperty ?p ;
+        owl:onClass ?c . ?u rdf:type ?x . ?u ?p ?y . ?y rdf:type ?c
+}
+RULE o:cls-maxqc2 { ?u o:violates o:cls-maxqc2 } WHERE {
+    ?x owl:maxQualifiedCardinality "0"^^xsd:nonNegativeInteger ; owl:onProperty ?p ;
+        owl:onClass owl:Thing . ?u rdf:type ?x . ?u ?p ?y
+}
+RULE o:cls-maxqc3 { ?a owl:sameAs ?b } WHERE {
+    ?x owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onProperty ?p ;
+        owl:onClass ?c . ?u rdf:type ?x . ?u ?p ?a . ?a rdf:type ?c . ?u ?p ?b . ?b rdf:type ?c .
+    FILTER(!sameTerm(?a, ?b))
+}
+RULE o:cls-maxqc4 { ?a owl:sameAs ?b } WHERE {
+    ?x owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onProperty ?p ;
+        owl:onClass owl:Thing . ?u rdf:type ?x . ?u ?p ?a . ?u ?p ?b . FILTER(!sameTerm(?a, ?b))
+}
+RULE o:cls-oo { ?y rdf:type ?c } WHERE { ?c owl:oneOf ?h . ?h w:cell ?l . ?l rdf:first ?y }
+
+RULE o:cax-sco { ?x rdf:type ?d } WHERE { ?c rdfs:subClassOf ?d . ?x rdf:type ?c }
+RULE o:cax-eqc1 { ?x rdf:type ?d } WHERE { ?c owl:equivalentClass ?d . ?x rdf:type ?c }
+RULE o:cax-eqc2 { ?x rdf:type ?c } WHERE { ?c owl:equivalentClass ?d . ?x rdf:type ?d }
+RULE o:cax-dw { ?x o:violates o:cax-dw }
+WHERE { ?c owl:disjointWith ?d . ?x rdf:type ?c . ?x rdf:type ?d }
+RULE o:cax-adc { ?z o:violates o:cax-adc } WHERE {
+    ?x rdf:type owl:AllDisjointClasses ; owl:members ?h . ?h w:cell ?i . ?i rdf:first ?c .
+    ?h w:cell ?j . ?j rdf:first ?d . ?z rdf:type ?c . ?z rdf:type ?d . FILTER(!sameTerm(?i, ?j))
+}
+
+RULE o:dt-not-type { ?s o:violates o:dt-not-type }
+WHERE GROUND { ?s ?p ?v . FILTER(w:ill-typed(?v)) }
+
+RULE o:scm-cls {
+    ?c rdfs:subClassOf ?c ; owl:equivalentClass ?c ; rdfs:subClassOf owl:Thing .
+    owl:Nothing rdfs:subClassOf ?c
+} WHERE { ?c rdf:type owl:Class }
+RULE o:scm-sco { ?a rdfs:subClassOf ?c } WHERE { ?a rdfs:subClassOf ?b . ?b rdfs:subClassOf ?c }
+RULE o:scm-eqc1 { ?a rdfs:subClassOf ?b . ?b rdfs:subClassOf ?a } WHERE { ?a owl:equivalentClass ?b }
+RULE o:scm-eqc2 { ?a owl:equivalentClass ?b }
+WHERE { ?a rdfs:subClassOf ?b . ?b rdfs:subClassOf ?a }
+RULE o:scm-op { ?p rdfs:subPropertyOf ?p ; owl:equivalentProperty ?p }
+WHERE { ?p rdf:type owl:ObjectProperty }
+RULE o:scm-dp { ?p rdfs:subPropertyOf ?p ; owl:equivalentProperty ?p }
+WHERE { ?p rdf:type owl:DatatypeProperty }
+RULE o:scm-spo { ?p rdfs:subPropertyOf ?r }
+WHERE { ?p rdfs:subPropertyOf ?q . ?q rdfs:subPropertyOf ?r }
+RULE o:scm-eqp1 { ?p rdfs:subPropertyOf ?q . ?q rdfs:subPropertyOf ?p }
+WHERE { ?p owl:equivalentProperty ?q }
+RULE o:scm-eqp2 { ?p owl:equivalentProperty ?q }
+WHERE { ?p rdfs:subPropertyOf ?q . ?q rdfs:subPropertyOf ?p }
+RULE o:scm-dom1 { ?p rdfs:domain ?d } WHERE { ?p rdfs:domain ?c . ?c rdfs:subClassOf ?d }
+RULE o:scm-dom2 { ?p rdfs:domain ?c } WHERE { ?q rdfs:domain ?c . ?p rdfs:subPropertyOf ?q }
+RULE o:scm-rng1 { ?p rdfs:range ?d } WHERE { ?p rdfs:range ?c . ?c rdfs:subClassOf ?d }
+RULE o:scm-rng2 { ?p rdfs:range ?c } WHERE { ?q rdfs:range ?c . ?p rdfs:subPropertyOf ?q }
+RULE o:scm-hv { ?a rdfs:subClassOf ?b } WHERE {
+    ?a owl:hasValue ?i ; owl:onProperty ?p . ?p rdfs:subPropertyOf ?q .
+    ?b owl:onProperty ?q ; owl:hasValue ?i
+}
+RULE o:scm-svf1 { ?a rdfs:subClassOf ?b } WHERE {
+    ?a owl:someValuesFrom ?y ; owl:onProperty ?p . ?y rdfs:subClassOf ?z .
+    ?b owl:someValuesFrom ?z ; owl:onProperty ?p
+}
+RULE o:scm-svf2 { ?a rdfs:subClassOf ?b } WHERE {
+    ?a owl:someValuesFrom ?y ; owl:onProperty ?p . ?p rdfs:subPropertyOf ?q .
+    ?b owl:onProperty ?q ; owl:someValuesFrom ?y
+}
+RULE o:scm-avf1 { ?a rdfs:subClassOf ?b } WHERE {
+    ?a owl:allValuesFrom ?y ; owl:onProperty ?p . ?y rdfs:subClassOf ?z .
+    ?b owl:allValuesFrom ?z ; owl:onProperty ?p
+}
+RULE o:scm-avf2 { ?b rdfs:subClassOf ?a } WHERE {
+    ?a owl:allValuesFrom ?y ; owl:onProperty ?p . ?p rdfs:subPropertyOf ?q .
+    ?b owl:onProperty ?q ; owl:allValuesFrom ?y
+}
+RULE o:scm-int { ?c rdfs:subClassOf ?d }
+WHERE { ?c owl:intersectionOf ?h . ?h w:cell ?l . ?l rdf:first ?d }
+RULE o:scm-uni { ?d rdfs:subClassOf ?c }
+WHERE { ?c owl:unionOf ?h . ?h w:cell ?l . ?l rdf:first ?d }
