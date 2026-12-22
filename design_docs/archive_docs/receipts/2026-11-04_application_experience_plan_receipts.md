@@ -139,3 +139,43 @@ The eight native page-link tests and the extension Node smokes passed, except
 `smoke-native-host.mjs`, which was not run.
 
 Screenshots and results are under `Code/testing/turnstone/page-links/`.
+
+## 2026-12-22 — B3 Gemini pages in Chrome and Firefox
+
+Built the Turnstone Graphshell web port in release mode from `1951f2cf` plus the
+Gemini and link-evidence change, which landed as `f3e27c5a` after moving onto a
+newer main. The moved version passed a compile check and the commit checks; the
+browser runs were not repeated on it. Both packages held the same
+`graphshell_web_bg.wasm`, SHA-256
+`46a5fbb748e4c3221fd323b4de7cc5b5d2b3b8ef65dc8cf630baaeb88f232df0`. Runs were
+headed on Windows 11 with a new profile, a local Gemini site, one gateway that
+always failed and one real `smolweb-gateway`.
+
+`qualify-smolweb.mjs` passed its 14 checks in Chrome 159.0.8154.113 and Firefox
+162.0.2:
+
+- With the bundled list nothing was requested and the reason was shown. A
+  gateway without HTTPS was refused.
+- A page was read once, past the failing gateway. A link in it, a site's
+  question and a search worked. The search sent only the words typed.
+- A private question, a certificate request and a missing page each gave their
+  reason. A stopped read did not come back when its answer arrived late.
+- After a restart with the site and gateways shut down, the page reopened and
+  showed its route.
+
+`qualify-page-links.mjs`, now 25 checks, passed in Chrome and five times in a
+row in Firefox. It adds hover, Tab and a page that rewrites a link every
+millisecond. Two earlier Firefox runs failed to read the page. The script closed
+the tab right after choosing the menu item; it now waits for the read, and the
+failure has not returned.
+
+On WebGPU, the idle Firefox workspace was black in 10 of 24 screenshots, and
+the real window went black too. On WebGL2 it was steady in 24 of 24, and Chrome
+was steady on WebGPU. The cause inside Firefox was not established. The Firefox
+package now starts on WebGL2, and `?render_backend=webgpu` overrides it.
+
+The 15 native Gemini and page-link tests, the six gateway tests and the
+extension Node smokes passed, except `smoke-native-host.mjs`, which was not run.
+
+Screenshots and results are under `Code/testing/turnstone/smolweb/` and
+`Code/testing/turnstone/page-links/`.
