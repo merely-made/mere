@@ -1,6 +1,6 @@
 # Document checkpoints and native authoring
 
-**Status (2026-12-22):** In progress. D1–D36 ruled; qualification open.
+**Status (2026-12-22):** Built and pushed; D1–D36 ruled. Automated and two-machine checks pass. Open: acceptance with an unlocked real profile in a real window, and the items under “Still open”.
 **Scope:** Every editable document a workbench tile presents, including binary,
 multi-part, vault-backed and graph-native documents. Knot is one producer.
 This is the cross-stack contract; the receiving plans below own implementation.
@@ -771,9 +771,23 @@ The ordinary Stickleback session welcome distributes earlier epoch keys,
 so it cannot admit a new document reader as-is. A broad grant prefix is
 not an exact historical grant.
 
-Remaining technical work includes petition proof transport, grant representation,
-and portable filesystem identity evidence. Absence of a manifest version stays fixed at v1. D16's fidelity
-requirement still applies. Periodic cadence and storage budgets are configurable.
+Absence of a manifest version stays fixed at v1. D16's fidelity requirement
+still applies. Periodic cadence and storage budgets are configurable.
+
+### Still open
+
+- **A real profile in a real window.** Every check below uses test identities.
+  Done when Turnstone and standalone Knot each keep, compare, restore and
+  release a version of a file on Mark's own unlocked profile, and the version
+  appears in the other application through the resident. Knot now asks for
+  attesting, signing and payload access. A profile that already allowed Knot
+  should have to allow it again; that prompt has not been seen live.
+- **macOS.** The shared crate and both applications have not been run there.
+- **Linux windows.** The resident's exchange ran on Linux; the application
+  windows have not.
+- **A visited document with no local file.** D35 lets a visitor copy the
+  version they were sent. There is no one-step command for it.
+- **A version that needs other stored bundles** stays on the device that kept it.
 
 ## Findings
 
@@ -808,6 +822,26 @@ Verified 2026-12-12 by source inspection:
 
 ## Progress
 
+- 2026-12-22, applications (P1–P5). Turnstone gained the missing parts:
+  recognizing a moved file, two tiles on one document, Edit from here, each
+  changed relationship offered alone, chosen results, kept signature checks,
+  vault documents and device exchange. Under D36 the implementation then moved
+  to `knot-versions` in the Knot repository. Turnstone keeps its graph, Place
+  route, note profile publication and relationship edits. Standalone Knot has
+  Keep version, Version history and kept dictionary results. It uses the same
+  authority and format in its own store. Histories meet through the resident
+  and are offered to the person, never merged on their own.
+  Before the move 73 selected Turnstone tests passed; after it 50, because the
+  moved tests now run in Knot (393 desktop, 40 shared crate, 82 document).
+  A Windows Knot window on a test profile showed the new controls.
+- 2026-12-22, two machines (P3). T-PC (Fedora) and X-PC (Ubuntu) exchanged two
+  signed versions through Graphshell's resident over a direct private address.
+  X-PC fetched every body, rebuilt both exact roots, saw T-PC release the first
+  and reopened the second after T-PC's process had exited. The documents and
+  identities were disposable. Commands are in Graphshell's engine binding plan, E6.
+- 2026-12-22, P2: a kept result reads the same on a second device after its
+  extractor changed version and was then removed. This ran as two stores in one
+  process, in `knot-versions`.
 - 2026-12-22: Pandect's `document::history` holds the record a person's devices
   exchange: the signed version, its contents in 512 KiB pieces, and signed
   releases. An adopting device must reproduce the exact root its owner signed.
