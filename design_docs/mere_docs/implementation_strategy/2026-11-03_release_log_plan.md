@@ -1,10 +1,11 @@
 # Release log: carrier-neutral sites, shares and clips
 
-**Status:** 2026-12-22: in progress. R1, R2, R3 and R8 are met. Open: R4's
-onion hints, which wait on Tor; R5's holder in the
-resident, with scheduling and pools; R6's Turnstone half and links for named
-people; R7's Tor, live I2P and anonymous-holder read; R9, which needs R5
-and R7. D12's conversation half is deferred (Findings, "Wave 5"). Sharing
+**Status:** 2026-12-22: in progress. R1, R2, R3, R5 and R8 are met, and R4 and
+R7 are met on every carrier that is on main. Open: landing the Tor crate, which
+waits on a public repository for the patched arti directory cache (D14); R9's
+Tor Browser run and a holder on a public address; R6's Copy link control for
+named people, which the application experience plan carries.
+D12's conversation half is deferred (Findings, "Wave 5"). Sharing
 semantics refined in D9–D11 and R6. Phases rescoped 2026-11-03
 after a redundancy pass over Eidetic, Murm, Gemot, Dramatis, Armillary, Errand,
 Distillery and Mere (Findings, "Redundancy pass"). Design:
@@ -45,7 +46,7 @@ Not here, and cited instead of repeated:
   R2/R4/R6 mechanisms rather than introducing another release/share codec.
 
 Receipts from this plan's runs go to
-`archive_docs/receipts/2026-11-03_release_log_plan_receipts.md`, never into this
+[the receipts file](../../archive_docs/receipts/2026-11-03_release_log_plan_receipts.md), never into this
 plan (DOC_POLICY §8).
 
 ## Decisions
@@ -972,7 +973,54 @@ or a precise reference alone, and no storage migration is selected here.
 - **R8 met.** The wave 3 evaluation is now recorded against R25 in the audit and
   in Gemot's relay pools plan.
 
+### Wave 6, 2026-12-22
+
+- **R5 met.** Knot's first acceptance gate runs as one scenario in Murm
+  (`crates/holder/tests/gate.rs`), over iroh and over Reticulum: a holder takes
+  a release and its pages, confirms, restarts, and serves a cold reader after
+  the publisher is gone; changed pages are refused; an older release reads as
+  the older one; nobody answering is reported as that. Over Reticulum the reader
+  hears the holder's announcement. Over iroh its address book is told which peer
+  carries the topic, so discovery itself isn't shown there. Refusing a rollback a
+  reader remembers is the R2 reader's and is tested in Gemot. Knot's gate also
+  names physical devices; that run hasn't happened.
+- **Found by the gate, fixed.** A reader asking every holder poured all their
+  logs into one store, so a longer conflicting log read first hid the other.
+  Each holder's log is now verified alone and compared, and a conflict is
+  reported as `Diverged`.
+- **R5 in the resident** (graphshell `395f69eb`, `b125532b`, `91dbe2c4`). The
+  `holder` setting keeps listed logs and their pages, 64 MiB of pages per log
+  unless set otherwise. The `releases` setting signs every published site into
+  one log under a vault key no persona links to, pushes it to the named holders,
+  and shows "replication pending" on the site's card until each confirms.
+  Holders are named by ticket. Murm's pool and privacy-tier types aren't a
+  resident setting yet: `relay_only`, on by default, is the only route choice.
+- **R6, named people** (gemot `c9cb4f4`). A folder or clip can be locked to
+  named personas; a third persona holding a forwarded link opens nothing. A
+  plain shared folder's edition names only its manifest, so a holder keeps the
+  manifest and not the files. Open.
+- **R7.** A holder took a release and its pages and served a reader after the
+  publisher's connection closed, live over I2P (216 s) and over Tor (77 s), with
+  keys made for the run. I2P is on main (murm `7814f05`). The Tor crate builds
+  only against the patched `tor-dirmgr`, so it isn't.
+- **R9, the gateway** (graphshell `b125532b`, `release-gateway`). It takes a
+  release only after checking it against the log, translates it to HTML, says on
+  each page that it did the checking, and serves the evidence beside it. A
+  changed, forged or older release is not served. It listens on loopback unless
+  `HttpListenerPolicyV1` says `public`. Chrome 159 opened a release from a
+  loopback holder after its publisher closed.
+- **R9, what the holder learns.** The web lane requires `relay_only` (murm
+  `a68c694`): no IP socket, all traffic through a relay. The relay sees both
+  addresses. The publisher has to be relay-only too, or its device offers the
+  holder its address through the relay; the `releases` setting defaults to that.
+- **R9, still to show.** Tor Browser through an onion holder (the web address
+  itself answers over live Tor in 26 s), and Chrome through a holder on a public
+  address. Micron sites have no HTML writer.
+
 ## Progress
+
+- 2026-12-22: wave 6. R5 closed; the resident holds, publishes and serves
+  releases; Chrome opened one through the local gateway.
 
 - 2026-12-22: wave 5. R1, R2, R3 and R8 closed; the R4/R5 Murm slice and D15's age
   limit landed; D12's conversation half recorded as deferred.
