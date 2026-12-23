@@ -3891,7 +3891,7 @@ amends = ["release-log D12"]
 plans = ["release-log"]
 
 [decisions."rule-evaluator D1"]
-title = "A fact keeps one proof, and its other routes are found on request (coordinating Claude, 2026-12-23; Mark has not ruled)"
+title = "A fact keeps one proof, and its other routes are found on request (Mark, 2026-12-23)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-22_rule_evaluator_plan.md"
 area = "The stack"
 summary = "A derived fact keeps one proof; its other routes are worked out on request, within a limit, and say when they stopped short."

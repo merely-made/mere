@@ -2,9 +2,9 @@
 
 **Date**: 2026-12-22
 **Status**: R0, R1 and R2 are built, 2026-12-23, except one condition: a withdrawal that reaches tens of
-thousands of facts takes up to about twice differential-dataflow's time (Open questions). Two choices were
-taken without Mark's ruling and are his to overrule: one kept proof per fact (D1), and `purrdf` as an
-outside check only (D2).
+thousands of facts takes up to about twice differential-dataflow's time (Open questions). Mark
+ruled for one kept proof per fact (D1). `purrdf` as an outside check only (D2) was chosen without his
+ruling and is his to overrule.
 **For**: the work engine-split D277 owes: "We can keep it if we can do as well or better than the
 library by just implementing some of the obvious and clear methodologies that they blaze that trail."
 **Related**: [engine split plan](2026-11-07_engine_split_plan.md) P6, D275 to D277;
@@ -76,11 +76,11 @@ proof used it, unless another proof is found that does not rest on what was with
 
 ## Decisions
 
-- **D1. A fact keeps one proof, and its other routes are found on request (coordinating Claude, 2026-12-23; Mark has not ruled):** Keeping every minimal route did not finish on the RDFS pack at 100,000 statements, nor on a ladder of 57. The other choice was to keep them all and leave dense graphs out of reach. Withdrawal stays exact, because a fact whose kept proof breaks is asked for another before it goes. Taken on the coordinator's go-ahead because it can be undone; Mark was asked and may overrule it. Outcome: refines engine-split D277.
+- **D1. A fact keeps one proof, and its other routes are found on request (Mark, 2026-12-23):** Keeping every minimal route did not finish on the RDFS pack at 100,000 statements, nor on a ladder of 57. The other choice was to keep them all and leave dense graphs out of reach. Withdrawal stays exact, because a fact whose kept proof breaks is asked for another before it goes. Built on the coordinating Claude's go-ahead; asked afterwards whether to keep it, Mark said yes. He answered in another chat and the coordinator passed it on, so there is no quotation here. Outcome: refines engine-split D277.
 
   Links: area The stack · draws on engine-split D275, engine-split D277 · plans engine-split P6 · summary A derived fact keeps one proof; its other routes are worked out on request, within a limit, and say when they stopped short.
 
-- **D2. `purrdf` is an outside check, not a dependency (coordinating Claude, 2026-12-23; Mark has not ruled):** It passes 33 of the 75 W3C cases, being on the September draft, does not run our packs as written, and brings its own AES-GCM and Ed25519. Its method is borrowed. Taken with D1, on the same terms. Outcome: applies engine-split D277.
+- **D2. `purrdf` is an outside check, not a dependency (coordinating Claude, 2026-12-23; Mark has not ruled):** It passes 33 of the 75 W3C cases, being on the September draft, does not run our packs as written, and brings its own AES-GCM and Ed25519. Its method is borrowed. Taken on the coordinator's go-ahead because it can be undone; Mark may overrule it. Outcome: applies engine-split D277.
 
   Links: area The stack · draws on engine-split D277 · plans engine-split P6 · summary purrdf stays outside the shipped build, as a second opinion on answers and speed.
 
