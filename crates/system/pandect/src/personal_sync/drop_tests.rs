@@ -187,3 +187,28 @@ async fn an_operation_the_check_refuses_is_left_out_and_named() {
     assert_eq!(shown_nodes(&projection, &[0xa2]), [true]);
     assert!(projection.graph_writers.is_listed(&public(DEVICE_A.author)));
 }
+
+#[tokio::test]
+async fn a_replaced_roots_devices_are_dropped_and_cannot_come_back() {
+    let stolen = persona_by_root(1, 30, CREATED, &[DEVICE_B]);
+    let restored = persona_by_root(1, 31, LATER, &[DEVICE_A]);
+    let (mut on_a, mut on_b) = (replica(&restored[0]), replica(&stolen[0]));
+    let b_opening = present(&mut on_b, &stolen[0]).await;
+    let seen = add(&mut on_b, 0xb1).await;
+    take(&on_a, &[&b_opening, &seen]).await;
+    let projection = on_a.projection_with(&StatementFold).await.unwrap();
+    assert_eq!(shown_nodes(&projection, &[0xb1]), [true]);
+    assert_eq!(projection.graph_writers.master_of(&public(DEVICE_B.author)), Some(public(1)));
+
+    present(&mut on_a, &restored[0]).await;
+    let unseen = add(&mut on_b, 0xb2).await;
+    let mut again = persona_by_root(1, 30, CREATED, &[DEVICE_B]);
+    again.extend(persona_by_root(1, 30, CREATED, &[DEVICE_A, DEVICE_B]));
+    let back = present(&mut on_b, &again[2]).await;
+    let after = add(&mut on_b, 0xb3).await;
+    take(&on_a, &[&unseen, &back, &after]).await;
+    let projection = on_a.projection_with(&StatementFold).await.unwrap();
+    assert_eq!(shown_nodes(&projection, &[0xb1, 0xb2, 0xb3]), [true, false, false]);
+    assert!(!projection.graph_writers.is_listed(&public(DEVICE_B.author)));
+    assert!(projection.graph_writers.is_listed(&public(DEVICE_A.author)));
+}

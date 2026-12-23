@@ -4,6 +4,7 @@ use identity::Ed25519Keypair;
 use insigne::document::Role;
 use insigne::document::device::DeviceDocument;
 use insigne::document::persona::PersonaDocument;
+use insigne::document::root::{RootRecord, SignedRoot};
 use muniment::MemoryBackend;
 use stickleback::Writer;
 
@@ -81,13 +82,35 @@ pub(super) fn persona_under(
     label: &str,
     devices: &[Seeds],
 ) -> Vec<Device> {
-    let mut listing = PersonaDocument::new(public(master));
+    listed_by(PersonaDocument::new(public(master)), (master, master), created, label, devices)
+}
+
+pub(super) fn persona_by_root(
+    master: u8,
+    root: u8,
+    created: &str,
+    devices: &[Seeds],
+) -> Vec<Device> {
+    let record = RootRecord::new(public(master), public(root)).unwrap();
+    let record = text(record.sign(created, signer(&key(master))).unwrap());
+    let listing = PersonaDocument::under(&SignedRoot::parse(&record).unwrap());
+    let label = personal_graph_device_label(GRAPH);
+    listed_by(listing, (master, root), created, &label, devices)
+}
+
+fn listed_by(
+    mut listing: PersonaDocument,
+    (master, root): (u8, u8),
+    created: &str,
+    label: &str,
+    devices: &[Seeds],
+) -> Vec<Device> {
     for seeds in devices {
         listing = listing
             .with_device(seeds.tag, public(seeds.document))
             .unwrap();
     }
-    let persona_document = text(listing.sign(created, signer(&key(master))).unwrap());
+    let persona_document = text(listing.sign(created, signer(&key(root))).unwrap());
     devices
         .iter()
         .map(|seeds| {
