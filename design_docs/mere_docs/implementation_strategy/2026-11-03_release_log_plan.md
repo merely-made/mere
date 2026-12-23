@@ -1,9 +1,7 @@
 # Release log: carrier-neutral sites, shares and clips
 
-**Status:** 2026-12-22: in progress. R1, R2, R3, R5 and R8 are met, and R4 and
-R7 are met on every carrier that is on main. Open: landing the Tor crate, which
-waits on a public repository for the patched arti directory cache (D14); R9's
-Tor Browser run and a holder on a public address; R6's Copy link control for
+**Status:** 2026-12-23: in progress. R1 to R5, R7 and R8 are met. Open: R9's
+Chrome run through a holder on a public address; R6's Copy link control for
 named people, which the application experience plan carries.
 D12's conversation half is deferred (Findings, "Wave 5"). Sharing
 semantics refined in D9–D11 and R6. Phases rescoped 2026-11-03
@@ -1001,8 +999,10 @@ or a precise reference alone, and no storage migration is selected here.
   manifest and not the files. Open.
 - **R7.** A holder took a release and its pages and served a reader after the
   publisher's connection closed, live over I2P (216 s) and over Tor (77 s), with
-  keys made for the run. I2P is on main (murm `7814f05`). The Tor crate builds
-  only against the patched `tor-dirmgr`, so it isn't.
+  keys made for the run. Both are on main: I2P in murm `7814f05`, Tor in murm
+  `22b769c` (`murm-tor`). D14's patched directory cache is
+  `github.com/mark-ik/tor-dirmgr`, on redb; a workspace that builds `murm-tor`
+  carries the same `[patch.crates-io]` line, and nothing links SQLite.
 - **R9, the gateway** (graphshell `b125532b`, `release-gateway`). It takes a
   release only after checking it against the log, translates it to HTML, says on
   each page that it did the checking, and serves the evidence beside it. A
@@ -1013,9 +1013,17 @@ or a precise reference alone, and no storage migration is selected here.
   `a68c694`): no IP socket, all traffic through a relay. The relay sees both
   addresses. The publisher has to be relay-only too, or its device offers the
   holder its address through the relay; the `releases` setting defaults to that.
-- **R9, still to show.** Tor Browser through an onion holder (the web address
-  itself answers over live Tor in 26 s), and Chrome through a holder on a public
-  address. Micron sites have no HTML writer.
+- **R9, onion holder** (graphshell `1f020b37`). With `mere-resident`'s default-off
+  `tor` feature, `web.onion` serves the listed logs at an onion address that
+  stays the same across restarts, with or without the HTTP listener. Tor Browser
+  16.0.4 on one machine opened a release held on another after its publisher had
+  closed. In the live test the tampered release answers 404.
+- **R9, slow Tor connections.** Opening a connection to an onion sometimes
+  stalls for a minute or more, before any page is asked for. It isn't the
+  holder: over 14 rounds from one client, ours answered every time within 7 s
+  and the one stall was DuckDuckGo's onion. A reader has to retry.
+- **R9, still to show.** Chrome through a holder on a public address. Micron
+  sites have no HTML writer.
 
 ## Progress
 
@@ -1070,3 +1078,5 @@ or a precise reference alone, and no storage migration is selected here.
 - 2026-11-09: `p2mere-*` 0.10.0 published (tag `p2mere-0.10.0`, `5ad4b99f`):
   upstream p2panda v0.8.0 taken whole, including the spaces fix for members
   added after earlier messages; consumers are still on 0.9.
+- 2026-12-23: the Tor crate (murm `22b769c`) and the resident's onion holder
+  (graphshell `1f020b37`) landed. R4 and R7 closed; R9 met in Tor Browser.
