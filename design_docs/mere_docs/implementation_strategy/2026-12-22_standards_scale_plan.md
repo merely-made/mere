@@ -1,0 +1,337 @@
+# Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
+
+**Date**: 2026-12-22
+**Status**: in progress, 2026-12-22. The baseline is taken at Mere `bea6f7bcf`. S1 is under way on a local
+copy of the Oxigraph fork; nothing of it is pushed.
+**For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
+we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
+with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
+**Related**: [engine split plan](2026-11-07_engine_split_plan.md) P6, D142 to D144, D150 to D162;
+[standards stance](../technical_architecture/2026-11-12_standards_stance.md);
+[conformance ledger](../testing/2026-11-09_conformance_ledger.md);
+[quad index plan](2026-11-09_quad_index_plan.md) P3;
+[indexed dataset brief](../technical_architecture/2026-11-09_indexed_dataset_brief.md).
+
+## What this plan covers
+
+The standards D142 gives the engine and that have no code yet, the tests the engine still fails, what stalls
+at millions of statements, and whether the other repositories say and do the same things.
+
+Owned elsewhere: rule evaluation and the comparison with `purrdf`
+([rule evaluator plan](2026-12-22_rule_evaluator_plan.md)), frame timings
+([application experience](2026-11-04_application_experience_plan.md)), `did:webvh` (waits on lessons D19),
+VC-JOSE-COSE and SD-JWT (after P6 closes, D142).
+
+## Baseline
+
+Mere `bea6f7bcf`, engine layer unless a row says otherwise. Suites: `rdf-tests` `3cbb83b`, `json-ld-api`
+`fd4f7eb`, `data-shapes` `e79670af`, `rdf-canon` `5ffaaa1`.
+
+| Area | Pass / run | Not run |
+|---|---|---|
+| RDF 1.2 syntax and evaluation | 268/269 | 82 canonical N-Triples and N-Quads, 29 semantics |
+| RDF 1.1 syntax and evaluation | 993/993 | 10 consistency and 2 datatype entailment |
+| SPARQL 1.1 query evaluation | 230/244 | 3 |
+| SPARQL 1.2 query evaluation | 65/65 | |
+| SPARQL 1.1 and 1.2 query syntax (parser) | 306/309 | |
+| SPARQL Update evaluation | | 97 |
+| JSON-LD toRdf | 443/449 | 19 |
+| JSON-LD expand, compact, flatten, fromRdf | | 748 |
+| JSON-LD remote documents | | 18 |
+| JSON-LD in HTML | scored by Turnstone as a consumer row | 50 at the engine |
+| RDFC-1.0 | 86/86 | |
+| SHACL 1.0 Core and SPARQL | 120/120 | |
+| SHACL 1.2 Core (first run) | 113/162 fully right | 11 unapproved |
+| SHACL 1.2 SPARQL (first run) | 80/98 fully right | 2 unapproved |
+| OWL 2 RL entailment | 101/117 | 9 |
+
+"Fully right" means the verdict and the report graph both match. In SHACL 1.2 Core twelve more tests get the
+verdict right and the report wrong.
+
+## Invariants
+
+1. A capability is claimed by a ledger row and nothing else. A row moves backwards only under a ruling.
+2. Every fast path answers exactly as a slow one does: an edited index equals one built afresh, a parallel
+   load equals a serial load, a planned query equals the unplanned query. Each has that comparison as a test
+   over generated data.
+3. The engine never edits a person's graph. SPARQL Update returns a change set, and the kernel's assertion
+   rules apply it for a named asserter (D65).
+4. The engine opens no connection. A remote document, a `SERVICE` call or a remote store is a request the
+   host carries out after a grant.
+5. A load, a query, an update or a validation takes limits and a cancellation token, and ends in one of four
+   outcomes: done, refused, failed or cancelled (doctrine Stack 8). An answer cut short says so.
+
+## Standards
+
+### S1. The known failures
+
+Twenty-four tests fail at the baseline: 14 SPARQL 1.1 evaluation, 6 JSON-LD, 3 SPARQL 1.2 syntax and 1
+N-Triples. All of them are in Oxigraph's crates, so they are fixed in the fork, one commit per fix, each
+listed in its `UPSTREAM.md`.
+
+- Merge Oxigraph `v0.5.14`. It is a merge and not the rebase that `UPSTREAM.md` describes: a rebase would
+  orphan the commits that recorded locks point at.
+- Take upstream's fixes for `GRAPH` scoping, `ZeroOr` paths, `GROUP_CONCAT`, scoped JSON-LD contexts, invalid
+  `@base` and the `VERSION` line.
+- Write the ones upstream has not fixed on the 0.5 line:
+  - `BNODE(label)` is scoped to one solution. A pass over the algebra binds a fresh node to each solution
+    whose expressions call it and passes that node as a second parameter.
+  - `GROUP BY` in `CONSTRUCT`, `DESCRIBE` and `ASK`, which have no `SELECT *` to refuse.
+  - An aggregate inside an aggregate is a syntax error.
+  - The subject of a triple term in an expression is an IRI or a variable.
+  - JSON-LD's `rdfDirection` option. The parser always writes RDF 1.2 directional strings, which is what we
+    want by default and not what JSON-LD 1.1 specifies when the option is unset. The option gives all four
+    behaviours, and the engine's reader names the one it uses.
+- Done when: the 24 pass in Mere's harness at every layer; the fork's own suite passes without a new ignore;
+  no other row moves backwards; `UPSTREAM.md` lists every commit; the fork's branch is pushed and a fresh
+  build of Mere resolves to it.
+
+### S2. Canonical N-Triples and N-Quads
+
+RDF 1.2 defines one spelling for a line. `formats/canon.rs` sorts lines that `oxrdf` prints, and nothing has
+checked that spelling.
+
+- Build: `write_canonical_ntriples` and `write_canonical_nquads`, over quads in any order, with the escaping,
+  spacing and language-tag rules in one function that RDFC-1.0 also uses.
+- Done when: the 82 `c14n` tests have rows and pass; RDFC-1.0's rows are unchanged.
+
+### S3. Results keep their types
+
+`QueryRows` holds strings: it drops the datatype and language of a literal. `CONSTRUCT` and `DESCRIBE` return
+an error, and the W3C result formats have no writer.
+
+- Build, in `query/answer.rs`:
+
+  ```rust
+  // illustrative
+  pub enum Answer {
+      Rows(Rows),            // SELECT: variables, and one Option<oxrdf::Term> per cell
+      Boolean(bool),         // ASK
+      Graph(IndexedDataset), // CONSTRUCT and DESCRIBE
+  }
+  pub struct Answered { pub answer: Answer, pub coverage: CoverageNote, pub ended: Ended }
+  ```
+
+  `Ended` is `Complete`, `Limited(limit)` or `Cancelled`. `write_answer(&Answered, format)` writes JSON, XML,
+  CSV and TSV results through `sparesults`, and a graph answer through the dataset writers.
+- `sparql` and its variants return `Answered`. `QueryRows` goes, and its callers in `graphshell` move in the
+  same change.
+- Done when: the result-format tests (`csv-tsv-res`, `json-res` and the 1.2 result tests) have engine rows;
+  a directional string, a typed number and a triple term survive a round trip through each format that can
+  carry them; `mere-cli` prints a `CONSTRUCT`.
+
+### S4. SPARQL Update
+
+An update text goes in and a change set comes out.
+
+- Build, in `query/update.rs`:
+
+  ```rust
+  // illustrative
+  pub struct ChangeSet {
+      pub asserted: Vec<oxrdf::Quad>,
+      pub withdrawn: Vec<oxrdf::Quad>,
+      pub graphs_created: Vec<NamedNode>,
+      pub graphs_dropped: Vec<NamedNode>,
+  }
+  pub enum UpdateStep { Ready(ChangeSet), Needs(LoadRequest) }
+  ```
+
+- Operations run in order and each sees the ones before it. They run on a working copy of the dataset, which
+  L3 makes cheap to take. The change set is the difference between the copy and the original, so a quad that
+  is deleted and put back is in neither list.
+- `LOAD` stops with `Needs(LoadRequest)`; the host fetches the document and resumes. `SILENT` turns a failed
+  load into nothing.
+- `INSERT DATA` blank nodes are fresh per operation. `CREATE` and `DROP` use the dataset's declared empty
+  graphs.
+- The kernel applies the set for one asserter. A withdrawal of a statement someone else asserted is reported
+  back and not applied. (Question 4 below.)
+- Done when: the 97 update evaluation tests have engine rows with every fail named; a test applies a change
+  set through the kernel, and the refreshed dataset equals the working copy.
+
+### S5. JSON-LD beyond toRdf
+
+The ledger's 748 expand, compact, flatten and fromRdf tests need an API, and D142 also rules framing. Two
+libraries exist. `json-ld` 0.23 brings 118 crates and its own RDF types. `jsonld` 0.31 brings 180 crates and
+calls itself experimental. I found framing in neither.
+
+- Build: a crate `crates/graph/jsonld` (`mere-jsonld`) over `serde_json`, `oxiri` and `oxrdf`, on the
+  precedent of `mere-rdfc` (D144: "If only inefficient paths exist, we'll make our own"). (Question 2 below.)
+  Modules follow the specification's algorithms: `context` (processing, inverse context, term selection),
+  `expand`, `compact`, `flatten` (node map), `frame`, `from_rdf`. `toRdf` stays with `oxjsonld`, which streams.
+- A context that is not in the cache comes back as a named need, as it does today, and nothing is fetched.
+- The crate builds for wasm and has no dependency on `mere`.
+- Done when: expand, compact, flatten and fromRdf have rows with every fail named; framing has rows on
+  `json-ld-framing`; the HTML and remote-document manifests have rows that say which half is the host's;
+  expanding then `toRdf` on our own expansion agrees with `oxjsonld` on every toRdf test.
+
+### S6. SHACL 1.2
+
+SHACL 1.0 is complete. The first 1.2 run fails 49 Core and 18 SPARQL tests. The work is in `mark-ik/rudof`
+(D151). The Core misses fall into these groups:
+
+| Group | Tests |
+|---|---|
+| Lists: `sh:memberShape`, `sh:minListLength`, `sh:maxListLength`, `sh:uniqueMembers` | 8 |
+| `sh:uniqueValuesFor` | 5 |
+| `sh:rootClass`, `sh:someValue`, `sh:singleLine`, `sh:nodeKind` additions | 7 |
+| `sh:closed` by types, `sh:in`, `sh:xone`, deactivation | 5 |
+| Severity: new levels and `sh:conformanceDisallows` | 5 |
+| Targets: `sh:shape`, `sh:targetWhere`, implicit class targets | 3 |
+| Property pairs over paths, several datatypes | 6 |
+| Report detail: messages, reifier shapes, default values, `sh:values` | 10 |
+
+- Done when: Core and SPARQL have ledger rows for 1.2 with every approved test passing or a named reason;
+  the 1.0 rows are unchanged; the seven refused inference-rule tests are each implemented or explained.
+
+### S7. RDF semantics
+
+- RDF 1.2 semantics (29 tests), and RDF 1.1's datatype and consistency tests (12) that the RDFS pack leaves
+  out.
+- Build: datatype value comparison and ill-typed literal detection as an engine check, beside the entailment
+  packs and not inside them, since a pack derives facts and an inconsistency is a finding.
+- Done when: both suites have rows; the RDFS and OWL 2 RL rows are unchanged. OWL 2 RL's 16 failing positive
+  cases are each given a cause here. A cause in the rule evaluator goes to its plan.
+
+### S8. Linked data inside pages
+
+- Build: `acquire/markup.rs`. The host gives a parse tree through a small trait (element name, attributes,
+  children, text, base address), and the engine returns quads. One walk for RDFa 1.1 Core and Lite, one for
+  microdata, and the embedded JSON-LD scripts through the existing reader.
+- Genet's `fleece` is the first implementer: it already walks pages for microdata and JSON-LD scripts.
+- Done when: the RDFa suite's HTML5 tests and the microdata-to-RDF tests have rows; a page with all three
+  syntaxes gives one dataset whose statements each name the syntax they came from.
+
+### S9. Proofs made by one repository are verified by the other
+
+`insigne` writes `eddsa-jcs-2022` proofs and `mere` verifies `eddsa-rdfc-2022`, so a document our own custody
+layer signs cannot be checked by our own engine.
+
+- Build: verification of `eddsa-jcs-2022`, `ecdsa-rdfc-2019` and `ecdsa-jcs-2019`, following the
+  specifications' algorithms over the maintained signature and JCS crates already in the family (D143). The
+  negative tests cover a changed document, a changed proof option, a wrong key and a wrong purpose.
+- Verifiable Credentials 2.0 data-model checks: required terms, validity dates, status left to the caller.
+- Done when: each suite has rows on the specification's vectors; a document signed by `insigne` verifies in
+  `mere` in a test that uses both.
+
+### S10. Remote stores, by grant
+
+- Build: `acquire/remote.rs`: SPARQL Protocol and Graph Store Protocol requests as values, the four result
+  formats read back, and a `SERVICE` handler that refuses every endpoint without a grant. A grant names one
+  endpoint and which variables' bindings may be sent.
+- Done when: the federated-query tests have rows against a local stand-in; a query with an ungranted
+  `SERVICE` is refused before any binding leaves, and a test proves it by recording requests.
+
+## Scale
+
+### L1. Measure
+
+What is recorded today stops at 800,000 quads: a build takes 1.8 to 3 s, the index is 38 MB with 27 MB of
+per-source records, and an edit refreshes in 0.3 to 1.7 ms.
+
+- Build: `examples/scale.rs`, with a seeded generator (people, documents, a skewed set of predicates, long
+  literals, reifiers) at 1, 5 and 10 million quads. It times parse, term storage, sort, first answer, a
+  two-hop join, a skewed join, a property path, an aggregate, one edit and a batch edit, and records peak
+  memory. One public dataset is measured beside it if Mark agrees to the download. (Question 1 below.)
+- Done when: the table is in the indexed dataset brief at the three sizes, from a quiet machine; quad index
+  P3's open item (`externalize_expression_term` on a numeric `FILTER`) has its number.
+
+### L2. One copy of each term
+
+`Dictionary` holds every term twice, once in a vector and once as a hash key.
+
+- Build, in Eidetic's `quadstore`: the hash table holds only `u32` ids and hashes through the vector. Terms
+  the engine stores are packed: text in shared blocks, with the namespace of an IRI and the datatype of a
+  literal kept once. `resolve` returns a borrowed view, and `lookup` takes a borrowed term, so a query
+  constant allocates nothing.
+- Done when: `term_bytes` is reported beside `memory_bytes`; at 1 million quads term memory is at most half of
+  L1's figure; every existing test passes unchanged.
+
+### L3. An index that edits and copies in small pieces
+
+An ordering is one long vector, so an insert moves everything after it. That cost grows with the dataset: six
+moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of it.
+
+- Build: each ordering is a list of blocks of at most 2,048 row numbers behind `Arc`, with each block's first
+  key beside it. A search picks a block, then a place in it. An insert copies one block. A full block splits.
+  Rows and the withdrawn-row bits are kept in blocks the same way. Copying the index copies the list of
+  blocks.
+- This replaces the direct insert chosen in quad index P4. A merged overlay was measured there and stalled for
+  about 80 ms at each merge; blocks have no merge.
+- Done when: the P4 equality tests pass over blocks; one edit costs under 0.1 ms at 1 and at 10 million
+  quads; copying the index at 10 million costs under 5 ms; a wide read is no slower than L1's.
+
+### L4. Load in parallel, and in the open
+
+- Build: N-Triples, N-Quads and Turtle files are split and parsed in parallel through `oxttl`'s own splitter;
+  each worker keeps local ids that are merged once; the orderings are sorted in parallel. A build without
+  threads (wasm) runs the same code in one piece.
+- Quads go to the store as they are parsed. Today each reader collects every quad first, so a load holds the
+  text, the quads and the index at once.
+- A loader reports how many statements it has read, can be stopped, and leaves the previous dataset in place
+  until it is done.
+- Done when: a parallel load equals a serial one; peak memory while loading is at most 1.5 times the finished
+  dataset; 10 million quads load at no less than 1 million per second on the ThinkPad; cancelling returns
+  within 50 ms.
+
+### L5. Plans from real counts
+
+`sparopt` orders joins by fixed guesses about how many rows a pattern has. The index can count a pattern
+exactly with two searches.
+
+- Build: the fork's optimizer takes an optional counter, `Fn(pattern) -> Option<usize>`, and falls back to its
+  guesses. `IndexedDataset` supplies the counts.
+- `externalize_expression_term` is implemented for literals, so a filter does not build strings.
+- Done when: with and without counts every W3C query test gives the same answer; the skewed join in L1 starts
+  from its rarest pattern and is no slower on any other query in the table.
+
+### L6. An answer without a wait
+
+- Build: `QueryLimits { rows, time, memory }` and a cancellation token on every query entry point, through the
+  token `spareval` already has. Rows come through an iterator, so a host can show the first page before the
+  last row exists.
+- The host's rule: whatever passes one frame runs off the drawing thread. The engine's types that cross
+  threads are `Send`.
+- Done when: at 10 million quads the first 100 rows of an unordered query arrive within 10 ms; a cancelled
+  query stops within 10 ms; a query stopped by a limit says which limit.
+
+### L7. Larger than memory
+
+Ten million quads need about 500 MB of index. A dataset ten times that does not belong in memory on most
+machines we use. Keeping an index on disk contradicts indexed-dataset D2 ("nothing of the dense id is
+persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
+
+## R1. The repositories agree
+
+- The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
+  ledger, the stance and each repository's code, and corrects it in the same change as the code it describes.
+- Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
+  ledger; every feature two repositories share is either one implementation or a named reason for two.
+
+## Findings
+
+- 2026-12-22, **the fork is behind its own line.** Oxigraph released 0.5.14 on 2026-12-09 with ten commits the
+  fork lacks. Merged locally with seven of upstream's main-branch fixes, Mere's harness goes from 24 failures
+  to 10 and nothing that passed fails.
+- 2026-12-22, **upstream's fixes get harder to take.** Of ten more correctness fixes tried from Oxigraph's main
+  branch, one applied cleanly. Main changed its string type, its error type and its parser.
+- 2026-12-22, **the registry is thinner than the ledger.** It has no row for Turtle, N-Triples, RDF/XML, RDF
+  Schema, RDF Semantics, SPARQL Update, the SPARQL protocols and result formats, JSON-LD's API and framing,
+  SHACL 1.2 SPARQL or SHACL 1.2 rules. It calls SPARQL 1.2 "full" where the ledger named failures.
+- 2026-12-22, **RDFa has two answers.** The registry skips it for Genet; D142 has the engine extract it. Both can
+  hold: Genet supplies the tree and Mere reads it.
+- 2026-12-22, **a proof written by `insigne` is not one `mere` can verify.** See S9.
+
+## Questions for Mark
+
+Asked together, with the evidence above.
+
+1. Which suites and data may be downloaded.
+2. JSON-LD: our own crate (recommended), or one of the two libraries.
+3. An index on disk for datasets larger than memory, once L1 has numbers.
+4. What `DELETE` does to a statement someone else asserted: report it and leave it (recommended), or withdraw
+   it from this person's view.
+
+## Progress
+
+- 2026-12-22: baseline taken; SHACL 1.2 scored for the first time; plan written.
