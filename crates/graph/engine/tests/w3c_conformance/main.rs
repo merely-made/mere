@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+mod answers;
 mod controls;
 mod jsonld;
 mod jsonld_api;
@@ -13,6 +15,9 @@ mod rules_eval;
 mod owl;
 #[cfg(feature = "query")]
 mod sparql;
+#[path = "../page_markup/tree.rs"]
+#[allow(dead_code, reason = "the page tests use the rest")]
+mod tree;
 #[cfg(feature = "query")]
 mod update;
 
@@ -72,6 +77,10 @@ fn w3c_conformance() {
             (
                 "sparql11-update",
                 "sparql/sparql11/manifest-sparql11-update.ttl",
+            ),
+            (
+                "sparql11-results",
+                "sparql/sparql11/manifest-sparql11-results.ttl",
             ),
             ("sparql12", "sparql/sparql12/manifest.ttl"),
         ]);

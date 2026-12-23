@@ -18,40 +18,215 @@ pub struct PageClaims {
     pub diagnostics: Vec<PageClaimDiagnostic>,
 }
 
+impl PageClaims {
+    pub fn extend(&mut self, more: Self) {
+        self.blocks.extend(more.blocks);
+        self.diagnostics.extend(more.diagnostics);
+    }
+}
+
+/// How much a page may state in one syntax. A page that states more gets an error, and none of its
+/// statements in that syntax.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub statements: usize,
+    /// The bytes of the terms in the statements.
+    pub text: usize,
+    /// The bytes to go through besides, for example to resolve addresses. A small page can ask for
+    /// much of that without stating anything.
+    pub work: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            statements: 200_000,
+            text: 64 * 1024 * 1024,
+            work: 256 * 1024 * 1024,
+        }
+    }
+}
+
+impl Limits {
+    pub(super) fn exceeded(&self) -> String {
+        format!(
+            "The page states more than {} statements or {} bytes, or takes too long to read.",
+            self.statements, self.text
+        )
+    }
+}
+
+/// The bytes of a statement's terms.
+pub(super) fn text_of(quad: &Quad) -> usize {
+    let subject = match &quad.subject {
+        NamedOrBlankNode::NamedNode(node) => node.as_str(),
+        NamedOrBlankNode::BlankNode(node) => node.as_str(),
+    };
+    subject.len() + quad.predicate.as_str().len() + text_of_term(&quad.object)
+}
+
+pub(super) fn text_of_term(term: &Term) -> usize {
+    match term {
+        Term::NamedNode(node) => node.as_str().len(),
+        Term::BlankNode(node) => node.as_str().len(),
+        Term::Literal(literal) => {
+            let language = literal.language().unwrap_or_default();
+            literal.value().len() + literal.datatype().as_str().len() + language.len()
+        },
+        Term::Triple(triple) => text_of(&triple.as_ref().clone().in_graph(GraphName::DefaultGraph)),
+    }
+}
+
+/// The statements of one script, or of the attributes of one element.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageClaimBlock {
+    /// The place of the element in its page.
     pub order: u64,
+    pub syntax: Syntax,
     pub quads: Vec<Quad>,
+}
+
+/// How a page writes a statement.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum Syntax {
+    #[default]
+    JsonLd,
+    Rdfa,
+    Microdata,
+}
+
+impl std::fmt::Display for Syntax {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::JsonLd => "JSON-LD",
+            Self::Rdfa => "RDFa",
+            Self::Microdata => "Microdata",
+        })
+    }
+}
+
+impl Syntax {
+    // Stored claims leave the default out, as they did before there was another syntax.
+    #[allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference"
+    )]
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PageClaimDiagnostic {
     pub order: u64,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Syntax::is_default")]
+    pub syntax: Syntax,
+    #[serde(default, skip_serializing_if = "ClaimIssue::is_error")]
+    pub issue: ClaimIssue,
 }
 
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum ClaimIssue {
+    #[default]
+    Error,
+    /// RDFa uses a word that has no meaning there.
+    UnresolvedTerm,
+    /// RDFa uses a prefix that is not declared.
+    UnresolvedPrefix,
+    /// RDFa gives a prefix another meaning.
+    PrefixRedefinition,
+}
+
+impl ClaimIssue {
+    #[allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference"
+    )]
+    fn is_error(&self) -> bool {
+        *self == Self::Error
+    }
+}
+
+impl PageClaimDiagnostic {
+    fn in_script(order: u64, message: String) -> Self {
+        Self {
+            order,
+            message,
+            syntax: Syntax::JsonLd,
+            issue: ClaimIssue::Error,
+        }
+    }
+}
+
+/// Reads the JSON-LD scripts of a page, within the default [`Limits`].
 pub fn interpret<'a>(
     contexts: &ContextCache,
     base_iri: &str,
     blocks: impl IntoIterator<Item = (u64, &'a str)>,
 ) -> PageClaims {
+    interpret_within(contexts, base_iri, blocks, Limits::default())
+}
+
+pub fn interpret_within<'a>(
+    contexts: &ContextCache,
+    base_iri: &str,
+    blocks: impl IntoIterator<Item = (u64, &'a str)>,
+    limits: Limits,
+) -> PageClaims {
+    let mut left = limits;
     let mut result = PageClaims::default();
     let mut seen = HashSet::new();
     let mut shared = HashSet::new();
     for (order, block) in blocks {
         match parse_block(contexts, base_iri, block) {
             Ok(quads) => {
+                let text = quads.iter().map(text_of).sum();
+                let (Some(statements), Some(text)) = (
+                    left.statements.checked_sub(quads.len()),
+                    left.text.checked_sub(text),
+                ) else {
+                    return PageClaims {
+                        blocks: Vec::new(),
+                        diagnostics: vec![PageClaimDiagnostic::in_script(order, limits.exceeded())],
+                    };
+                };
+                left = Limits {
+                    statements,
+                    text,
+                    ..left
+                };
                 let local: HashSet<_> = quads.iter().flat_map(blank_nodes).collect();
                 for node in local {
                     if !seen.insert(node.clone()) {
                         shared.insert(node.clone());
                     }
                 }
-                result.blocks.push(PageClaimBlock { order, quads });
+                result.blocks.push(PageClaimBlock {
+                    order,
+                    syntax: Syntax::JsonLd,
+                    quads,
+                });
             },
             Err(message) => result
                 .diagnostics
-                .push(PageClaimDiagnostic { order, message }),
+                .push(PageClaimDiagnostic::in_script(order, message)),
         }
     }
 
@@ -60,10 +235,8 @@ pub fn interpret<'a>(
         .retain_mut(|block| match label_block(block, &shared) {
             Ok(()) => true,
             Err(message) => {
-                result.diagnostics.push(PageClaimDiagnostic {
-                    order: block.order,
-                    message,
-                });
+                let issue = PageClaimDiagnostic::in_script(block.order, message);
+                result.diagnostics.push(issue);
                 false
             },
         });

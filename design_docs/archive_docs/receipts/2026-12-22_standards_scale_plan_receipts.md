@@ -46,6 +46,124 @@ cargo test -p pandect --test sparql_update
 `sparql_update` applies two updates to a real session, compares the refreshed dataset with the computed one,
 then undoes, redoes and reopens it (3 of 3 tests).
 
+## 2026-12-23: S6
+
+Rudof fork `mark-ik/rudof` `29ffdf4e`, Oxigraph fork `a1a44768`, Mere on `ed8fac8ca` with a fresh resolve, Linux
+x86_64, rustc 1.100.0, debug builds. `shacl_core_suite` is the example of `mere-shacl`.
+
+| Command, with `data-shapes` at `e79670afeeff` | Verdict (pass / fail / skip) | Report graph |
+|---|---|---|
+| `shacl_core_suite --edition 1.0 data-shapes-test-suite/tests/core` | 98 / 0 / 0 | 98 / 0 / 0 |
+| `shacl_core_suite --edition 1.0 --sparql data-shapes-test-suite/tests/sparql` | 22 / 0 / 0 | 15 / 0 / 7 |
+| `shacl_core_suite shacl12-test-suite/tests/core` | 162 / 0 / 11 | 162 / 0 / 11 |
+| `shacl_core_suite --sparql shacl12-test-suite/tests/sparql` | 98 / 0 / 2 | 87 / 0 / 13 |
+
+A skipped verdict is a test that W3C hasn't approved. A report is skipped for those and for tests that expect a
+failure. The text of each of the 18 expected failures was read: all come from the rule the test is about, except
+in `pre-binding/unsupported-sparql-002`, where the undeclared prefix fails first.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` in Mere | 441 pass, 17 ignored |
+| `cargo test -p mere-shacl --test inference_rules -- --include-ignored` | 41 cases pass, 7 refused |
+| Rudof's own run of W3C's SHACL suites | 721 pass, none fail |
+| Rudof's `shacl` and `rudof_rdf` tests | 301 and 342 pass |
+| Graphshell `incipit-graph` and `graphshell-rdf-trail`, against this Mere | 550 and 6 pass |
+| Graphshell `graphshell-host` with `pinned-shacl`, `mere-query` and `mere-host`, its SHACL and query tests | 7 pass |
+| Turnstone `ed700a2e`, the library tests of claims, validation, linked queries and identity | 96 pass, 7 ignored |
+| `w3c_conformance` (the command under 2026-12-22) | 14 of 14 test functions, 76 rows, none moved |
+| `cargo check` of `mere` without default features, with `query`, with `data-integrity`, and of `mere` and `mere-shacl` for `wasm32-unknown-unknown` | clean |
+
+Turnstone and `graphshell-host` ran on a tree that also held the start of S8, which gives page claims a new field;
+Turnstone needed one line for that.
+
+## 2026-12-23: S8
+
+`rdfa.github.io` `b388107da890` and `microdata-rdf` `f4162846153d`, plain clones beside the others. Mere on
+`7f5236fb2`, Linux x86_64, rustc 1.100.0, debug build.
+
+```text
+W3C_SUITES_DIR=<Code/crates> cargo test -p mere --features query --test page_markup -- --include-ignored --nocapture
+```
+
+RDFa 1.1, tests that pass. None fail or are skipped, and an empty cell has no tests.
+
+| Manifest | HTML 5 | HTML 5, invalid | HTML 4 | XHTML 5 | XHTML 5, invalid | XHTML 1 | SVG | XML |
+|---|---|---|---|---|---|---|---|---|
+| `rdfa1.1` | 170 | 28 | 169 | 177 | 23 | 181 | 31 | 126 |
+| `rdfa1.1-lite` | 54 | 2 | 34 | 56 | | 37 | 12 | 30 |
+| `rdfa1.1-proc` | 4 | 1 | 4 | 4 | 1 | 5 | 5 | 5 |
+| `rdfa1.1-role` | 3 | 4 | | 3 | 4 | 7 | | 6 |
+| `rdfa1.1-vocab` | 6 | | 6 | 6 | | 6 | 6 | 6 |
+
+A test's `ASK` query decides. The whole graph is compared with the test's Turtle as well, in 1,115 of the 1,222: the
+rest expect an empty answer or a processor graph, or are 0280, 0281, 0282 and 0295, whose Turtle is wrong.
+Microdata: 83 evaluation tests, graph for graph, and one negative syntax test.
+
+| Check | Result |
+|---|---|
+| The page tests written by hand | 10 pass |
+| `cargo test -p mere --features query --lib` | 113 pass, 1 ignored |
+| `w3c_conformance` (the command under 2026-12-22) | 14 of 14 test functions, 76 rows, none moved |
+| `cargo test --workspace` in Mere | 451 pass, 19 ignored |
+| `cargo check` of `mere` without default features, with `query`, with `data-integrity`, and of `mere` and `mere-shacl` for `wasm32-unknown-unknown` | clean |
+| Graphshell `1f020b37` on it: `incipit-graph`, `graphshell-rdf-trail`, and `graphshell-host` with `pinned-shacl,mere-query,mere-host` | 551 pass, 3 ignored; 6; 7 |
+| Turnstone `36e87aee` on it: `cargo check --all-targets`, and the tests of kept pages | clean; 97 pass, 7 ignored |
+
+Random pages, against `rudof_rdfa` and `rudof_microdata` of the fork `29ffdf4e`, 5,000 of each syntax:
+
+- As first generated: 7,339 graphs equal and 2,464 different.
+- After the corrections, with what was judged left out of the generator: 9,984 equal and 7 different. In the 7, two
+  items share a third one and have different vocabularies; the specification states it once in each.
+- With lists: 9,860 equal and 136 different, 133 of those in RDFa. With lists and links together: 9,260 equal and
+  737 different. The seven smallest of each were read, and all come from the rule about lists in the plan's findings.
+- On the remaining 3 to 9 pages of a run, Rudof's reader ends in an error.
+
+What was left out: `head` and `body` with a type, a resource with a space, a prefix or vocabulary with a relative
+address, a date and time without seconds, an unknown datatype, a link with only unknown terms, a language-tagged
+type without a language, the order of attributes in `rdf:HTML`, and the namespaces in `rdf:XMLLiteral`.
+
+Time to read real pages, release build, on a machine that was busy with other builds:
+
+| Page | HTML parse | RDFa | JSON-LD | Microdata |
+|---|---|---|---|---|
+| RDFa's own test report, 7.2 MB with 50,896 elements that state something | 579 ms | 330 ms | 57 ms | 59 ms |
+| A 6.0 MB page without linked data | | 44 ms | 70 ms | 56 ms |
+
+## 2026-12-23: S3
+
+Mere on `1bbe1ef93`, fork `mark-ik/oxigraph` `eb1ffd09`, Linux x86_64, rustc 1.100.0, debug build. The command under
+2026-12-22 gives 84 rows. These moved, or are new:
+
+| Row | Layer | Before (pass / fail / skip) | After |
+|---|---|---|---|
+| SPARQL 1.1 query evaluation | parser, indexed, engine | 244 / 0 / 3 | 247 / 0 / 0 |
+| SPARQL 1.1 results, query evaluation | parser, indexed, engine | not run | 7 / 0 / 0 |
+| SPARQL 1.1 results, CSV form | engine | not run | 4 / 0 / 0 |
+
+At the engine layer each answer is written and read back: rows as JSON, XML and TSV, a yes or no as JSON and XML, a
+graph as Turtle, N-Triples, TriG and N-Quads. Every one of them has to match the expected result.
+
+All four CSV tests failed at first, because the columns of `SELECT *` came in alphabetical order. With the order of
+the query, `csv01` and `csv02` still failed on the suite's own blank node labels, which the comparison now ignores.
+
+| Check | Result |
+|---|---|
+| `cargo clippy --workspace --all-targets`, plain and with `mere/query` | clean of new warnings |
+| `cargo test --workspace` in Mere | 469 pass, 19 ignored |
+| `cargo test -p mere --features query` | 181 pass, 9 ignored |
+| `cargo check` of the five feature and `wasm32-unknown-unknown` combinations under S8 | clean |
+| The fork: `oxigraph-testsuite`; its library crates with all features, then default; `oxigraph` | 40 groups pass; 521 and 451 tests pass; 116 pass |
+| Inker `354370e`, `gather` | 81 pass |
+| Graphshell, moved to the new API: `incipit-graph`, `mere-view`, `graphshell-host`, `graphshell-rdf-trail`, `mere-cli` with and without peers | 551 pass, 3 ignored; 84; 7; 6; 5 and 3 |
+
+## 2026-12-23: JSON-LD in HTML
+
+The same run. `json-ld-api` `fd4f7eb41f67`, `tests/html-manifest.jsonld`: 50 of 50 at the engine, in the row `html`.
+
+The first run gave 46. `tex01` is an XHTML page without a namespace, whose `script` elements have none either; they
+count now. `tf001`, `tf002` and `tf004` expect `@graph` around a single node (plan, Findings).
+
 ## 2026-12-23: S1 and S2
 
 Fork `mark-ik/oxigraph` `19b67b61` (Oxigraph 0.5.14), Mere on `3f1969280` with a fresh resolve, Linux x86_64,

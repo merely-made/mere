@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use mere::formats::canon::canonicalize_quads;
+use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::vocab::{rdf, xsd};
-use oxrdf::{BlankNode, Graph, GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
+use oxrdf::{BlankNode, Dataset, Graph, GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
 
-use super::{Result, iri, objects, one};
-
-const SH: &str = "http://www.w3.org/ns/shacl#";
+use super::{Result, SH, iri, objects, one};
 
 pub(super) fn conforms(graph: &Graph, report: &NamedOrBlankNode) -> Result<bool> {
     match one(graph, report, &iri(SH, "conforms"))? {
@@ -44,11 +42,18 @@ pub(super) fn compare(
             &message_predicate,
         ));
     }
-    let expected = project(expected, expected_root, &messages)?;
-    let actual = project(actual, actual_root, &messages)?;
-    let expected = canonicalize_quads(&expected, &Default::default())?.nquads;
-    let actual = canonicalize_quads(&actual, &Default::default())?.nquads;
+    let expected = canonical(project(expected, expected_root, &messages)?);
+    let actual = canonical(project(actual, actual_root, &messages)?);
     Ok((expected != actual).then(|| format!("expected:\n{expected}actual:\n{actual}")))
+}
+
+/// One text for equal graphs. RDFC-1.0 has no triple terms, so this takes Oxigraph's own order.
+fn canonical(quads: Vec<Quad>) -> String {
+    let mut dataset: Dataset = quads.into_iter().collect();
+    dataset.canonicalize(CanonicalizationAlgorithm::Unstable);
+    let mut lines: Vec<_> = dataset.iter().map(|quad| format!("{quad} .\n")).collect();
+    lines.sort_unstable();
+    lines.concat()
 }
 
 fn project(

@@ -6,4 +6,4 @@ pub mod serialize;
 
 pub mod parse;
 
-pub use oxrdfio::RdfFormat;
+pub use oxrdfio::{JsonLdProfile, JsonLdProfileSet, RdfFormat};

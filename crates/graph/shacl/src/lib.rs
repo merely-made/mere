@@ -7,6 +7,8 @@ use rudof_rdf::rdf_core::BuildRDF;
 use rudof_rdf::rdf_impl::OxigraphInMemory;
 use shacl::ir::IRSchema;
 use shacl::rdf::ShaclParser;
+use shacl::types::Severity;
+pub use shacl::validator::ShaclEdition as Edition;
 use shacl::validator::engine::{Engine, NativeEngine};
 use shacl::validator::processor::ShaclProcessor;
 use shacl::validator::report::ValidationResult;
@@ -25,6 +27,14 @@ pub enum GraphSelector {
     Default,
     Named(NamedOrBlankNode),
     Union,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ValidationOptions {
+    /// The edition to follow where SHACL 1.0 and 1.2 disagree. The default is 1.2.
+    pub edition: Edition,
+    /// The severities that keep data from conforming, if not those of the edition.
+    pub conformance_disallows: Option<Vec<NamedNode>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,8 +105,16 @@ pub fn validate_read(
     selector: GraphSelector,
     shapes: &Graph,
 ) -> Result<ValidationReport, ValidationError> {
-    let schema = compile_shapes(shapes)?;
-    validate_compiled(data, selector, &schema)
+    validate_with(data, selector, shapes, &ValidationOptions::default())
+}
+
+pub fn validate_with(
+    data: IndexedRead,
+    selector: GraphSelector,
+    shapes: &Graph,
+    options: &ValidationOptions,
+) -> Result<ValidationReport, ValidationError> {
+    validate_compiled(data, selector, &compile_shapes(shapes)?, options)
 }
 
 struct CompiledShapes {
@@ -130,11 +148,19 @@ fn validate_compiled(
     data: IndexedRead,
     selector: GraphSelector,
     shapes: &CompiledShapes,
+    options: &ValidationOptions,
 ) -> Result<ValidationReport, ValidationError> {
+    let severities = options.conformance_disallows.as_ref().map(|severities| {
+        let severity = |iri: &NamedNode| Severity::from(&IriS::from(iri.clone()));
+        severities.iter().map(severity).collect()
+    });
     let config = ShaclConfig::new()
+        .with_edition(options.edition)
+        .with_conformance_disallows(severities)
         .with_store_errors(true)
         .with_store_evidences(false);
-    let mut validation = IndexedValidation(IndexedGraph::new(data, selector, shapes.graph.clone()));
+    let queried = (options.edition == Edition::V1_0).then(|| shapes.graph.clone());
+    let mut validation = IndexedValidation(IndexedGraph::new(data, selector, queried));
     let report = validation
         .validate(&shapes.schema, &ShaclValidationMode::Native, &config)
         .map_err(validation_error)?;

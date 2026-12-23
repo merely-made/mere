@@ -1,10 +1,10 @@
 use std::collections::{BTreeSet, HashSet};
 use std::error::Error;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use mere::dataset::{IndexedDataset, View};
+use mere::dataset::{IndexedDataset, IndexedRead, View};
 use mere::formats::parse::parse_turtle;
-use mere_shacl::{GraphSelector, validate};
+use mere_shacl::{Edition, GraphSelector, ValidationOptions, validate_with};
 use oxrdf::vocab::rdf;
 use oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
 
@@ -15,6 +15,7 @@ const CORE: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tes
 const SPARQL: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/sparql/";
 const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const SHT: &str = "http://www.w3.org/ns/shacl-test#";
+const SH: &str = "http://www.w3.org/ns/shacl#";
 
 fn iri(ns: &str, local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{ns}{local}"))
@@ -74,6 +75,7 @@ fn entries(graph: &Graph, mut list: Term) -> Result<Vec<NamedOrBlankNode>> {
 fn fixture(
     root: &Path,
     base: &str,
+    edition: Edition,
     manifest: &Graph,
     case: &NamedOrBlankNode,
 ) -> Result<(&'static str, &'static str, String)> {
@@ -90,8 +92,18 @@ fn fixture(
     )?;
     let expected = one(manifest, case, &iri(MF, "result"))?;
     let shapes = graph(&shapes);
+    let severities = NamedOrBlankNode::try_from(expected.clone())
+        .map(|report| objects(manifest, &report, &iri(SH, "conformanceDisallows")))?
+        .into_iter()
+        .map(NamedNode::try_from)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let options = ValidationOptions {
+        edition,
+        conformance_disallows: (!severities.is_empty()).then_some(severities),
+    };
     let actual = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        validate(data, View::Live, GraphSelector::Default, &shapes)
+        let data = IndexedRead::asserted(data, View::Live);
+        validate_with(data, GraphSelector::Default, &shapes, &options)
     }));
     let actual = match actual {
         Err(_) => return Ok(("error", "error", "validator panicked".into())),
@@ -137,7 +149,7 @@ fn fixture(
     Ok((boolean, actual_report.0, actual_report.1))
 }
 
-fn run(root: &Path, base: &str, supplemental: Option<&str>) -> Result<()> {
+fn run(root: &Path, base: &str, edition: Edition, supplemental: Option<&str>) -> Result<()> {
     let manifest = supplemental.unwrap_or("manifest.ttl");
     let mut pending = BTreeSet::from([iri(base, manifest)]);
     let mut seen = BTreeSet::new();
@@ -167,7 +179,7 @@ fn run(root: &Path, base: &str, supplemental: Option<&str>) -> Result<()> {
                 {
                     ("skip", "skip", "fixture is not sht:Validate".into())
                 } else {
-                    match fixture(root, base, &manifest, &case) {
+                    match fixture(root, base, edition, &manifest, &case) {
                         Ok(scores) => scores,
                         Err(error) => ("error", "error", format!("harness: {error}")),
                     }
@@ -192,20 +204,19 @@ fn run(root: &Path, base: &str, supplemental: Option<&str>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let (base, root, supplemental) = match args.as_slice() {
-        [root] => (CORE, root, None),
-        [option, root] if option == "--sparql" => (SPARQL, root, None),
-        [option, root, flag, manifest] if option == "--sparql" && flag == "--supplement" => (
-            SPARQL,
-            root,
-            Some(manifest.to_str().ok_or("manifest path must be UTF-8")?),
-        ),
-        _ => {
-            return Err(
-                "expected tests/core, or --sparql tests/sparql [--supplement relative-file]".into(),
-            );
-        },
-    };
-    run(&PathBuf::from(root).canonicalize()?, base, supplemental)
+    const USAGE: &str =
+        "expected [--edition 1.0] [--sparql] suite-folder [--supplement relative-file]";
+    let (mut base, mut edition, mut supplemental, mut root) = (CORE, Edition::V1_2, None, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--sparql" => base = SPARQL,
+            "--edition" => edition = args.next().ok_or(USAGE)?.parse()?,
+            "--supplement" => supplemental = Some(args.next().ok_or(USAGE)?),
+            _ if root.is_none() => root = Some(arg),
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let root = Path::new(&root.ok_or(USAGE)?).canonicalize()?;
+    run(&root, base, edition, supplemental.as_deref())
 }

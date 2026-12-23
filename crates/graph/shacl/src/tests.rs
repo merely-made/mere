@@ -14,6 +14,19 @@ fn shapes(turtle: &str) -> Graph {
         .collect()
 }
 
+fn validate_1_0(
+    data: &Arc<IndexedDataset>,
+    selector: GraphSelector,
+    shapes: &Graph,
+) -> ValidationReport {
+    let options = ValidationOptions {
+        edition: Edition::V1_0,
+        ..ValidationOptions::default()
+    };
+    let data = IndexedRead::asserted(data.clone(), View::Live);
+    validate_with(data, selector, shapes, &options).unwrap()
+}
+
 #[test]
 fn named_live_view_cannot_borrow_required_property_from_other_graphs_or_history() {
     let kept = iri("kept");
@@ -168,17 +181,47 @@ fn sparql_binds_blank_nodes_and_keeps_shapes_out_of_the_data_union() {
         }""" .
     "#,
     );
-    let report = validate(data.clone(), View::Live, GraphSelector::Union, &shapes).unwrap();
+    let report = validate_1_0(&data, GraphSelector::Union, &shapes);
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].focus_node, Term::from(subject));
     assert!(report.dataset.iter().any(|q| q.predicate.as_str()
         == "http://www.w3.org/ns/shacl#sourceConstraint"
         && q.object == Term::from(iri("check")).as_ref()));
-    assert!(
-        validate(data, View::Live, GraphSelector::Default, &shapes)
-            .unwrap()
-            .conforms
+    assert!(validate_1_0(&data, GraphSelector::Default, &shapes).conforms);
+    let newer = validate(data, View::Live, GraphSelector::Union, &shapes).unwrap();
+    assert!(newer.conforms, "SHACL 1.2 does not show queries the shapes");
+}
+
+#[test]
+fn only_disallowed_severities_keep_data_from_conforming() {
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:debug sh:targetNode ex:a ; sh:nodeKind sh:Literal ; sh:severity sh:Debug .
+        ex:warning sh:targetNode ex:b ; sh:nodeKind sh:Literal ; sh:severity sh:Warning .
+    "#,
     );
+    let data = Arc::new(IndexedDataset::from_quads([]));
+    let sh = |local: &str| NamedNode::new_unchecked(format!("http://www.w3.org/ns/shacl#{local}"));
+    let run = |disallowed: &[&str]| {
+        let options = ValidationOptions {
+            conformance_disallows: Some(disallowed.iter().map(|name| sh(name)).collect()),
+            ..ValidationOptions::default()
+        };
+        let data = IndexedRead::asserted(data.clone(), View::Live);
+        validate_with(data, GraphSelector::Default, &shapes, &options).unwrap()
+    };
+    let default = validate(data.clone(), View::Live, GraphSelector::Default, &shapes).unwrap();
+    assert!(!default.conforms, "the warning");
+    assert_eq!(default.findings.len(), 2);
+    let relaxed = run(&["Violation"]);
+    assert!(relaxed.conforms);
+    assert_eq!(relaxed.findings.len(), 2);
+    assert!(relaxed.dataset.iter().any(|quad| {
+        quad.predicate == sh("conformanceDisallows") && quad.object == (&sh("Violation")).into()
+    }));
+    assert!(!run(&["Violation", "Debug"]).conforms);
 }
 
 #[test]
@@ -358,9 +401,7 @@ fn from_clauses_restrict_the_selected_dataset() {
             ex:s sh:targetNode ex:node ; ex:shapeMarker true ; sh:sparql [ sh:select """{query}""" ] .
         "#
         ));
-        validate(data.clone(), View::Live, GraphSelector::Default, &source)
-            .unwrap()
-            .conforms
+        validate_1_0(&data, GraphSelector::Default, &source).conforms
     };
     let missing = "WHERE { FILTER NOT EXISTS { $this <https://example.test/marker> true } }";
     assert!(run(&format!("SELECT $this {missing}")));

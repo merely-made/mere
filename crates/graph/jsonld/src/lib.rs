@@ -148,9 +148,11 @@ pub fn compact<'d>(
     let mut processor = processor::Processor::new(options, contexts);
     let document = document.into();
     let expanded = processor.expand_document(document, false)?;
-    processor.compact_document(&expanded, context, document.url)
+    processor.compact_document(&expanded, context, document.url, false)
 }
 
+/// With a context, `@graph` holds the nodes even when there is only one. JSON-LD 1.0 says so and
+/// W3C's tests of 1.1 expect it, though the text of 1.1 no longer has the sentence.
 pub fn flatten<'d>(
     document: impl Into<Document<'d>>,
     context: Option<&Value>,
@@ -162,7 +164,7 @@ pub fn flatten<'d>(
     let expanded = processor.expand_document(document, false)?;
     let flattened = processor.flatten_expanded(expanded)?;
     match context {
-        Some(context) => processor.compact_document(&flattened, context, document.url),
+        Some(context) => processor.compact_document(&flattened, context, document.url, true),
         None => Ok(flattened),
     }
 }

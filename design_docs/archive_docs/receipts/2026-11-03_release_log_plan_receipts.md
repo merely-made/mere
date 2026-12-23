@@ -1,7 +1,7 @@
 # Release log plan receipts
 
 Run evidence for [the release log plan](../../mere_docs/implementation_strategy/2026-11-03_release_log_plan.md),
-appended under dated headings (DOC_POLICY §8). All runs on one Windows laptop.
+appended under dated headings (DOC_POLICY §8). Runs are on one Windows laptop unless a row says otherwise.
 
 ## 2026-12-22: wave 6
 
@@ -26,3 +26,24 @@ answered "this gateway does not hold that page". The capture is machine-local:
 
 Not run: several physical machines, a radio link, a holder on a public address,
 Tor Browser.
+
+## 2026-12-23: Tor
+
+Runs marked T-PC are on a second machine, on Linux.
+
+| Run | Where | Result |
+| --- | --- | --- |
+| Hidden holder, restart and web address over live Tor | murm `crates/murm-tor/tests/live.rs` | 3 passed, 120 s |
+| Publishing, holding and serving | graphshell `tests/all/release_*.rs`, T-PC | 5 passed |
+| Resident library tests | graphshell `mere-resident`, T-PC | 380 passed, 4 ignored |
+| Onion holder over live Tor, one attempt per page | graphshell `release_onion.rs`, T-PC | 19 of 23 passed; three failures stalled while connecting, the first was not instrumented |
+| Onion holder over live Tor, pages retried | the same test, T-PC | passed, 56 s, after one refused connection |
+| Connections from one client, 14 rounds, 60 s limit | T-PC | our onion 14 of 14, 2.5 to 6.4 s; DuckDuckGo's 13 of 14 |
+
+Tor Browser 16.0.4 (release signature checked) on the laptop opened a release at
+an onion holder on T-PC in 8 s, after the publisher had closed. The page showed
+the gateway's statement. Captures are machine-local:
+`Code/testing/mere/release-log-r9-tor-browser.png` (window; this capture method
+drops the translucent statement) and `release-log-r9-tor-browser-page.png`.
+
+Not run: a holder on a public address, a radio link.
