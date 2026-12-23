@@ -76,7 +76,7 @@ impl<G: SessionGraph> SessionJournal<G> {
             .graph
             .replay_carried(
                 &mut point.carry,
-                &self.log.entries()[from.index()..cursor.index()],
+                self.log.range(from, cursor),
                 OnRefusal::Stop,
             )
             .map_err(|refused| from_cursor(refused, from))?;
@@ -98,7 +98,7 @@ impl<G: SessionGraph> SessionJournal<G> {
             graph
                 .replay_carried(
                     &mut carry,
-                    &self.log.entries()[point.cursor.index()..cursor.index()],
+                    self.log.range(point.cursor, cursor),
                     OnRefusal::Stop,
                 )
                 .map_err(|refused| from_cursor(refused, point.cursor))?;

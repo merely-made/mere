@@ -1311,7 +1311,8 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     }
 
     fn edits_in(&self, first: Seq, end: Seq) -> Vec<G::Delta> {
-        self.journal.entries()[first.index()..end.index()]
+        self.journal
+            .range(first, end)
             .iter()
             .map(|entry| entry.delta.clone())
             .collect()

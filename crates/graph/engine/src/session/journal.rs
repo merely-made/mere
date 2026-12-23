@@ -77,6 +77,14 @@ impl<G: SessionGraph> SessionJournal<G> {
         self.log.entries()
     }
 
+    pub fn range(&self, from: Seq, to: Seq) -> &[Attributed<G::Delta>] {
+        self.log.range(from, to)
+    }
+
+    pub fn settle(&mut self) {
+        self.log.settle();
+    }
+
     pub fn len(&self) -> usize {
         self.log.len()
     }
@@ -108,7 +116,7 @@ impl<G: SessionGraph> SessionJournal<G> {
         }
         let mut graph = baseline.clone();
         let mut carry = G::carry_from(&graph);
-        graph.replay_carried(&mut carry, &self.log.entries()[..end], OnRefusal::Stop)?;
+        graph.replay_carried(&mut carry, self.log.range(Seq(0), cursor), OnRefusal::Stop)?;
         Ok(Some(graph))
     }
 
@@ -154,7 +162,7 @@ impl<G: SessionGraph> SessionJournal<G> {
     ) -> Result<(), ReplayRefused> {
         let mut carry = G::carry_from(baseline);
         let mut shadow = baseline.clone();
-        let prefix = &self.log.entries()[..since.index().min(self.log.len())];
+        let prefix = self.log.range(Seq(0), since);
         shadow.replay_carried(&mut carry, prefix, OnRefusal::Stop)?;
         G::repair_checkpoint(&carry, graph);
         graph.replay_carried(&mut carry, self.log.from(since), OnRefusal::Stop)

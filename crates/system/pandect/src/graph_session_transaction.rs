@@ -337,12 +337,21 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
             self.replay_point = candidate.replay_point.take();
             return Err(error);
         }
-        *self = candidate;
+        self.keep(candidate);
         Ok(generation)
     }
 }
 
 impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
+    pub(crate) fn keep(&mut self, candidate: Self) {
+        *self = candidate;
+        self.journal.settle();
+        self.changes.settle();
+        for view in self.views.values_mut() {
+            view.log.settle();
+        }
+    }
+
     pub fn detached_candidate(&self) -> Self {
         let pending = Arc::default();
         let mut graph = self.graph.clone();
