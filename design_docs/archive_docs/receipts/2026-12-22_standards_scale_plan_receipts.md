@@ -49,7 +49,7 @@ then undoes, redoes and reopens it (3 of 3 tests).
 ## 2026-12-23: S6
 
 Rudof fork `mark-ik/rudof` `29ffdf4e`, Oxigraph fork `a1a44768`, Mere on `ed8fac8ca` with a fresh resolve, Linux
-x86_64, rustc 1.100.0, debug builds. `shacl_core_suite` is the example of `mere-shacl`.
+x86_64, rustc 1.99.1, debug builds. `shacl_core_suite` is the example of `mere-shacl`.
 
 | Command, with `data-shapes` at `e79670afeeff` | Verdict (pass / fail / skip) | Report graph |
 |---|---|---|
@@ -80,7 +80,7 @@ Turnstone needed one line for that.
 ## 2026-12-23: S8
 
 `rdfa.github.io` `b388107da890` and `microdata-rdf` `f4162846153d`, plain clones beside the others. Mere on
-`7f5236fb2`, Linux x86_64, rustc 1.100.0, debug build.
+`7f5236fb2`, Linux x86_64, rustc 1.99.1, debug build.
 
 ```text
 W3C_SUITES_DIR=<Code/crates> cargo test -p mere --features query --test page_markup -- --include-ignored --nocapture
@@ -132,7 +132,7 @@ Time to read real pages, release build, on a machine that was busy with other bu
 
 ## 2026-12-23: S3
 
-Mere on `1bbe1ef93`, fork `mark-ik/oxigraph` `eb1ffd09`, Linux x86_64, rustc 1.100.0, debug build. The command under
+Mere on `1bbe1ef93`, fork `mark-ik/oxigraph` `eb1ffd09`, Linux x86_64, rustc 1.99.1, debug build. The command under
 2026-12-22 gives 84 rows. These moved, or are new:
 
 | Row | Layer | Before (pass / fail / skip) | After |
@@ -163,6 +163,35 @@ The same run. `json-ld-api` `fd4f7eb41f67`, `tests/html-manifest.jsonld`: 50 of 
 
 The first run gave 46. `tex01` is an XHTML page without a namespace, whose `script` elements have none either; they
 count now. `tf001`, `tf002` and `tf004` expect `@graph` around a single node (plan, Findings).
+
+## 2026-12-23: L2, L3 and L4
+
+Eidetic `quadstore` 0.2.0 and Mere on `aaa29de05`, fork `mark-ik/oxigraph` `eb1ffd09`, Linux x86_64, rustc 1.100.0,
+on Y-PC (i7-4510U, two cores).
+
+```text
+cargo test -p quadstore                       22 passed
+cargo test -p quadstore --features parallel   22 passed
+cargo test -p periplus                        88 passed
+cargo test --workspace                        479 passed, 19 ignored
+W3C_SUITES_DIR=<suites> cargo test -p mere --features query --test w3c_conformance --test page_markup \
+  -- --include-ignored --nocapture            26 passed, every row as before
+```
+
+The W3C rows were compared one by one with those of main before the change. They came out the same again with a
+loader that cuts its text every 40 bytes and passes on two statements at a time.
+
+What the new tests compare:
+
+- The sorted rows with a `BTreeSet`, over changes of one to 9,000 rows until nothing is left, and a copy made before
+  each change with what was there then. The index after random edits with one built afresh, as in P4.
+- `HashIndex` with a map from the standard library, also over hashes that begin alike or are the same.
+- The packed terms with `oxrdf`'s, over generated terms of every kind.
+- A load in parts of 300 bytes with one in a single piece: the statements, and the error for a text with a mistake
+  at a random place.
+
+Timings: `scale 1 5` twice, `scale --memory 1`, `scale --memory 5`, and `quads_apply` in turns with the old one, two
+runs each. The tables are in the indexed dataset brief and in Eidetic's `2026-11-09_chartulary_g3_quads.md`.
 
 ## 2026-12-23: S1 and S2
 

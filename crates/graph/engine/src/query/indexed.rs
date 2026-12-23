@@ -1,9 +1,9 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
 
-use crate::dataset::{DerivedView, IndexedDataset, ReadView};
-use oxrdf::Term;
-use quadstore::{Dictionary, Quad, TermId, View};
+use crate::dataset::{DerivedView, IndexedDataset, ReadView, Terms};
+use oxrdf::{Term, TermRef};
+use quadstore::{Graphs, Quad, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
 
 impl IndexedDataset {
@@ -34,15 +34,16 @@ pub struct IndexedRead<'a> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct ExtraTerms(RefCell<Dictionary<Term>>);
+pub(super) struct ExtraTerms(RefCell<Terms>);
 
 impl ExtraTerms {
     fn base(dataset: &IndexedDataset) -> u32 {
         u32::try_from(dataset.terms.len()).expect("dictionary ids are u32")
     }
 
-    pub(super) fn id(&self, dataset: &IndexedDataset, term: Term) -> TermId {
-        if let Some(id) = dataset.terms.lookup(&term) {
+    pub(super) fn id<'a>(&self, dataset: &IndexedDataset, term: impl Into<TermRef<'a>>) -> TermId {
+        let term = term.into();
+        if let Some(id) = dataset.terms.lookup(term) {
             return id;
         }
         let local = self.0.borrow_mut().intern(term);
@@ -54,12 +55,15 @@ impl ExtraTerms {
     }
 
     pub(super) fn term(&self, dataset: &IndexedDataset, id: TermId) -> Term {
-        if let Some(term) = dataset.terms.get(id) {
-            return term.clone();
+        if let Some(term) = dataset.terms.term(id) {
+            return term;
         }
         let local = TermId::from_u32(id.as_u32() - Self::base(dataset))
             .expect("an id above the dictionary is a transient one");
-        self.0.borrow().resolve(local).clone()
+        self.0
+            .borrow()
+            .term(local)
+            .expect("the evaluator only has numbers from here")
     }
 }
 
@@ -69,6 +73,14 @@ pub(super) fn internal(quad: &Quad) -> InternalQuad<TermId> {
         predicate: quad.predicate,
         object: quad.object,
         graph_name: (!quad.graph.is_default_graph()).then_some(quad.graph),
+    }
+}
+
+/// The graphs that the evaluator asks for. It means only the named ones when it says none.
+pub(super) fn graphs(name: Option<Option<&TermId>>) -> Graphs {
+    match name {
+        None => Graphs::Named,
+        Some(name) => Graphs::One(name.copied().unwrap_or(TermId::DEFAULT_GRAPH)),
     }
 }
 
@@ -84,17 +96,15 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         graph_name: Option<Option<&TermId>>,
     ) -> impl Iterator<Item = Result<InternalQuad<TermId>, Infallible>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
-        let named_only = graph_name.is_none();
         dataset
             .pattern(
                 subject.copied(),
                 predicate.copied(),
                 object.copied(),
-                graph_name.map(|name| name.copied()),
+                graphs(graph_name),
                 self.view,
             )
-            .filter(move |quad| !(named_only && quad.graph.is_default_graph()))
-            .map(|quad| Ok(internal(quad)))
+            .map(|quad| Ok(internal(&quad)))
     }
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
@@ -107,7 +117,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {
-        Ok(self.transient.id(self.dataset, term))
+        Ok(self.transient.id(self.dataset, &term))
     }
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {

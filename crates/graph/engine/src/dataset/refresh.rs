@@ -9,7 +9,7 @@ use super::{
 use crate::RdfSource;
 use crate::projection::ProjectionSource;
 use muniment::journal::Seq;
-use quadstore::View;
+use quadstore::{Graphs, View};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refresh {
@@ -109,14 +109,14 @@ impl IndexedDataset {
                     .subject
                     .as_deref()
                     .and_then(subject_term)
-                    .and_then(|term| self.terms.lookup(&term))
+                    .and_then(|term| self.terms.lookup(term))
                     == Some(old_subject);
                 if !same {
                     let dependents = graph.dependents(source);
                     queue.extend(dependents.into_iter().filter(|other| !done.contains(other)));
                 }
             }
-            let new = Contribution::new(&mut self.terms, quads);
+            let new = Contribution::new(&mut self.terms, &quads);
             let old_rows: &[Row] = old.as_ref().map_or(&[], |old| &old.rows);
             diff(old_rows, &new.rows, &mut net);
             parts.sources.insert(source, new);
@@ -200,11 +200,11 @@ impl IndexedDataset {
     }
 
     fn quad_set(&self, view: View) -> HashSet<(oxrdf::Quad, bool)> {
-        self.pattern(None, None, None, None, ReadView::Asserted(view))
+        self.pattern(None, None, None, Graphs::All, ReadView::Asserted(view))
             .map(|quad| {
                 (
-                    self.externalize_quad(quad),
-                    held_assertion(&self.index, self.derived.as_ref(), quad),
+                    self.externalize_quad(&quad),
+                    held_assertion(&self.index, self.derived.as_ref(), &quad),
                 )
             })
             .collect()

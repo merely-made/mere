@@ -109,7 +109,7 @@ struct Scan {
     sum: u64,
 }
 
-fn scan<'a>(quads: impl Iterator<Item = &'a Quad>) -> Scan {
+fn scan(quads: impl Iterator<Item = Quad>) -> Scan {
     let mut result = Scan::default();
     for quad in quads {
         let quad = black_box(quad);
@@ -232,7 +232,7 @@ fn benchmark_case(derive_every: usize, parsed: &Query) {
     let mut expected: HashSet<_> = held.iter().copied().collect();
     let asserted_count = expected.len();
     expected.extend(derived.iter().copied());
-    let scan_expected = scan(expected.iter());
+    let scan_expected = scan(expected.iter().copied());
     let hop_expected = expected_two_hop(&expected, rule.link);
     let pattern = Pattern::default();
     assert_eq!(

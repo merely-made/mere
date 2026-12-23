@@ -129,7 +129,7 @@ impl PausedUpdate {
         match document.and_then(|quads| into_graph(quads, &destination)) {
             Ok(quads) => {
                 if let Some(name) = graph_term(&destination) {
-                    let graph = self.run.working.id(name);
+                    let graph = self.run.working.id(&name);
                     self.run.working.create_graph(graph);
                 }
                 self.run.insert(quads);
@@ -195,7 +195,7 @@ impl Run {
                 let rows: Vec<_> = data
                     .into_iter()
                     .map(|quad| {
-                        self.working.row(Quad {
+                        self.working.row(&Quad {
                             subject: quad.subject.into(),
                             predicate: quad.predicate,
                             object: quad.object.into(),
@@ -225,7 +225,7 @@ impl Run {
             GraphUpdateOperation::Clear { silent, graph } => self.clear(graph, silent, false)?,
             GraphUpdateOperation::Drop { silent, graph } => self.clear(graph, silent, true)?,
             GraphUpdateOperation::Create { silent, graph } => {
-                let id = self.working.id(graph.clone().into());
+                let id = self.working.id(&graph);
                 if !self.working.has_graph(id) {
                     self.working.create_graph(id);
                 } else if !silent {
@@ -239,7 +239,7 @@ impl Run {
     fn insert(&mut self, quads: impl IntoIterator<Item = Quad>) {
         let rows: Vec<_> = quads
             .into_iter()
-            .map(|quad| self.working.row(quad))
+            .map(|quad| self.working.row(&quad))
             .collect();
         self.working.insert(rows);
     }
@@ -260,13 +260,13 @@ impl Run {
         for change in changes {
             match change? {
                 DeleteInsertQuad::Delete(quad) => {
-                    let row = self.working.row(quad);
+                    let row = self.working.row(&quad);
                     if self.working.contains(&row) {
                         gone.insert(row);
                     }
                 },
                 DeleteInsertQuad::Insert(quad) => {
-                    let row = self.working.row(quad);
+                    let row = self.working.row(&quad);
                     if !self.working.contains(&row) {
                         new.insert(row);
                         self.check(new.len())?;
@@ -290,7 +290,7 @@ impl Run {
     ) -> Result<(), UpdateError> {
         let named = match target {
             GraphTarget::NamedNode(name) => {
-                let id = self.working.id(name.clone().into());
+                let id = self.working.id(&name);
                 if !self.working.has_graph(id) {
                     return if silent {
                         Ok(())

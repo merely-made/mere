@@ -50,7 +50,7 @@ pub use formats::canon::{
     canonicalize, canonicalize_quads, sorted_nquads,
 };
 pub use formats::parse::{
-    JsonLdOptions, ProcessingMode, TextDirection, parse_jsonld, parse_nquads, parse_ntriples,
+    JsonLdOptions, ProcessingMode, TextDirection, load, parse_jsonld, parse_nquads, parse_ntriples,
     parse_rdfxml, parse_trig, parse_turtle,
 };
 pub use formats::serialize::{

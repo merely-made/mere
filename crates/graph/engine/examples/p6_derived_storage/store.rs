@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
 use oxrdf::Term;
-use quadstore::{Dictionary, Quad, QuadIndex, QuadMeta, TermId, View};
+use quadstore::{Dictionary, Graphs, Quad, QuadIndex, QuadMeta, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
 
 pub const ASSERTED: u8 = 1;
@@ -18,12 +18,12 @@ pub struct Pattern {
     pub subject: Option<TermId>,
     pub predicate: Option<TermId>,
     pub object: Option<TermId>,
-    pub graph: Option<Option<TermId>>,
+    pub graphs: Graphs,
 }
 
 impl Pattern {
-    pub fn rows(self, index: &QuadIndex, view: View) -> impl Iterator<Item = (&Quad, &QuadMeta)> {
-        index.pattern(self.subject, self.predicate, self.object, self.graph, view)
+    pub fn rows(self, index: &QuadIndex, view: View) -> impl Iterator<Item = (Quad, QuadMeta)> {
+        index.pattern(self.subject, self.predicate, self.object, self.graphs, view)
     }
 
     fn object_first(self) -> bool {
@@ -60,18 +60,14 @@ pub fn one_index(held: &[Quad], history: &[Quad], derived: &HashSet<Quad>) -> Qu
     )
 }
 
-pub fn one_asserted(
-    store: &QuadIndex,
-    pattern: Pattern,
-    view: View,
-) -> impl Iterator<Item = &Quad> {
+pub fn one_asserted(store: &QuadIndex, pattern: Pattern, view: View) -> impl Iterator<Item = Quad> {
     let admitted = match view {
         View::Live => ASSERTED,
         View::History => ASSERTED | HISTORY,
     };
     pattern
         .rows(store, view)
-        .filter_map(move |(quad, meta)| (flags(meta) & admitted != 0).then_some(quad))
+        .filter_map(move |(quad, meta)| (flags(&meta) & admitted != 0).then_some(quad))
 }
 
 pub struct TwoIndexes {
@@ -114,13 +110,13 @@ pub struct Pair<'a> {
 }
 
 pub trait LiveRead<'a>: Copy {
-    fn rows(self, pattern: Pattern) -> impl Iterator<Item = &'a Quad>;
+    fn rows(self, pattern: Pattern) -> impl Iterator<Item = Quad>;
     fn graph_names(self) -> impl Iterator<Item = TermId>;
     fn contains_graph(self, graph: TermId) -> bool;
 }
 
 impl<'a> LiveRead<'a> for &'a QuadIndex {
-    fn rows(self, pattern: Pattern) -> impl Iterator<Item = &'a Quad> {
+    fn rows(self, pattern: Pattern) -> impl Iterator<Item = Quad> {
         pattern.rows(self, View::Live).map(|(quad, _)| quad)
     }
 
@@ -134,21 +130,28 @@ impl<'a> LiveRead<'a> for &'a QuadIndex {
 }
 
 impl<'a> LiveRead<'a> for Pair<'a> {
-    fn rows(self, pattern: Pattern) -> impl Iterator<Item = &'a Quad> {
+    fn rows(self, pattern: Pattern) -> impl Iterator<Item = Quad> {
         let object_first = pattern.object_first();
         merge(
             self.asserted.rows(pattern),
             self.derived.rows(pattern),
             move |left, right| {
-                if object_first {
-                    (left.object, left.subject, left.graph).cmp(&(
-                        right.object,
-                        right.subject,
-                        right.graph,
-                    ))
-                } else {
-                    left.cmp(right)
-                }
+                // The default graph comes last.
+                let key = |quad: &Quad| {
+                    let (first, second) = if object_first {
+                        (quad.object, quad.subject)
+                    } else {
+                        (quad.subject, quad.predicate)
+                    };
+                    (
+                        quad.graph.is_default_graph(),
+                        first,
+                        second,
+                        quad.object,
+                        quad.graph,
+                    )
+                };
+                key(left).cmp(&key(right))
             },
         )
     }
@@ -209,20 +212,19 @@ impl<'a, S: LiveRead<'a> + 'a> QueryableDataset<'a> for QueryRead<'a, S> {
             subject: subject.copied(),
             predicate: predicate.copied(),
             object: object.copied(),
-            graph: graph.map(|name| name.copied()),
+            graphs: match graph {
+                None => Graphs::Named,
+                Some(name) => Graphs::One(name.copied().unwrap_or(TermId::DEFAULT_GRAPH)),
+            },
         };
-        let named_only = graph.is_none();
-        self.store
-            .rows(pattern)
-            .filter(move |quad| !named_only || !quad.graph.is_default_graph())
-            .map(|quad| {
-                Ok(InternalQuad {
-                    subject: quad.subject,
-                    predicate: quad.predicate,
-                    object: quad.object,
-                    graph_name: (!quad.graph.is_default_graph()).then_some(quad.graph),
-                })
+        self.store.rows(pattern).map(|quad| {
+            Ok(InternalQuad {
+                subject: quad.subject,
+                predicate: quad.predicate,
+                object: quad.object,
+                graph_name: (!quad.graph.is_default_graph()).then_some(quad.graph),
             })
+        })
     }
 
     fn internal_named_graphs(

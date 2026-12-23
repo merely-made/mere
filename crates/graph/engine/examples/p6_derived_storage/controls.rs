@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
-use quadstore::{Dictionary, Quad, TermId, View};
+use quadstore::{Dictionary, Graphs, Quad, TermId, View};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::SparqlParser;
 
 use super::store::{LayerKey, LiveRead, Pattern, QueryRead, TwoIndexes, one_asserted, one_index};
 use super::{RULE, Rule, iri};
 
-pub fn exact<'a>(expected: &HashSet<Quad>, mut rows: impl Iterator<Item = &'a Quad>) -> bool {
+pub fn exact(expected: &HashSet<Quad>, mut rows: impl Iterator<Item = Quad>) -> bool {
     let mut unseen = expected.clone();
-    rows.all(|quad| unseen.remove(quad)) && unseen.is_empty()
+    rows.all(|quad| unseen.remove(&quad)) && unseen.is_empty()
 }
 
 struct Example {
@@ -87,7 +87,11 @@ fn assert_patterns<'a>(store: impl LiveRead<'a>, expected: &HashSet<Quad>) {
                 subject: (mask & 1 != 0).then_some(probe.subject),
                 predicate: (mask & 2 != 0).then_some(probe.predicate),
                 object: (mask & 4 != 0).then_some(probe.object),
-                graph: (mask & 8 != 0).then_some(graph_constraint(probe.graph)),
+                graphs: if mask & 8 != 0 {
+                    Graphs::One(probe.graph)
+                } else {
+                    Graphs::All
+                },
             };
             let matching = expected
                 .iter()
@@ -96,9 +100,7 @@ fn assert_patterns<'a>(store: impl LiveRead<'a>, expected: &HashSet<Quad>) {
                     pattern.subject.is_none_or(|id| id == quad.subject)
                         && pattern.predicate.is_none_or(|id| id == quad.predicate)
                         && pattern.object.is_none_or(|id| id == quad.object)
-                        && pattern
-                            .graph
-                            .is_none_or(|id| id == graph_constraint(quad.graph))
+                        && (mask & 8 == 0 || quad.graph == probe.graph)
                 })
                 .collect();
             assert!(

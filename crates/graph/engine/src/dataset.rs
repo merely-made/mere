@@ -4,20 +4,24 @@ use std::sync::Arc;
 use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
 use muniment::journal::Seq;
-use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
+use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef};
 pub use quadstore::View;
-use quadstore::{Dictionary, Quad, QuadIndex, QuadMeta, TermId};
+use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId};
 
 mod derived;
+pub(crate) mod load;
 mod promotion;
 mod refresh;
+mod terms;
 pub use derived::{
     Derivation, DerivedError, DerivedFact, DerivedKey, DerivedSupport, DerivedView, Routes,
 };
 #[cfg(feature = "query")]
 pub(crate) use derived::{Earlier, Evidence};
+pub use load::{LoadError, LoadLimits, LoadOptions, Progress};
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
+pub(crate) use terms::Terms;
 
 const WITHDRAWN: QuadMeta = QuadMeta {
     held: false,
@@ -29,7 +33,7 @@ pub(crate) type Row = (Quad, bool);
 
 #[derive(Clone, Debug)]
 pub struct IndexedDataset {
-    pub(crate) terms: Dictionary<Term>,
+    pub(crate) terms: Terms,
     pub(crate) index: QuadIndex,
     key: Option<ProjectionKey>,
     bound: Option<derived::BoundRevision>,
@@ -104,66 +108,62 @@ struct Contribution {
     rows: Box<[Row]>,
 }
 
-pub(crate) fn internal_quad(quad: oxrdf::Quad, mut id: impl FnMut(Term) -> TermId) -> Quad {
-    let graph = match quad.graph_name {
-        GraphName::DefaultGraph => TermId::DEFAULT_GRAPH,
-        GraphName::NamedNode(name) => id(name.into()),
-        GraphName::BlankNode(name) => id(name.into()),
-    };
-    Quad {
-        subject: id(quad.subject.into()),
-        predicate: id(quad.predicate.into()),
-        object: id(quad.object),
-        graph,
+pub(crate) fn internal_quad(
+    quad: &oxrdf::Quad,
+    mut id: impl FnMut(TermRef<'_>) -> Option<TermId>,
+) -> Option<Quad> {
+    Some(Quad {
+        graph: graph_id(&quad.graph_name, &mut id)?,
+        subject: id(quad.subject.as_ref().into())?,
+        predicate: id(quad.predicate.as_ref().into())?,
+        object: id(quad.object.as_ref())?,
+    })
+}
+
+fn graph_id(name: &GraphName, id: impl FnOnce(TermRef<'_>) -> Option<TermId>) -> Option<TermId> {
+    match name {
+        GraphName::DefaultGraph => Some(TermId::DEFAULT_GRAPH),
+        GraphName::NamedNode(name) => id(name.as_ref().into()),
+        GraphName::BlankNode(name) => id(name.as_ref().into()),
     }
 }
 
 pub(crate) fn external_quad(quad: &Quad, term: impl Fn(TermId) -> Term) -> oxrdf::Quad {
-    let node = |id| {
-        NamedOrBlankNode::try_from(term(id))
-            .expect("subjects and graph names are IRIs or blank nodes")
-    };
     let graph_name = if quad.graph.is_default_graph() {
         GraphName::DefaultGraph
     } else {
-        match node(quad.graph) {
-            NamedOrBlankNode::NamedNode(name) => GraphName::NamedNode(name),
-            NamedOrBlankNode::BlankNode(name) => GraphName::BlankNode(name),
-        }
+        terms::node(term(quad.graph)).into()
     };
     oxrdf::Quad::new(
-        node(quad.subject),
-        NamedNode::try_from(term(quad.predicate)).expect("predicates are IRIs"),
+        terms::node(term(quad.subject)),
+        terms::predicate(term(quad.predicate)),
         term(quad.object),
         graph_name,
     )
 }
 
-fn intern(terms: &mut Dictionary<Term>, quad: oxrdf::Quad) -> Quad {
-    internal_quad(quad, |term| terms.intern(term))
+fn intern(terms: &mut Terms, quad: &oxrdf::Quad) -> Quad {
+    internal_quad(quad, |term| Some(terms.intern(term))).expect("every term gets a number")
 }
 
 fn meta(held: bool) -> QuadMeta {
     if held { QuadMeta::HELD } else { WITHDRAWN }
 }
 
-fn subject_term(subject: &str) -> Option<Term> {
-    NamedNode::new(subject).ok().map(Term::from)
+fn subject_term(subject: &str) -> Option<NamedNodeRef<'_>> {
+    NamedNodeRef::new(subject).ok()
 }
 
 impl Contribution {
-    fn new(terms: &mut Dictionary<Term>, quads: SourceQuads) -> Self {
+    fn new(terms: &mut Terms, quads: &SourceQuads) -> Self {
         let subject = quads
             .subject
             .as_deref()
             .and_then(subject_term)
             .map(|term| terms.intern(term));
         let mut rows: Vec<Row> = Vec::with_capacity(quads.held.len() + quads.withdrawn.len());
-        for quad in quads.held {
-            rows.push((intern(terms, quad), true));
-        }
-        for quad in quads.withdrawn {
-            rows.push((intern(terms, quad), false));
+        for (quads, held) in [(&quads.held, true), (&quads.withdrawn, false)] {
+            rows.extend(quads.iter().map(|quad| (intern(terms, quad), held)));
         }
         rows.sort_unstable();
         rows.dedup();
@@ -176,14 +176,17 @@ impl Contribution {
 
 impl IndexedDataset {
     pub fn from_quads(quads: impl IntoIterator<Item = (oxrdf::Quad, bool)>) -> Self {
-        let mut terms = Dictionary::new();
-        let rows: Vec<(Quad, QuadMeta)> = quads
-            .into_iter()
-            .map(|(quad, held)| (intern(&mut terms, quad), meta(held)))
-            .collect();
+        let mut terms = Terms::default();
+        let quads = quads.into_iter();
+        let index =
+            QuadIndex::build(quads.map(|(quad, held)| (intern(&mut terms, &quad), meta(held))));
+        Self::of(terms, index)
+    }
+
+    fn of(terms: Terms, index: QuadIndex) -> Self {
         Self {
             terms,
-            index: QuadIndex::build(rows),
+            index,
             key: None,
             bound: None,
             derived: None,
@@ -215,7 +218,7 @@ impl IndexedDataset {
                 ..Self::from_quads(held.chain(withdrawn))
             };
         };
-        let mut terms = Dictionary::new();
+        let mut terms = Terms::default();
         let mut parts = Parts {
             sources: HashMap::with_capacity(sources.len()),
             shared: HashMap::new(),
@@ -224,7 +227,7 @@ impl IndexedDataset {
         let mut all: Vec<Row> = Vec::new();
         for source in sources {
             if let Some(quads) = graph.source_quads(source) {
-                let contribution = Contribution::new(&mut terms, quads);
+                let contribution = Contribution::new(&mut terms, &quads);
                 all.extend_from_slice(&contribution.rows);
                 parts.sources.insert(source, contribution);
             }
@@ -244,21 +247,12 @@ impl IndexedDataset {
         }
     }
 
-    fn from_parts(
-        terms: Dictionary<Term>,
-        rows: Vec<Row>,
-        key: Option<ProjectionKey>,
-        parts: Parts,
-    ) -> Self {
+    fn from_parts(terms: Terms, rows: Vec<Row>, key: Option<ProjectionKey>, parts: Parts) -> Self {
         let index = QuadIndex::build(rows.into_iter().map(|(quad, held)| (quad, meta(held))));
         Self {
-            terms,
-            index,
             key,
-            bound: None,
-            derived: None,
             parts: Some(parts),
-            declared_empty: Vec::new(),
+            ..Self::of(terms, index)
         }
     }
 
@@ -282,8 +276,8 @@ impl IndexedDataset {
     }
 
     fn read_quads(&self, view: ReadView) -> impl Iterator<Item = oxrdf::Quad> + '_ {
-        self.pattern(None, None, None, None, view)
-            .map(|quad| self.externalize_quad(quad))
+        self.pattern(None, None, None, Graphs::All, view)
+            .map(|quad| self.externalize_quad(&quad))
     }
 
     fn read_matching<'a>(
@@ -294,23 +288,20 @@ impl IndexedDataset {
         object: Option<&Term>,
         graph: Option<&GraphName>,
     ) -> impl Iterator<Item = oxrdf::Quad> + use<'a> {
-        let s = subject.map(|v| self.terms.lookup(&Term::from(v.clone())));
-        let p = predicate.map(|v| self.terms.lookup(&Term::from(v.clone())));
+        let s = subject.map(|v| self.terms.lookup(v));
+        let p = predicate.map(|v| self.terms.lookup(v));
         let o = object.map(|v| self.terms.lookup(v));
-        let g = graph.map(|v| match v {
-            GraphName::DefaultGraph => Some(None),
-            GraphName::NamedNode(v) => self.terms.lookup(&Term::from(v.clone())).map(Some),
-            GraphName::BlankNode(v) => self.terms.lookup(&Term::from(v.clone())).map(Some),
-        });
-        let missing = s.is_some_and(|v| v.is_none())
-            || p.is_some_and(|v| v.is_none())
-            || o.is_some_and(|v| v.is_none())
-            || g.is_some_and(|v| v.is_none());
-        let rows = (!missing)
-            .then(|| self.pattern(s.flatten(), p.flatten(), o.flatten(), g.flatten(), view))
+        let graphs = match graph {
+            None => Some(Graphs::All),
+            Some(name) => graph_id(name, |term| self.terms.lookup(term)).map(Graphs::One),
+        };
+        let known = [s, p, o].iter().all(|term| *term != Some(None));
+        let rows = graphs
+            .filter(|_| known)
+            .map(|graphs| self.pattern(s.flatten(), p.flatten(), o.flatten(), graphs, view))
             .into_iter()
             .flatten();
-        rows.map(|quad| self.externalize_quad(quad))
+        rows.map(|quad| self.externalize_quad(&quad))
     }
 
     pub(crate) fn pattern(
@@ -318,20 +309,20 @@ impl IndexedDataset {
         subject: Option<TermId>,
         predicate: Option<TermId>,
         object: Option<TermId>,
-        graph: Option<Option<TermId>>,
+        graphs: Graphs,
         view: ReadView,
-    ) -> impl Iterator<Item = &Quad> {
+    ) -> impl Iterator<Item = Quad> {
         self.index
-            .pattern(subject, predicate, object, graph, view.index_view())
+            .pattern(subject, predicate, object, graphs, view.index_view())
             .filter_map(move |(quad, meta)| {
                 let visible = match view {
                     ReadView::Combined => true,
                     ReadView::Asserted(view) => {
                         !meta.held
                             || self.derived.as_ref().is_none_or(|layer| {
-                                layer.asserted(quad).unwrap_or(true)
+                                layer.asserted(&quad).unwrap_or(true)
                                     || (view == View::History
-                                        && self.index.contains(quad, &WITHDRAWN))
+                                        && self.index.contains(&quad, &WITHDRAWN))
                             })
                     },
                 };
@@ -340,12 +331,10 @@ impl IndexedDataset {
     }
 
     pub(crate) fn declare_empty(&mut self, graph: &GraphName) {
-        let term = match graph {
-            GraphName::DefaultGraph => return,
-            GraphName::BlankNode(n) => Term::from(n.clone()),
-            GraphName::NamedNode(n) => Term::from(n.clone()),
-        };
-        self.declared_empty.push(self.terms.intern(term));
+        if !graph.is_default_graph() {
+            let id = graph_id(graph, |term| Some(self.terms.intern(term)));
+            self.declared_empty.extend(id);
+        }
     }
 
     #[cfg(feature = "query")]
@@ -368,19 +357,18 @@ impl IndexedDataset {
         self.derived.is_none()
             || matches!(view, ReadView::Combined)
             || self
-                .pattern(None, None, None, Some(Some(graph)), view)
+                .pattern(None, None, None, Graphs::One(graph), view)
                 .next()
                 .is_some()
     }
 
     #[cfg(feature = "query")]
     pub(crate) fn contains_row(&self, quad: &Quad, view: ReadView) -> bool {
-        let graph = (!quad.graph.is_default_graph()).then_some(quad.graph);
         self.pattern(
             Some(quad.subject),
             Some(quad.predicate),
             Some(quad.object),
-            Some(graph),
+            Graphs::One(quad.graph),
             view,
         )
         .next()
@@ -388,7 +376,9 @@ impl IndexedDataset {
     }
 
     fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
-        external_quad(quad, |id| self.terms.resolve(id).clone())
+        external_quad(quad, |id| {
+            self.terms.term(id).expect("a row has the numbers of terms")
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -403,8 +393,14 @@ impl IndexedDataset {
         self.terms.len()
     }
 
+    /// The memory of the index.
     pub fn memory_bytes(&self) -> usize {
         self.index.memory_bytes()
+    }
+
+    /// The memory of the terms.
+    pub fn term_bytes(&self) -> usize {
+        self.terms.memory_bytes()
     }
 }
 

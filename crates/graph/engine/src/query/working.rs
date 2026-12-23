@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use oxrdf::{NamedOrBlankNode, Term};
-use quadstore::{Quad, QuadIndex, QuadMeta, TermId, View};
+use oxrdf::{NamedOrBlankNode, Term, TermRef};
+use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
 
-use super::indexed::{ExtraTerms, internal};
+use super::indexed::{ExtraTerms, graphs, internal};
 use crate::dataset::{IndexedDataset, ReadView, external_quad, internal_quad};
 use crate::session::ChangeSet;
 
@@ -32,12 +32,12 @@ impl WorkingCopy {
         }
     }
 
-    pub(super) fn id(&self, term: Term) -> TermId {
+    pub(super) fn id<'a>(&self, term: impl Into<TermRef<'a>>) -> TermId {
         self.terms.id(&self.base, term)
     }
 
-    pub(super) fn row(&self, quad: oxrdf::Quad) -> Quad {
-        internal_quad(quad, |term| self.id(term))
+    pub(super) fn row(&self, quad: &oxrdf::Quad) -> Quad {
+        internal_quad(quad, |term| Some(self.id(term))).expect("every term gets a number")
     }
 
     fn rows(
@@ -45,14 +45,14 @@ impl WorkingCopy {
         subject: Option<TermId>,
         predicate: Option<TermId>,
         object: Option<TermId>,
-        graph: Option<Option<TermId>>,
-    ) -> impl Iterator<Item = &Quad> {
+        graphs: Graphs,
+    ) -> impl Iterator<Item = Quad> {
         self.base
-            .pattern(subject, predicate, object, graph, LIVE)
+            .pattern(subject, predicate, object, graphs, LIVE)
             .filter(|quad| !self.removed.contains(quad))
             .chain(
                 self.added
-                    .pattern(subject, predicate, object, graph, View::Live)
+                    .pattern(subject, predicate, object, graphs, View::Live)
                     .map(|(quad, _)| quad),
             )
     }
@@ -93,17 +93,11 @@ impl WorkingCopy {
             }
         }
         self.added.apply([], [], gone);
-        if self.added.tombstones() > self.added.len() {
-            self.added = QuadIndex::build(
-                self.added
-                    .pattern(None, None, None, None, View::Live)
-                    .map(|(quad, meta)| (*quad, *meta)),
-            );
-        }
     }
 
     pub(super) fn clear(&mut self, graph: Option<TermId>) {
-        let rows: Vec<Quad> = self.rows(None, None, None, Some(graph)).copied().collect();
+        let graph = Graphs::One(graph.unwrap_or(TermId::DEFAULT_GRAPH));
+        let rows: Vec<Quad> = self.rows(None, None, None, graph).collect();
         self.remove(rows);
     }
 
@@ -157,8 +151,8 @@ impl WorkingCopy {
         ChangeSet {
             asserted: self
                 .added
-                .pattern(None, None, None, None, View::Live)
-                .map(|(quad, _)| external(quad))
+                .pattern(None, None, None, Graphs::All, View::Live)
+                .map(|(quad, _)| external(&quad))
                 .collect(),
             withdrawn: withdrawn.into_iter().map(external).collect(),
             graphs_created: names(true),
@@ -182,15 +176,13 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
         graph_name: Option<Option<&TermId>>,
     ) -> impl Iterator<Item = Result<InternalQuad<TermId>, Infallible>> + use<'a> {
         let copy: &'a WorkingCopy = self.0;
-        let named_only = graph_name.is_none();
         copy.rows(
             subject.copied(),
             predicate.copied(),
             object.copied(),
-            graph_name.map(|name| name.copied()),
+            graphs(graph_name),
         )
-        .filter(move |quad| !(named_only && quad.graph.is_default_graph()))
-        .map(|quad| Ok(internal(quad)))
+        .map(|quad| Ok(internal(&quad)))
     }
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
@@ -203,7 +195,7 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {
-        Ok(self.0.id(term))
+        Ok(self.0.id(&term))
     }
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {

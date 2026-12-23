@@ -3,6 +3,7 @@
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4 and S6 are done. Of S5,
 expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, the engine's part is done.
+L2 to L4 are built, and L1 has its numbers up to 5 million statements.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -306,11 +307,13 @@ What is recorded today stops at 800,000 quads: a build takes 1.8 to 3 s, the ind
 per-source records, and an edit refreshes in 0.3 to 1.7 ms.
 
 - Build: `examples/scale.rs`, with a seeded generator (people, documents, a skewed set of predicates, long
-  literals, reifiers) at 1, 5 and 10 million quads. It times parse, term storage, sort, first answer, a
-  two-hop join, a skewed join, a property path, an aggregate, one edit and a batch edit, and records peak
-  memory. The first 250 MB of dblp's own RDF dump are measured beside it.
+  literals, reifiers) at 1, 5 and 10 million quads. It times the load, the first answer, a two-hop join, a skewed
+  join, a property path, an aggregate, filters, a sort and how long each takes to stop, and records peak memory.
+  Single edits are timed by `quads_apply` in Eidetic. The first 250 MB of dblp's own RDF dump are measured beside it.
 - Done when: the table is in the indexed dataset brief at the three sizes, from a quiet machine; quad index
   P3's open item (`externalize_expression_term` on a numeric `FILTER`) has its number.
+- State: the table is in the brief (§1, 2026-12-23) at 1 and 5 million, before and after L2 to L4. The new
+  program at 10 million and on dblp is open, and so is the open item, which goes with L5.
 
 ### L2. One copy of each term
 
@@ -322,6 +325,12 @@ per-source records, and an edit refreshes in 0.3 to 1.7 ms.
   constant allocates nothing.
 - Done when: `term_bytes` is reported beside `memory_bytes`; at 1 million quads term memory is at most half of
   L1's figure; every existing test passes unchanged.
+- As built, 2026-12-23: `quadstore::HashIndex` finds ids by hash and keeps nothing else, and `Dictionary` uses it.
+  The packed store is the engine's own (`src/dataset/terms.rs`), because it knows what an RDF term is. An IRI is
+  the number of its beginning and the rest, a literal the number of its datatype or language and its text. Terms,
+  hashes and all, take 22 MB at 1 million statements, where they took 109 MB. Every number, date and text comes back
+  as it was written.
+- Open: a numeric `FILTER` still builds a term from the text before it reads the number. That is L5's.
 
 ### L3. An index that edits and copies in small pieces
 
@@ -330,25 +339,38 @@ moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of
 
 - Build: each ordering is a list of blocks of at most 2,048 row numbers behind `Arc`, with each block's first
   key beside it. A search picks a block, then a place in it. An insert copies one block. A full block splits.
-  Rows and the withdrawn-row bits are kept in blocks the same way. Copying the index copies the list of
-  blocks.
+  Copying the index copies the list of blocks.
+- As built, 2026-12-23, in `quadstore` 0.2.0: a block holds the rows themselves and no row numbers, up to 256 of
+  them, each column in as few bits as its values in that block need. So there is no base table, a wide read never
+  leaves its ordering, and six orderings take less memory than the one table and its six lists did. 64 blocks make
+  a group, and a copy shares the groups. Blocks of row numbers were built first and measured: they edit as fast,
+  but keep the wide read slow and the memory high.
 - This replaces the direct insert chosen in quad index P4. A merged overlay was measured there and stalled for
-  about 80 ms at each merge; blocks have no merge.
+  about 80 ms at each merge; blocks have no merge. It also goes against quad index D4, see question 6.
 - Done when: the P4 equality tests pass over blocks; one edit costs under 0.1 ms at 1 and at 10 million
   quads; copying the index at 10 million costs under 5 ms; a wide read is no slower than L1's.
+- State: the tests pass, a copy at 5 million takes 0.06 ms, and a wide read takes 1.2 ms where it took 1.7 (100,000
+  statements). One edit is not one row: a statement of ours has eight, and each goes into six orderings.
+  Adding one takes 0.13 ms at 0.8 and 0.18 ms at 10 million rows, on a laptop of 2014. The 0.1 ms is met per
+  row and missed per statement.
 
 ### L4. Load in parallel, and in the open
 
-- Build: N-Triples, N-Quads and Turtle files are split and parsed in parallel through `oxttl`'s own splitter;
-  each worker keeps local ids that are merged once; the orderings are sorted in parallel. A build without
-  threads (wasm) runs the same code in one piece.
-- Quads go to the store as they are parsed. Today each reader collects every quad first, so a load holds the
+- Build: a text is read in parts, each part is parsed and numbered on its own core, and the parts' numbers are
+  joined once. The orderings are sorted in parallel. A build without threads (wasm) runs the same code in one piece.
+- Quads go to the store as they are parsed. Before, each reader collected every quad first, so a load held the
   text, the quads and the index at once.
 - A loader reports how many statements it has read, can be stopped, and leaves the previous dataset in place
   until it is done.
 - Done when: a parallel load equals a serial one; peak memory while loading is at most 1.5 times the finished
   dataset; 10 million quads load at no less than 1 million per second on the ThinkPad; cancelling returns
   within 50 ms.
+- As built, 2026-12-23: `mere::load` reads from any reader and never holds the whole text. N-Triples and N-Quads
+  are cut at line ends, which is exact. `oxttl`'s splitter for Turtle says of itself that it "can fail or return
+  wrong results", so one core parses Turtle, TriG, RDF/XML and JSON-LD while the others number the terms. An error
+  names the same line and says the same as on one core. The limits are a number of statements and an amount of memory.
+- State: the comparison is a test over made-up data, with parts of 300 bytes. The peak is 1.5 times the dataset, and
+  a load stops within 9 ms. Two cores load 0.93 to 1.09 million statements a second. The ThinkPad's number is open.
 
 ### L5. Plans from real counts
 
@@ -457,11 +479,18 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 - 2026-12-23, **CSV and TSV have no form for a yes or no.** Neither has one in SPARQL 1.1 or in the 1.2 draft, so a
   request for one is refused and nothing is invented.
 
+- 2026-12-23, **a number of threads changes what an error says.** The parser's words about an unfinished statement
+  depend on what follows it, and in a part nothing does. The loader reads the failing line once more by itself, so
+  that an error is the same however many cores there are.
+- 2026-12-23, **a cancelled query waits for its own cleaning up.** A sort of 1 million rows goes on for 1.4 s after
+  it was told to stop, a group for 0.3 s. A sort has no check inside, and a group frees its table row by row.
+  Both are L6's.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
 
-Two and four are built the recommended way while they wait, and can be changed.
+Two, four and six are built the recommended way while they wait, and can be changed.
 
 1. Which suites and data may be downloaded. Answered, 2026-12-23: the six suites and the first 250 MB of dblp
    ("Those three are fine").
@@ -471,6 +500,10 @@ Two and four are built the recommended way while they wait, and can be changed.
    it from this person's view.
 5. Whether an answer to an invited peer keeps its types: each cell as an N-Triples term (recommended), W3C's JSON
    results for each page, or text as now. It changes the wire form of `chirograph`'s query page.
+6. How the index stores statements. Quad index D4 has one table and lists of row numbers. The packed rows of L3 take
+   half the memory, add a statement ten times faster and read a wide range faster. Withdrawing got slower, 0.09 ms
+   for 0.005. Asked on 2026-12-23. The packed rows (recommended) are in use meanwhile. One revert in each
+   repository brings the table back.
 
 ## Progress
 
@@ -483,3 +516,5 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-23: S8's engine part done: 1,222 of 1,222 RDFa tests and 84 of 84 microdata tests.
 - 2026-12-23: S3 done: typed answers, their writers, and the first part of L6 with them.
 - 2026-12-23: JSON-LD in HTML scored at the engine for the first time: 50 of 50.
+- 2026-12-23: L2, L3 and L4 built. 5 million statements load in 5.4 s where they took 17.6, on a laptop with two
+  cores, and take 191 MB where they took 713.

@@ -162,6 +162,40 @@ The same five runs on the same quiet ThinkPad at Mere `f57371773` (chartulary 0.
 
 An edit that a person waits on now costs microseconds to under 2 ms instead of a quarter to two and a half seconds: about 1,500 times less at 100k on this machine. It grows faster than the node count (22 times for 10 times the nodes after an assert), because each insert shifts six ordinal arrays of about 3 MB, which runs into this machine's memory bandwidth. The faster development machine stays under 1 ms, and quad index D10 records both. The bookkeeping costs 27.2 MB beside the 38.4 MB index (+71%) and slows the fallback rebuild by 7 to 14%, both accepted in D10.
 
+### 2026-12-23: millions of statements (standards and scale plan, L1 to L4)
+
+Instrument: `crates/graph/engine/examples/scale.rs`, release: `cargo run --release -p mere --features query --example scale -- 1 5`. It makes N-Quads up (people who know each other, documents with authors, years, venues, long titles and references, one group in ten in one of 200 named graphs, one document in ten with a statement about a statement), loads the text and asks the queries. The answers agree in every row. The path's "before" is the old index with the new terms, because the first program asked about another document.
+
+Before: the index of 2026-11-12, one table and six lists of row numbers, terms in a `Dictionary`, a reader that collects every quad. After: rows packed in blocks, terms packed, and `mere::load`. Machine: Y-PC, a laptop of 2014 with two cores (i7-4510U), Linux, rustc 1.100.0, nothing else running.
+
+| | 1 million before | after | 5 million before | after |
+|---|---|---|---|---|
+| load | 2.84 s | 0.92 s | 17.58 s | 5.37 s |
+| the loaded dataset | 157 MB | 38 MB | 713 MB | 191 MB |
+| of it, the index | 48 MB | 16 MB | 240 MB | 80 MB |
+| most while loading, without the text | 382 MB | 58 MB | 2,993 MB | 287 MB |
+| longest wait to stop a load | can't be stopped | 2.6 ms | can't be stopped | 8.2 ms |
+| copy the index | 4.8 ms | 0.01 ms | 109 ms | 0.06 ms |
+| first 100 rows of everything | 0.05 ms | 0.06 ms | 0.05 ms | 0.07 ms |
+| count everything | 91 ms | 88 ms | 457 ms | 458 ms |
+| count the different authors | 17.6 ms | 12.1 ms | 97.8 ms | 63.2 ms |
+| one thing | 0.02 ms | 0.02 ms | 0.02 ms | 0.02 ms |
+| two hops, count | 111 ms | 95 ms | 591 ms | 494 ms |
+| join from the rarest pattern, count | 133 ms | 105 ms | 800 ms | 591 ms |
+| path of any length, count | 0.44 ms | 0.39 ms | 0.25 ms | 0.10 ms |
+| group, count and average | 93 ms | 75 ms | 507 ms | 396 ms |
+| filter on a number, count | 17.1 ms | 14.4 ms | 86.4 ms | 73.5 ms |
+| filter on a text, count | 26.8 ms | 16.1 ms | 136 ms | 83 ms |
+| sort, first 100 | 128 ms | 69 ms | 865 ms | 440 ms |
+| count by graph | 27.7 ms | 15.6 ms | 137 ms | 78 ms |
+| longest wait to stop a join | 53 ms | 28 ms | 288 ms | 133 ms |
+| longest wait to stop a sort | 1.58 s | 1.44 s | 9.94 s | 8.75 s |
+| longest wait to stop a group | 304 ms | 272 ms | 1.01 s | 1.44 s |
+
+What is still slow is the evaluator's part, and L5 and L6 of the plan are about it: a join that starts from the wrong side, a sort and a group that can't be stopped, and about 90 ns for every row that passes through. 10 million statements and dblp follow, from the ThinkPad.
+
+Single edits, at 800,000 rows (100,000 statements with their seven rows each), before and after, `quads_apply` in Eidetic, same machine: adding a statement 1.37 ms and 0.13 ms; withdrawing one 0.005 ms and 0.09 ms; 112,500 quads of one predicate 1.70 ms and 1.22 ms. At 10 million rows the new index adds a statement in 0.18 ms. Eidetic's `2026-11-09_chartulary_g3_quads.md` has the whole table.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

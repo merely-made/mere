@@ -6,9 +6,9 @@ use std::sync::Arc;
 use eidetic::schema::Hash;
 use muniment::journal::Seq;
 use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
-use quadstore::{Quad, QuadIndex, QuadMeta, TermId};
+use quadstore::{Quad, QuadIndex, QuadMeta};
 
-use super::{IndexedDataset, ReadView, intern};
+use super::{IndexedDataset, ReadView, intern, internal_quad};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DerivedKey {
@@ -192,7 +192,7 @@ impl IndexedDataset {
 
         let mut entries = HashMap::<Quad, Membership>::new();
         for (quad, support) in prepared {
-            let quad = intern(&mut self.terms, quad);
+            let quad = intern(&mut self.terms, &quad);
             let entry = entries.entry(quad).or_insert_with(|| Membership {
                 asserted: held_assertion(&self.index, self.derived.as_ref(), &quad),
                 supports: HashSet::new(),
@@ -216,7 +216,7 @@ impl IndexedDataset {
         let entries = quads
             .into_iter()
             .map(|quad| {
-                let quad = intern(&mut self.terms, quad);
+                let quad = intern(&mut self.terms, &quad);
                 let membership = Membership {
                     asserted: held_assertion(&self.index, self.derived.as_ref(), &quad),
                     supports: HashSet::new(),
@@ -267,7 +267,7 @@ impl IndexedDataset {
         let mut layer = self.derived.take().ok_or(DerivedError::Unavailable)?;
         let (mut came, mut went) = (Vec::new(), Vec::new());
         for quad in removed {
-            let quad = intern(&mut self.terms, quad);
+            let quad = intern(&mut self.terms, &quad);
             if layer
                 .entries
                 .remove(&quad)
@@ -277,7 +277,7 @@ impl IndexedDataset {
             }
         }
         for quad in added {
-            let quad = intern(&mut self.terms, quad);
+            let quad = intern(&mut self.terms, &quad);
             let asserted = self.index.contains(&quad, &QuadMeta::HELD);
             if !asserted {
                 came.push((quad, QuadMeta::HELD));
@@ -362,17 +362,7 @@ impl IndexedDataset {
     }
 
     fn lookup_quad(&self, quad: &oxrdf::Quad) -> Option<Quad> {
-        let graph = match &quad.graph_name {
-            GraphName::DefaultGraph => TermId::DEFAULT_GRAPH,
-            GraphName::NamedNode(name) => self.terms.lookup(&name.clone().into())?,
-            GraphName::BlankNode(name) => self.terms.lookup(&name.clone().into())?,
-        };
-        Some(Quad {
-            subject: self.terms.lookup(&quad.subject.clone().into())?,
-            predicate: self.terms.lookup(&quad.predicate.clone().into())?,
-            object: self.terms.lookup(&quad.object)?,
-            graph,
-        })
+        internal_quad(quad, |term| self.terms.lookup(term))
     }
 }
 

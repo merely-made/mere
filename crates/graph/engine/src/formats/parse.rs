@@ -1,75 +1,51 @@
+use std::io::Read;
+
 pub use mere_jsonld::ProcessingMode;
-use oxrdf::{GraphName, Quad};
-use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
+use oxrdfio::RdfFormat;
+use oxttl::{TriGParser, TurtleParser};
 
 use crate::acquire::ingest::{ContextCache, IngestError, offline_loader};
-use crate::dataset::IndexedDataset;
+use crate::dataset::load::{Watch, in_default_graph, load_lines, load_statements};
+use crate::dataset::{IndexedDataset, LoadError, LoadOptions};
 
-fn parse_error(error: impl std::fmt::Display) -> IngestError {
-    IngestError::Parse(error.to_string())
+pub fn parse_ntriples(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
+    parse(
+        RdfFormat::NTriples,
+        text.as_bytes(),
+        base_iri,
+        ContextCache::new(),
+    )
 }
 
-fn dataset(quads: Vec<Quad>) -> IndexedDataset {
-    IndexedDataset::from_quads(quads.into_iter().map(|quad| (quad, true)))
-}
-
-fn in_default_graph(triples: impl IntoIterator<Item = oxrdf::Triple>) -> Vec<Quad> {
-    triples
-        .into_iter()
-        .map(|triple| triple.in_graph(GraphName::DefaultGraph))
-        .collect()
-}
-
-pub fn parse_ntriples(text: &str, _base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
-    let triples = NTriplesParser::new()
-        .for_slice(text.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(in_default_graph(triples)))
-}
-
-pub fn parse_nquads(text: &str, _base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
-    let quads = NQuadsParser::new()
-        .for_slice(text.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(quads))
+pub fn parse_nquads(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
+    parse(
+        RdfFormat::NQuads,
+        text.as_bytes(),
+        base_iri,
+        ContextCache::new(),
+    )
 }
 
 pub fn parse_turtle(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
-    let mut parser = TurtleParser::new();
-    if let Some(base) = base_iri {
-        parser = parser.with_base_iri(base).map_err(parse_error)?;
-    }
-    let triples = parser
-        .for_slice(text.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(in_default_graph(triples)))
+    parse(
+        RdfFormat::Turtle,
+        text.as_bytes(),
+        base_iri,
+        ContextCache::new(),
+    )
 }
 
 pub fn parse_trig(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
-    let mut parser = TriGParser::new();
-    if let Some(base) = base_iri {
-        parser = parser.with_base_iri(base).map_err(parse_error)?;
-    }
-    let quads = parser
-        .for_slice(text.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(quads))
+    parse(
+        RdfFormat::TriG,
+        text.as_bytes(),
+        base_iri,
+        ContextCache::new(),
+    )
 }
 
 pub fn parse_rdfxml(bytes: &[u8], base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
-    let mut parser = oxrdfxml::RdfXmlParser::new();
-    if let Some(base) = base_iri {
-        parser = parser.with_base_iri(base).map_err(parse_error)?;
-    }
-    let triples = parser
-        .for_slice(bytes)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(in_default_graph(triples)))
+    parse(RdfFormat::RdfXml, bytes, base_iri, ContextCache::new())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -94,6 +70,17 @@ pub fn parse_jsonld(
     base_iri: Option<&str>,
     options: JsonLdOptions,
 ) -> Result<IndexedDataset, IngestError> {
+    let watch = Watch::new(LoadOptions::default());
+    load_jsonld(bytes, contexts, base_iri, options, &watch).map_err(failed)
+}
+
+fn load_jsonld(
+    from: impl Read + Send,
+    contexts: ContextCache,
+    base_iri: Option<&str>,
+    options: JsonLdOptions,
+    watch: &Watch<'_>,
+) -> Result<IndexedDataset, LoadError> {
     let mut parser = oxjsonld::JsonLdParser::new()
         .with_processing_mode(match options.processing_mode {
             ProcessingMode::JsonLd1_0 => oxjsonld::JsonLdProcessingMode::JsonLd1_0,
@@ -111,32 +98,77 @@ pub fn parse_jsonld(
     if let Some(base) = base_iri {
         parser = parser
             .with_base_iri(base)
-            .map_err(|error| IngestError::Parse(format!("invalid JSON-LD base IRI: {error}")))?;
+            .map_err(|error| LoadError::Failed(format!("invalid JSON-LD base IRI: {error}")))?;
     }
     let quads = parser
-        .for_slice(bytes)
-        .with_load_document_callback(offline_loader(contexts))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(parse_error)?;
-    Ok(dataset(quads))
+        .for_reader(from)
+        .with_load_document_callback(offline_loader(contexts));
+    load_statements(quads, watch)
 }
 
 pub fn parse(
-    format: oxrdfio::RdfFormat,
+    format: RdfFormat,
     bytes: &[u8],
     base_iri: Option<&str>,
     contexts: ContextCache,
 ) -> Result<IndexedDataset, IngestError> {
-    use oxrdfio::RdfFormat as F;
-    let text = || std::str::from_utf8(bytes).map_err(parse_error);
+    load(format, bytes, base_iri, contexts, LoadOptions::default()).map_err(failed)
+}
+
+fn failed(error: LoadError) -> IngestError {
+    IngestError::Parse(error.to_string())
+}
+
+fn invalid_base(error: impl std::fmt::Display) -> LoadError {
+    LoadError::Failed(error.to_string())
+}
+
+/// Loads a text of any length, on every core with the feature `parallel`.
+///
+/// A dataset that is there already stays as it is until the caller puts the new one in its place. The threads are
+/// those of the rayon pool in which this is called.
+///
+/// # Errors
+///
+/// If the text can't be read or is not in the format, if it is over a limit, or if it was told to stop.
+pub fn load(
+    format: RdfFormat,
+    from: impl Read + Send,
+    base_iri: Option<&str>,
+    contexts: ContextCache,
+    options: LoadOptions<'_>,
+) -> Result<IndexedDataset, LoadError> {
+    use RdfFormat as F;
+    let watch = Watch::new(options);
+    let from = watch.reader(from);
     match format {
-        F::Turtle => parse_turtle(text()?, base_iri),
-        F::TriG => parse_trig(text()?, base_iri),
-        F::NTriples => parse_ntriples(text()?, base_iri),
-        F::NQuads => parse_nquads(text()?, base_iri),
-        F::JsonLd { .. } => parse_jsonld(bytes, contexts, base_iri, JsonLdOptions::default()),
-        F::RdfXml => parse_rdfxml(bytes, base_iri),
-        other => Err(IngestError::Parse(format!(
+        F::NTriples => load_lines(from, false, &watch),
+        F::NQuads => load_lines(from, true, &watch),
+        F::Turtle => {
+            let mut parser = TurtleParser::new();
+            if let Some(base) = base_iri {
+                parser = parser.with_base_iri(base).map_err(invalid_base)?;
+            }
+            let triples = parser.for_reader(from);
+            load_statements(triples.map(|triple| triple.map(in_default_graph)), &watch)
+        },
+        F::TriG => {
+            let mut parser = TriGParser::new();
+            if let Some(base) = base_iri {
+                parser = parser.with_base_iri(base).map_err(invalid_base)?;
+            }
+            load_statements(parser.for_reader(from), &watch)
+        },
+        F::RdfXml => {
+            let mut parser = oxrdfxml::RdfXmlParser::new();
+            if let Some(base) = base_iri {
+                parser = parser.with_base_iri(base).map_err(invalid_base)?;
+            }
+            let triples = parser.for_reader(from);
+            load_statements(triples.map(|triple| triple.map(in_default_graph)), &watch)
+        },
+        F::JsonLd { .. } => load_jsonld(from, contexts, base_iri, JsonLdOptions::default(), &watch),
+        other => Err(LoadError::Failed(format!(
             "unsupported RDF format: {}",
             other.iri()
         ))),
