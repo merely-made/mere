@@ -2,6 +2,10 @@ use std::collections::HashMap;
 
 use oxrdf::{NamedNode, NamedOrBlankNode, Quad, Term, Triple};
 
+/// For keys made of our own numbers, which nobody outside can choose to collide.
+pub(super) type IdMap<K, V> = HashMap<K, V, foldhash::fast::RandomState>;
+pub(super) type IdSet<K> = std::collections::HashSet<K, foldhash::fast::RandomState>;
+
 pub(super) type Id = u32;
 pub(super) const UNBOUND: Id = Id::MAX;
 
@@ -11,8 +15,8 @@ pub(super) struct Terms {
     ids: HashMap<Term, Id>,
     terms: Vec<Term>,
     /// The parts of each triple term, so a quoted pattern matches by number.
-    parts: HashMap<Id, [Id; 3]>,
-    quoted: HashMap<[Id; 3], Id>,
+    parts: IdMap<Id, [Id; 3]>,
+    quoted: IdMap<[Id; 3], Id>,
 }
 
 impl Terms {

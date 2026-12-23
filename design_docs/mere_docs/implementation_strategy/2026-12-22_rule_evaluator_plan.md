@@ -1,8 +1,9 @@
 # Rule evaluator plan: full runs and edits held to the library's cost
 
 **Date**: 2026-12-22
-**Status**: R0, R1 and R2 are built, 2026-12-23, except one condition: a withdrawal that reaches tens of
-thousands of facts takes up to about twice differential-dataflow's time (Open questions). Mark
+**Status**: R0, R1 and R2 are built, 2026-12-23, except one condition: one of the
+nine timed kinds of edit is still slower to withdraw than in differential-dataflow, by about a third in the
+quietest run (Open questions). Mark
 ruled for one kept proof per fact (D1). `purrdf` as an outside check only (D2) was chosen without his
 ruling and is his to overrule.
 **For**: the work engine-split D277 owes: "We can keep it if we can do as well or better than the
@@ -86,8 +87,9 @@ proof used it, unless another proof is found that does not rest on what was with
 
 ## Open questions
 
-- **Wide withdrawals.** Withdrawing a statement that 20,000 to 70,000 facts rest on takes 1.5 to 2.3 times
-  differential-dataflow's time (Findings, 2026-12-23). R2 closes when that is matched, or when Mark accepts it.
+- **One wide withdrawal.** Withdrawing "a property is a sub-property of the root", which 19,814 facts rest on,
+  takes 119 ms against differential-dataflow's 89 (Findings, 2026-12-23, second timing). R2 closes when that
+  is matched, or when Mark accepts it. Choosing the join order for each fact did not help and was taken out.
 - **Routes in dense graphs.** One fact of a 40-level ladder took 3 s to list 64 routes.
 
 ## Findings
@@ -130,6 +132,26 @@ proof used it, unless another proof is found that does not rest on what was with
   Its peak was 211 MiB; ours was not measured on this data. It was not run on the full packs, which would
   need their rules rewritten by hand, or on wasm.
 
+- 2026-12-23, second timing, after lost facts are looked up a rule at a time and our own numbers are hashed
+  with `foldhash`. Same test, three alternating runs on O-PC with other builds running. The table is the third,
+  the quietest; times in the other two were up to about four times longer for either engine.
+
+  | | Ours, withdraw / add | differential-dataflow, withdraw / add |
+  | --- | --- | --- |
+  | Full run | 1.9 s | 1.7 s |
+  | Type | 0.05 / 0.06 ms | 1.5 / 1.4 ms |
+  | Property | 0.14 / 0.07 ms | 1.4 / 1.4 ms |
+  | `partOf` (transitive) | 0.04 / 0.05 ms | 1.6 / 1.6 ms |
+  | `subClassOf` | 0.3 / 0.3 ms | 2.8 / 2.8 ms |
+  | Class under the root | 0.6 / 33 ms | 60 / 65 ms |
+  | Domain | 11 / 14 ms | 42 / 40 ms |
+  | Property under the root | 119 / 69 ms | 89 / 89 ms |
+  | `partOf` is transitive | 172 / 238 ms | 277 / 233 ms |
+  | `hasPart` inverse of `partOf` | 141 / 172 ms | 337 / 288 ms |
+
+  In the other two runs `hasPart` was about level once and slower than the library once (565 against 308 ms),
+  and the property under the root was 1.3 and 3.1 times slower.
+
 - 2026-12-23, `purrdf` 5.1.2 (`rust-v5.1.2`, `0192b0254`), built with our evaluator into one program at
   `Code/testing/mere/rule-comparison`. Neither engine is changed. **The machine was not quiet:** CPU load was 76 to 100%
   and other sessions' compilers overlapped most runs, so read the times as sizes, not ratios.
@@ -166,6 +188,8 @@ proof used it, unless another proof is found that does not rest on what was with
 
 ## Progress
 
+- 2026-12-23: wide withdrawals sped up (Findings, second timing). The reference, W3C, `mere-shacl` and
+  `pandect` tests pass, and `mere` checks for wasm and without `query`.
 - 2026-12-23: R1 and R2 built, and the dataset carries its layer across `refresh_at`. The reference agrees on
   random graphs over every rule construct and both packs, on several graphs, and after each step of random
   edits. The W3C cases stand where they did: evaluation 75 of 75, RDFS 7 of 7 and 5 of 5, and the OWL 2 RL

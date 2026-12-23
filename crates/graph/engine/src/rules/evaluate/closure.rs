@@ -12,7 +12,7 @@ use super::plan::{self, Compiler, Input, Plan};
 use super::replay::{self, Site};
 use super::solve::{Memo, Solver};
 use super::store::{Premise, RowId, Store};
-use super::terms::{Id, Terms, UNBOUND};
+use super::terms::{Id, IdMap, Terms, UNBOUND};
 use super::{
     Bindings, EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, algebra,
     collect_blanks, fresh_blank, hex, instantiate, scope_data,
@@ -30,14 +30,14 @@ pub struct Closure {
     pub(super) memo: RefCell<Memo>,
     pub(super) rules: Vec<Rule>,
     /// Every use of a rule that runs whole. Those are not worked out again on request.
-    pub(super) recorded: HashMap<[Id; 3], Vec<(usize, Box<[Premise]>)>>,
+    pub(super) recorded: IdMap<[Id; 3], Vec<(usize, Box<[Premise]>)>>,
     pub(super) generated: Generated,
     /// Set while an edit is carried through.
     pub(super) edit: Option<Edit>,
     methods: Vec<NamedNode>,
     pub(super) scope: RuleGraphScope,
     /// The graphs that hold a row, for rows held anywhere but in the target graph alone.
-    pub(super) homes: HashMap<RowId, Vec<GraphName>>,
+    pub(super) homes: IdMap<RowId, Vec<GraphName>>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,7 +95,7 @@ impl Closure {
             store: Store::default(),
             memo: RefCell::default(),
             rules: Vec::new(),
-            recorded: HashMap::new(),
+            recorded: IdMap::default(),
             generated: Generated {
                 digest,
                 reserved,
@@ -104,7 +104,7 @@ impl Closure {
             edit: None,
             methods,
             scope: scope.clone(),
-            homes: HashMap::new(),
+            homes: IdMap::default(),
         };
         closure.hold(dataset, scope);
         closure.compile(set);

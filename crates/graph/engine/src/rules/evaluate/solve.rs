@@ -16,6 +16,7 @@ pub(super) struct Memo(HashMap<(usize, Box<[Id]>), bool>);
 
 const MEMO_LIMIT: usize = 1 << 16;
 
+#[derive(Clone, Copy)]
 pub(super) struct Solver<'a> {
     pub store: &'a Store,
     pub terms: &'a Terms,
@@ -23,7 +24,7 @@ pub(super) struct Solver<'a> {
     pub base: Option<&'a Iri<String>>,
 }
 
-enum Op<'p> {
+pub(super) enum Op<'p> {
     Match(&'p Pattern, Range<RowId>),
     Test(&'p Test),
     Absent(Vec<Op<'p>>),
@@ -73,7 +74,7 @@ impl<'a> Solver<'a> {
 
     /// Takes the pattern expected to match fewest rows next, and each test as soon as the names it
     /// reads are bound.
-    fn order<'p>(
+    pub fn order<'p>(
         &self,
         steps: &'p [Step],
         row: &[Id],
@@ -163,7 +164,7 @@ impl<'a> Solver<'a> {
         }
     }
 
-    fn solve(
+    pub fn solve(
         &self,
         ops: &[Op<'_>],
         row: &mut [Id],

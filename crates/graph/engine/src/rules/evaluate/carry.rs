@@ -1,13 +1,14 @@
-use std::collections::{HashMap, HashSet};
-
 use oxrdf::{GraphName, Quad};
 
 use super::closure::Closure;
 use super::plan::Input;
 use super::store::{Premise, RowId, Store};
-use super::terms::Id;
+use super::terms::{Id, IdMap, IdSet};
 use super::{EvalOptions, RuleEvalError, RuleReplayContext, collect_blanks};
 use crate::rules::WORKING;
+
+/// A rule by its number, and the rows it matched.
+type OtherUse = (usize, Box<[Premise]>);
 
 /// What an edit did to the derived statements, held ones that a rule also derives included.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -22,10 +23,10 @@ pub(super) struct Edit {
     /// Statements that lost their kept proof, with the first stratum not yet asked for another.
     unproven: Vec<([Id; 3], usize)>,
     /// Predicates of statements that came or went, and of those that were held.
-    changed: HashSet<Id>,
-    held: HashSet<Id>,
+    changed: IdSet<Id>,
+    held: IdSet<Id>,
     /// Every statement the edit reached, and whether it was derived before.
-    touched: HashMap<[Id; 3], bool>,
+    touched: IdMap<[Id; 3], bool>,
     clock: bool,
     /// Rows from here on are new.
     from: RowId,
@@ -200,6 +201,7 @@ impl Closure {
     fn withdraw(&mut self, row: RowId) {
         let edit = self.edit.as_mut().expect("an edit in progress");
         let mut waiting = vec![row];
+        let mut readers = Vec::new();
         while let Some(row) = waiting.pop() {
             let triple = self.store.triple(row);
             if self.store.row(&triple) != Some(row) {
@@ -208,9 +210,9 @@ impl Closure {
             edit.touch(&self.store, triple);
             edit.changed.insert(triple[1]);
             edit.unproven.push((triple, 0));
-            let readers = self.store.readers(row);
+            self.store.readers(row, &mut readers);
             self.store.withdraw(row);
-            for reader in readers {
+            for &reader in &readers {
                 if self.store.is_held(reader) {
                     let triple = self.store.triple(reader);
                     edit.touch(&self.store, triple);
@@ -240,59 +242,82 @@ impl Closure {
         }
 
         let edit = self.edit.as_mut().expect("an edit in progress");
-        let unproven = std::mem::take(&mut edit.unproven);
-        let mut left = Vec::new();
-        for (triple, from) in unproven {
-            let proven = |closure: &Self| {
-                closure
-                    .store
-                    .row(&triple)
-                    .is_some_and(|row| closure.store.proof(row).is_some())
-            };
-            if proven(self) {
-                continue;
-            }
-            if let Some((rule, premises)) = self.another_use(triple, from..=stratum)? {
-                self.add(triple, rule, &premises);
-            } else {
-                left.push((triple, stratum + 1));
+        let mut unproven = std::mem::take(&mut edit.unproven);
+        unproven.retain(|(triple, _)| {
+            let row = self.store.row(triple);
+            row.is_none_or(|row| self.store.proof(row).is_none())
+        });
+        // One found through another that is found here turns up when the rules run on from those.
+        let found = self.other_uses(&unproven, stratum)?;
+        for ((triple, from), found) in unproven.iter_mut().zip(found) {
+            match found {
+                Some((rule, premises)) => {
+                    let row = self.store.row(triple);
+                    if row.is_none_or(|row| self.store.proof(row).is_none()) {
+                        self.add(*triple, rule, &premises);
+                    }
+                    *from = usize::MAX;
+                },
+                None => *from = stratum + 1,
             }
         }
+        unproven.retain(|(_, from)| *from != usize::MAX);
         let edit = self.edit.as_mut().expect("an edit in progress");
-        edit.unproven.extend(left);
+        edit.unproven.extend(unproven);
         Ok(())
     }
 
-    fn another_use(
+    /// For each statement, a use of a rule that still concludes it, from the stratum it names up to
+    /// `last`.
+    fn other_uses(
         &self,
-        triple: [Id; 3],
-        strata: std::ops::RangeInclusive<usize>,
-    ) -> Result<Option<(usize, Box<[Premise]>)>, RuleEvalError> {
+        unproven: &[([Id; 3], usize)],
+        last: usize,
+    ) -> Result<Vec<Option<OtherUse>>, RuleEvalError> {
         // A recorded use still stands: had its premises changed, its rule would have started over.
-        let recorded = self.recorded.get(&triple).into_iter().flatten();
-        for (rule, premises) in recorded {
-            let made_in = rule
-                .checked_sub(1)
-                .map_or(0, |index| self.rules[index].stratum);
-            if made_in <= *strata.end() {
-                return Ok(Some((*rule, premises.clone())));
+        let recorded = |triple: &[Id; 3]| {
+            let mut uses = self.recorded.get(triple)?.iter();
+            uses.find(|(rule, _)| {
+                let made_in = rule
+                    .checked_sub(1)
+                    .map_or(0, |index| self.rules[index].stratum);
+                made_in <= last
+            })
+            .cloned()
+        };
+        let mut found: Vec<_> = unproven
+            .iter()
+            .map(|(triple, _)| recorded(triple))
+            .collect();
+        let mut by_predicate = IdMap::<Id, Vec<usize>>::default();
+        for (at, (triple, _)) in unproven.iter().enumerate() {
+            if found[at].is_none() {
+                by_predicate.entry(triple[1]).or_default().push(at);
             }
         }
         for (index, rule) in self.rules.iter().enumerate() {
             // One that starts over will find the statement itself.
-            if !strata.contains(&rule.stratum) || rule.seen.is_none() {
+            if rule.stratum > last || rule.seen.is_none() {
                 continue;
             }
-            let mut found = None;
-            self.each_use(index, triple, &mut |premises| {
-                found = Some(premises.into());
-                false
-            })?;
-            if let Some(premises) = found {
-                return Ok(Some((index + 1, premises)));
+            for mut backward in self.backwards(index) {
+                let concluded: &mut dyn Iterator<Item = usize> = match backward.predicate() {
+                    Some(id) => &mut by_predicate.get(&id).into_iter().flatten().copied(),
+                    None => &mut (0..unproven.len()),
+                };
+                for at in concluded {
+                    let (triple, from) = unproven[at];
+                    if found[at].is_some() || rule.stratum < from {
+                        continue;
+                    }
+                    backward.each(triple, &mut |premises| {
+                        found[at] = Some((index + 1, premises.into()));
+                        false
+                    })?;
+                }
             }
         }
-        Ok(None)
+        Ok(found)
     }
 
     /// Takes back everything one rule concluded and lets it run again from the start.

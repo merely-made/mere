@@ -1,7 +1,6 @@
-use std::collections::HashMap;
 use std::ops::Range;
 
-use super::terms::Id;
+use super::terms::{Id, IdMap};
 
 pub(super) type RowId = u32;
 
@@ -54,9 +53,9 @@ impl Row {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Store {
     rows: Vec<Row>,
-    ids: HashMap<[Id; 3], RowId>,
+    ids: IdMap<[Id; 3], RowId>,
     premises: Vec<RowId>,
-    predicates: HashMap<Id, Predicate>,
+    predicates: IdMap<Id, Predicate>,
     predicate_subject: Chains<[Id; 2]>,
     predicate_object: Chains<[Id; 2]>,
     subject: Chains<Id>,
@@ -97,7 +96,7 @@ struct Predicate {
 /// Rows that share a key, linked in ascending order without an allocation per key.
 #[derive(Clone, Debug)]
 struct Chains<K> {
-    ends: HashMap<K, Ends>,
+    ends: IdMap<K, Ends>,
     next: Vec<RowId>,
 }
 
@@ -111,7 +110,7 @@ struct Ends {
 impl<K> Default for Chains<K> {
     fn default() -> Self {
         Self {
-            ends: HashMap::new(),
+            ends: IdMap::default(),
             next: Vec::new(),
         }
     }
@@ -262,10 +261,10 @@ impl Store {
         self.readers = Some(readers);
     }
 
-    /// The rows whose kept proof uses `row`.
-    pub fn readers(&self, row: RowId) -> Vec<RowId> {
+    /// Fills `found` with the rows whose kept proof uses `row`.
+    pub fn readers(&self, row: RowId, found: &mut Vec<RowId>) {
+        found.clear();
         let readers = self.readers.as_ref().expect("readers are tracked");
-        let mut found = Vec::new();
         let mut at = readers.first[row as usize];
         while at != NO_ROW {
             let owner = readers.owner[at as usize];
@@ -274,7 +273,6 @@ impl Store {
             }
             at = readers.next[at as usize];
         }
-        found
     }
 
     pub fn withdraw(&mut self, row: RowId) {
@@ -314,11 +312,11 @@ impl Store {
     }
 
     /// Drops withdrawn rows once they outnumber the others. Returns each row's new number.
-    pub fn pack(&mut self) -> Option<HashMap<RowId, RowId>> {
+    pub fn pack(&mut self) -> Option<IdMap<RowId, RowId>> {
         if self.withdrawn < 1024 || self.withdrawn * 2 < self.rows.len() {
             return None;
         }
-        let numbers: HashMap<_, _> = self.alive().zip(0..).collect();
+        let numbers: IdMap<_, _> = self.alive().zip(0..).collect();
         let mut packed = Self::default();
         for row in self.alive() {
             let old = &self.rows[row as usize];
