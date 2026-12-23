@@ -48,7 +48,7 @@ pub enum ReaderColors {
     Warm,
 }
 
-fn page_colors_enabled(value: &bool) -> bool {
+fn left_on(value: &bool) -> bool {
     *value
 }
 
@@ -65,10 +65,12 @@ pub struct ApplicationSettings {
     pub document_history: BTreeMap<String, crate::document::Settings>,
     #[serde(flatten)]
     pub theme: Option<StoredTheme>,
-    #[serde(skip_serializing_if = "page_colors_enabled")]
+    #[serde(skip_serializing_if = "left_on")]
     pub page_colors: bool,
     #[serde(skip_serializing_if = "follows_theme")]
     pub reader_colors: ReaderColors,
+    #[serde(skip_serializing_if = "left_on")]
+    pub gpu_map: bool,
     pub shellbar_edge: ShellbarEdge,
     pub shellbar_hidden: bool,
     pub disabled_engines: Vec<String>,
@@ -109,6 +111,7 @@ impl Default for ApplicationSettings {
             theme: None,
             page_colors: true,
             reader_colors: ReaderColors::Theme,
+            gpu_map: true,
             shellbar_edge: ShellbarEdge::default(),
             shellbar_hidden: false,
             disabled_engines: Vec::new(),
@@ -235,6 +238,7 @@ mod tests {
             theme: Some(StoredTheme::new("theme:dark", Some("dark".into()))),
             page_colors: false,
             reader_colors: ReaderColors::Warm,
+            gpu_map: false,
             shellbar_edge: ShellbarEdge::Right,
             shellbar_hidden: true,
             disabled_engines: vec!["scrying.web".into()],
@@ -272,6 +276,16 @@ mod tests {
         let off: ApplicationSettings = serde_json::from_str(r#"{"page_colors":false}"#).unwrap();
         assert!(!off.page_colors);
         assert_eq!(off.reader_colors, ReaderColors::Theme);
+    }
+
+    #[test]
+    fn the_map_is_drawn_on_the_gpu_until_someone_turns_it_off() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.gpu_map);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("gpu_map"));
+        let off: ApplicationSettings = serde_json::from_str(r#"{"gpu_map":false}"#).unwrap();
+        assert!(!off.gpu_map);
+        assert!(serde_json::to_string(&off).unwrap().contains("gpu_map"));
     }
 
     #[test]
