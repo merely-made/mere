@@ -128,7 +128,7 @@ fn is_tags_predicate(predicate: &str) -> bool {
     TAGS_PREDICATES.contains(&predicate)
 }
 
-fn subject_iri(subject: &NamedOrBlankNode, namespace: &str) -> String {
+pub(crate) fn subject_iri(subject: &NamedOrBlankNode, namespace: &str) -> String {
     match subject {
         NamedOrBlankNode::NamedNode(node) => node.as_str().to_string(),
         NamedOrBlankNode::BlankNode(node) => skolemize(namespace, node.as_str()),
@@ -166,7 +166,7 @@ fn route_resource(
     }
 }
 
-fn scope_from_graph_name(graph_name: &oxrdf::GraphName, namespace: &str) -> GraphScope {
+pub(crate) fn scope_from_graph_name(graph_name: &oxrdf::GraphName, namespace: &str) -> GraphScope {
     match graph_name {
         oxrdf::GraphName::DefaultGraph => GraphScope::Default,
         oxrdf::GraphName::NamedNode(node) => match node.as_str() {
@@ -413,7 +413,7 @@ fn parse_withdrawal_activity_id(activity: &str) -> Option<String> {
 
 #[derive(Clone, Default)]
 pub struct ContextCache {
-    documents: std::sync::Arc<std::collections::HashMap<String, Vec<u8>>>,
+    documents: std::sync::Arc<std::collections::HashMap<String, contexts::Held>>,
 }
 
 const MERE_CONTEXT_URL: &str = "https://mere.computer/ns/context";

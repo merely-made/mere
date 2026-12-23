@@ -199,26 +199,20 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         }
     }
 
-    for name in [
-        "expand",
-        "compact",
-        "flatten",
-        "fromRdf",
-        "html",
-        "remote-doc",
+    crate::jsonld_api::run(&tests, &cache, report)?;
+    for (name, reason) in [
+        ("html", "the host reads the page and hands over its scripts"),
+        (
+            "remote-doc",
+            "the host fetches; the engine opens no connection",
+        ),
     ] {
         let doc = manifest_json(&format!("{name}-manifest.jsonld"))?;
         let manifest = format!("tests/{name}-manifest.jsonld");
         for t in doc["sequence"].as_array().ok_or("no sequence")? {
             let id = t["@id"].as_str().unwrap_or("?");
             for layer in layers() {
-                report.record(
-                    layer,
-                    &manifest,
-                    name,
-                    id,
-                    Outcome::Skip("no expansion, compaction, flattening or framing API in the adapter or its parser"),
-                );
+                report.record(layer, &manifest, name, id, Outcome::Skip(reason));
             }
         }
     }

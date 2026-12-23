@@ -5,6 +5,8 @@ use crate::rdf::{Fmt, isomorphic, parse_rdf};
 
 use crate::manifest::{Entry, local, rel, test_base};
 use crate::report::{Outcome, Report};
+#[cfg(feature = "query")]
+use crate::update::{update_control, update_eval};
 
 #[cfg(feature = "query")]
 pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
@@ -45,6 +47,8 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             engine_out = Some(engine);
             ("query-eval", parser_out)
         } else if kind == "UpdateEvaluationTest" {
+            indexed_out = Some(update_eval(root, e, load));
+            engine_out = Some(update_eval(root, e, load_engine));
             (
                 "update-eval",
                 Outcome::Skip(
@@ -64,7 +68,7 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             category,
             &id,
             indexed_out.unwrap_or(Outcome::Skip(
-                "the indexed layer evaluates queries; syntax and update are the parser layer's",
+                "the indexed layer evaluates queries and updates; syntax is the parser layer's",
             )),
         );
         report.record(
@@ -73,7 +77,7 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             category,
             &id,
             engine_out.unwrap_or(Outcome::Skip(
-                "the engine layer evaluates queries over its dataset entry points; syntax and update are the parser layer's",
+                "the engine layer evaluates queries and updates over its dataset entry points; syntax is the parser layer's",
             )),
         );
         report.record(
@@ -84,6 +88,7 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             Outcome::Skip("sparql() makes the same SparqlParser call (no base IRI), then evaluates SELECT and ASK over a kernel Graph; no separate syntax or update entry point"),
         );
     }
+    update_control(root, entries, load);
 }
 
 #[cfg(feature = "query")]
@@ -112,7 +117,7 @@ fn load_engine(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, 
 type Parse = fn(Fmt, &[u8], &str) -> Result<oxrdf::Dataset, String>;
 
 #[cfg(feature = "query")]
-type Loader = fn(&Path, &Path, bool) -> Result<oxrdf::Dataset, String>;
+pub(crate) type Loader = fn(&Path, &Path, bool) -> Result<oxrdf::Dataset, String>;
 
 #[cfg(feature = "query")]
 fn load_with(

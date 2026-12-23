@@ -12,10 +12,12 @@ use crate::model::{
 };
 use crate::projection::RdfSource;
 
+mod changes;
 mod journal;
 mod merge;
 mod replay_point;
 
+pub use changes::{ChangeEdits, ChangeSet, Left, LeftReason};
 pub use journal::SessionJournal;
 pub use merge::{MergeGraph, MergePart, MergeTouch};
 pub use replay_point::ReplayPoint;

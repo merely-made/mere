@@ -100,18 +100,43 @@ struct Contribution {
     rows: Box<[Row]>,
 }
 
-fn intern(terms: &mut Dictionary<Term>, quad: oxrdf::Quad) -> Quad {
+pub(crate) fn internal_quad(quad: oxrdf::Quad, mut id: impl FnMut(Term) -> TermId) -> Quad {
     let graph = match quad.graph_name {
         GraphName::DefaultGraph => TermId::DEFAULT_GRAPH,
-        GraphName::NamedNode(name) => terms.intern(name.into()),
-        GraphName::BlankNode(name) => terms.intern(name.into()),
+        GraphName::NamedNode(name) => id(name.into()),
+        GraphName::BlankNode(name) => id(name.into()),
     };
     Quad {
-        subject: terms.intern(quad.subject.into()),
-        predicate: terms.intern(quad.predicate.into()),
-        object: terms.intern(quad.object),
+        subject: id(quad.subject.into()),
+        predicate: id(quad.predicate.into()),
+        object: id(quad.object),
         graph,
     }
+}
+
+pub(crate) fn external_quad(quad: &Quad, term: impl Fn(TermId) -> Term) -> oxrdf::Quad {
+    let node = |id| {
+        NamedOrBlankNode::try_from(term(id))
+            .expect("subjects and graph names are IRIs or blank nodes")
+    };
+    let graph_name = if quad.graph.is_default_graph() {
+        GraphName::DefaultGraph
+    } else {
+        match node(quad.graph) {
+            NamedOrBlankNode::NamedNode(name) => GraphName::NamedNode(name),
+            NamedOrBlankNode::BlankNode(name) => GraphName::BlankNode(name),
+        }
+    };
+    oxrdf::Quad::new(
+        node(quad.subject),
+        NamedNode::try_from(term(quad.predicate)).expect("predicates are IRIs"),
+        term(quad.object),
+        graph_name,
+    )
+}
+
+fn intern(terms: &mut Dictionary<Term>, quad: oxrdf::Quad) -> Quad {
+    internal_quad(quad, |term| terms.intern(term))
 }
 
 fn meta(held: bool) -> QuadMeta {
@@ -344,25 +369,22 @@ impl IndexedDataset {
                 .is_some()
     }
 
-    fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
-        let term = |id| self.terms.resolve(id).clone();
-        let graph_name = if quad.graph.is_default_graph() {
-            GraphName::DefaultGraph
-        } else {
-            match NamedOrBlankNode::try_from(term(quad.graph))
-                .expect("graph names are IRIs or blank nodes")
-            {
-                NamedOrBlankNode::NamedNode(name) => GraphName::NamedNode(name),
-                NamedOrBlankNode::BlankNode(name) => GraphName::BlankNode(name),
-            }
-        };
-        oxrdf::Quad::new(
-            NamedOrBlankNode::try_from(term(quad.subject))
-                .expect("subjects are IRIs or blank nodes"),
-            NamedNode::try_from(term(quad.predicate)).expect("predicates are IRIs"),
-            term(quad.object),
-            graph_name,
+    #[cfg(feature = "query")]
+    pub(crate) fn contains_row(&self, quad: &Quad, view: ReadView) -> bool {
+        let graph = (!quad.graph.is_default_graph()).then_some(quad.graph);
+        self.pattern(
+            Some(quad.subject),
+            Some(quad.predicate),
+            Some(quad.object),
+            Some(graph),
+            view,
         )
+        .next()
+        .is_some()
+    }
+
+    fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
+        external_quad(quad, |id| self.terms.resolve(id).clone())
     }
 
     pub fn len(&self) -> usize {

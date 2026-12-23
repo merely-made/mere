@@ -3,7 +3,7 @@ use std::convert::Infallible;
 
 use crate::dataset::{DerivedView, IndexedDataset, ReadView};
 use oxrdf::Term;
-use quadstore::{Dictionary, TermId, View};
+use quadstore::{Dictionary, Quad, TermId, View};
 use spareval::{InternalQuad, QueryableDataset};
 
 impl IndexedDataset {
@@ -11,7 +11,7 @@ impl IndexedDataset {
         IndexedRead {
             dataset: self,
             view: ReadView::Asserted(view),
-            transient: RefCell::default(),
+            transient: ExtraTerms::default(),
         }
     }
 }
@@ -21,7 +21,7 @@ impl<'a> DerivedView<'a> {
         IndexedRead {
             dataset: self.dataset,
             view: ReadView::Combined,
-            transient: RefCell::default(),
+            transient: ExtraTerms::default(),
         }
     }
 }
@@ -30,12 +30,45 @@ impl<'a> DerivedView<'a> {
 pub struct IndexedRead<'a> {
     dataset: &'a IndexedDataset,
     view: ReadView,
-    transient: RefCell<Dictionary<Term>>,
+    transient: ExtraTerms,
 }
 
-impl IndexedRead<'_> {
-    fn base(&self) -> u32 {
-        u32::try_from(self.dataset.terms.len()).expect("dictionary ids are u32")
+#[derive(Clone, Debug, Default)]
+pub(super) struct ExtraTerms(RefCell<Dictionary<Term>>);
+
+impl ExtraTerms {
+    fn base(dataset: &IndexedDataset) -> u32 {
+        u32::try_from(dataset.terms.len()).expect("dictionary ids are u32")
+    }
+
+    pub(super) fn id(&self, dataset: &IndexedDataset, term: Term) -> TermId {
+        if let Some(id) = dataset.terms.lookup(&term) {
+            return id;
+        }
+        let local = self.0.borrow_mut().intern(term);
+        let raw = Self::base(dataset)
+            .checked_add(local.as_u32())
+            .filter(|&raw| raw < u32::MAX)
+            .expect("transient term ids stay below the default graph");
+        TermId::from_u32(raw).expect("raw id is at least 1")
+    }
+
+    pub(super) fn term(&self, dataset: &IndexedDataset, id: TermId) -> Term {
+        if let Some(term) = dataset.terms.get(id) {
+            return term.clone();
+        }
+        let local = TermId::from_u32(id.as_u32() - Self::base(dataset))
+            .expect("an id above the dictionary is a transient one");
+        self.0.borrow().resolve(local).clone()
+    }
+}
+
+pub(super) fn internal(quad: &Quad) -> InternalQuad<TermId> {
+    InternalQuad {
+        subject: quad.subject,
+        predicate: quad.predicate,
+        object: quad.object,
+        graph_name: (!quad.graph.is_default_graph()).then_some(quad.graph),
     }
 }
 
@@ -61,14 +94,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
                 self.view,
             )
             .filter(move |quad| !(named_only && quad.graph.is_default_graph()))
-            .map(|quad| {
-                Ok(InternalQuad {
-                    subject: quad.subject,
-                    predicate: quad.predicate,
-                    object: quad.object,
-                    graph_name: (!quad.graph.is_default_graph()).then_some(quad.graph),
-                })
-            })
+            .map(|quad| Ok(internal(quad)))
     }
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
@@ -81,24 +107,10 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {
-        if let Some(id) = self.dataset.terms.lookup(&term) {
-            return Ok(id);
-        }
-        let local = self.transient.borrow_mut().intern(term);
-        let raw = self
-            .base()
-            .checked_add(local.as_u32())
-            .filter(|&raw| raw < u32::MAX)
-            .expect("transient term ids stay below the default graph");
-        Ok(TermId::from_u32(raw).expect("raw id is at least 1"))
+        Ok(self.transient.id(self.dataset, term))
     }
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {
-        if let Some(term) = self.dataset.terms.get(term) {
-            return Ok(term.clone());
-        }
-        let local = TermId::from_u32(term.as_u32() - self.base())
-            .expect("an id above the dictionary is a transient one");
-        Ok(self.transient.borrow().resolve(local).clone())
+        Ok(self.transient.term(self.dataset, term))
     }
 }

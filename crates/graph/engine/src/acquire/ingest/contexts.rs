@@ -1,4 +1,30 @@
+use std::sync::{Arc, OnceLock};
+
+use mere_jsonld::{ContextError, ContextSource, RemoteDocument};
+use serde_json::Value;
+
 use super::*;
+
+#[derive(Clone)]
+pub(super) struct Held {
+    bytes: Vec<u8>,
+    parsed: OnceLock<Result<Arc<Value>, String>>,
+}
+
+impl ContextSource for ContextCache {
+    fn context(&self, iri: &str) -> Result<RemoteDocument, ContextError> {
+        let held = self.documents.get(iri).ok_or(ContextError::NotSupplied)?;
+        let parsed = held.parsed.get_or_init(|| {
+            serde_json::from_slice(&held.bytes)
+                .map(Arc::new)
+                .map_err(|error| error.to_string())
+        });
+        Ok(RemoteDocument {
+            url: iri.to_string(),
+            document: parsed.clone().map_err(ContextError::Unreadable)?,
+        })
+    }
+}
 
 impl ContextCache {
     pub fn new() -> Self {
@@ -31,7 +57,11 @@ impl ContextCache {
     }
 
     pub fn with(mut self, url: impl Into<String>, document: impl Into<Vec<u8>>) -> Self {
-        std::sync::Arc::make_mut(&mut self.documents).insert(url.into(), document.into());
+        let held = Held {
+            bytes: document.into(),
+            parsed: OnceLock::new(),
+        };
+        Arc::make_mut(&mut self.documents).insert(url.into(), held);
         self
     }
 
@@ -39,16 +69,16 @@ impl ContextCache {
         let mut contexts: Vec<_> = self.documents.iter().collect();
         contexts.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
         let mut identity = b"mere.contexts/1\0".to_vec();
-        for (url, bytes) in contexts {
+        for (url, held) in contexts {
             identity.extend_from_slice(&(url.len() as u64).to_be_bytes());
             identity.extend_from_slice(url.as_bytes());
-            identity.extend(eidetic::Hash::of(bytes).to_multihash_bytes());
+            identity.extend(eidetic::Hash::of(&held.bytes).to_multihash_bytes());
         }
         eidetic::Hash::of(&identity)
     }
 
     pub(super) fn get(&self, url: &str) -> Option<&[u8]> {
-        self.documents.get(url).map(Vec::as_slice)
+        self.documents.get(url).map(|held| held.bytes.as_slice())
     }
 }
 

@@ -1,5 +1,6 @@
 mod controls;
 mod jsonld;
+mod jsonld_api;
 mod manifest;
 mod rdf;
 mod rdfc;
@@ -12,6 +13,8 @@ mod rules_eval;
 mod owl;
 #[cfg(feature = "query")]
 mod sparql;
+#[cfg(feature = "query")]
+mod update;
 
 use std::path::{Path, PathBuf};
 

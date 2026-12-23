@@ -1,8 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-22. The baseline is taken at Mere `bea6f7bcf`. S1 is under way on a local
-copy of the Oxigraph fork; nothing of it is pushed.
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S4 is done. Of S5, expand,
+compact, flatten and fromRdf are done and framing is open. S1 is under way on a local copy of the Oxigraph
+fork; nothing of it is pushed.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -122,32 +123,45 @@ an error, and the W3C result formats have no writer.
 
 ### S4. SPARQL Update
 
-An update text goes in and a change set comes out.
+Done, 2026-12-23. An update text goes in and a change set comes out.
 
-- Build, in `query/update.rs`:
+- Built, in `query/update.rs` and `session/changes.rs`:
 
   ```rust
-  // illustrative
+  // as built, shortened
   pub struct ChangeSet {
-      pub asserted: Vec<oxrdf::Quad>,
-      pub withdrawn: Vec<oxrdf::Quad>,
-      pub graphs_created: Vec<NamedNode>,
-      pub graphs_dropped: Vec<NamedNode>,
+      pub asserted: Vec<Quad>,
+      pub withdrawn: Vec<Quad>,
+      pub graphs_created: Vec<NamedOrBlankNode>,
+      pub graphs_dropped: Vec<NamedOrBlankNode>,
   }
-  pub enum UpdateStep { Ready(ChangeSet), Needs(LoadRequest) }
+  pub enum UpdateStep { Ready(ChangeSet), Needs(Box<PausedUpdate>) }
+  pub fn sparql_update_on(dataset, update, options) -> Result<UpdateStep, UpdateError>;
+  impl PausedUpdate { pub fn resume(self, document: Result<Vec<Quad>, String>) -> Result<UpdateStep, _>; }
+  impl ChangeSet { pub fn edits(&self, resources, author, at_ms) -> ChangeEdits; }
   ```
 
-- Operations run in order and each sees the ones before it. They run on a working copy of the dataset, which
-  L3 makes cheap to take. The change set is the difference between the copy and the original, so a quad that
-  is deleted and put back is in neither list.
-- `LOAD` stops with `Needs(LoadRequest)`; the host fetches the document and resumes. `SILENT` turns a failed
-  load into nothing.
-- `INSERT DATA` blank nodes are fresh per operation. `CREATE` and `DROP` use the dataset's declared empty
-  graphs.
-- The kernel applies the set for one asserter. A withdrawal of a statement someone else asserted is reported
-  back and not applied. (Question 4 below.)
+- Operations run in order and each sees the ones before it. They run on a working copy that holds only its
+  differences from the shared index, so starting one copies nothing. The change set is the difference, so a
+  quad that is deleted and put back is in neither list. An error leaves nothing behind.
+- Within an operation, `DELETE` and `INSERT` both read the state before it, and deletes go first. `WHERE` reads
+  held asserted statements only.
+- `LOAD` stops with `Needs`; the host fetches the document and resumes. `SILENT` turns a failed load into
+  nothing. A loaded document that names a graph of its own is refused.
+- Blank nodes in `INSERT DATA` and in loaded documents get fresh labels. A graph exists until it is dropped.
+  Without `SILENT`, `CREATE` of a graph that exists and `CLEAR` or `DROP` of one that doesn't are errors.
+- `max_changes` limits the difference, and a cancellation token stops the run.
+- `ChangeSet::edits` turns the set into the session's own edits for one asserter, and
+  `GraphSession::transact_deltas` commits them, so undo, redo and reopening work as for any other edit:
+  - A statement about an IRI becomes an edge statement, `rdf:type` included, which keeps who said it. A literal
+    becomes a property. A blank node becomes `urn:mere:bnode:change:<label>`.
+  - Deleting withdraws my statement, removes my literal, or takes me off a type. Where others say the same it
+    stays, and the caller is told who. (Question 4 below.) A property nobody is recorded for counts as mine.
+  - What a session has no record for is reported and left alone: a triple term, a literal with a text
+    direction, a statement about a statement, a tag's own definition, and the history graph.
 - Done when: the 97 update evaluation tests have engine rows with every fail named; a test applies a change
-  set through the kernel, and the refreshed dataset equals the working copy.
+  set through the kernel, and the refreshed dataset equals the working copy. Both hold: 97 of 97, and
+  `crates/system/pandect/tests/sparql_update.rs`.
 
 ### S5. JSON-LD beyond toRdf
 
@@ -160,10 +174,23 @@ calls itself experimental. I found framing in neither.
   Modules follow the specification's algorithms: `context` (processing, inverse context, term selection),
   `expand`, `compact`, `flatten` (node map), `frame`, `from_rdf`. `toRdf` stays with `oxjsonld`, which streams.
 - A context that is not in the cache comes back as a named need, as it does today, and nothing is fetched.
-- The crate builds for wasm and has no dependency on `mere`.
+- The crate builds for wasm and has no dependency on `mere`. `mere::formats::jsonld` re-exports it, and
+  `ContextCache` answers its context requests and parses each context once.
+- Nesting is limited to 128 levels and remote contexts to 32, both settable, and a caller can interrupt a run.
+  A context inside a context counts as levels, and so does a term that needs another term defined first. A list
+  nested too deep to write as `@list` stays as plain statements.
+- Where the specification leaves a choice: entries are handled in code point order, language tags keep the case
+  they were written in, an empty context is left out, and flattened nodes are sorted by identifier. From RDF, a
+  list that loops stays explicit, a number becomes a JSON number only if it fits 64 bits, and a triple term is
+  an error.
 - Done when: expand, compact, flatten and fromRdf have rows with every fail named; framing has rows on
   `json-ld-framing`; the HTML and remote-document manifests have rows that say which half is the host's;
   expanding then `toRdf` on our own expansion agrees with `oxjsonld` on every toRdf test.
+- 2026-12-23: the four operations pass every test they run (380, 245, 55, 53). `toRdf` over our own expansion
+  gives the suite's expected dataset on all 334 tests compared. `#te122` is set aside: `oxjsonld` refuses the
+  null `@id` that the expanded form keeps. Framing is open; its suite waits for question 1.
+- Follow-up: `to_jsonld_compact` still has a small compaction of its own. Graphshell's tests fix its output, so
+  moving it onto the crate changes both repositories together.
 
 ### S6. SHACL 1.2
 
@@ -321,10 +348,26 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 - 2026-12-22, **RDFa has two answers.** The registry skips it for Genet; D142 has the engine extract it. Both can
   hold: Genet supplies the tree and Mere reads it.
 - 2026-12-22, **a proof written by `insigne` is not one `mere` can verify.** See S9.
+- 2026-12-23, **a deeply nested JSON-LD document ends the process.** `oxjsonld` calls itself once per level. In
+  a thread with 2 MB of stack, 1,000 nested nodes or lists are read and 2,000 overflow, which no caller can
+  catch. A page's embedded JSON-LD can hold that many in under 20 kB. S1 limits it in the fork, because
+  Graphshell and Inker call `oxjsonld` directly too.
+- 2026-12-23, **`COPY` and `MOVE` from a graph that doesn't exist empty their target.** `spargebra` rewrites both
+  into a silent drop and an insert. The specification says only that a service "may return failure". Refusing
+  needs the fork to keep them as operations of their own.
+- 2026-12-23, **a third of the update suite cannot fail.** 32 of the 94 SPARQL 1.1 update tests also pass when
+  the update does nothing. The harness prints that count beside the row.
+- 2026-12-23, **two W3C compaction tests ask for a result that loses data.** 842 documents of the suite were
+  compacted and expanded again, and kept their statements. The expected output of `#t0080` and `#t0083` does
+  not. We give the expected output.
+- 2026-12-23, **the suite and the text differ on one compaction step.** For an index held in a property, step
+  12.8.9.6.1 compacts the expanded key, and `#t0114` expects the key as the document has it. We follow the suite.
 
 ## Questions for Mark
 
 Asked together, with the evidence above.
+
+Two and four are built the recommended way while they wait, and can be changed.
 
 1. Which suites and data may be downloaded.
 2. JSON-LD: our own crate (recommended), or one of the two libraries.
@@ -335,3 +378,5 @@ Asked together, with the evidence above.
 ## Progress
 
 - 2026-12-22: baseline taken; SHACL 1.2 scored for the first time; plan written.
+- 2026-12-23: S4 done: SPARQL Update over the index, applied to a session for one asserter.
+- 2026-12-23: S5's crate `mere-jsonld` with expand, compact, flatten and fromRdf, in the engine and its harness.

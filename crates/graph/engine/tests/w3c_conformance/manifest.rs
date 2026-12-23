@@ -7,7 +7,15 @@ use oxttl::TurtleParser;
 pub(crate) const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 pub(crate) const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 pub(crate) const RDFT: &str = "http://www.w3.org/ns/rdftest#";
+pub(crate) const UT: &str = "http://www.w3.org/2009/sparql/tests/test-update#";
+pub(crate) const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 pub(crate) const TEST_BASE: &str = "https://w3c.github.io/rdf-tests/";
+
+#[derive(Default)]
+pub(crate) struct Store {
+    pub(crate) data: Vec<PathBuf>,
+    pub(crate) graphs: Vec<(String, PathBuf)>,
+}
 
 pub(crate) struct Entry {
     pub(crate) id: String,
@@ -17,6 +25,8 @@ pub(crate) struct Entry {
     pub(crate) rejected: bool,
     pub(crate) manifest: PathBuf,
     pub(crate) parts: HashMap<String, Vec<PathBuf>>,
+    pub(crate) before: Store,
+    pub(crate) after: Store,
 }
 
 pub(crate) fn file_url(path: &Path) -> String {
@@ -62,6 +72,26 @@ impl Index {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    fn store(&self, heads: &[Term]) -> Store {
+        let mut store = Store::default();
+        for head in heads {
+            let head = head.to_string();
+            let data = self.objects(&head, &format!("{UT}data"));
+            store.data.extend(data.iter().filter_map(iri_path));
+            for graph in self.objects(&head, &format!("{UT}graphData")) {
+                let graph = graph.to_string();
+                let file = self.objects(&graph, &format!("{UT}graph"));
+                let name = self.objects(&graph, RDFS_LABEL);
+                if let (Some(file), Some(Term::Literal(name))) =
+                    (file.first().and_then(iri_path), name.first())
+                {
+                    store.graphs.push((name.value().to_string(), file));
+                }
+            }
+        }
+        store
     }
 
     pub(crate) fn list(&self, head: &Term) -> Vec<Term> {
@@ -133,6 +163,8 @@ pub(crate) fn walk(manifest: &Path, out: &mut Vec<Entry>) -> Result<(), String> 
                     }
                 }
                 out.push(Entry {
+                    before: index.store(&index.objects(&key, &format!("{MF}action"))),
+                    after: index.store(&index.objects(&key, &format!("{MF}result"))),
                     parts,
                     id: key,
                     kinds,

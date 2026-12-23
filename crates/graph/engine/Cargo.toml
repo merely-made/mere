@@ -40,6 +40,7 @@ oxjsonld = "0.2"
 oxrdfio = { version = "0.2", default-features = false, features = ["rdf-12"] }
 oxttl = { version = "0.2", features = ["rdf-12"] }
 oxrdf = { version = "0.3", features = ["rdf-12"] }
+mere-jsonld = { version = "0.1.0", path = "../jsonld" }
 mere-rdfc = { version = "0.1.0", path = "../rdfc" }
 oxrdfxml = { version = "0.2", features = ["rdf-12"] }
 periplus.workspace = true

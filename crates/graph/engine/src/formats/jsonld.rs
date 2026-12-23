@@ -7,6 +7,11 @@ use serde_json::{Map, Value, json};
 
 use crate::{RDF_REIFIES, RDF_TYPE, SCHEMA_KEYWORDS, SCHEMA_NAME};
 
+pub use mere_jsonld::{
+    ContextError, ContextSource, Document, Error, ErrorCode, Limits, Options, RdfDirection,
+    RemoteDocument, compact, expand, flatten, from_rdf,
+};
+
 pub const RDF_STATEMENT: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement";
 pub const RDF_SUBJECT: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#subject";
 pub const RDF_PREDICATE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate";

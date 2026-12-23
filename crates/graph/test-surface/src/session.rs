@@ -138,13 +138,27 @@ impl SessionGraph for Surface {
         live: &Self,
     ) -> (Vec<Delta>, Vec<Part>) {
         let (mut edits, mut kept) = (Vec::new(), Vec::new());
+        let mut removals = Vec::new();
         for part in Self::touched(change) {
-            if live.state_of(&part) == after.state_of(&part) {
-                edits.push(before.restore(&part));
-            } else {
+            if live.state_of(&part) != after.state_of(&part) {
                 kept.push(part.part());
+                continue;
+            }
+            let edit = before.restore(&part);
+            let removes = matches!(
+                &edit,
+                JournalDelta::Resource(ResourceDelta::ReplaySetResourceRecordById {
+                    record: None,
+                    ..
+                })
+            );
+            if removes {
+                removals.push(edit);
+            } else {
+                edits.push(edit);
             }
         }
+        edits.extend(removals);
         (edits, kept)
     }
 

@@ -1,3 +1,4 @@
+pub use mere_jsonld::ProcessingMode;
 use oxrdf::{GraphName, Quad};
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
@@ -72,22 +73,6 @@ pub fn parse_rdfxml(bytes: &[u8], base_iri: Option<&str>) -> Result<IndexedDatas
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ProcessingMode {
-    JsonLd1_0,
-    #[default]
-    JsonLd1_1,
-}
-
-impl From<ProcessingMode> for oxjsonld::JsonLdProcessingMode {
-    fn from(mode: ProcessingMode) -> Self {
-        match mode {
-            ProcessingMode::JsonLd1_0 => Self::JsonLd1_0,
-            ProcessingMode::JsonLd1_1 => Self::JsonLd1_1,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct JsonLdOptions {
     pub processing_mode: ProcessingMode,
 }
@@ -99,7 +84,10 @@ pub fn parse_jsonld(
     options: JsonLdOptions,
 ) -> Result<IndexedDataset, IngestError> {
     let mut parser =
-        oxjsonld::JsonLdParser::new().with_processing_mode(options.processing_mode.into());
+        oxjsonld::JsonLdParser::new().with_processing_mode(match options.processing_mode {
+            ProcessingMode::JsonLd1_0 => oxjsonld::JsonLdProcessingMode::JsonLd1_0,
+            ProcessingMode::JsonLd1_1 => oxjsonld::JsonLdProcessingMode::JsonLd1_1,
+        });
     if let Some(base) = base_iri {
         parser = parser
             .with_base_iri(base)

@@ -3,6 +3,7 @@
 resolver = "2"
 members = [
     "crates/graph/engine",
+    "crates/graph/jsonld",
     "crates/graph/ontology",
     "crates/graph/rdfc",
     "crates/graph/shacl",

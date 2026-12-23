@@ -7,9 +7,17 @@ use spargebra::SparqlParser;
 
 #[path = "query/indexed.rs"]
 mod indexed;
+#[path = "query/update.rs"]
+mod update;
+#[path = "query/working.rs"]
+mod working;
 
 pub use crate::dataset::{IndexedDataset, View};
 pub use indexed::IndexedRead;
+pub use spareval::CancellationToken;
+pub use update::{
+    LoadRequest, PausedUpdate, UpdateError, UpdateOptions, UpdateStep, sparql_update_on,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueryRows {
