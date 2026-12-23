@@ -16,6 +16,7 @@ impl Processor<'_> {
         expanded: &Value,
         context: &Value,
         url: Option<&str>,
+        keep_graph: bool,
     ) -> Result<Value, Error> {
         let chosen = self.options.base.as_deref();
         let origin: Option<Arc<str>> = url.or(chosen).map(Arc::from);
@@ -24,11 +25,15 @@ impl Processor<'_> {
         let local = context.get("@context").unwrap_or(context);
         let active = self.enter(&Arc::new(empty), local, origin.as_ref())?;
         let mut document = match self.compact_element(&active, None, expanded)? {
-            Value::Object(map) => map,
+            Value::Object(map) if !keep_graph => map,
             Value::Array(items) if items.is_empty() => Object::new(),
             other => {
+                let nodes = match other {
+                    Value::Array(nodes) => nodes,
+                    node => vec![node],
+                };
                 let mut map = Object::new();
-                map.insert(self.alias(&active, "@graph")?, other);
+                map.insert(self.alias(&active, "@graph")?, Value::Array(nodes));
                 map
             },
         };

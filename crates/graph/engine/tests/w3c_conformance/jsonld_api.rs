@@ -1,14 +1,17 @@
 use std::path::Path;
 
+use mere::acquire::markup::{EmbeddedJsonLd, Scripts, json_ld_document};
 use mere::formats::jsonld::{
     Document, Error, Options, RdfDirection, compact, expand, flatten, from_rdf,
 };
-use mere::{ContextCache, ProcessingMode};
+use mere::{ContextCache, JsonLdOptions, ProcessingMode, parse_jsonld};
 use oxrdf::Quad;
 use serde_json::Value;
 
 use crate::jsonld::JLD_BASE;
+use crate::rdf::{dataset_of, isomorphic};
 use crate::report::{Outcome, Report};
+use crate::tree::Tree;
 
 struct Suite<'s> {
     tests: &'s Path,
@@ -41,6 +44,44 @@ pub(crate) fn run(
         }
     }
     Ok(())
+}
+
+/// JSON-LD in the scripts of pages.
+pub(crate) fn run_html(
+    tests: &Path,
+    contexts: &ContextCache,
+    report: &mut Report,
+) -> Result<(), String> {
+    let suite = Suite { tests, contexts };
+    let row = "tests/html-manifest.jsonld";
+    let manifest = suite.json("html-manifest.jsonld")?;
+    for test in manifest["sequence"].as_array().ok_or("no sequence")? {
+        let id = test["@id"].as_str().unwrap_or("?");
+        let outcome = suite
+            .judge_page(test)
+            .map_or_else(Outcome::Fail, |()| Outcome::Pass);
+        report.record("engine", row, "html", id, outcome);
+        for layer in ["parser", "adapter"] {
+            let reason = Outcome::Skip("only the engine reads pages");
+            report.record(layer, row, "html", id, reason);
+        }
+    }
+    Ok(())
+}
+
+fn has_type(test: &Value, name: &str) -> bool {
+    let kinds = test["@type"].as_array();
+    kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == name))
+}
+
+/// Whether a negative test failed the way it should.
+fn refused(result: Result<(), Error>, test: &Value) -> Result<(), String> {
+    let wanted = test["expectErrorCode"].as_str().unwrap_or("?");
+    match result {
+        Err(error) if error.code().is_some_and(|code| code.as_str() == wanted) => Ok(()),
+        Err(error) => Err(format!("wanted {wanted}, got {error}")),
+        Ok(()) => Err(format!("wanted {wanted}, got a result")),
+    }
 }
 
 impl Suite<'_> {
@@ -95,37 +136,104 @@ impl Suite<'_> {
         }
         let value = self.json(input)?;
         let url = format!("{JLD_BASE}tests/{input}");
+        self.operate(operation, test, &value, &url, &options)
+    }
+
+    fn operate(
+        &self,
+        operation: &str,
+        test: &Value,
+        value: &Value,
+        url: &str,
+        options: &Options,
+    ) -> Result<Result<Value, Error>, String> {
         let document = Document {
-            url: Some(&url),
-            ..Document::from(&value)
+            url: Some(url),
+            ..Document::from(value)
         };
         let context = self.optional(&test["context"])?;
         Ok(match operation {
-            "expand" => expand(document, &options, self.contexts),
-            "flatten" => flatten(document, context.as_ref(), &options, self.contexts),
+            "expand" => expand(document, options, self.contexts),
+            "flatten" => flatten(document, context.as_ref(), options, self.contexts),
             _ => {
                 let context = context.unwrap_or_default();
-                compact(document, &context, &options, self.contexts)
+                compact(document, &context, options, self.contexts)
             },
         })
     }
 
+    fn judge_page(&self, test: &Value) -> Result<(), String> {
+        let option = &test["option"];
+        let input = test["input"].as_str().ok_or("no input")?;
+        let (path, fragment) = match input.split_once('#') {
+            Some((path, fragment)) => (path, Some(fragment)),
+            None => (input, None),
+        };
+        let source = String::from_utf8(self.bytes(path)?).map_err(|error| error.to_string())?;
+        let page = match option["contentType"].as_str() {
+            Some("application/xhtml+xml") => Tree::xml(&source)?,
+            _ => Tree::html(&source),
+        };
+        let (operation, _) = [
+            ("expand", "jld:ExpandTest"),
+            ("compact", "jld:CompactTest"),
+            ("flatten", "jld:FlattenTest"),
+            ("toRdf", "jld:ToRDFTest"),
+        ]
+        .into_iter()
+        .find(|(_, kind)| has_type(test, kind))
+        .ok_or("no operation")?;
+        let all = option["extractAllScripts"].as_bool();
+        let scripts = match fragment {
+            Some(fragment) => Scripts::Fragment(fragment),
+            None if all.unwrap_or(operation == "toRdf") => Scripts::All,
+            None => Scripts::First,
+        };
+        let file = format!("{JLD_BASE}tests/{path}");
+        let address = option["base"].as_str().unwrap_or(&file);
+        let read = json_ld_document(&page, address, scripts);
+        if has_type(test, "jld:NegativeEvaluationTest") {
+            return refused(read.map(|_| ()), test);
+        }
+        let EmbeddedJsonLd { document, base } = read.map_err(|error| error.to_string())?;
+        let expected = test["expect"].as_str().ok_or("no expected result")?;
+        if operation == "toRdf" {
+            let bytes = document.to_string();
+            let options = JsonLdOptions::default();
+            let got = parse_jsonld(
+                bytes.as_bytes(),
+                self.contexts.clone(),
+                Some(&base),
+                options,
+            )
+            .map_err(|error| error.to_string())?;
+            let wanted = self.quads(expected)?.into_iter().collect();
+            return isomorphic(dataset_of(&got), wanted)
+                .then_some(())
+                .ok_or_else(|| "not isomorphic to the expected dataset".to_owned());
+        }
+        let options = Options {
+            base: None,
+            ..self.options(option)?
+        };
+        let got = self
+            .operate(operation, test, &document, &base, &options)?
+            .map_err(|error| error.to_string())?;
+        let wanted = self.json(expected)?;
+        if got == wanted {
+            Ok(())
+        } else {
+            Err(format!("wanted {wanted}, got {got}"))
+        }
+    }
+
     fn judge(&self, operation: &str, test: &Value) -> Result<(), String> {
         let result = self.result(operation, test)?;
-        let kind = |name: &str| {
-            let kinds = test["@type"].as_array();
-            kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == name))
-        };
-        if kind("jld:NegativeEvaluationTest") {
-            let wanted = test["expectErrorCode"].as_str().unwrap_or("?");
-            return match result {
-                Err(error) if error.code().is_some_and(|code| code.as_str() == wanted) => Ok(()),
-                Err(error) => Err(format!("wanted {wanted}, got {error}")),
-                Ok(_) => Err(format!("wanted {wanted}, got a result")),
-            };
+        if has_type(test, "jld:NegativeEvaluationTest") {
+            return refused(result.map(|_| ()), test);
         }
         let got = result.map_err(|error| error.to_string())?;
-        if kind("jld:PositiveSyntaxTest") {
+        if has_type(test, "jld:PositiveSyntaxTest") {
             return Ok(());
         }
         let wanted = self.json(test["expect"].as_str().ok_or("no expected result")?)?;
