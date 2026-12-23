@@ -7,7 +7,7 @@ use oxrdf::{BlankNode, Graph, GraphName, Literal, NamedNode, NamedOrBlankNode, T
 use prefixmap::{PrefixMap, PrefixMapError};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::query::{
-    QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName,
+    QueryFunction, QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName,
 };
 use rudof_rdf::rdf_core::{Any, Matcher, NeighsRDF, Rdf};
 use spareval::{InternalQuad, QueryEvaluator, QueryResults, QueryableDataset};
@@ -19,13 +19,16 @@ use crate::GraphSelector;
 pub(crate) struct IndexedGraph {
     dataset: IndexedRead,
     graph: Option<GraphName>,
-    shapes: Arc<Graph>,
-    shapes_name: NamedNode,
-    term_function: NamedNode,
+    /// The shapes graph under a name of its own, for the queries of SHACL 1.0.
+    shapes: Option<(NamedNode, Arc<Graph>)>,
 }
 
 impl IndexedGraph {
-    pub(crate) fn new(dataset: IndexedRead, selector: GraphSelector, shapes: Arc<Graph>) -> Self {
+    pub(crate) fn new(
+        dataset: IndexedRead,
+        selector: GraphSelector,
+        shapes: Option<Arc<Graph>>,
+    ) -> Self {
         let graph = match selector {
             GraphSelector::Default => Some(GraphName::DefaultGraph),
             GraphSelector::Named(name) => Some(name.into()),
@@ -34,9 +37,7 @@ impl IndexedGraph {
         Self {
             dataset,
             graph,
-            shapes,
-            shapes_name: private_name(),
-            term_function: private_name(),
+            shapes: shapes.map(|graph| (private_name(), graph)),
         }
     }
 
@@ -54,19 +55,57 @@ impl IndexedGraph {
             .filter(move |triple| !union || seen.insert(triple.clone()))
     }
 
-    fn evaluate(&self, query: &Query) -> Result<QueryResults<'_>, String> {
-        let evaluator =
-            QueryEvaluator::new().with_custom_function(self.term_function.clone(), |args| {
-                let [Term::Literal(value)] = args else {
-                    return None;
-                };
-                value.value().parse::<Term>().ok()
-            });
+    fn evaluate(
+        &self,
+        query: &Query,
+        functions: &[(NamedNode, QueryFunction)],
+    ) -> Result<QueryResults<'_>, String> {
+        let mut evaluator = QueryEvaluator::new();
+        for (name, function) in functions {
+            let function = Arc::clone(function);
+            evaluator =
+                evaluator.with_custom_function(name.clone(), move |arguments| function(arguments));
+        }
         evaluator
             .prepare(query)
             .execute(self)
             .map_err(|error| error.to_string())
     }
+
+    fn select(
+        &self,
+        query: &Query,
+        functions: &[(NamedNode, QueryFunction)],
+    ) -> Result<QuerySolutions<Self>, String> {
+        let QueryResults::Solutions(solutions) = self.evaluate(query, functions)? else {
+            return Err("Expected a SPARQL SELECT result".into());
+        };
+        let names: Vec<VarName> = solutions
+            .variables()
+            .iter()
+            .map(|var| var.as_str().to_owned().into())
+            .collect();
+        let mut rows = Vec::new();
+        for solution in solutions {
+            let solution = solution.map_err(|error| error.to_string())?;
+            let values = solution.values().to_vec();
+            rows.push(QuerySolution::new(names.clone(), values));
+        }
+        Ok(QuerySolutions::new(rows, PrefixMap::new()))
+    }
+
+    fn ask(&self, query: &Query, functions: &[(NamedNode, QueryFunction)]) -> Result<bool, String> {
+        match self.evaluate(query, functions)? {
+            QueryResults::Boolean(answer) => Ok(answer),
+            _ => Err("Expected a SPARQL ASK result".into()),
+        }
+    }
+}
+
+fn parse(query: &str) -> Result<Query, String> {
+    SparqlParser::new()
+        .parse_query(query)
+        .map_err(|error| error.to_string())
 }
 
 fn private_name() -> NamedNode {
@@ -107,12 +146,14 @@ impl<'a> QueryableDataset<'a> for &'a IndexedGraph {
                     }),
             ) as Box<dyn Iterator<Item = _> + 'a>;
         }
-        let name = Term::from(read.shapes_name.clone());
+        let Some((name, shapes)) = &read.shapes else {
+            return empty();
+        };
+        let name = Term::from(name.clone());
         if graph_name.flatten().is_some_and(|g| g != &name) {
             return empty();
         }
         let object = object.cloned();
-        let shapes = &read.shapes;
         let triples: Box<dyn Iterator<Item = _> + 'a> = if let Some(s) = &s {
             Box::new(shapes.triples_for_subject(s))
         } else if let Some(p) = &p {
@@ -141,10 +182,13 @@ impl<'a> QueryableDataset<'a> for &'a IndexedGraph {
     }
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<Term, Infallible>> + use<'a> {
-        std::iter::once(Ok(self.shapes_name.clone().into()))
+        self.shapes.iter().map(|(name, _)| Ok(name.clone().into()))
     }
     fn contains_internal_graph_name(&self, graph_name: &Term) -> Result<bool, Infallible> {
-        Ok(graph_name == &Term::from(self.shapes_name.clone()))
+        Ok(self
+            .shapes
+            .as_ref()
+            .is_some_and(|(name, _)| graph_name == &Term::from(name.clone())))
     }
     fn internalize_term(&self, term: Term) -> Result<Term, Infallible> {
         Ok(term)
@@ -206,50 +250,31 @@ impl NeighsRDF for IndexedGraph {
 
 impl QueryRDF for IndexedGraph {
     fn query_shapes_graph(&self) -> Option<NamedNode> {
-        Some(self.shapes_name.clone())
-    }
-
-    fn query_term_function(&self) -> Option<NamedNode> {
-        Some(self.term_function.clone())
+        self.shapes.as_ref().map(|(name, _)| name.clone())
     }
 
     fn query_select(&self, query: &str) -> Result<QuerySolutions<Self>, String> {
-        let query = SparqlParser::new()
-            .parse_query(query)
-            .map_err(|e| e.to_string())?;
-        self.query_select_algebra(&query)
+        self.select(&parse(query)?, &[])
     }
 
-    fn query_select_algebra(&self, query: &Query) -> Result<QuerySolutions<Self>, String> {
-        let QueryResults::Solutions(solutions) = self.evaluate(query)? else {
-            return Err("Expected a SPARQL SELECT result".into());
-        };
-        let names: Vec<VarName> = solutions
-            .variables()
-            .iter()
-            .map(|var| var.as_str().to_owned().into())
-            .collect();
-        let mut rows = Vec::new();
-        for solution in solutions {
-            let solution = solution.map_err(|error| error.to_string())?;
-            let values = solution.values().to_vec();
-            rows.push(QuerySolution::new(names.clone(), values));
-        }
-        Ok(QuerySolutions::new(rows, PrefixMap::new()))
+    fn query_select_algebra(
+        &self,
+        query: &Query,
+        functions: &[(NamedNode, QueryFunction)],
+    ) -> Option<Result<QuerySolutions<Self>, String>> {
+        Some(self.select(query, functions))
     }
 
     fn query_ask(&self, query: &str) -> Result<bool, String> {
-        let query = SparqlParser::new()
-            .parse_query(query)
-            .map_err(|e| e.to_string())?;
-        self.query_ask_algebra(&query)
+        self.ask(&parse(query)?, &[])
     }
 
-    fn query_ask_algebra(&self, query: &Query) -> Result<bool, String> {
-        let QueryResults::Boolean(answer) = self.evaluate(query)? else {
-            return Err("Expected a SPARQL ASK result".into());
-        };
-        Ok(answer)
+    fn query_ask_algebra(
+        &self,
+        query: &Query,
+        functions: &[(NamedNode, QueryFunction)],
+    ) -> Option<Result<bool, String>> {
+        Some(self.ask(query, functions))
     }
 
     fn query_construct(&self, _: &str, _: &QueryResultFormat) -> Result<String, String> {

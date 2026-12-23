@@ -46,6 +46,37 @@ cargo test -p pandect --test sparql_update
 `sparql_update` applies two updates to a real session, compares the refreshed dataset with the computed one,
 then undoes, redoes and reopens it (3 of 3 tests).
 
+## 2026-12-23: S6
+
+Rudof fork `mark-ik/rudof` `29ffdf4e`, Oxigraph fork `a1a44768`, Mere on `ed8fac8ca` with a fresh resolve, Linux
+x86_64, rustc 1.100.0, debug builds. `shacl_core_suite` is the example of `mere-shacl`.
+
+| Command, with `data-shapes` at `e79670afeeff` | Verdict (pass / fail / skip) | Report graph |
+|---|---|---|
+| `shacl_core_suite --edition 1.0 data-shapes-test-suite/tests/core` | 98 / 0 / 0 | 98 / 0 / 0 |
+| `shacl_core_suite --edition 1.0 --sparql data-shapes-test-suite/tests/sparql` | 22 / 0 / 0 | 15 / 0 / 7 |
+| `shacl_core_suite shacl12-test-suite/tests/core` | 162 / 0 / 11 | 162 / 0 / 11 |
+| `shacl_core_suite --sparql shacl12-test-suite/tests/sparql` | 98 / 0 / 2 | 87 / 0 / 13 |
+
+A skipped verdict is a test that W3C hasn't approved. A report is skipped for those and for tests that expect a
+failure. The text of each of the 18 expected failures was read: all come from the rule the test is about, except
+in `pre-binding/unsupported-sparql-002`, where the undeclared prefix fails first.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` in Mere | 441 pass, 17 ignored |
+| `cargo test -p mere-shacl --test inference_rules -- --include-ignored` | 41 cases pass, 7 refused |
+| Rudof's own run of W3C's SHACL suites | 721 pass, none fail |
+| Rudof's `shacl` and `rudof_rdf` tests | 301 and 342 pass |
+| Graphshell `incipit-graph` and `graphshell-rdf-trail`, against this Mere | 550 and 6 pass |
+| Graphshell `graphshell-host` with `pinned-shacl`, `mere-query` and `mere-host`, its SHACL and query tests | 7 pass |
+| Turnstone `ed700a2e`, the library tests of claims, validation, linked queries and identity | 96 pass, 7 ignored |
+| `w3c_conformance` (the command under 2026-12-22) | 14 of 14 test functions, 76 rows, none moved |
+| `cargo check` of `mere` without default features, with `query`, with `data-integrity`, and of `mere` and `mere-shacl` for `wasm32-unknown-unknown` | clean |
+
+Turnstone and `graphshell-host` ran on a tree that also held the start of S8, which gives page claims a new field;
+Turnstone needed one line for that.
+
 ## 2026-12-23: S1 and S2
 
 Fork `mark-ik/oxigraph` `19b67b61` (Oxigraph 0.5.14), Mere on `3f1969280` with a fresh resolve, Linux x86_64,

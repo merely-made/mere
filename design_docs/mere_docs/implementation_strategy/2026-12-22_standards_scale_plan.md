@@ -1,7 +1,7 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1, S2 and S4 are done. Of S5,
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1, S2, S4 and S6 are done. Of S5,
 expand, compact, flatten and fromRdf are done and framing is open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
@@ -197,8 +197,33 @@ calls itself experimental. I found framing in neither.
 
 ### S6. SHACL 1.2
 
-SHACL 1.0 is complete. The first 1.2 run fails 49 Core and 18 SPARQL tests. The work is in `mark-ik/rudof`
-(D151). The Core misses fall into these groups:
+Done, 2026-12-23, at `mark-ik/rudof` `29ffdf4e`. What the fork carries, and why, is in its `UPSTREAM.md`.
+
+- Every approved Core and SPARQL test passes, and both 1.0 suites give what they gave before.
+- `mere_shacl::validate` reads shapes as SHACL 1.2. `validate_with` takes `ValidationOptions`: the edition, and the
+  severities that keep data from conforming.
+- The editions disagree in three places, so a 1.0 pack that depends on one has to ask for 1.0. In 1.2, the
+  severities below `sh:Info` don't keep data from conforming; a SPARQL constraint may use `VALUES` for variables
+  of its own, and a subquery that hides `$this`; and `$shapesGraph` and `$currentShape` are ordinary variables.
+
+#### The seven refused rule tests
+
+SHACL runs a layer's rules in rounds until nothing changes. Mere lowers them into SPARQL 1.2 RL (D143), whose
+result doesn't depend on the order of rules and can be carried across edits.
+
+- `same-order`, `SPARQLRule-focus-nodes-isolated` and `run-once-blank-node-feed`: a rule asks what is absent while
+  its own layer is still inferring it. Only the rounds define that result, so no lowering gives it. In the third,
+  each round also creates nodes.
+- `temp-triples-example`: a rule takes the first solution in an order. A rule body of SPARQL 1.2 RL has neither
+  `ORDER BY` nor `LIMIT`.
+- `expectedPredicate-example`, `-also-inferred` and `-layers`: a rule reads values that shapes compute, from
+  `sh:values` or `sh:defaultValue`. A lowering exists: compute those values first in each layer, as working
+  statements, and read both. It is not built, because no shapes of ours use it.
+
+#### What the first run missed
+
+The first 1.2 run failed 49 Core and 18 SPARQL tests. The work is in `mark-ik/rudof` (D151). The Core misses fell
+into these groups:
 
 | Group | Tests |
 |---|---|
@@ -381,6 +406,13 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
   that text. When the fork grouped `a && b && c` differently, Mere refused its own OWL 2 RL pack. The fork keeps
   the old form for up to 32 operands, and its `UPSTREAM.md` says why. A fingerprint over a form we own would end
   the dependence, and would change the identity of every pack that exists.
+- 2026-12-23, **a conforming report can have results.** SHACL 1.2 has severities below `sh:Info`, and reports them
+  without `sh:conforms false`. Code that reads "conforms" as "nothing to show" is wrong for them.
+- 2026-12-23, **one SPARQL test of SHACL 1.2 passes for the wrong reason.** `pre-binding/unsupported-sparql-002`
+  expects a failure for its `VALUES`. Its query also uses a prefix it doesn't declare, and that fails first.
+  `scope-interactions/admission-prebound-values-draft` covers the rule itself.
+- 2026-12-23, **reports with triple terms have no standard comparison.** RDFC-1.0 has none, so the runner compares
+  reports with `oxrdf`'s own canonical form.
 - 2026-12-23, **a computed double is written `1.0E0`.** Oxigraph now writes the canonical form. A host that shows
   a computed number as it comes shows that; S3's typed results let it format the value.
 
@@ -403,3 +435,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-23: S5's crate `mere-jsonld` with expand, compact, flatten and fromRdf, in the engine and its harness.
 - 2026-12-23: S1 and S2 done. The 24 failures of the baseline pass, the fork is pushed, and no engine row for RDF,
   SPARQL or JSON-LD has a failing test.
+- 2026-12-23: S6 done: SHACL 1.2 Core from 113 to 162 of 162, SHACL 1.2 SPARQL from 80 to 98 of 98.

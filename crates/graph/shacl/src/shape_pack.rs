@@ -15,7 +15,10 @@ use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_sel
 use mere::rules::shacl::{LowerError, LoweredRules, lower};
 use oxrdf::{Graph, GraphName, NamedNode, NamedNodeRef, Quad, TermRef, Triple};
 
-use crate::{GraphSelector, ValidationError, ValidationReport, compile_shapes, validate_compiled};
+use crate::{
+    GraphSelector, ValidationError, ValidationOptions, ValidationReport, compile_shapes,
+    validate_compiled,
+};
 
 const META_SHAPES: &str = include_str!("../assets/shacl-shacl.ttl");
 const OWL_IMPORTS: NamedNodeRef<'_> =
@@ -311,6 +314,7 @@ fn check_set(
         IndexedRead::asserted(data, View::Live),
         GraphSelector::Default,
         meta,
+        &ValidationOptions::default(),
     )
     .map_err(ShapeSetError::InvalidShape)?;
     if !report.conforms {
