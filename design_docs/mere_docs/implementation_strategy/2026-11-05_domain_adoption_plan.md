@@ -1,14 +1,16 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status: in progress, 2026-12-22.** D1 to D12 are ruled. D9 to D12
+**Status: in progress, 2026-12-23.** D1 to D12 are ruled. D9 to D12
 cover project history and private drafts. Their records, capture and
 restore are built, the resident serves them, and the recovery passes
 between two paired replicas. No editor or command uses it yet.
+Woodshed, Hocket, Redshank and Knot now keep their data in the reservoir
+(see Progress for what is untested). Turnstone, Signalman, Isocosm and Gemot
+remain.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
-M3 to M5 progress through 2026-12-12 is under Progress. Everything marked *proposed* waits for a ruling. Only Cleromancy is in the reservoir
-today.
+M3 to M5 progress is under Progress. Everything marked *proposed* waits for a ruling.
 
 **For:** moving each family application's own data into a mere of the
 identity's reservoir, so that it follows the person to every device and any of
@@ -492,11 +494,11 @@ neither the sender's source rights nor a route back to private drafts.
 | Application | Domain (proposed) | What moves | Stays local | Readiness | Validator source | Blockers |
 |---|---|---|---|---|---|---|
 | Cleromancy | `divination`, `personal-facts` | Already in: readings, charts, reflections | Scrubber and UI selection, sync consent | Replay-checked revisions | `cleromancy-core` | Its plan's O1, O2, O7 |
-| Woodshed | `music`, shared with Hocket (D5) | Sets, working Sets, progressions, song, history, relationships, takes | Window, audio and MIDI devices, view state | Per-Set counters, positional song bars, `Revision(0)` overview, non-canonical history JSON | `woodshedding` plus checks carved out of `woodshed-core` | Its plan |
-| Hocket | `music`, shared with Woodshed (D5) | Projects: session, history DAG, media | Audio device | Best: UUIDs, content-hashed media, mergeable history | `hocket-model` (`ProjectBundle::validate`) | Unsealed today; no node authorship |
-| Redshank | `listening` | Library, subscriptions, notes and voice notes, progress, pins, transcripts | Enclosure cache, budget, volume, rate | Weak: timestamp note ids, whole-model JSON | `redshank-model` (pure, typed errors) | Unsealed; id scheme |
+| Woodshed | `music`, shared with Hocket (D5) | Sets, working Sets, progressions, song, history, relationships, takes | Window, audio and MIDI devices, view state | Per-Set counters, positional song bars, `Revision(0)` overview, non-canonical history JSON | `woodshedding` plus checks carved out of `woodshed-core` | Moved 2026-12-22; its plan has the open checks |
+| Hocket | `music`, shared with Woodshed (D5) | Projects: session, history DAG, media | Audio device | Best: UUIDs, content-hashed media, mergeable history | `hocket-model` (`ProjectBundle::validate`) | Moved 2026-12-23 |
+| Redshank | `listening` | Library, subscriptions, notes and voice notes, progress, pins, transcripts | Enclosure cache, budget, volume, rate | Weak: timestamp note ids, whole-model JSON | `redshank-model` (pure, typed errors) | Moved 2026-12-23 |
 | Ringdown | none of its own | Presets and bindings ride Woodshed's settings | BLE pairing, MIDI ports | Positional bank slots | `ringdown` profile checks | Instrument has no read-back |
-| Knot Editor | `notes`, backed by its operation store (D4) | Sealed document vault, retained captures, clips and relations | Search index, file catalog, `knot-sync.json` writers | Stable ids with revisions | `knot-document` and its operation semantics | Integrate the operation store into the reservoir (D4) |
+| Knot Editor | `notes`, backed by its operation store (D4) | Sealed document vault, retained captures, clips and relations | Search index, file catalog, `knot-sync.json` writers | Stable ids with revisions | `knot-document` and its operation semantics | Moved 2026-12-23 |
 | Turnstone | `browsing` | Session graphs, trails, recycle bin, retained clips | Cookies (persona custody), windows, workbench, page bytes over budget | UUID sessions; no domain crate | New work | Generic graph needs a validator |
 | Signalman / Murm | `conversations` (D3) | Every conversation linked to the identity or a derived identity, any transport; contacts | Radio and device journals, station grants, channel keys | Journal-counter ids | `message.rs` read model, maybe | No persistence home yet for `shell/comms`; cross-transport identity linking |
 | Isocosm | `worlds` for personal saves | Mesocosm and Eponym saves; a GM's own secrets | Session network state | Pure `isocosm-core`; revisions unclear | `isocosm-core` | Campaign retirement plan F3 |
@@ -663,3 +665,20 @@ its data reaches a second device.
   missing body blocks only its own file. Only the chosen files are written,
   and nothing is staged. Two concurrent drafts reach both replicas and stay
   separate. Both replicas ran on one machine over live sync.
+- 2026-12-23: Mark accepted the order after Woodshed (Redshank, Hocket, Knot,
+  Turnstone, Signalman, Isocosm, Gemot) and the domain names. Each application
+  starts fresh and leaves its old files on disk, except Knot, which keeps its
+  documents.
+- 2026-12-23: the shared pieces landed. `mere-records` holds keyed records and
+  their three-way merge; Graphshell's `domain-store` opens a domain through
+  Djinn or on its own, saves, combines other devices' changes and fetches
+  bodies. An application whose declared access grew asks its owner once.
+- 2026-12-23: Knot's operation store is served as `notes` by the resident
+  (Graphshell `3d96d72f`, Knot `c5e9953`). Woodshed's `music` combines records
+  and takes from other devices, Hocket keeps projects in `music`, and Redshank
+  keeps its library in `listening` (Woodshed `9d58e47c`).
+- 2026-12-23: Graphshell's paired-device test keys a second device over live
+  sync, reads what was sealed before it joined, and neither device undoes the
+  other's edits. It uses a test domain on one machine. No application has been
+  opened on screen against the installed Djinn, and none has run on two real
+  devices.
