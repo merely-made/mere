@@ -145,7 +145,7 @@ dependencies = [
  "nom",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "time",
 ]
 
@@ -656,7 +656,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1228,7 +1228,7 @@ dependencies = [
 [[package]]
 name = "eidetic"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1835,7 +1835,7 @@ dependencies = [
  "jni 0.22.5",
  "once_cell",
  "rand 0.10.5",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tinyvec",
  "tracing",
  "url",
@@ -1862,7 +1862,7 @@ dependencies = [
 [[package]]
 name = "hodograph"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "rkyv",
  "serde",
@@ -2205,7 +2205,7 @@ dependencies = [
  "hyper-util",
  "log",
  "rand 0.10.5",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "url",
  "xml-rs",
@@ -2685,7 +2685,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "windows-link 0.100.0",
 ]
 
@@ -2990,7 +2990,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b3d65d46b7379dd0afa4a42f9b2269821d31afdee0111b5e0d74e3bee03553a0"
 dependencies = [
  "matrix-pickle-derive",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3097,7 +3097,7 @@ dependencies = [
 [[package]]
 name = "mere-fjall"
 version = "2.11.2"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "byteorder",
  "byteview",
@@ -3125,7 +3125,7 @@ dependencies = [
 [[package]]
 name = "mere-lsm-tree"
 version = "2.10.4"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "byteorder",
  "crossbeam-skiplist",
@@ -3176,12 +3176,12 @@ dependencies = [
 [[package]]
 name = "mere-proofs"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "blake3",
  "serde",
  "sha2",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3247,7 +3247,7 @@ dependencies = [
  "personae",
  "sha2",
  "snow",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "zeroize",
@@ -3332,7 +3332,7 @@ dependencies = [
 [[package]]
 name = "muniment"
 version = "0.3.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "async-trait",
  "blake3",
@@ -3365,7 +3365,7 @@ dependencies = [
  "rand 0.10.5",
  "rand_chacha 0.10.1",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -3390,7 +3390,7 @@ dependencies = [
  "personae",
  "serde",
  "stickleback",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -3549,7 +3549,7 @@ dependencies = [
  "log",
  "netlink-packet-core",
  "netlink-sys",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3627,7 +3627,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -3657,7 +3657,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-platform-verifier",
  "slab",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tinyvec",
  "tracing",
  "web-time",
@@ -3687,7 +3687,7 @@ dependencies = [
  "personae",
  "postcard",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3882,7 +3882,7 @@ dependencies = [
  "oxiri",
  "oxrdf",
  "ryu-js",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3896,7 +3896,7 @@ dependencies = [
  "oxsdatatypes",
  "rand 0.10.5",
  "sha2",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3908,7 +3908,7 @@ dependencies = [
  "oxrdf",
  "oxrdfxml",
  "oxttl",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3920,7 +3920,7 @@ dependencies = [
  "oxiri",
  "oxrdf",
  "quick-xml",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3929,7 +3929,7 @@ version = "0.2.4"
 source = "git+https://github.com/mark-ik/oxigraph?branch=mark-ik%2F0.5#837751299ed778877fa12c26d8f9d34be439757f"
 dependencies = [
  "js-sys",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3941,7 +3941,7 @@ dependencies = [
  "oxilangtag",
  "oxiri",
  "oxrdf",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3969,7 +3969,7 @@ dependencies = [
  "rand 0.10.5",
  "serde",
  "serde_bytes",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3984,7 +3984,7 @@ dependencies = [
  "p2mere-store",
  "rand 0.10.5",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -4008,7 +4008,7 @@ dependencies = [
  "serde_bytes",
  "sha2",
  "subtle",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "x25519-dalek",
  "zeroize",
 ]
@@ -4035,7 +4035,7 @@ dependencies = [
  "p2mere-store",
  "pin-project-lite",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]
@@ -4082,7 +4082,7 @@ dependencies = [
  "sporran",
  "stickleback",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "time",
  "tokio",
  "uuid",
@@ -4228,7 +4228,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "periplus"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "muniment",
  "petgraph",
@@ -4252,7 +4252,7 @@ dependencies = [
  "insigne",
  "serde",
  "serde_json",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "uuid",
  "x25519-dalek",
  "zeroize",
@@ -4466,7 +4466,7 @@ dependencies = [
  "indexmap",
  "rudof_iri",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4661,7 +4661,7 @@ dependencies = [
 [[package]]
 name = "quadstore"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 
 [[package]]
 name = "quick-xml"
@@ -4908,7 +4908,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5080,7 +5080,7 @@ source = "git+https://github.com/mark-ik/rudof?rev=de6cbe12#de6cbe123804d2e57ad4
 dependencies = [
  "dirs",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "toml",
 ]
 
@@ -5094,7 +5094,7 @@ dependencies = [
  "oxiri",
  "oxrdf",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "url",
 ]
 
@@ -5130,7 +5130,7 @@ dependencies = [
  "spargebra",
  "tabled",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "toml",
  "tracing",
  "url",
@@ -5146,7 +5146,7 @@ dependencies = [
  "prefixmap",
  "rudof_iri",
  "rudof_rdf",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tracing",
 ]
 
@@ -5165,7 +5165,7 @@ source = "git+https://github.com/mark-ik/rudof?rev=de6cbe12#de6cbe123804d2e57ad4
 dependencies = [
  "serde",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5528,7 +5528,7 @@ dependencies = [
 [[package]]
 name = "servitor"
 version = "0.0.4"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "insigne",
  "mere-proofs",
@@ -5597,7 +5597,7 @@ dependencies = [
  "serde",
  "spargebra",
  "stacker",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "toml",
  "tracing",
 ]
@@ -5745,7 +5745,7 @@ dependencies = [
  "memchr",
  "oxrdf",
  "quick-xml",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5767,7 +5767,7 @@ dependencies = [
  "sparesults",
  "spargebra",
  "sparopt",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5780,7 +5780,7 @@ dependencies = [
  "oxrdf",
  "peg",
  "rand 0.10.5",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5896,7 +5896,7 @@ checksum = "33ae9eec00137a8eed469fb4148acd9fc6ac8c3f9b110f52cd34698c8b5bfa0e"
 [[package]]
 name = "stickleback"
 version = "0.4.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#cbd79dc42d807ee320488316e90cb306e7311b5a"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#2ee7795fc5742f3c2166adc23a7ef6fa041e1032"
 dependencies = [
  "blake3",
  "cbor-core",
@@ -5913,7 +5913,7 @@ dependencies = [
  "serde",
  "serde_bytes",
  "serde_json",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -5960,7 +5960,7 @@ dependencies = [
  "hickory-proto",
  "rand 0.10.5",
  "socket2",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]
@@ -6107,11 +6107,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.22"
+version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b7327c14fbbaded77b23f1429185cf047428534ba6ca9f748e5cc2dcafc32ba"
+checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
 dependencies = [
- "thiserror-impl 2.0.22",
+ "thiserror-impl 2.0.21",
 ]
 
 [[package]]
@@ -6127,9 +6127,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.22"
+version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b986a5e7f7af45e778b1dfb9aa98546d812c3bb6b7250d58fefc5014e90b8e7b"
+checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6639,7 +6639,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "x25519-dalek",
  "zeroize",
 ]
@@ -7205,7 +7205,7 @@ dependencies = [
  "futures",
  "log",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "windows",
  "windows-core",
 ]
@@ -7241,7 +7241,7 @@ dependencies = [
  "pharos",
  "rustc_version",
  "send_wrapper",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -7273,7 +7273,7 @@ dependencies = [
  "oid-registry",
  "ring",
  "rusticata-macros",
- "thiserror 2.0.22",
+ "thiserror 2.0.21",
  "time",
 ]
 
