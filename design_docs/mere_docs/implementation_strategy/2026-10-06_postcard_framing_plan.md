@@ -39,6 +39,25 @@ cannot change shape without breaking the bytes already written.
   `notochord`, `muniment` and `insigne`, and none in `gaz`,
   `content-contract` or `chatelaine`. That is a hint for H2, not a finding.
 
+## Findings (2026-12-23)
+
+- **Mere calls postcard only in tests now.** The crates counted above left for
+  other repositories, so the 63 calls no longer describe Mere.
+- **The helper is in Eidetic**, at `eidetic/crates/framing`.
+- **H2 has to inventory these callers outside tests:**
+  - Eidetic: `crates/muniment/src/codec.rs`;
+  - Dramatis: `identity/crates/notochord/src/handshake.rs` and `secure.rs`;
+  - Murm: `crates/overlay/src/codec.rs`;
+  - Isocosm: `crates/isonetry/src/iroh_link.rs` and `protocol.rs`,
+    `shared/wing-formats/src/lib.rs`, and in `shared/isometer/crates`
+    `isometer-core/src/snapshot.rs`, `isometer-lens/src/scene.rs` and
+    `isometer-space/src/lift/check.rs`;
+  - Knot: `crates/knot-editor/src/publish_wire.rs`.
+
+  This was a search for direct `postcard::` calls. A record that reaches
+  postcard through muniment's codec is named by its caller, so H2 has to follow
+  those as well.
+
 ## Phases
 
 ### H1: the helper crate
@@ -108,6 +127,8 @@ pass.
 
 ## Progress
 
+- 2026-12-23: the callers were counted again after the repositories split; H2 is
+  still next and now spans five repositories.
 - 2026-10-06: plan written; F3, F4 and F6 recorded in the data formats
   brief.
 - 2026-10-06: H1 landed on branch `mere-framing`.

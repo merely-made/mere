@@ -242,6 +242,7 @@ S59 archived four plans (Eidetic browsing derivation, redb over OPFS feasibility
 
 ### K1. Pandect files over the ceiling
 `crates/system/pandect/src/graph_codicil.rs` (838 lines) and `manifest_store.rs` (658 lines) exceed the 600-line ceiling.
+- Status: done, checked 2026-12-23. `graph_codicil.rs` is 187 lines, and `manifest_store.rs` left the repository in `3f7224520` (2026-11-12). Pandect's three remaining files over the ceiling, `graph_session.rs`, `personal_sync.rs` and `graph_session_merge.rs`, are listed exceptions in `line-ceiling.toml`.
 - Done when: both files are under the ceiling.
 - Needs: -
 - Rulings: -
@@ -311,6 +312,8 @@ their live tools and open repair conditions have a maintained home.
 - 2026-08-27: Cargo does not copy a workspace-root `LICENSE` into a member package (verified on retinue), which is why published crates ship SPDX and Exhibit A with no license text file (sweep 382-410).
 
 ## Progress
+
+- 2026-12-23: K1 marked done; both files it names are under the ceiling or gone.
 
 - 2026-11-05: fresh Instrument packages at `1c064dfef` qualify Q465's bounded
   headed/product and native pilot, including actual process/profile/port/bundle

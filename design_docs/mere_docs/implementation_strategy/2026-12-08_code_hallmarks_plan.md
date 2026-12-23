@@ -1,7 +1,7 @@
 # Code Hallmarks Plan
 
 **Date:** 2026-12-08
-**Status (2026-12-08):** plan; D1 to D4 ruled; doctrine updates and H1-H11 archive cut landed; phases C1 to C6 open.
+**Status (2026-12-08):** plan; D1 to D4 ruled; doctrine updates and H1-H11 archive cut landed; phase C1 partly done (2026-12-23), C2 to C6 open.
 **Scope:** stack-wide rollout of the static checks, sans-IO core lints, seam verification matrices, and local workload records defined in the [code hallmarks brief](../../2026-12-08_code_hallmarks_brief.md). Succeeds the completed [house-style plan](../../archive_docs/2026-12-08/2026-10-30_house_style_plan.md) (`H1` to `H11` complete). Doctrine lives in [doctrine.md](../../doctrine.md).
 
 ## Origin
@@ -47,6 +47,8 @@ With `H1` through `H11` of the 2026-10-30 house-style plan complete across all 2
 
   **Done when:** `house lints --check` passes across all owned Rust workspaces and nested tool workspaces, every uninherited member package either inherits `lints.workspace = true` or carries a reasoned non-stale exception, and planted deliberate violations (removing `lints.workspace = true` from a member, widening an internal item to unreachable `pub` in a `"deny"` repo, and planting `todo!()`) each fail pre-commit and `prek run --all-files`.
 
+  **Status (2026-12-23):** partly done. `house` 0.0.19 (`eidetic` `09133d6`) has `house lints` and `house lints --check`, `lints.toml` for the exceptions, and `house hooks --lints DIR` for the hook file. Eidetic's root workspace, `crates/house` and `crates/line-ceiling` pass at `"warn"`. Open: every other repository; Eidetic's `crates/responsa` and `crates/muniment-opfs-probe`; the hook in each repository, once every machine has `house` 0.0.19; the move to `"deny"`.
+
 - **C2. `house` authored-format and datasheet provenance gate.** Implement the check owed by [data formats brief](../../2026-10-06_data_formats_brief.md) §4 inside `eidetic/crates/house`: reject hand-authored `.json` files in configured pack and config directories (allowing declared machine-written or external-mandate paths and stale-failing migration exceptions) and verify Livery header keys (`schema`, owner/consumer fields, `status`, `[sources.*]`) on tracked TOML datasheets.
   **Done when:** `house` runs the format check in `prek` across repositories with pack, config, or datasheet directories; a planted `.json` file in a pack/config directory and a planted headerless datasheet each fail pre-commit and `prek run --all-files`; and stale exceptions fail when removed outliers migrate to TOML.
 
@@ -72,4 +74,5 @@ With `H1` through `H11` of the 2026-10-30 house-style plan complete across all 2
 
 ## Progress
 
+- 2026-12-23: C1 partly done with `house lints` (`eidetic` `09133d6`); its status line says what is open.
 - 2026-12-08: `D1` to `D4` recorded; [code hallmarks brief](../../2026-12-08_code_hallmarks_brief.md) written; `Stack 3`, `Stack 7`, and `Stack 8` updated in [doctrine.md](../../doctrine.md) within the 8-statement, 18-line budget; completed [2026-10-30 house-style plan](../../archive_docs/2026-12-08/2026-10-30_house_style_plan.md) archived under `archive_docs/2026-12-08/`; `Batch 136` D2 audit recorded.
