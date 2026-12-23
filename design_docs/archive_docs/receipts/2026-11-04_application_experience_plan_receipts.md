@@ -233,3 +233,23 @@ The first runs showed that clips had never been signed in the app: the profile
 unlocks after startup, and research-note clips had no signing attached.
 
 Screenshots and logs are under `Code/testing/turnstone/signed-clips/app-111215/`.
+
+## 2026-12-22 — S2 shared folders and the online check
+
+On Windows 11, with Turnstone's debug `authoring` build and the release
+extension build of the same tree:
+
+- `run_signed_clip.mjs` passed all five steps in the running app: share a clip,
+  open it, refuse a changed file, share a folder, open the folder. The shared
+  links were found online before they were copied. An earlier run stopped at the
+  refusal step when the graphics driver reported a lost device.
+- `qualify-signed-clips.mjs` passed its 16 checks in headed Chrome and in
+  Firefox, now including a folder opened by the plain page and by the extension.
+  The shell's exit code for Chrome was 1 because the profile folder was still
+  locked when the script deleted it, after the checks had passed.
+- Graphshell's capture and signed-link tests passed (33, 1 ignored).
+
+The folder in the browser runs came from the `sign_test_clip` example.
+
+Results are under `Code/testing/turnstone/signed-clips/`: `app-204638`,
+`chromium-214628` and `firefox-214819`.

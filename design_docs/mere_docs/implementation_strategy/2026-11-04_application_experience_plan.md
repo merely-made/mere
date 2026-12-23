@@ -3,13 +3,16 @@
 **Status:** 2026-12-22. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
-local gateway and site; it still needs people to run public gateways. [S2](#s2-copy-a-link-to-an-owned-retained-edition)
-opens signed clips in Turnstone, in the extension and in a plain page. S3 waits on the release log's named-person links. Headed Chrome
-and Firefox runs cover bounded capture, restart, writer handover and read-only
-follower paths. S1's reference copy and open path has a headless Chromium run.
-N2's local Woodshed fixture passed on macOS desktop and in Chrome. Android and
-iOS remain open in the four-host gate. Live peer access, offline reopen and the
-full browser release profile also remain open. See [Progress and evidence](#progress-and-evidence)
+local gateway and site; the public gateways in [D3](#decisions) are not running
+yet. [S2](#s2-copy-a-link-to-an-owned-retained-edition) opens signed clips and
+folders in Turnstone, in the extension and in a plain page.
+[S3](#s3-audience-restricted-and-live-links)'s named-person links are in Gemot,
+and Turnstone's half is being written. Headed Chrome and Firefox runs cover
+bounded capture, restart, writer handover and read-only follower paths. S1's
+reference copy and open path has a headless Chromium run. N2's local Woodshed
+fixture passed on macOS desktop and in Chrome. Android and iOS remain open in the
+four-host gate. Live peer access, offline reopen and the full browser release
+profile also remain open. See [Progress and evidence](#progress-and-evidence)
 for the scope of each run.
 
 On 2026-11-18, the [native B2 slice](#native-turnstone) reached a local
@@ -52,6 +55,17 @@ capture ledger or extension framework under the Turnstone name.
   reason, outside the replaced follower mount.
 
   Links: area applications · plans application-experience · summary retain unanswered edits across self-takeover and show the writer's verdict
+
+- **D3, who runs the two public Gemini gateways (2026-12-22):**
+  **Refines B3, independently operated alternatives.** Mark accepted this
+  recommendation:
+
+  > I'd have you run one and someone you trust run the other.
+
+  The bundled list names a gateway only once its operator has it running and
+  gives its address. The second operator is not named yet.
+
+  Links: area applications · plans application-experience · summary Mark runs one public Gemini gateway and someone he trusts runs the other
 
 ## Ownership and reuse
 
@@ -414,9 +428,11 @@ Private questions, client certificates, images and text that is not UTF-8 are
 refused with a reason. See the
 [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-22--b3-gemini-pages-in-chrome-and-firefox).
 
-Still open: the bundled list names no gateway, because nobody has agreed to run
-one, so a fresh install cannot read Gemini pages until the person adds one. The
-two bundled search addresses are unverified. No public Gemini site has been
+Still open: the bundled list names no gateway until the two in
+[D3](#decisions) are running, so a fresh install cannot read Gemini pages until
+the person adds one. The gateway's README in Graphshell has the setup steps,
+which nobody has tried on a public server. The two bundled search addresses are
+unverified. No public Gemini site has been
 read through the extension. Gopher and Micron are not started.
 
 Ship a replaceable provider catalog; endpoint hints are not resource authority.
@@ -497,6 +513,10 @@ fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
 
 - Turnstone's **Share newest signed clip** writes the file and copies the link.
   Signing follows the profile as it unlocks and locks.
+- **Share a signed folder** signs a whole folder as one file and leaves hidden
+  files out. A folder link opens as one page listing its files, in all three readers.
+- After sharing, Turnstone asks the link's web address for the file. If it is not
+  there, or something else is, Turnstone says what to upload before it copies the link.
 - Turnstone opens the link itself, checks the file and shows the clip with its
   source and key. If the file is missing or changed, it says so.
 - The extension opens the link or the bare address, tries listed clip hosts
@@ -511,8 +531,8 @@ Open:
   has no host to ask for a bare `knot://` address.
 - On a 2x display, dragging across a paragraph selected the heading above it, so
   the clip held the wrong passage. The fault is in reader selection.
-- Site editions, which use the same file only for clips today.
-- Availability states. The link is copied before the folder is online.
+- Links between files in a shared folder do not work in the one-page view.
+- Availability is checked once, at sharing. Holders and replication are not shown.
 - The associated clip key signs every clip as its first edition, so a second
   associated clip looks like a rival history and is refused. That tier is off
   by default and belongs to the release log.
@@ -537,6 +557,11 @@ future admitted access as specified by the owner, without claiming erasure of
 independent plaintext already retained. Namespace-following replicas are
 explicitly different from independent exports; adopting Willow is not part
 of this plan.
+
+**Status, 2026-12-22: partial.** `gemot-site`'s `named` module seals a clip or folder
+to the device keys of chosen personas, and `shared_link::open_shared_as` opens one
+with a reader's key. Turnstone cannot make or open these yet. Live links have not
+been started.
 
 **Done when:** the intended persona opens a restricted link and a third persona
 cannot after forwarding; the same delivery path can carry a public reference
