@@ -1,13 +1,13 @@
 # Application experience: link-first sharing and the browser companion
 
-**Status:** 2026-12-22. P0, S1 and B1 have partial implementation. The browser
+**Status:** 2026-12-23. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
 local gateway and site; the public gateways in [D3](#decisions) are not running
 yet. [S2](#s2-copy-a-link-to-an-owned-retained-edition) opens signed clips and
 folders in Turnstone, in the extension and in a plain page.
-[S3](#s3-audience-restricted-and-live-links)'s named-person links are in Gemot,
-and Turnstone's half is being written. Headed Chrome and Firefox runs cover
+[S3](#s3-audience-restricted-and-live-links)'s links for named people and links to
+a live graph work in Turnstone. Headed Chrome and Firefox runs cover
 bounded capture, restart, writer handover and read-only follower paths. S1's
 reference copy and open path has a headless Chromium run. N2's local Woodshed
 fixture passed on macOS desktop and in Chrome. Android and iOS remain open in the
@@ -374,10 +374,19 @@ Pointing at a kept link, or moving to it with Tab, shows the page, time,
 surrounding words and address it was seen with, offline too. A page that keeps
 changing is read as one moment (Turnstone `f3e27c5a`).
 
-Still open in the browser: the per-origin opt-in for ongoing observation,
-JSON-LD interpretation (the block is kept, not read), and pan, drag and open
-under load, which Q1 measures. Captured text has a stray space where
-punctuation directly follows a link.
+**Every time on this site** keeps a chosen site's pages by itself, after the
+browser's own prompt for that site. A page is read when it loads and again after
+it changes, at most every 30 seconds, until the person presses Stop or takes the
+permission away. No site starts with it on.
+
+A page's JSON-LD is read and listed as the page author's own statements, apart
+from its links. Remote contexts are not fetched.
+
+Still open in the browser: pan, drag and open under load, which Q1 measures.
+Captured text has a stray space where punctuation directly follows a link. The
+space comes from Fleece's text extraction. Turnstone checks kept clips against
+freshly extracted text, so removing it would break saved clips until extraction
+carries a version.
 
 ### B3. Smolweb retrieval and search through replaceable gateways
 
@@ -432,8 +441,12 @@ Still open: the bundled list names no gateway until the two in
 [D3](#decisions) are running, so a fresh install cannot read Gemini pages until
 the person adds one. The gateway's README in Graphshell has the setup steps,
 which nobody has tried on a public server. The two bundled search addresses are
-unverified. No public Gemini site has been
-read through the extension. Gopher and Micron are not started.
+unverified. Micron pages still need Turnstone. A public gateway for them would
+need its own Reticulum connection, which is not started.
+
+**Gopher (2026-12-23).** The gateways and the extension also read Gopher menus,
+text files and searches. Text is shown exactly as it was sent. Gopher has no
+certificates or encryption, and the inspector says so.
 
 Ship a replaceable provider catalog; endpoint hints are not resource authority.
 Prefer admitted own devices/selected contacts when present. Public defaults
@@ -529,8 +542,8 @@ Open:
 
 - Turnstone does not keep an opened clip for offline reading by itself, and it
   has no host to ask for a bare `knot://` address.
-- On a 2x display, dragging across a paragraph selected the heading above it, so
-  the clip held the wrong passage. The fault is in reader selection.
+- With nothing selected, a page that Fleece finds no main text in is clipped as its
+  headings alone. The fallback is `semantic_clip_from_dom` in Genet.
 - Links between files in a shared folder do not work in the one-page view.
 - Availability is checked once, at sharing. Holders and replication are not shown.
 - The associated clip key signs every clip as its first edition, so a second
@@ -558,10 +571,33 @@ independent plaintext already retained. Namespace-following replicas are
 explicitly different from independent exports; adopting Willow is not part
 of this plan.
 
-**Status, 2026-12-22: partial.** `gemot-site`'s `named` module seals a clip or folder
-to the device keys of chosen personas, and `shared_link::open_shared_as` opens one
-with a reader's key. Turnstone cannot make or open these yet. Live links have not
-been started.
+**Status, 2026-12-23.** `gemot-site`'s `named` module seals a clip or folder to
+the device keys of chosen people. The key comes from a key card, a small file
+each person saves from Turnstone and sends.
+
+- **Share a signed folder with people** seals the folder to the chosen cards and
+  to its author. Someone else who opens the link is told it is not for them.
+- The extension asks Djinn on the same computer to unlock the file, as
+  [N1](#n1-optional-native-providers-and-later-application-profiles) describes.
+  The plain page has no such route. It says who can open the link and to use
+  Turnstone.
+- A live link carries the invitation Co-op writes for one guest, sealed to that
+  guest, so the owner's network address is not in the public file. **Share a live
+  graph invitation** makes it and **Join live graph** accepts it.
+- The page says the link is not a copy, until when it can be used, and that
+  joining shows each side the other's network address.
+- A joined graph keeps its own pane, which tries to connect again after a
+  restart. Ending access removes the graph from the guest's screen, and the pane
+  then says why it cannot connect.
+
+Open:
+
+- A live link names one device. A person with several devices sends a contact
+  file from the one they will use.
+- The device that made a key card must open the link. A new device needs a new card.
+- Sharing with a Moot or a kith group is not offered. People are chosen one by one.
+
+Runs: [app receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-23--s3-links-for-named-people-and-live-links).
 
 **Done when:** the intended persona opens a restricted link and a third persona
 cannot after forwarding; the same delivery path can carry a public reference
@@ -622,6 +658,23 @@ carrier qualification remain in the [browser carrier plan](2026-10-28_browser_ca
 without changing canonical resources or requiring data migration; locked
 custody and disconnect have bounded refusals; ordinary capture/copy/read still
 work after detaching; holding uses release-log R5's custody/availability gates.
+
+**Status, 2026-12-23: reading and unlocking.** The extension can use Djinn on the
+same computer, over its existing native messaging connection.
+
+- **Read through this computer** adds the computer to the top of the person's
+  list of gateways. Djinn then reads public Gemini and Gopher addresses itself,
+  eight at a time, and refuses private ones. The gateways below it stay as they
+  were, and one of them answers when Djinn does not.
+- A link locked for named people opens when it names the profile Djinn is using.
+  The extension sends the file's lock, which holds none of the content, and gets
+  the key to that one file. The reader's own key stays with Djinn.
+- With Djinn stopped, a locked vault, or a link for someone else, the extension
+  says which. Pages already kept do not need it.
+
+Open: signing a clip, publishing and holding from the extension through Djinn.
+
+Runs: [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-23--browser-companion-chosen-sites-page-data-gopher-and-this-computer).
 
 N2 owns focused mobile receiving. A PWA must declare its actual permission/storage
 profile and needs no browser-history APIs. Shareable applets need packaging,

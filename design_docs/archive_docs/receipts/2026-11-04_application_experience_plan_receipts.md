@@ -225,9 +225,11 @@ a fixture custodian, and a static site on loopback.
 - After one byte of the file was changed, a third profile showed "This clip
   can't be opened" and the reason.
 
-The scripted drag across "Mind the bins" selected the heading "Compost", so the
-clip held the heading. The same input code serves an ordinary mouse, but no
-person has tried it. The run writes the link to a file, not the clipboard.
+The clip held only the heading "Compost". Corrected on 2026-12-23: this was first
+recorded as a fault in selecting text on a 2x display. The scripted drag had missed
+the page, so nothing was selected and the whole page was clipped. Repeated with the
+drag on the paragraph, on the same display, it selected and clipped "Mind the bins".
+The run writes the link to a file, not the clipboard.
 
 The first runs showed that clips had never been signed in the app: the profile
 unlocks after startup, and research-note clips had no signing attached.
@@ -251,5 +253,54 @@ extension build of the same tree:
 
 The folder in the browser runs came from the `sign_test_clip` example.
 
-Results are under `Code/testing/turnstone/signed-clips/`: `app-204638`,
-`chromium-214628` and `firefox-214819`.
+Results are under `Code/testing/turnstone/signed-clips/`: `chromium-214628` and
+`firefox-214819`. The app run, `app-204638`, was deleted by mistake on 2026-12-23
+while clearing old runs. The same five steps passed again in `app-033912`.
+
+## 2026-12-23 — S3 links for named people and live links
+
+On Windows 11, Turnstone's debug `authoring` build with a throwaway profile, a
+resident and a fixture custodian for each of three test people.
+
+- `run_signed_clip.mjs` passed ten steps. Two people saved key cards. A folder
+  shared with one of them opened for that person, and the other was told it was
+  not for them.
+- `run_live_link.mjs` passed. The owner sealed a live graph invitation to one
+  guest. An uninvited person was refused, the guest joined and saw the graph, and
+  the graph left the guest's screen when the owner ended access. After a restart
+  the guest could not get back in.
+- The co-op step first failed because Dramatis now needs a device name and
+  Turnstone had no setting for one. Settings now has it.
+- The app's sharing, identity, co-op, command and settings tests passed (309,
+  5 ignored). The guest's words for ended access were changed after the live link
+  run and have a test of their own.
+
+Results: `Code/testing/turnstone/signed-clips/app-033912` and
+`Code/testing/turnstone/2026-12-23-checks/live-link-040903`.
+
+## 2026-12-23 — Browser companion: chosen sites, page data, Gopher and this computer
+
+Headed Chrome 159 and Firefox 162 on Windows 11, with the release extension
+build. The page link and signed clip runs used the build before the arrow font
+fix in Inker `b920041e`; the others used the build with it.
+
+- **Page links** (30 checks, both browsers) now include the page's JSON-LD.
+- **Every time** passed in Firefox: other pages were not read before asking, a
+  page was kept on load and again after a change, and Stop returned the
+  permission. Nothing from a private window was stored. In Chrome this has a Node
+  smoke only, because the run cannot answer Chrome's permission prompt.
+- **Gemini and Gopher** (17 checks, both browsers) passed through a local gateway
+  and sites: a menu, a link with a space in it, a search, and reopening with the
+  site gone.
+- **This computer** (5 checks, both browsers): Djinn read a public Gemini page and
+  refused a loopback address. A link for the test person opened, and one for
+  someone else stayed shut with the reason. With Djinn stopped, a new read said
+  the service was not running, and the open folder stayed on screen.
+- **Signed clips** passed again (16 checks, both browsers).
+- The port's capture, page link, clip and smolweb tests passed (73, 2 ignored).
+
+Typing in the address field with a page open took about 0.1 s a letter in
+Firefox, and up to 0.4 s with a long page. A profile in Chrome found over half
+of that time in hashing the page's fonts on every frame.
+
+Results are under `Code/testing/turnstone/2026-12-23-checks/`.
