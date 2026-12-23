@@ -58,8 +58,8 @@ fn the_fixture_reports_asserters_withdrawals_graphs_and_reasons() {
 fn a_query_runs() {
     let ds = parse("trig", FIXTURE, None).unwrap();
     let q = "SELECT ?s ?o WHERE { GRAPH ?g { ?s <https://mere.computer/ns/rel#cites> ?o } }";
-    let rows = run(&ds, Some(q)).unwrap().query.unwrap();
-    assert_eq!(rows.rows.len(), 3);
+    let answered = run(&ds, Some(q)).unwrap().query.unwrap();
+    assert_eq!(answered.table(mere::query::plain_text).1.len(), 3);
 }
 
 #[cfg(not(feature = "query"))]

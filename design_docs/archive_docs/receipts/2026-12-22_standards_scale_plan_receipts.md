@@ -107,14 +107,17 @@ Microdata: 83 evaluation tests, graph for graph, and one negative syntax test.
 | `w3c_conformance` (the command under 2026-12-22) | 14 of 14 test functions, 76 rows, none moved |
 | `cargo test --workspace` in Mere | 451 pass, 19 ignored |
 | `cargo check` of `mere` without default features, with `query`, with `data-integrity`, and of `mere` and `mere-shacl` for `wasm32-unknown-unknown` | clean |
+| Graphshell `1f020b37` on it: `incipit-graph`, `graphshell-rdf-trail`, and `graphshell-host` with `pinned-shacl,mere-query,mere-host` | 551 pass, 3 ignored; 6; 7 |
+| Turnstone `36e87aee` on it: `cargo check --all-targets`, and the tests of kept pages | clean; 97 pass, 7 ignored |
 
 Random pages, against `rudof_rdfa` and `rudof_microdata` of the fork `29ffdf4e`, 5,000 of each syntax:
 
 - As first generated: 7,339 graphs equal and 2,464 different.
 - After the corrections, with what was judged left out of the generator: 9,984 equal and 7 different. In the 7, two
   items share a third one and have different vocabularies; the specification states it once in each.
-- With lists: 136 more are different, all by the rule in the plan's findings.
-- On the remaining 4 to 9 pages of a run, Rudof's reader ends in an error.
+- With lists: 9,860 equal and 136 different, 133 of those in RDFa. With lists and links together: 9,260 equal and
+  737 different. The seven smallest of each were read, and all come from the rule about lists in the plan's findings.
+- On the remaining 3 to 9 pages of a run, Rudof's reader ends in an error.
 
 What was left out: `head` and `body` with a type, a resource with a space, a prefix or vocabulary with a relative
 address, a date and time without seconds, an unknown datatype, a link with only unknown terms, a language-tagged
@@ -126,6 +129,40 @@ Time to read real pages, release build, on a machine that was busy with other bu
 |---|---|---|---|---|
 | RDFa's own test report, 7.2 MB with 50,896 elements that state something | 579 ms | 330 ms | 57 ms | 59 ms |
 | A 6.0 MB page without linked data | | 44 ms | 70 ms | 56 ms |
+
+## 2026-12-23: S3
+
+Mere on `1bbe1ef93`, fork `mark-ik/oxigraph` `eb1ffd09`, Linux x86_64, rustc 1.100.0, debug build. The command under
+2026-12-22 gives 84 rows. These moved, or are new:
+
+| Row | Layer | Before (pass / fail / skip) | After |
+|---|---|---|---|
+| SPARQL 1.1 query evaluation | parser, indexed, engine | 244 / 0 / 3 | 247 / 0 / 0 |
+| SPARQL 1.1 results, query evaluation | parser, indexed, engine | not run | 7 / 0 / 0 |
+| SPARQL 1.1 results, CSV form | engine | not run | 4 / 0 / 0 |
+
+At the engine layer each answer is written and read back: rows as JSON, XML and TSV, a yes or no as JSON and XML, a
+graph as Turtle, N-Triples, TriG and N-Quads. Every one of them has to match the expected result.
+
+All four CSV tests failed at first, because the columns of `SELECT *` came in alphabetical order. With the order of
+the query, `csv01` and `csv02` still failed on the suite's own blank node labels, which the comparison now ignores.
+
+| Check | Result |
+|---|---|
+| `cargo clippy --workspace --all-targets`, plain and with `mere/query` | clean of new warnings |
+| `cargo test --workspace` in Mere | 469 pass, 19 ignored |
+| `cargo test -p mere --features query` | 181 pass, 9 ignored |
+| `cargo check` of the five feature and `wasm32-unknown-unknown` combinations under S8 | clean |
+| The fork: `oxigraph-testsuite`; its library crates with all features, then default; `oxigraph` | 40 groups pass; 521 and 451 tests pass; 116 pass |
+| Inker `354370e`, `gather` | 81 pass |
+| Graphshell, moved to the new API: `incipit-graph`, `mere-view`, `graphshell-host`, `graphshell-rdf-trail`, `mere-cli` with and without peers | 551 pass, 3 ignored; 84; 7; 6; 5 and 3 |
+
+## 2026-12-23: JSON-LD in HTML
+
+The same run. `json-ld-api` `fd4f7eb41f67`, `tests/html-manifest.jsonld`: 50 of 50 at the engine, in the row `html`.
+
+The first run gave 46. `tex01` is an XHTML page without a namespace, whose `script` elements have none either; they
+count now. `tf001`, `tf002` and `tf004` expect `@graph` around a single node (plan, Findings).
 
 ## 2026-12-23: S1 and S2
 

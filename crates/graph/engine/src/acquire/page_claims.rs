@@ -88,7 +88,17 @@ pub struct PageClaimBlock {
 
 /// How a page writes a statement.
 #[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
 )]
 #[serde(rename_all = "kebab-case")]
 pub enum Syntax {
@@ -96,6 +106,16 @@ pub enum Syntax {
     JsonLd,
     Rdfa,
     Microdata,
+}
+
+impl std::fmt::Display for Syntax {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::JsonLd => "JSON-LD",
+            Self::Rdfa => "RDFa",
+            Self::Microdata => "Microdata",
+        })
+    }
 }
 
 impl Syntax {

@@ -6,6 +6,7 @@
 mod literal;
 mod microdata;
 mod rdfa;
+mod scripts;
 mod statements;
 mod tree;
 
@@ -13,6 +14,7 @@ use std::borrow::Cow;
 
 pub use microdata::{Vocabularies, VocabulariesError};
 pub use rdfa::{processor_graph, vocabulary_expansion};
+pub use scripts::{EmbeddedJsonLd, Scripts, json_ld_document};
 
 use super::page_claims::{
     ClaimIssue, Limits, PageClaimDiagnostic, PageClaims, Syntax, interpret_within,
@@ -117,7 +119,7 @@ pub fn read<M: Markup>(
         let mut found = Statements::new(*syntax, options);
         match syntax {
             Syntax::JsonLd => {
-                let (base, scripts) = (page.base.as_str(), json_ld_scripts(&page));
+                let (base, scripts) = (page.base.as_str(), scripts::json_ld_scripts(&page));
                 claims.extend(interpret_within(contexts, base, scripts, options.limits));
                 continue;
             },
@@ -127,17 +129,4 @@ pub fn read<M: Markup>(
         claims.extend(found.finish());
     }
     claims
-}
-
-/// The scripts that hold JSON-LD, with their places.
-fn json_ld_scripts<'p, M: Markup>(page: &'p Page<'_, M>) -> impl Iterator<Item = (u64, &'p str)> {
-    (1..page.len())
-        .filter(|place| page.is_html(*place, "script"))
-        .filter(|place| {
-            page.attribute(*place, "type").is_some_and(|media_type| {
-                let essence = media_type.split(';').next().unwrap_or_default();
-                essence.trim().eq_ignore_ascii_case("application/ld+json")
-            })
-        })
-        .map(|place| (place as u64, page.text(place)))
 }

@@ -270,13 +270,13 @@ mod tests {
     #[test]
     fn rows_are_held_and_the_default_graph_reads_live() {
         let ds = parse_turtle("<http://a/> <http://p/> <http://b/> .", None).unwrap();
-        let rows = crate::query::sparql_on(
+        let answered = crate::query::sparql_on(
             &ds,
             "SELECT ?o WHERE { <http://a/> <http://p/> ?o }",
             View::Live,
-            crate::model::CoverageNote::default(),
+            Default::default(),
         )
         .unwrap();
-        assert_eq!(rows.rows.len(), 1);
+        assert_eq!(answered.table(crate::query::plain_text).1.len(), 1);
     }
 }
