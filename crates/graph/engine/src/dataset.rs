@@ -11,7 +11,11 @@ use quadstore::{Dictionary, Quad, QuadIndex, QuadMeta, TermId};
 mod derived;
 mod promotion;
 mod refresh;
-pub use derived::{Derivation, DerivedError, DerivedFact, DerivedKey, DerivedSupport, DerivedView};
+pub use derived::{
+    Derivation, DerivedError, DerivedFact, DerivedKey, DerivedSupport, DerivedView, Routes,
+};
+#[cfg(feature = "query")]
+pub(crate) use derived::{Earlier, Evidence};
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 

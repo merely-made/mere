@@ -1,44 +1,57 @@
 use std::collections::HashMap;
 
-use oxrdf::Term;
 use spargebra::algebra::PropertyPathExpression;
 
-use super::{Relation, RuleEvalError, Supports};
+use super::RuleEvalError;
+use super::algebra::Context;
+use super::store::{Premise, Reach};
+use super::terms::Id;
 
-type PathEdges = Vec<(Term, Term, Supports)>;
+type PathEdges = Vec<(Id, Id, Vec<Premise>)>;
 
 pub(super) fn path_edges(
     path: &PropertyPathExpression,
-    relation: &Relation,
+    context: &Context<'_>,
+    ground: bool,
 ) -> Result<PathEdges, RuleEvalError> {
     Ok(match path {
-        PropertyPathExpression::NamedNode(predicate) => relation
-            .matching(None, Some(predicate), None)
-            .map(|(triple, supports)| {
-                (
-                    triple.subject.clone().into(),
-                    triple.object.clone(),
-                    supports.clone(),
-                )
-            })
-            .collect(),
-        PropertyPathExpression::Reverse(inner) => path_edges(inner, relation)?
+        PropertyPathExpression::NamedNode(predicate) => {
+            let Some(predicate) = context.terms.get(&predicate.clone().into()) else {
+                return Ok(Vec::new());
+            };
+            let reach = Reach {
+                rows: 0..context.store.end(),
+                ground,
+                working: true,
+            };
+            context
+                .store
+                .matching([None, Some(predicate), None], &reach)
+                .map(|row| {
+                    let [subject, _, object] = context.store.triple(row);
+                    (subject, object, vec![Premise::new(row, ground)])
+                })
+                .collect()
+        },
+        PropertyPathExpression::Reverse(inner) => path_edges(inner, context, ground)?
             .into_iter()
-            .map(|(from, to, supports)| (to, from, supports))
+            .map(|(from, to, premises)| (to, from, premises))
             .collect(),
         PropertyPathExpression::Sequence(left, right) => {
             let mut by_subject = HashMap::<_, Vec<_>>::new();
-            for (from, to, supports) in path_edges(right, relation)? {
-                by_subject.entry(from).or_default().push((to, supports));
+            for (from, to, premises) in path_edges(right, context, ground)? {
+                by_subject.entry(from).or_default().push((to, premises));
             }
-            path_edges(left, relation)?
+            path_edges(left, context, ground)?
                 .into_iter()
                 .flat_map(|(from, mid, left)| {
                     by_subject
                         .get(&mid)
                         .into_iter()
                         .flatten()
-                        .map(move |(to, right)| (from.clone(), to.clone(), left.join(right)))
+                        .map(move |(to, right)| {
+                            (from, *to, left.iter().chain(right).copied().collect())
+                        })
                 })
                 .collect()
         },

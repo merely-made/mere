@@ -6,7 +6,7 @@ use mere::dataset::{DerivedFact, IndexedDataset, View};
 use mere::profile::load::Limits;
 use mere::profile::load_local_rule_shape_selection;
 use mere::profile::owl2rl::{OWL2_RL_PACK_ID, OWL2_RL_RULE_SET, VIOLATES};
-use mere::rules::{ValidatedRuleSet, WORKING};
+use mere::rules::{Closure, EvalOptions, RuleGraphScope, ValidatedRuleSet, WORKING};
 
 mod owl2rl_cases;
 
@@ -56,14 +56,16 @@ fn each_rule_draws_its_conclusion_and_not_without_its_premise() {
     let mut failures = Vec::new();
     for case in owl2rl_cases::CASES {
         let method = format!("{OWL2_RL_PACK_ID}#{}", case.rule);
-        let facts = closure(&format!("{} {}", case.given, case.trigger), &rules);
+        let input = read(&format!("{} {}", case.given, case.trigger));
+        let scope = RuleGraphScope::default();
+        let ways = Closure::run(&input, &rules, &scope, &EvalOptions::default(), None).unwrap();
+        let facts: Vec<_> = ways.facts().collect();
         let control = closure(case.given, &rules);
         let wanted: Vec<_> = read(case.concludes).quads(View::Live).collect();
         assert!(!wanted.is_empty(), "{}", case.rule);
         for quad in wanted {
-            let by_rule = facts
-                .iter()
-                .any(|fact| fact.quad == quad && fact.support.method.as_str() == method);
+            let routes = ways.routes(&quad, usize::MAX).unwrap().supports;
+            let by_rule = routes.iter().any(|way| way.method.as_str() == method);
             if !by_rule {
                 failures.push(format!("{} missed {quad}", case.rule));
             }

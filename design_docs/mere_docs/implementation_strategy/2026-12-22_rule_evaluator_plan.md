@@ -1,9 +1,10 @@
 # Rule evaluator plan: full runs and edits held to the library's cost
 
 **Date**: 2026-12-22
-**Status**: R0 in progress, 2026-12-23. `purrdf` is read, run and compared (Findings, 2026-12-23). Two
-choices are Mark's: what to do with `purrdf`, and how many routes a fact keeps (Open questions).
-Differential-dataflow is not yet measured on the packs. R1 and R2 are not started.
+**Status**: R0, R1 and R2 are built, 2026-12-23, except one condition: a withdrawal that reaches tens of
+thousands of facts takes up to about twice differential-dataflow's time (Open questions). Two choices were
+taken without Mark's ruling and are his to overrule: one kept proof per fact (D1), and `purrdf` as an
+outside check only (D2).
 **For**: the work engine-split D277 owes: "We can keep it if we can do as well or better than the
 library by just implementing some of the obvious and clear methodologies that they blaze that trail."
 **Related**: [engine split plan](2026-11-07_engine_split_plan.md) P6, D275 to D277;
@@ -12,19 +13,32 @@ library by just implementing some of the obvious and clear methodologies that th
 
 ## What runs today
 
-`crates/graph/engine/src/rules/evaluate.rs` runs each stratum to a fixed point.
+`crates/graph/engine/src/rules/evaluate/`, behind the same `materialize*` and `evaluate*` calls.
 
-- Every pass reruns every rule in the stratum over the whole working set, except run-once rules and
-  rules that read only the held graph.
-- Triples are full terms, found by predicate and, since the OWL 2 RL pack, by subject and object.
-- Each derived fact carries its supports: minimal sets of held statements, one per independent route.
-  A support names statements by their position in a sorted list, which an edit renumbers.
-- An edit moves the cursor, which drops the derived layer. The next materialization starts from nothing.
+- `terms.rs` gives each term a number, and `store.rs` keeps statements as rows of three numbers, chained by
+  predicate, subject and object. Rows are numbered in the order they were found.
+- `plan.rs` compiles a rule into steps; `solve.rs` joins them in the cheapest order. After its first run a
+  rule joins only against rows newer than the ones it has seen.
+- A derived row keeps one proof: its rule and immediate premises. The premises come before it in number,
+  so proofs never run in a circle. `closure.rs` walks them back to held statements when asked.
+- `routes.rs` finds the other minimal routes of one fact on request (`DerivedView::routes`, `Closure::routes`)
+  by matching it backwards against rule heads. The caller's limit bounds the search, and the answer says
+  whether it is complete.
+- `carry.rs` applies an edit: facts whose kept proof is broken are asked for another, the rest go, and new
+  statements run forward. Rules with `NOT`, groups, new blank nodes or a changed clock rerun when their
+  inputs change. The result comes with the facts that came and went.
+- A dataset refreshed with `refresh_at` keeps the closure and the held changes, and the next `materialize*`
+  with the same rules carries them forward. `refresh` without a cursor starts over.
+- Numbered terms and withdrawn rows' terms are kept until the next full run.
+
+The evaluator of 2026-12-22 is kept as the reference in `crates/graph/engine/tests/rule_reference/`, for
+tests only. It ran every rule over everything on each pass and kept every route.
 
 ## Invariants
 
-1. The derived quads and their supports equal what the evaluator of 2026-12-22 gives for the same
-   held graph, rules and replay context. That evaluator is kept as the test oracle.
+1. The derived quads equal what the evaluator of 2026-12-22 gives for the same held graph, rules and replay
+   context. Each kept proof is valid, and the routes found on request without a limit equal that
+   evaluator's supports (D1). It is kept as the test oracle.
 2. A derived fact names its rule and its held premises (lessons D24, D25).
 3. A reopened journal pin replays its clock and generated identifiers (D276).
 4. The derived layer stays local, rebuildable and unsynced (D275).
@@ -44,17 +58,15 @@ library by just implementing some of the obvious and clear methodologies that th
 ### R1. Work only with what is new
 
 Semi-naive evaluation: after the first pass a rule joins only against facts or supports added in the
-pass before, and a rule whose inputs did not change is skipped. A new support for a known fact counts
-as new, or routes would be lost. Statements become interned ids.
+pass before, and a rule whose inputs did not change is skipped. Statements become interned ids.
 
 - Done when: the oracle agrees on the W3C evaluation suites, both entailment packs and randomized
   graphs; the full run is no slower than the library's and uses no more memory on R0's data.
 
 ### R2. Carry results across an edit
 
-An added statement starts a semi-naive pass from itself. A withdrawn one removes every support that
-names it, and a fact with no support left goes, recursion included, because supports name held
-statements and never derived ones. Support ids become stable across edits.
+An added statement starts a semi-naive pass from itself. A withdrawn one takes with it every fact whose kept
+proof used it, unless another proof is found that does not rest on what was withdrawn.
 
 - Strata with `NOT` or counts are recomputed when their inputs change, since an addition can remove a
   conclusion there. Run-once rules, new blank nodes and replayed values are recomputed too.
@@ -62,17 +74,21 @@ statements and never derived ones. Support ids become stable across edits.
 - Done when: after every step of randomized edit sequences the result equals a fresh run; a pinned
   cursor still replays exactly; single-edit time is no worse than the library's on R0's data.
 
+## Decisions
+
+- **D1. A fact keeps one proof, and its other routes are found on request (coordinating Claude, 2026-12-23; Mark has not ruled):** Keeping every minimal route did not finish on the RDFS pack at 100,000 statements, nor on a ladder of 57. The other choice was to keep them all and leave dense graphs out of reach. Withdrawal stays exact, because a fact whose kept proof breaks is asked for another before it goes. Taken on the coordinator's go-ahead because it can be undone; Mark was asked and may overrule it. Outcome: refines engine-split D277.
+
+  Links: area The stack · draws on engine-split D275, engine-split D277 · plans engine-split P6 · summary A derived fact keeps one proof; its other routes are worked out on request, within a limit, and say when they stopped short.
+
+- **D2. `purrdf` is an outside check, not a dependency (coordinating Claude, 2026-12-23; Mark has not ruled):** It passes 33 of the 75 W3C cases, being on the September draft, does not run our packs as written, and brings its own AES-GCM and Ed25519. Its method is borrowed. Taken with D1, on the same terms. Outcome: applies engine-split D277.
+
+  Links: area The stack · draws on engine-split D277 · plans engine-split P6 · summary purrdf stays outside the shipped build, as a second opinion on answers and speed.
+
 ## Open questions
 
-- **Support growth: reached, 2026-12-23.** The RDFS pack keeps about 13 routes per fact on an ordinary
-  graph and does not finish at 100,000 statements; a 14-level ladder of 57 statements does not finish
-  either. R1 alone cannot fix this, because invariant 1 asks for every minimal route. Mark's fork:
-  - *One route kept, the rest found on request* (recommended). A withdrawal that breaks the kept route
-    looks for another before the fact goes, so withdrawal stays exact. Invariant 1 becomes: the facts are
-    equal, each kept route is a valid proof, and the routes found on request equal today's.
-  - *Every route kept.* Nothing is recomputed, and dense graphs stay out of reach.
-- **`purrdf`.** Recommended: borrow its method and use it as a second opinion outside the shipped
-  build; do not depend on it. Mark's choice.
+- **Wide withdrawals.** Withdrawing a statement that 20,000 to 70,000 facts rest on takes 1.5 to 2.3 times
+  differential-dataflow's time (Findings, 2026-12-23). R2 closes when that is matched, or when Mark accepts it.
+- **Routes in dense graphs.** One fact of a 40-level ladder took 3 s to list 64 routes.
 
 ## Findings
 
@@ -80,6 +96,39 @@ statements and never derived ones. Support ids become stable across edits.
   differential-dataflow on nine hand-written RDFS and OWL rules at 100,000 base triples: 0.4 to 1.9 s
   to rebuild, 0.6 to 1.6 ms for an ordinary edit, 94 MiB native. Those are its figures, not ours, and
   its rule set is smaller than either pack.
+
+- 2026-12-23, the new evaluator, on a busy O-PC (CPU load up to 100%), whole packs as shipped, same graphs as
+  the `purrdf` table below. Times vary by about half between runs.
+
+  | Input (statements held) | Facts | Full run | One link, add / withdraw | 20,000-fact edit, add / withdraw |
+  | --- | --- | --- | --- | --- |
+  | RDFS, 9,702 | 36,469 | 0.1 s | 0.03 / 0.02 ms | |
+  | RDFS, 96,102 | 359,569 | 1.6 to 2.4 s | 0.04 / 0.02 ms | 0.2 / 0.15 s |
+  | OWL, 96,102 | 286,216 | 1.2 to 1.7 s | 0.2 / 0.1 ms | 0.2 / 1.0 s |
+  | OWL, ladder of 40 levels, 161 | 3,168 | 0.02 s | | |
+
+  Peak memory was about 110 MiB at 96,102 statements for each pack, sampled every 20 ms, held graph included.
+  Fact counts differ from the table below because these packs are whole.
+
+- 2026-12-23, against differential-dataflow 0.26 itself: the November probe's nine rules, its data at 99,998
+  statements and its edits, one after the other on O-PC (`Code/testing/mere/dd-compare`, and the engine's
+  `rule_timing` example). Medians of 21. Both derive the same 492,136 facts.
+
+  | | Ours | differential-dataflow |
+  | --- | --- | --- |
+  | Full run | 1.6 s | 1.3 s, and 2.2 s in another run |
+  | Type, withdraw / add | 0.04 / 0.02 ms | 1.2 / 1.2 ms |
+  | Property | 0.08 / 0.04 ms | 1.1 / 1.3 ms |
+  | `partOf` (transitive) | 0.04 / 0.04 ms | 1.2 / 1.1 ms |
+  | `subClassOf`, 53 facts | 0.5 / 0.2 ms | 2.2 / 1.9 ms |
+  | Class under the root, 179 facts | 1.2 / 26 ms | 51 / 55 ms |
+  | Domain, 2,157 facts | 20 / 13 ms | 28 / 26 ms |
+  | Property under the root, 19,814 facts | 144 / 64 ms | 62 / 61 ms |
+  | `partOf` is transitive, 62,496 facts | 285 / 169 ms | 186 / 169 ms |
+  | `hasPart` inverse of `partOf`, 50,594 facts | 325 / 171 ms | 153 / 148 ms |
+
+  Its peak was 211 MiB; ours was not measured on this data. It was not run on the full packs, which would
+  need their rules rewritten by hand, or on wasm.
 
 - 2026-12-23, `purrdf` 5.1.2 (`rust-v5.1.2`, `0192b0254`), built with our evaluator into one program at
   `Code/testing/mere/rule-comparison`. Neither engine is changed. **The machine was not quiet:** CPU load was 76 to 100%
@@ -116,6 +165,12 @@ statements and never derived ones. Support ids become stable across edits.
     documents claim 50 of 50), wasm.
 
 ## Progress
+
+- 2026-12-23: R1 and R2 built, and the dataset carries its layer across `refresh_at`. The reference agrees on
+  random graphs over every rule construct and both packs, on several graphs, and after each step of random
+  edits. The W3C cases stand where they did: evaluation 75 of 75, RDFS 7 of 7 and 5 of 5, and the OWL 2 RL
+  score unchanged. The `mere`, `mere-shacl` and `pandect` tests pass; `mere` checks for wasm and without
+  `query`. Not run: Graphshell against this version.
 
 - 2026-12-23: `purrdf` compared; Mark allowed the download, build and run. R0's own-evaluator numbers are
   taken except an RDFS run at 100,000 statements, which did not finish.

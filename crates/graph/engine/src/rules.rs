@@ -4,9 +4,9 @@ pub mod shacl;
 mod validate;
 
 pub use evaluate::{
-    EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, evaluate, evaluate_replay,
-    evaluate_with_options, materialize, materialize_replay, materialize_replay_with_options,
-    materialize_scoped, materialize_with_options,
+    Changes, Closure, EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, evaluate,
+    evaluate_replay, evaluate_with_options, materialize, materialize_replay,
+    materialize_replay_with_options, materialize_scoped, materialize_with_options,
 };
 
 use eidetic::pack::Multihash;

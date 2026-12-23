@@ -2,9 +2,11 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use mere::dataset::DerivedFact;
 use mere::dataset::{DerivedKey, IndexedDataset, View};
 use mere::rules::{
-    EvalOptions, RuleEvalError, admit, evaluate, materialize, materialize_with_options,
+    Closure, EvalOptions, RuleEvalError, RuleGraphScope, ValidatedRuleSet, admit, evaluate,
+    materialize, materialize_with_options,
 };
 use muniment::journal::Seq;
 use oxrdf::Quad;
@@ -107,6 +109,23 @@ fn diff(expected: &[Quad], actual: &[Quad]) -> String {
         .join("\n")
 }
 
+/// Every derived fact, once for each way to derive it.
+fn every_route(data: &IndexedDataset, rules: &ValidatedRuleSet) -> Vec<DerivedFact> {
+    let scope = RuleGraphScope::default();
+    let closure = Closure::run(data, rules, &scope, &EvalOptions::default(), None).unwrap();
+    closure
+        .quads()
+        .flat_map(|quad| {
+            let routes = closure.routes(&quad, usize::MAX).unwrap();
+            assert!(routes.complete);
+            routes.supports.into_iter().map(move |support| DerivedFact {
+                quad: quad.clone(),
+                support,
+            })
+        })
+        .collect()
+}
+
 #[test]
 fn rule_supports_are_independent_and_only_read_held_default_rows() {
     let asserted = "<urn:a> <urn:link> <urn:b>, <urn:c> . <urn:b> <urn:end> <urn:z> . <urn:c> <urn:end> <urn:z> .";
@@ -126,7 +145,12 @@ fn rule_supports_are_independent_and_only_read_held_default_rows() {
         None,
     )
     .unwrap();
-    let facts = evaluate(&dataset, &rules).unwrap();
+    assert_eq!(
+        evaluate(&dataset, &rules).unwrap().len(),
+        1,
+        "one fact, with one proof kept"
+    );
+    let facts = every_route(&dataset, &rules);
     assert_eq!(facts.len(), 2);
     let evidence: BTreeSet<_> = facts
         .iter()
@@ -196,7 +220,12 @@ fn rules_can_keep_overlapping_reifier_evidence_separate() {
         None,
     )
     .unwrap();
-    let facts = evaluate(&input, &rules).unwrap();
+    assert_eq!(
+        evaluate(&input, &rules).unwrap().len(),
+        1,
+        "one fact, with one proof kept"
+    );
+    let facts = every_route(&input, &rules);
     assert_eq!(facts.len(), 2);
     let authors: BTreeSet<_> = facts
         .iter()
@@ -330,7 +359,7 @@ fn volatile_rule_values_replay_by_context_call_and_solution() {
     let at_epoch = evaluate_replay(&forward, &rules, &fixed_clock).unwrap();
     assert!(at_epoch.iter().any(|fact| matches!(&fact.quad.object, Term::Literal(time)
         if fact.quad.predicate.as_str() == "urn:time" && time.value() == "1970-01-01T00:00:00.000000123Z")));
-    let rows = |facts: Vec<mere::dataset::DerivedFact>| {
+    let rows = |facts: Vec<DerivedFact>| {
         facts
             .into_iter()
             .map(|fact| fact.quad)

@@ -4,7 +4,10 @@ use oxrdf::Variable;
 use spargebra::algebra::{AggregateExpression, Expression, GraphPattern, PropertyPathExpression};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
-use super::{RuleError, ValidatedRule, parse::{expression, query_pattern}};
+use super::{
+    RuleError, ValidatedRule,
+    parse::{expression, query_pattern},
+};
 
 pub(super) enum Element {
     Triples(String),
@@ -23,13 +26,13 @@ pub(super) struct Group {
     pub aggregations: Vec<(Variable, AggregateExpression)>,
 }
 
-type Names = BTreeSet<String>;
+pub(super) type Names = BTreeSet<String>;
 
 fn ill_formed(message: impl Into<String>) -> RuleError {
     RuleError::IllFormed(message.into())
 }
 
-fn express_variables(expr: &Expression, names: &mut Names) {
+pub(super) fn express_variables(expr: &Expression, names: &mut Names) {
     use Expression::*;
     match expr {
         Variable(var) | Bound(var) => {
@@ -346,7 +349,11 @@ fn negative_dependencies(expression: &Expression, head: &[TriplePattern]) -> Opt
     }
 }
 
-pub(super) fn dependency(body: &GraphPattern, head: &[TriplePattern], closed: bool) -> Option<usize> {
+pub(super) fn dependency(
+    body: &GraphPattern,
+    head: &[TriplePattern],
+    closed: bool,
+) -> Option<usize> {
     use GraphPattern::*;
     match body {
         Bgp { patterns } => patterns

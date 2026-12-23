@@ -136,6 +136,12 @@ impl IndexedDataset {
             };
             let after = before + change;
             (after >= 0).then_some(())?;
+            if row.1
+                && (before > 0) != (after > 0)
+                && let Some(layer) = &mut self.derived
+            {
+                layer.note(row.0, after > 0);
+            }
             if !(row.1
                 && self
                     .derived

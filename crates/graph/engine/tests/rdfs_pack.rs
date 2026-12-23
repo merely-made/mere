@@ -242,7 +242,9 @@ fn withdrawal_at_a_new_cursor_removes_one_rdfs_proof_route() {
     let conclusion = quad("urn:a", "urn:z", "urn:b");
     let left = quad("urn:p", SUBPROPERTY, "urn:q");
     let right = quad("urn:p", SUBPROPERTY, "urn:r");
-    let routes = dataset.derived_view(&key).unwrap().supports(&conclusion);
+    let view = dataset.derived_view(&key).unwrap();
+    assert_eq!(view.supports(&conclusion).len(), 1);
+    let routes = view.routes(&conclusion, usize::MAX).unwrap().supports;
     assert_eq!(routes.len(), 2);
     assert_eq!(
         routes.iter().filter(|s| s.premises.contains(&left)).count(),
@@ -273,11 +275,13 @@ fn withdrawal_at_a_new_cursor_removes_one_rdfs_proof_route() {
         ..key
     };
     mere::rules::materialize(&mut dataset, current, rules).unwrap();
-    let remaining = dataset
-        .derived_view(&current)
-        .unwrap()
-        .supports(&conclusion);
+    let view = dataset.derived_view(&current).unwrap();
+    let remaining = view.supports(&conclusion);
     assert_eq!(remaining.len(), 1);
+    assert_eq!(
+        view.routes(&conclusion, usize::MAX).unwrap().supports,
+        remaining
+    );
     assert!(remaining[0].premises.contains(&right));
     assert!(!remaining[0].premises.contains(&left));
 }

@@ -17,7 +17,7 @@ path = "src/lib.rs"
 [features]
 default = ["bundled-contexts"]
 bundled-contexts = []
-query = ["dep:spareval", "dep:spargebra", "dep:oxsdatatypes", "oxjsonld/rdf-12"]
+query = ["dep:regex", "dep:spareval", "dep:spargebra", "dep:oxsdatatypes", "oxjsonld/rdf-12"]
 identity = ["dep:insigne"]
 data-integrity = ["identity", "dep:ed25519-dalek", "dep:sha2", "dep:bs58", "dep:oxsdatatypes"]
 
@@ -50,6 +50,7 @@ eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-sig
 semver = "1"
 spareval = { version = "0.2.9", optional = true, features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
 spargebra = { version = "0.4", optional = true, features = ["sparql-12"] }
+regex = { version = "1", optional = true }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -76,6 +77,10 @@ workspace = true
 
 [[example]]
 name = "inspect"
+
+[[example]]
+name = "rule_timing"
+required-features = ["query"]
 
 [[example]]
 name = "p6_derived_storage"

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use oxrdf::{NamedNode, NamedOrBlankNode, Term, Triple};
 
-use super::super::WORKING;
 use super::Supports;
+use mere::rules::WORKING;
 
 type Rows = Vec<usize>;
 

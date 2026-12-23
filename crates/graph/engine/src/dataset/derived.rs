@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
@@ -48,12 +49,27 @@ pub struct DerivedFact {
     pub support: DerivedSupport,
 }
 
+/// The ways one fact can be derived, each by the held statements it needs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Routes {
+    pub supports: Vec<DerivedSupport>,
+    /// `false` when the limit left some out.
+    pub complete: bool,
+}
+
+/// Where a layer finds the premises of its facts when it does not store them.
+pub(crate) trait Evidence: Any + fmt::Debug + Send + Sync {
+    fn kept(&self, quad: &oxrdf::Quad) -> Option<DerivedSupport>;
+    fn routes(&self, quad: &oxrdf::Quad, limit: usize) -> Result<Routes, String>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DerivedError {
     Unbound,
     StaleRevision,
     Unavailable,
     MissingPremise(Box<oxrdf::Quad>),
+    Evidence(String),
 }
 
 impl fmt::Display for DerivedError {
@@ -64,6 +80,7 @@ impl fmt::Display for DerivedError {
             Self::Unavailable => {
                 f.write_str("the selected rules have no materialization at this revision")
             },
+            Self::Evidence(error) => write!(f, "the evidence could not be worked out: {error}"),
             Self::MissingPremise(quad) => write!(f, "the held projection does not support {quad}"),
         }
     }
@@ -75,6 +92,17 @@ impl std::error::Error for DerivedError {}
 pub(super) struct Materialization {
     derivation: Derivation,
     entries: HashMap<Quad, Membership>,
+    evidence: Option<Arc<dyn Evidence>>,
+    /// Held statements that came (`true`) or went since the layer was laid down.
+    since: HashMap<Quad, bool>,
+}
+
+/// A layer from an earlier revision that can be carried forward instead of worked out again.
+#[cfg(feature = "query")]
+pub(crate) struct Earlier {
+    pub evidence: Arc<dyn Evidence>,
+    pub removed: Vec<oxrdf::Quad>,
+    pub added: Vec<oxrdf::Quad>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +128,13 @@ impl Materialization {
         };
         entry.asserted = asserted;
         true
+    }
+
+    /// Remembers that a held statement came or went, for a later run to carry forward.
+    pub(super) fn note(&mut self, quad: Quad, held: bool) {
+        if self.evidence.is_some() {
+            self.since.insert(quad, held);
+        }
     }
 }
 
@@ -130,13 +165,7 @@ impl IndexedDataset {
         derivation: Derivation,
         facts: impl IntoIterator<Item = DerivedFact>,
     ) -> Result<(), DerivedError> {
-        if self
-            .bound
-            .as_ref()
-            .is_none_or(|bound| !Arc::ptr_eq(&bound.identity, &derivation.revision))
-        {
-            return Err(DerivedError::StaleRevision);
-        }
+        self.check_revision(&derivation)?;
         let prepared: Vec<_> = facts
             .into_iter()
             .map(|DerivedFact { quad, support }| {
@@ -170,12 +199,123 @@ impl IndexedDataset {
             });
             entry.supports.insert(support);
         }
+        self.lay(derivation, entries, None);
+        Ok(())
+    }
+
+    /// Lays down facts whose premises `evidence` answers for. It was worked out from this dataset, so
+    /// its premises are held here.
+    #[cfg(feature = "query")]
+    pub(crate) fn replace_derived_with(
+        &mut self,
+        derivation: Derivation,
+        quads: impl IntoIterator<Item = oxrdf::Quad>,
+        evidence: Arc<dyn Evidence>,
+    ) -> Result<(), DerivedError> {
+        self.check_revision(&derivation)?;
+        let entries = quads
+            .into_iter()
+            .map(|quad| {
+                let quad = intern(&mut self.terms, quad);
+                let membership = Membership {
+                    asserted: held_assertion(&self.index, self.derived.as_ref(), &quad),
+                    supports: HashSet::new(),
+                };
+                (quad, membership)
+            })
+            .collect();
+        self.lay(derivation, entries, Some(evidence));
+        Ok(())
+    }
+
+    /// Takes the evidence of a layer that an edit has left behind, when `key` asks for the same rules.
+    #[cfg(feature = "query")]
+    pub(crate) fn take_earlier(&mut self, key: &DerivedKey) -> Option<Earlier> {
+        let bound = self.bound.as_ref()?;
+        let layer = self.derived.as_mut()?;
+        if layer.derivation.key.rule_digest != key.rule_digest
+            || Arc::ptr_eq(&layer.derivation.revision, &bound.identity)
+        {
+            return None;
+        }
+        let evidence = layer.evidence.take()?;
+        let (added, removed): (Vec<_>, Vec<_>) = std::mem::take(&mut layer.since)
+            .into_iter()
+            .partition(|(_, held)| *held);
+        let quads = |rows: Vec<(Quad, bool)>| {
+            rows.iter()
+                .map(|(quad, _)| self.externalize_quad(quad))
+                .collect()
+        };
+        Some(Earlier {
+            evidence,
+            removed: quads(removed),
+            added: quads(added),
+        })
+    }
+
+    /// Moves the layer that [`Self::take_earlier`] read to the current revision.
+    #[cfg(feature = "query")]
+    pub(crate) fn carry_derived(
+        &mut self,
+        derivation: Derivation,
+        removed: Vec<oxrdf::Quad>,
+        added: Vec<oxrdf::Quad>,
+        evidence: Arc<dyn Evidence>,
+    ) -> Result<(), DerivedError> {
+        self.check_revision(&derivation)?;
+        let mut layer = self.derived.take().ok_or(DerivedError::Unavailable)?;
+        let (mut came, mut went) = (Vec::new(), Vec::new());
+        for quad in removed {
+            let quad = intern(&mut self.terms, quad);
+            if layer
+                .entries
+                .remove(&quad)
+                .is_some_and(|entry| !entry.asserted)
+            {
+                went.push((quad, QuadMeta::HELD));
+            }
+        }
+        for quad in added {
+            let quad = intern(&mut self.terms, quad);
+            let asserted = self.index.contains(&quad, &QuadMeta::HELD);
+            if !asserted {
+                came.push((quad, QuadMeta::HELD));
+            }
+            let supports = HashSet::new();
+            layer
+                .entries
+                .insert(quad, Membership { asserted, supports });
+        }
+        self.index.apply(came, [], went);
+        self.derived = Some(Materialization {
+            derivation,
+            evidence: Some(evidence),
+            ..layer
+        });
+        Ok(())
+    }
+
+    fn check_revision(&self, derivation: &Derivation) -> Result<(), DerivedError> {
+        match &self.bound {
+            Some(bound) if Arc::ptr_eq(&bound.identity, &derivation.revision) => Ok(()),
+            _ => Err(DerivedError::StaleRevision),
+        }
+    }
+
+    fn lay(
+        &mut self,
+        derivation: Derivation,
+        entries: HashMap<Quad, Membership>,
+        evidence: Option<Arc<dyn Evidence>>,
+    ) {
         self.update_derived_rows(&entries);
         self.derived = Some(Materialization {
             derivation,
             entries,
+            evidence,
+            since: HashMap::new(),
         });
-        Ok(())
     }
 
     pub fn derived_view(&self, key: &DerivedKey) -> Result<DerivedView<'_>, DerivedError> {
@@ -258,7 +398,12 @@ impl<'a> DerivedView<'a> {
             .read_matching(ReadView::Combined, subject, predicate, object, graph)
     }
 
+    /// What is kept for a fact: the proofs given to [`IndexedDataset::replace_derived`], or the one a
+    /// rule run keeps. [`Self::routes`] finds the others.
     pub fn supports(self, quad: &oxrdf::Quad) -> Vec<DerivedSupport> {
+        if let Some(evidence) = &self.layer.evidence {
+            return evidence.kept(quad).into_iter().collect();
+        }
         self.dataset
             .lookup_quad(quad)
             .and_then(|quad| self.layer.entries.get(&quad))
@@ -273,5 +418,17 @@ impl<'a> DerivedView<'a> {
                     .collect(),
             })
             .collect()
+    }
+
+    /// Every way a fact can be derived, worked out now. `limit` bounds how many are followed for any
+    /// one statement on the way.
+    pub fn routes(self, quad: &oxrdf::Quad, limit: usize) -> Result<Routes, DerivedError> {
+        match &self.layer.evidence {
+            Some(evidence) => evidence.routes(quad, limit).map_err(DerivedError::Evidence),
+            None => Ok(Routes {
+                supports: self.supports(quad),
+                complete: true,
+            }),
+        }
     }
 }

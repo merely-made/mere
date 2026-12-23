@@ -1,26 +1,31 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use oxiri::Iri;
-use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Triple, Variable};
+use oxrdf::{Term, Variable};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::Query;
-use spargebra::algebra::{AggregateExpression, Expression, Function, GraphPattern};
+use spargebra::algebra::{Expression, Function, GraphPattern};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
+use super::group::group;
 use super::path::path_edges;
 use super::replay::Site;
-use super::{Bindings, Relation, RuleEvalError, Solution, Supports};
+use super::store::{Premise, Reach, Store};
+use super::terms::Terms;
+use super::{Bindings, RuleEvalError, Solution};
 use crate::dataset::{IndexedDataset, View};
 
+/// Runs a whole body over full terms. Rules that assign, group or generate values run here, because
+/// their answers depend on every solution at once.
 #[derive(Clone)]
 pub(super) struct Context<'a> {
-    pub current: &'a Relation,
-    pub base: &'a Relation,
+    pub store: &'a Store,
+    pub terms: &'a Terms,
     pub replay: Option<Site<'a>>,
     pub base_iri: Option<Iri<String>>,
 }
 
-type Rows = Vec<Solution>;
+pub(super) type Rows = Vec<Solution>;
 
 impl<'a> Context<'a> {
     fn step(&self, branch: u8) -> Self {
@@ -39,11 +44,7 @@ impl<'a> Context<'a> {
 
     fn row_contexts(&self, mut rows: Rows) -> impl Iterator<Item = (Solution, Self)> + use<'a> {
         if self.replay.is_some() {
-            rows.sort_by_cached_key(|row| {
-                let mut supports = row.supports.0.clone();
-                supports.sort_unstable();
-                (row.bindings.replay_key(), supports)
-            });
+            rows.sort_by_cached_key(|row| (row.bindings.replay_key(), row.premises.clone()));
         }
         let mut occurrences = HashMap::<String, u64>::new();
         let context = self.clone();
@@ -72,23 +73,25 @@ impl<'a> Context<'a> {
         seed: &Bindings,
     ) -> Result<Rows, RuleEvalError> {
         Ok(match pattern {
-            GraphPattern::Bgp { patterns } => self.bgp(patterns, ground, seed),
+            GraphPattern::Bgp { patterns } => self.bgp(
+                patterns,
+                ground,
+                seed,
+                vec![Solution::new(seed.clone(), Vec::new())],
+            ),
             GraphPattern::Path {
                 subject,
                 path,
                 object,
-            } => {
-                let relation = if ground { self.base } else { self.current };
-                path_edges(path, relation)?
-                    .into_iter()
-                    .filter_map(|(from, to, supports)| {
-                        let mut bindings = seed.clone();
-                        (match_term(subject, &from, &mut bindings)
-                            && match_term(object, &to, &mut bindings))
-                        .then_some(Solution::new(bindings, supports))
-                    })
-                    .collect()
-            },
+            } => path_edges(path, self, ground)?
+                .into_iter()
+                .filter_map(|(from, to, premises)| {
+                    let mut bindings = seed.clone();
+                    (match_term(subject, self.terms.term(from), &mut bindings)
+                        && match_term(object, self.terms.term(to), &mut bindings))
+                    .then_some(Solution::new(bindings, premises))
+                })
+                .collect(),
             GraphPattern::Join { left, right } => {
                 let left = self.step(0).run(left, ground, seed)?;
                 if let GraphPattern::Group { variables, .. } = right.as_ref() {
@@ -111,6 +114,8 @@ impl<'a> Context<'a> {
                         );
                     }
                     joined
+                } else if let GraphPattern::Bgp { patterns } = right.as_ref() {
+                    self.bgp(patterns, ground, seed, left)
                 } else {
                     let right = self.step(1).run(right, ground, seed)?;
                     left.iter()
@@ -182,36 +187,69 @@ impl<'a> Context<'a> {
         })
     }
 
-    fn bgp(&self, patterns: &[TriplePattern], ground: bool, seed: &Bindings) -> Rows {
-        let relation = if ground { self.base } else { self.current };
-        let mut solutions = vec![Solution::new(seed.clone(), Supports::unit())];
+    /// Extends each of `solutions`. `seed` is what the text binds before these patterns: a predicate
+    /// variable bound there, or by an earlier pattern here, sees working statements.
+    fn bgp(
+        &self,
+        patterns: &[TriplePattern],
+        ground: bool,
+        seed: &Bindings,
+        mut solutions: Rows,
+    ) -> Rows {
+        let mut named: HashSet<Variable> = seed.variables.keys().cloned().collect();
         for pattern in patterns {
+            let reach = Reach {
+                rows: 0..self.store.end(),
+                ground,
+                working: match &pattern.predicate {
+                    NamedNodePattern::NamedNode(_) => true,
+                    NamedNodePattern::Variable(variable) => named.contains(variable),
+                },
+            };
             let mut joined = Vec::new();
             for solution in solutions {
-                let subject = bound(&pattern.subject, &solution.bindings);
-                let object = bound(&pattern.object, &solution.bindings);
                 let predicate = match &pattern.predicate {
-                    NamedNodePattern::NamedNode(name) => Some(name),
+                    NamedNodePattern::NamedNode(name) => Some(name.clone().into()),
                     NamedNodePattern::Variable(variable) => {
-                        match solution.bindings.variables.get(variable) {
-                            Some(Term::NamedNode(name)) => Some(name),
-                            Some(_) => continue,
-                            None => None,
-                        }
+                        solution.bindings.variables.get(variable).cloned()
                     },
                 };
-                for (triple, support) in
-                    relation.matching(subject.as_ref(), predicate, object.as_ref())
-                {
+                let Some(ids) = self.known([
+                    bound(&pattern.subject, &solution.bindings),
+                    predicate,
+                    bound(&pattern.object, &solution.bindings),
+                ]) else {
+                    continue;
+                };
+                for row in self.store.matching(ids, &reach) {
+                    let triple = self.store.triple(row).map(|id| self.terms.term(id));
                     let mut bindings = solution.bindings.clone();
                     if match_triple(pattern, triple, &mut bindings) {
-                        joined.push(Solution::new(bindings, solution.supports.join(support)));
+                        let mut premises = solution.premises.clone();
+                        premises.push(Premise::new(row, ground));
+                        joined.push(Solution {
+                            bindings,
+                            premises,
+                            blank_mapping: solution.blank_mapping,
+                        });
                     }
                 }
             }
             solutions = joined;
+            triple_variables(pattern, &mut named);
         }
         solutions
+    }
+
+    /// `None` when a term is one no statement mentions.
+    fn known(&self, terms: [Option<Term>; 3]) -> Option<[Option<super::terms::Id>; 3]> {
+        let mut ids = [None; 3];
+        for (id, term) in ids.iter_mut().zip(terms) {
+            if let Some(term) = term {
+                *id = Some(self.terms.get(&term)?);
+            }
+        }
+        Some(ids)
     }
 
     fn filter(
@@ -235,29 +273,13 @@ impl<'a> Context<'a> {
                 return Ok(self.step(0).filter(left, ground, bindings)?
                     && self.step(1).filter(right, ground, bindings)?);
             },
-            Expression::Not(inner) => {
-                if let Some(holds) = direct(inner, bindings) {
-                    return Ok(!holds);
-                }
-            },
-            _ => {
-                if let Some(holds) = direct(expression, bindings) {
-                    return Ok(holds);
-                }
-            },
+            _ => {},
         }
-        let (expr, evaluator) = self.expression(expression);
-        Ok(scalar(
-            GraphPattern::Filter {
-                expr,
-                inner: Box::new(literal_row(bindings)),
-            },
-            bindings,
-            Vec::new(),
-            self.base_iri.as_ref(),
-            evaluator,
-        )?
-        .is_some())
+        if let Some(holds) = direct(expression, bindings) {
+            return Ok(holds);
+        }
+        let (expression, evaluator) = self.expression(expression);
+        passes(expression, bindings, self.base_iri.as_ref(), evaluator)
     }
 
     fn expression(&self, expression: &Expression) -> (Expression, QueryEvaluator) {
@@ -266,6 +288,47 @@ impl<'a> Context<'a> {
             |site| site.expression(expression),
         );
         (expression, super::working::with_names(evaluator))
+    }
+}
+
+/// Whether a filter without generated values or `NOT { }` passes.
+pub(super) fn holds(
+    expression: &Expression,
+    bindings: &Bindings,
+    base: Option<&Iri<String>>,
+) -> Result<bool, RuleEvalError> {
+    if let Some(holds) = direct(expression, bindings) {
+        return Ok(holds);
+    }
+    let evaluator = super::working::with_names(QueryEvaluator::new());
+    passes(expression.clone(), bindings, base, evaluator)
+}
+
+fn passes(
+    expr: Expression,
+    bindings: &Bindings,
+    base: Option<&Iri<String>>,
+    evaluator: QueryEvaluator,
+) -> Result<bool, RuleEvalError> {
+    let pattern = GraphPattern::Filter {
+        expr,
+        inner: Box::new(literal_row(bindings)),
+    };
+    Ok(scalar(pattern, bindings, Vec::new(), base, evaluator)?.is_some())
+}
+
+fn triple_variables(triple: &TriplePattern, names: &mut HashSet<Variable>) {
+    for term in [&triple.subject, &triple.object] {
+        match term {
+            TermPattern::Variable(variable) => {
+                names.insert(variable.clone());
+            },
+            TermPattern::Triple(triple) => triple_variables(triple, names),
+            _ => {},
+        }
+    }
+    if let NamedNodePattern::Variable(variable) = &triple.predicate {
+        names.insert(variable.clone());
     }
 }
 
@@ -286,20 +349,27 @@ fn direct(expression: &Expression, bindings: &Bindings) -> Option<bool> {
         _ => None,
     };
     match expression {
+        Expression::Not(inner) => direct(inner, bindings).map(|holds| !holds),
         Expression::SameTerm(left, right) => Some(value(left)? == value(right)?),
+        Expression::FunctionCall(
+            kind @ (Function::IsIri | Function::IsBlank | Function::IsLiteral),
+            arguments,
+        ) => {
+            let [Expression::Variable(variable)] = arguments.as_slice() else {
+                return None;
+            };
+            let term = bindings.variables.get(variable)?;
+            Some(match kind {
+                Function::IsIri => matches!(term, Term::NamedNode(_)),
+                Function::IsBlank => matches!(term, Term::BlankNode(_)),
+                _ => matches!(term, Term::Literal(_)),
+            })
+        },
         Expression::FunctionCall(Function::Custom(name), arguments) => {
             let arguments: Vec<_> = arguments.iter().map(value).collect::<Option<_>>()?;
             super::working::test(name, &arguments)
         },
         _ => None,
-    }
-}
-
-pub(super) fn has_negation(expression: &Expression) -> bool {
-    match expression {
-        Expression::And(left, right) => has_negation(left) || has_negation(right),
-        Expression::Not(inner) => matches!(inner.as_ref(), Expression::Exists(_)),
-        _ => false,
     }
 }
 
@@ -313,18 +383,21 @@ fn bind<K: Ord>(bindings: &mut BTreeMap<K, Term>, key: K, value: Term) -> bool {
     }
 }
 
-fn match_triple(pattern: &TriplePattern, triple: &Triple, bindings: &mut Bindings) -> bool {
-    let predicate_matches = match &pattern.predicate {
-        NamedNodePattern::NamedNode(expected) => expected == &triple.predicate,
-        NamedNodePattern::Variable(variable) => bind(
-            &mut bindings.variables,
-            variable.clone(),
-            triple.predicate.clone().into(),
-        ),
+fn match_triple(
+    pattern: &TriplePattern,
+    [subject, predicate, object]: [&Term; 3],
+    bindings: &mut Bindings,
+) -> bool {
+    let predicate_matches = match (&pattern.predicate, predicate) {
+        (NamedNodePattern::NamedNode(expected), Term::NamedNode(actual)) => expected == actual,
+        (NamedNodePattern::NamedNode(_), _) => false,
+        (NamedNodePattern::Variable(variable), _) => {
+            bind(&mut bindings.variables, variable.clone(), predicate.clone())
+        },
     };
     predicate_matches
-        && match_term(&pattern.subject, &triple.subject.clone().into(), bindings)
-        && match_term(&pattern.object, &triple.object, bindings)
+        && match_term(&pattern.subject, subject, bindings)
+        && match_term(&pattern.object, object, bindings)
 }
 
 fn match_term(pattern: &TermPattern, term: &Term, bindings: &mut Bindings) -> bool {
@@ -337,9 +410,15 @@ fn match_term(pattern: &TermPattern, term: &Term, bindings: &mut Bindings) -> bo
         },
         (TermPattern::NamedNode(expected), Term::NamedNode(actual)) => expected == actual,
         (TermPattern::Literal(expected), Term::Literal(actual)) => expected == actual,
-        (TermPattern::Triple(pattern), Term::Triple(triple)) => {
-            match_triple(pattern, triple, bindings)
-        },
+        (TermPattern::Triple(pattern), Term::Triple(triple)) => match_triple(
+            pattern,
+            [
+                &triple.subject.clone().into(),
+                &triple.predicate.clone().into(),
+                &triple.object,
+            ],
+            bindings,
+        ),
         _ => false,
     }
 }
@@ -356,7 +435,8 @@ fn merge(left: &Solution, right: &Solution) -> Option<Solution> {
             return None;
         }
     }
-    Some(Solution::new(bindings, left.supports.join(&right.supports)))
+    let premises = left.premises.iter().chain(&right.premises).copied();
+    Some(Solution::new(bindings, premises.collect()))
 }
 
 fn unit() -> GraphPattern {
@@ -419,7 +499,11 @@ fn scalar(
         })
 }
 
-fn select(pattern: GraphPattern, variables: Vec<Variable>, base_iri: Option<Iri<String>>) -> Query {
+pub(super) fn select(
+    pattern: GraphPattern,
+    variables: Vec<Variable>,
+    base_iri: Option<Iri<String>>,
+) -> Query {
     Query::Select {
         dataset: None,
         base_iri,
@@ -428,164 +512,4 @@ fn select(pattern: GraphPattern, variables: Vec<Variable>, base_iri: Option<Iri<
             variables,
         },
     }
-}
-
-fn group(
-    rows: Rows,
-    keys: &[Variable],
-    aggregates: &[(Variable, AggregateExpression)],
-) -> Result<Rows, RuleEvalError> {
-    let mut partitions = HashMap::<Vec<Option<Term>>, Rows>::new();
-    if keys.is_empty() {
-        partitions.insert(Vec::new(), Vec::new());
-    }
-    for row in rows {
-        let key = keys
-            .iter()
-            .map(|variable| row.bindings.variables.get(variable).cloned())
-            .collect();
-        partitions.entry(key).or_default().push(row);
-    }
-    let mut out = Vec::new();
-    for (key, rows) in partitions {
-        let mut bindings = Bindings::default();
-        bindings.variables.extend(
-            keys.iter()
-                .cloned()
-                .zip(key)
-                .filter_map(|(variable, term)| Some((variable, term?))),
-        );
-        let values = aggregate(&rows, aggregates)?;
-        if !aggregates
-            .iter()
-            .all(|(variable, _)| values.contains_key(variable))
-        {
-            continue;
-        }
-        bindings.variables.extend(values);
-        let supports = rows
-            .iter()
-            .fold(Supports::unit(), |all, row| all.join(&row.supports));
-        out.push(Solution::new(bindings, supports));
-    }
-    Ok(out)
-}
-
-fn aggregate(
-    rows: &[Solution],
-    aggregates: &[(Variable, AggregateExpression)],
-) -> Result<BTreeMap<Variable, Term>, RuleEvalError> {
-    let mut values = BTreeMap::new();
-    let mut remaining = Vec::new();
-    for (variable, aggregate) in aggregates {
-        if let AggregateExpression::CountSolutions { distinct } = aggregate {
-            let count = if *distinct {
-                rows.iter()
-                    .map(|row| &row.bindings)
-                    .collect::<HashSet<_>>()
-                    .len()
-            } else {
-                rows.len()
-            };
-            values.insert(
-                variable.clone(),
-                Literal::from(u64::try_from(count).expect("group count fits u64")).into(),
-            );
-        } else {
-            remaining.push((variable.clone(), aggregate.clone()));
-        }
-    }
-    if remaining.is_empty() {
-        return Ok(values);
-    }
-    let variables: BTreeSet<_> = rows
-        .iter()
-        .flat_map(|row| row.bindings.variables.keys().cloned())
-        .collect();
-    let row_variable = (0_u64..)
-        .map(|i| Variable::new_unchecked(format!("_mere_row_{i}")))
-        .find(|v| !variables.contains(v))
-        .expect("a fresh row variable");
-    let tag = NamedNode::new_unchecked("urn:mere:sparql-rl:row");
-    let row_predicate = |variable: &Variable| {
-        NamedNode::new_unchecked(format!(
-            "urn:mere:sparql-rl:binding:{}",
-            super::hex(variable.as_str().as_bytes())
-        ))
-    };
-    let mut quads = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        let id = NamedNode::new_unchecked(format!("urn:mere:sparql-rl:row:{index}"));
-        quads.push((
-            Quad::new(
-                id.clone(),
-                tag.clone(),
-                Literal::from(true),
-                GraphName::DefaultGraph,
-            ),
-            true,
-        ));
-        for (variable, term) in &row.bindings.variables {
-            quads.push((
-                Quad::new(
-                    id.clone(),
-                    row_predicate(variable),
-                    term.clone(),
-                    GraphName::DefaultGraph,
-                ),
-                true,
-            ));
-        }
-    }
-    let table = IndexedDataset::from_quads(quads);
-    let mut pattern = GraphPattern::Bgp {
-        patterns: vec![TriplePattern {
-            subject: row_variable.clone().into(),
-            predicate: tag.into(),
-            object: Literal::from(true).into(),
-        }],
-    };
-    for variable in &variables {
-        pattern = GraphPattern::LeftJoin {
-            left: Box::new(pattern),
-            expression: None,
-            right: Box::new(GraphPattern::Bgp {
-                patterns: vec![TriplePattern {
-                    subject: row_variable.clone().into(),
-                    predicate: row_predicate(variable).into(),
-                    object: variable.clone().into(),
-                }],
-            }),
-        };
-    }
-    let grouped = GraphPattern::Group {
-        inner: Box::new(GraphPattern::Project {
-            inner: Box::new(pattern),
-            variables: variables.into_iter().collect(),
-        }),
-        variables: Vec::new(),
-        aggregates: remaining.clone(),
-    };
-    let query = select(
-        grouped,
-        remaining
-            .iter()
-            .map(|(variable, _)| variable.clone())
-            .collect(),
-        None,
-    );
-    let QueryResults::Solutions(mut solutions) = QueryEvaluator::new()
-        .prepare(&query)
-        .execute(table.read(View::Live))
-        .map_err(RuleEvalError::Query)?
-    else {
-        unreachable!()
-    };
-    if let Some(row) = solutions.next().transpose().map_err(RuleEvalError::Query)? {
-        values.extend(
-            row.iter()
-                .map(|(variable, term)| (variable.clone(), term.clone())),
-        );
-    }
-    Ok(values)
 }
