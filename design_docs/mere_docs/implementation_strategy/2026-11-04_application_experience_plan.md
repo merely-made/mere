@@ -3,8 +3,8 @@
 **Status:** 2026-12-23. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
-local gateway and site; the public gateways in [D3](#decisions) are not running
-yet. [S2](#s2-copy-a-link-to-an-owned-retained-edition) opens signed clips and
+local gateway and site, and through Djinn on the same computer. A fresh extension
+has no Gemini pages until one of those is there ([D5](#decisions)). [S2](#s2-copy-a-link-to-an-owned-retained-edition) opens signed clips and
 folders in Turnstone, in the extension and in a plain page.
 [S3](#s3-audience-restricted-and-live-links)'s links for named people and links to
 a live graph work in Turnstone. Headed Chrome and Firefox runs cover
@@ -75,6 +75,22 @@ capture ledger or extension framework under the Turnstone name.
   > Number 1, I say yes.
 
   Links: area applications · plans application-experience · summary an always-on computer keeps any clip its owner's named devices send, up to a size limit
+
+- **D5, no public Gemini gateways (2026-12-23):**
+  **Contradicts D3 and B3's first-install read; refines B3.** Asked "can a fresh
+  extension go without them until someone installs Djinn or adds a gateway
+  address? I'd say yes, since nobody then has to run a public server", Mark
+  answered:
+
+  > Sure.
+
+  On who else may read for a person, he had said, relayed by the project's
+  coordinator: "I would rely upon one's own devices, or you would be able to
+  designate a friend", and that the friend's permission must be tied to the
+  service. In the same answer he accepted one action for each new certificate,
+  with a UCAN-style name; here that is `/gemini/fetch`.
+
+  Links: area applications · replaces application-experience D3 · plans application-experience · summary nobody runs a public Gemini gateway; a person's own computers read for the extension, or a friend's Djinn they designate under a certificate for one action
 
 ## Ownership and reuse
 
@@ -446,25 +462,25 @@ Private questions, client certificates, images and text that is not UTF-8 are
 refused with a reason. See the
 [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-22--b3-gemini-pages-in-chrome-and-firefox).
 
-Still open: the bundled list names no gateway until the two in
-[D3](#decisions) are running, so a fresh install cannot read Gemini pages until
-the person adds one. The gateway's README in Graphshell has the setup steps,
-which nobody has tried on a public server. Both bundled search addresses, Kennedy
-and TLGS, answered a search on 2026-12-23. Micron pages still need Turnstone. A public gateway for them would
-need its own Reticulum connection, which is not started.
+The bundled list names no gateway, by [D5](#decisions). Both bundled search
+addresses, Kennedy and TLGS, answered a search on 2026-12-23.
+
+Still open: reading through a friend's Djinn. The friend issues a Dramatis
+certificate for `/gemini/fetch` with an end date, and their Djinn checks it on
+each read and limits how often its holder may ask. Micron pages still need
+Turnstone; a gateway for them would need its own Reticulum connection, which is
+not started.
 
 **Gopher (2026-12-23).** The gateways and the extension also read Gopher menus,
 text files and searches. Text is shown exactly as it was sent. Gopher has no
 certificates or encryption, and the inspector says so.
 
 Ship a replaceable provider catalog; endpoint hints are not resource authority.
-Prefer admitted own devices/selected contacts when present. Public defaults
-need independently operated alternatives and tested failover; an operator's
-participation is a deployment prerequisite, not a fact assumed by this plan.
+Prefer admitted own devices, then a designated friend's. No public default ships
+([D5](#decisions)); an extension with no route says what would give it one.
 The catalog is bundled/cached and does not receive every requested URL. Keep
 route choice stable within policy and inspectable; refuse a privacy/credential
-downgrade. Never upload history/graph for selection. A one-gateway fixture or
-manual URL configuration alone does not qualify out-of-box public retrieval.
+downgrade. Never upload history/graph for selection.
 
 Search retained resources through the existing
 `turnstone/ports/graphshell/src/web_tree/product/query.rs` and retained-content query
@@ -473,9 +489,11 @@ smolweb search provider is separately configured and receives the submitted
 query only; its results are references opened through the selected reader
 route. A fetch gateway is not implicitly a search index.
 
-**Done when:** a fresh extension with no resident reads and searches supported
-smolweb, preserves native status and canonical identity, and survives one
-default provider's loss without a mandatory central resolver; late replies
+**Done when:** a fresh extension says that Gemini pages need Djinn or a gateway
+address; with either, it reads and searches supported smolweb, preserves native
+status and canonical identity, and survives one configured provider's loss
+without a mandatory central resolver; a friend's Djinn reads only for a holder of
+its certificate, within its limits and until the end date; late replies
 cannot replace a stopped/newer load; malformed/oversize answers fail within
 bounds; original bytes render and reopen offline; gateway translation is not
 called end-to-end origin verification; route changes and credential refusals
@@ -689,7 +707,10 @@ Open: publishing and holding from the extension through Djinn. Release-log R5 is
 met, but a holder takes only the logs its owner lists by hand, and each clip signed
 here has a key of its own. Mark's answer (D4) is that a computer accepts them from
 the person's own named devices, up to a size limit. Murm's holder has that rule
-(`8ea3ffa`); Djinn does not turn it on yet, and the extension has no step for it.
+(`8ea3ffa`) and Djinn turns it on (Graphshell `c388f630`): by default up to 1,024
+logs, 64 MiB each and 1 GiB in all, under `own_devices` in the holder's settings.
+Two paired test devices pass it, over a restart and after unpairing. The extension
+has no step for it yet.
 
 Runs: [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-23--browser-companion-chosen-sites-page-data-gopher-and-this-computer).
 

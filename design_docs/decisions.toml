@@ -50,6 +50,14 @@ area = "applications"
 summary = "an always-on computer keeps any clip its owner's named devices send, up to a size limit"
 plans = ["application-experience"]
 
+[decisions."application-experience D5"]
+title = "no public Gemini gateways (2026-12-23)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-04_application_experience_plan.md"
+area = "applications"
+summary = "nobody runs a public Gemini gateway; a person's own computers read for the extension, or a friend's Djinn they designate under a certificate for one action"
+replaces = ["application-experience D3"]
+plans = ["application-experience"]
+
 [decisions."autodiff-lora-trainer D1"]
 title = "request shape"
 source = "design_docs/archive_docs/2026-10-06_completed_plans/2026-09-02_autodiff_lora_trainer_plan.md"
