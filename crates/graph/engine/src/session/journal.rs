@@ -116,7 +116,7 @@ impl<G: SessionGraph> SessionJournal<G> {
         }
         let mut graph = baseline.clone();
         let mut carry = G::carry_from(&graph);
-        graph.replay_carried(&mut carry, self.log.range(Seq(0), cursor), OnRefusal::Stop)?;
+        self.replay_between(&mut graph, &mut carry, Seq(0), cursor)?;
         Ok(Some(graph))
     }
 

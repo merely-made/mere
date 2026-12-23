@@ -65,6 +65,16 @@ pub trait SessionGraph: RdfSource + Clone + Default + Sized + 'static {
     type Carry: Clone;
 
     fn to_snapshot(&self) -> Self::Snapshot;
+    fn snapshot_json(
+        &self,
+        rest: impl AsyncFn(),
+    ) -> impl Future<Output = Result<Vec<u8>, String>> {
+        async move {
+            let bytes = serde_json::to_vec(&self.to_snapshot());
+            rest().await;
+            bytes.map_err(|error| error.to_string())
+        }
+    }
     fn from_snapshot(snapshot: &Self::Snapshot, recorded: bool) -> Result<Self, String>;
     fn facets(&self) -> &FacetStore<Uuid>;
     fn install_facets(&mut self, facets: FacetStore<Uuid>) -> Result<(), String>;

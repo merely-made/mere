@@ -4565,3 +4565,10 @@ D226 to D229 rule the app-door lane's forks (armillary `p8/app-door-cbor` `530a0
   `graph-kernel` from Mere (D269, D274).
 - 2026-11-29: P8 closed after current-origin reconciliation and test reruns; see the P8 current-source review and
   compact receipt at `Code/testing/engine-split/p8_closeout/report.md`.
+- 2026-12-23: a session can write its checkpoint ahead of the commit that would need one. At 500 pages and 10,000
+  visits in Turnstone's browser extension, the checkpoint inside a commit held the page for 180 ms, once per 1,000
+  entries. `GraphSession::checkpoint_ahead(rest)` writes it once half the interval has passed and awaits `rest`
+  between pieces (64 KB of facets or of hashing, 64 replayed entries), so a host with one thread can draw in between.
+  It writes through the same check as any commit, so a session another writer moved is refused. The checkpoint inside
+  a commit at the full interval stays for hosts that never call it. `graph.json` and the facets file of a checkpoint
+  are compact JSON now, about half the bytes to write and hash; both forms open.

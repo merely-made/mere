@@ -108,13 +108,13 @@ impl<B: LegacyTransactionBackend, G: SessionGraph> GraphSession<B, G> {
         self.commit(pending, CommitExtra::default()).await
     }
 
-    async fn commit(
+    pub(super) async fn commit(
         &mut self,
-        pending: Pending<G>,
+        mut pending: Pending<G>,
         extra: CommitExtra,
     ) -> Result<(), SessionError> {
         let check = self.recheck(extra.expect)?;
-        let mut ops = pending.ops().to_vec();
+        let mut ops = std::mem::take(&mut pending.ops);
         ops.extend(extra.ops);
         let decide = extra.decide;
         let reads = decide.is_none().then(|| check.reads());

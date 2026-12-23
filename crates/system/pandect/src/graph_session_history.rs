@@ -1,5 +1,7 @@
 use super::*;
 
+const REPLAY_STEP: u64 = 64;
+
 pub(super) struct HeldPoint<G: SessionGraph> {
     pub(super) point: ReplayPoint<G>,
     pub(super) digest: Option<String>,
@@ -46,26 +48,24 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         (held.point.cursor() <= cursor && self.verifies(held)).then_some(&held.point)
     }
 
-    pub(super) fn hold_replay_point(&mut self, cursor: Seq) {
-        let point = match self.replay_point.take() {
+    pub(super) async fn hold_replay_point(&mut self, cursor: Seq, rest: &impl AsyncFn()) {
+        let mut point = match self.replay_point.take() {
             Some(held) if held.point.cursor() <= cursor && self.verifies(&held) => {
-                let mut point = Arc::unwrap_or_clone(held).point;
-                matches!(
-                    self.journal.advance_replay_point(&mut point, cursor),
-                    Ok(true)
-                )
-                .then_some(point)
+                Arc::unwrap_or_clone(held).point
             },
-            _ => self
-                .journal
-                .replay_point_from(&self.baseline, cursor)
-                .ok()
-                .flatten(),
+            _ => ReplayPoint::at_baseline(&self.baseline),
         };
-        self.replay_point = point.and_then(|point| {
-            let digest = journal_digest(&self.digests, &self.journal, cursor).ok()?;
-            Some(Arc::new(HeldPoint { point, digest }))
-        });
+        while point.cursor() < cursor {
+            let next = Seq(cursor.0.min(point.cursor().0 + REPLAY_STEP));
+            let advanced = self.journal.advance_replay_point(&mut point, next);
+            if !matches!(advanced, Ok(true)) {
+                return;
+            }
+            rest().await;
+        }
+        if let Ok(digest) = journal_digest(&self.digests, &self.journal, cursor) {
+            self.replay_point = Some(Arc::new(HeldPoint { point, digest }));
+        }
     }
 }
 

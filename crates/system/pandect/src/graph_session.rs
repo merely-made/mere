@@ -9,7 +9,7 @@ use mere::model::Attributed;
 use mere::session::{ReplayPoint, SessionGraph, SessionJournal};
 use muniment::journal::DigestChain;
 use muniment::{
-    Backend, Hash, Journal, JsonCodec, JsonSlots, LogId, Provenance, Seq, StoreError, WriteOp,
+    Backend, Journal, JsonCodec, JsonSlots, LogId, Provenance, Seq, StoreError, WriteOp,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
@@ -304,107 +304,6 @@ struct Baseline<S> {
     core_pack: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Checkpoint {
-    cursor: Seq,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    journal_digest: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    journal_digest_version: Option<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    contents_digest: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    core_pack: Option<String>,
-}
-
-const JOURNAL_DIGEST_VERSION: u8 = 2;
-
-fn journal_digest<G: SessionGraph>(
-    digests: &Mutex<DigestChain>,
-    journal: &SessionJournal<G>,
-    cursor: Seq,
-) -> Result<Option<String>, SessionError> {
-    let mut chain = digests.lock().unwrap_or_else(PoisonError::into_inner);
-    chain.catch_up(journal.log())?;
-    Ok(chain.at(cursor.index()).map(|digest| digest.to_hex()))
-}
-
-fn names_journal<G: SessionGraph>(
-    checkpoint: &Checkpoint,
-    digests: &Mutex<DigestChain>,
-    journal: &SessionJournal<G>,
-) -> Result<bool, SessionError> {
-    let Some(stored) = &checkpoint.journal_digest else {
-        return Ok(false);
-    };
-    let digest = match checkpoint.journal_digest_version {
-        None => journal
-            .log()
-            .prefix_digest(checkpoint.cursor.index())?
-            .map(|digest| digest.to_hex()),
-        Some(JOURNAL_DIGEST_VERSION) => journal_digest(digests, journal, checkpoint.cursor)?,
-        Some(_) => None,
-    };
-    Ok(digest.as_ref() == Some(stored))
-}
-
-fn contents_digest(graph: &[u8], facets: &[u8]) -> String {
-    let mut framed = Vec::with_capacity(graph.len() + facets.len() + 16);
-    for bytes in [graph, facets] {
-        framed.extend((bytes.len() as u64).to_le_bytes());
-        framed.extend(bytes);
-    }
-    Hash::of(&framed).to_hex()
-}
-
-fn checkpoint_ops<G: SessionGraph>(
-    keys: &Keys,
-    graph: &G,
-    digests: &Mutex<DigestChain>,
-    journal: &SessionJournal<G>,
-    cursor: Seq,
-) -> Result<[WriteOp; 3], SessionError> {
-    let graph_bytes = pretty_bytes(&graph.to_snapshot())?;
-    let facets_bytes = pretty_bytes(graph.facets())?;
-    let record = Checkpoint {
-        cursor,
-        journal_digest: journal_digest(digests, journal, cursor)?,
-        journal_digest_version: Some(JOURNAL_DIGEST_VERSION),
-        contents_digest: Some(contents_digest(&graph_bytes, &facets_bytes)),
-        core_pack: Some(mere::profile::core::digest().to_owned()),
-    };
-    Ok([
-        WriteOp::Put {
-            key: keys.at(GRAPH),
-            value: graph_bytes,
-        },
-        WriteOp::Put {
-            key: keys.at(NODE_FACETS_FILE),
-            value: facets_bytes,
-        },
-        pretty(keys.at(CHECKPOINT), &record)?,
-    ])
-}
-
-async fn stored_contents_match<B: Backend>(
-    slots: &JsonSlots<B>,
-    keys: &Keys,
-    checkpoint: &Checkpoint,
-) -> Result<bool, SessionError> {
-    let Some(expected) = &checkpoint.contents_digest else {
-        return Ok(false);
-    };
-    let Some(graph) = slots.backend().get(&keys.at(GRAPH)).await? else {
-        return Ok(false);
-    };
-    let facets = slots
-        .backend()
-        .get(&keys.at(NODE_FACETS_FILE))
-        .await?
-        .unwrap_or_default();
-    Ok(contents_digest(&graph, &facets) == *expected)
-}
-
 #[derive(Clone, Default)]
 struct View {
     current: ViewState,
@@ -620,6 +519,13 @@ pub struct GraphSession<B, G: SessionGraph> {
     observing: bool,
 }
 
+#[path = "graph_session_checkpoint.rs"]
+mod checkpoint;
+use checkpoint::{
+    Checkpoint, at_once, checkpoint_ops, journal_digest, names_journal, stored_contents_match,
+};
+#[cfg(test)]
+use checkpoint::{JOURNAL_DIGEST_VERSION, contents_digest};
 #[path = "graph_session_history.rs"]
 mod history;
 use history::{HeldPoint, apply_all};
@@ -1171,13 +1077,14 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
             || journal.0 - self.checkpointed.0 >= self.checkpoint_interval)
             .then_some(journal);
         if checkpoint.is_some() {
-            ops.extend(checkpoint_ops(
+            ops.extend(at_once(checkpoint_ops(
                 &self.keys,
                 &self.graph,
                 &self.digests,
                 &self.journal,
                 journal,
-            )?);
+                &async || {},
+            ))?);
         }
         for (source, mark) in &self.merge_marks {
             let key = Keys::new(*source).at(MERGED);
@@ -1230,7 +1137,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         if let Some(cursor) = pending.checkpoint {
             self.checkpointed = self.checkpointed.max(cursor);
             self.checkpoint_v1 = false;
-            self.hold_replay_point(self.checkpointed);
+            at_once(self.hold_replay_point(self.checkpointed, &async || {}));
         }
         if let Some(at) = pending.updated_at {
             self.manifest.updated_at = at;

@@ -71,17 +71,26 @@ impl<G: SessionGraph> SessionJournal<G> {
         if cursor < point.cursor || cursor.index() > self.log.len() {
             return Ok(false);
         }
-        let from = point.cursor;
-        point
-            .graph
-            .replay_carried(
-                &mut point.carry,
-                self.log.range(from, cursor),
-                OnRefusal::Stop,
-            )
-            .map_err(|refused| from_cursor(refused, from))?;
+        self.replay_between(&mut point.graph, &mut point.carry, point.cursor, cursor)?;
         point.cursor = cursor;
         Ok(true)
+    }
+
+    pub(super) fn replay_between(
+        &self,
+        graph: &mut G,
+        carry: &mut G::Carry,
+        from: Seq,
+        to: Seq,
+    ) -> Result<(), ReplayRefused> {
+        let mut at = from;
+        for run in self.log.runs(from, to) {
+            graph
+                .replay_carried(carry, run, OnRefusal::Stop)
+                .map_err(|refused| from_cursor(refused, at))?;
+            at = Seq(at.0 + run.len() as u64);
+        }
+        Ok(())
     }
 
     pub fn snapshot_at_from_point(
@@ -95,13 +104,7 @@ impl<G: SessionGraph> SessionJournal<G> {
         let mut graph = point.graph.clone();
         if cursor > point.cursor {
             let mut carry = point.carry.clone();
-            graph
-                .replay_carried(
-                    &mut carry,
-                    self.log.range(point.cursor, cursor),
-                    OnRefusal::Stop,
-                )
-                .map_err(|refused| from_cursor(refused, point.cursor))?;
+            self.replay_between(&mut graph, &mut carry, point.cursor, cursor)?;
         }
         Ok(Some(graph))
     }
