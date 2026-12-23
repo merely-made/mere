@@ -67,6 +67,15 @@ capture ledger or extension framework under the Turnstone name.
 
   Links: area applications · plans application-experience · summary Mark runs one public Gemini gateway and someone he trusts runs the other
 
+- **D4, holding clips on another own computer (2026-12-23):**
+  **Refines N1, holding from the extension.** Asked "should a computer you leave
+  on accept any clip your own named devices send, up to a size limit?", Mark
+  answered, relayed by the project's coordinator:
+
+  > Number 1, I say yes.
+
+  Links: area applications · plans application-experience · summary an always-on computer keeps any clip its owner's named devices send, up to a size limit
+
 ## Ownership and reuse
 
 | Existing owner and seam | Reuse here | Missing integration |
@@ -440,8 +449,8 @@ refused with a reason. See the
 Still open: the bundled list names no gateway until the two in
 [D3](#decisions) are running, so a fresh install cannot read Gemini pages until
 the person adds one. The gateway's README in Graphshell has the setup steps,
-which nobody has tried on a public server. The two bundled search addresses are
-unverified. Micron pages still need Turnstone. A public gateway for them would
+which nobody has tried on a public server. Both bundled search addresses, Kennedy
+and TLGS, answered a search on 2026-12-23. Micron pages still need Turnstone. A public gateway for them would
 need its own Reticulum connection, which is not started.
 
 **Gopher (2026-12-23).** The gateways and the extension also read Gopher menus,
@@ -531,7 +540,8 @@ fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
 - After sharing, Turnstone asks the link's web address for the file. If it is not
   there, or something else is, Turnstone says what to upload before it copies the link.
 - Turnstone opens the link itself, checks the file and shows the clip with its
-  source and key. If the file is missing or changed, it says so.
+  source and key. If the file is missing or changed, it says so. It keeps each
+  file it opens, up to 256 MB in all, and opens that copy when the site is gone.
 - The extension opens the link or the bare address, tries listed clip hosts
   when the first is gone, keeps the clip and reopens it offline.
 - `ports/graphshell/web/clip-page` opens the same link without the extension.
@@ -540,10 +550,7 @@ fetched. `gemot-site`'s `clip_file` packs and verifies it on every client.
 
 Open:
 
-- Turnstone does not keep an opened clip for offline reading by itself, and it
-  has no host to ask for a bare `knot://` address.
-- With nothing selected, a page that Fleece finds no main text in is clipped as its
-  headings alone. The fallback is `semantic_clip_from_dom` in Genet.
+- Turnstone has no host to ask for a bare `knot://` address.
 - Links between files in a shared folder do not work in the one-page view.
 - Availability is checked once, at sharing. Holders and replication are not shown.
 - The associated clip key signs every clip as its first edition, so a second
@@ -659,7 +666,7 @@ without changing canonical resources or requiring data migration; locked
 custody and disconnect have bounded refusals; ordinary capture/copy/read still
 work after detaching; holding uses release-log R5's custody/availability gates.
 
-**Status, 2026-12-23: reading and unlocking.** The extension can use Djinn on the
+**Status, 2026-12-23: reading, unlocking and signing.** The extension can use Djinn on the
 same computer, over its existing native messaging connection.
 
 - **Read through this computer** adds the computer to the top of the person's
@@ -669,10 +676,20 @@ same computer, over its existing native messaging connection.
 - A link locked for named people opens when it names the profile Djinn is using.
   The extension sends the file's lock, which holds none of the content, and gets
   the key to that one file. The reader's own key stays with Djinn.
+- **Sign these words as a clip**, in the menu for words picked on a page, shows
+  them in the extension first. **Sign and keep** sends the words, title and address
+  to Djinn, which builds the clip and signs it with a new key that names no
+  profile. The extension checks that the result holds what it asked for and keeps
+  it like any other signed clip. **Save its file** gives the file to put on a site,
+  and a `share_page` line in the settings makes copied links point there.
 - With Djinn stopped, a locked vault, or a link for someone else, the extension
   says which. Pages already kept do not need it.
 
-Open: signing a clip, publishing and holding from the extension through Djinn.
+Open: publishing and holding from the extension through Djinn. Release-log R5 is
+met, but a holder takes only the logs its owner lists by hand, and each clip signed
+here has a key of its own. Mark's answer (D4) is that a computer accepts them from
+the person's own named devices, up to a size limit. Murm's holder has that rule
+(`8ea3ffa`); Djinn does not turn it on yet, and the extension has no step for it.
 
 Runs: [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-23--browser-companion-chosen-sites-page-data-gopher-and-this-computer).
 

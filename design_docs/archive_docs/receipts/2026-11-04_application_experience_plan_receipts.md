@@ -304,3 +304,30 @@ Firefox, and up to 0.4 s with a long page. A profile in Chrome found over half
 of that time in hashing the page's fonts on every frame.
 
 Results are under `Code/testing/turnstone/2026-12-23-checks/`.
+
+## 2026-12-23 — Signing a clip from the extension, and holding for own devices
+
+Headed Chrome and Firefox on Windows 11, release extension build, a test Djinn.
+
+- **Page links** (30 checks) and **signed clips** (16 checks) passed in both
+  browsers on the first build with signing.
+- **This computer** (8 checks) passed whole in Firefox: a public page, a refused
+  loopback address, links from a friend, words from a page signed and kept,
+  Turnstone opening the signed file, and, with Djinn stopped, the reason beside the
+  words.
+- **In Chrome** the same steps passed on that first build except the last, where
+  nothing showed why the words were not signed. After the fix, a shortened run
+  passed: signing, keeping and the reason. It left out the links from a friend and
+  Turnstone opening the file, because Turnstone's window stalled under load in
+  every full run (`device-chromium-090704` to `-094506`).
+- **Turnstone** kept an opened clip and reopened it with its site gone
+  (`signed-clips/app-061337`, eleven steps).
+- **Murm holder** (17 tests, 4 new): an own device may bring a log nobody listed
+  and a stranger may not; the size and count limits hold; brought logs outlive a
+  restart; each can be put down.
+- Kennedy and TLGS each answered a search.
+
+Results are under `Code/testing/turnstone/2026-12-23-checks/`:
+`links-chromium-071600`, `links-firefox-071636`, `clips-chromium-071739`,
+`clips-firefox-071825`, `device-chromium-070239`, `device-firefox-091313` and
+`sign-only-chromium-095023`.
