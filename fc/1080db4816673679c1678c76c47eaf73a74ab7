@@ -1169,7 +1169,7 @@ checksum = "c0d05e1c0dbad51b52c38bda7adceef61b9efc2baf04acfe8726a8c4630a6f57"
 [[package]]
 name = "dramatis"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "cbor-core",
  "gaz",
@@ -1228,7 +1228,7 @@ dependencies = [
 [[package]]
 name = "eidetic"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1526,7 +1526,7 @@ dependencies = [
 [[package]]
 name = "gaz"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "insigne",
  "serde",
@@ -1862,7 +1862,7 @@ dependencies = [
 [[package]]
 name = "hodograph"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "rkyv",
  "serde",
@@ -2285,7 +2285,7 @@ dependencies = [
 [[package]]
 name = "insigne"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "blake3",
  "bs58",
@@ -3124,7 +3124,7 @@ dependencies = [
 [[package]]
 name = "mere-fjall"
 version = "2.11.2"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "byteorder",
  "byteview",
@@ -3152,7 +3152,7 @@ dependencies = [
 [[package]]
 name = "mere-lsm-tree"
 version = "2.10.4"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "byteorder",
  "crossbeam-skiplist",
@@ -3203,7 +3203,7 @@ dependencies = [
 [[package]]
 name = "mere-proofs"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "blake3",
  "serde",
@@ -3360,7 +3360,7 @@ dependencies = [
 [[package]]
 name = "muniment"
 version = "0.3.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "async-trait",
  "blake3",
@@ -3714,7 +3714,7 @@ dependencies = [
 [[package]]
 name = "notochord"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "blake3",
  "insigne",
@@ -4262,7 +4262,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "periplus"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "muniment",
  "petgraph",
@@ -4275,7 +4275,7 @@ dependencies = [
 [[package]]
 name = "personae"
 version = "0.4.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -4740,6 +4740,7 @@ dependencies = [
 [[package]]
 name = "quadstore"
 version = "0.2.0"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "rayon",
 ]
@@ -5610,7 +5611,7 @@ dependencies = [
 [[package]]
 name = "servitor"
 version = "0.0.4"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "insigne",
  "mere-proofs",
@@ -5934,7 +5935,7 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 [[package]]
 name = "sporran"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/dramatis.git?branch=main#3607afa30c218c58b5a6d824f32d99fcca358eab"
+source = "git+https://github.com/merely-made/dramatis.git?branch=main#b4b00c8b38d15b51098ac37cfa040b424928d542"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5983,7 +5984,7 @@ checksum = "33ae9eec00137a8eed469fb4148acd9fc6ac8c3f9b110f52cd34698c8b5bfa0e"
 [[package]]
 name = "stickleback"
 version = "0.4.0"
-source = "git+https://github.com/merely-made/eidetic.git?branch=main#c7532ce5a448083f935e675ae97e954987d9e930"
+source = "git+https://github.com/merely-made/eidetic.git?branch=main#efde8c01e8f64ba09d6ca1271597d0fba501a4fa"
 dependencies = [
  "blake3",
  "cbor-core",
