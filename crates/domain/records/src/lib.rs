@@ -1,3 +1,5 @@
+pub mod keyed;
+
 use mere::model::{
     AssertionBasis, Author, ClassificationProvenance, ClassificationScheme, ClassificationStatus,
     ClassificationVariant, GraphScope, NodeClassification, NodeProperty, PersistedEdge,
