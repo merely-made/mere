@@ -1277,6 +1277,10 @@ reads evidence from the same journal cursor. The capture's custody remains the c
   cycle-breaks D8 ("graphshell = the protocol" becomes "graphshell = the host layer"); the
   name stops meaning an application.
 
+  **Amended (2026-12-23, `graphshell:shared-mcp-server D1`).** The MCP server
+  is to be a shared library in Graphshell's host workspace. The reference host
+  stays in Turnstone.
+
   Links: area The stack · amends engine-split D2, cycle-breaks D8 · draws on mere:stack.3 · plans engine-split P3 · summary The Graphshell repository is the host layer as a library, contract root below and hosting above, with no application; Turnstone holds the reference host and the MCP server.
 
 - **D24. Fleece's fixtures copy into the Graphshell port (Mark, 2026-11-07):** when Mere deletes

@@ -439,6 +439,10 @@ part of its manifest entry.
   agent is refused one with a typed reason; `retinue/` is closed to agents,
   and `mere-mcp` declares its route.
 
+  **Amended (2026-12-23, `distillery:station-agent D17`).** Outside agents may
+  use the household station's route, on the condition Mark states there about
+  Reticulum-licensed source. Retinue's other routes stay closed to agents.
+
   Links: area Stack · draws on stack.2 · summary Grants mark agents, routes can be closed to agents with a typed refusal, and retinue/ is closed to them.
 
 - **D28, an embedded owner admits by the owner's grants (2026-11-01).** An
