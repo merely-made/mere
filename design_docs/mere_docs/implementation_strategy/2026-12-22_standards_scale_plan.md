@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1, S2, S4 and S6 are done. Of S5,
-expand, compact, flatten and fromRdf are done and framing is open. Of S8, the engine's part is done.
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4 and S6 are done. Of S5,
+expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, the engine's part is done.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -101,25 +101,30 @@ and nothing had checked that spelling.
 
 ### S3. Results keep their types
 
-`QueryRows` holds strings: it drops the datatype and language of a literal. `CONSTRUCT` and `DESCRIBE` return
-an error, and the W3C result formats have no writer.
+Done, 2026-12-23. An answer holds the terms the query found, and Mere writes it in every format W3C defines for it.
 
-- Build, in `query/answer.rs`:
+- Built, in `query/answer.rs` and `query/write.rs`:
 
   ```rust
-  // illustrative
-  pub enum Answer {
-      Rows(Rows),            // SELECT: variables, and one Option<oxrdf::Term> per cell
-      Boolean(bool),         // ASK
-      Graph(IndexedDataset), // CONSTRUCT and DESCRIBE
-  }
+  // as built, shortened
+  pub enum Answer { Rows(Rows), Boolean(bool), Graph(IndexedDataset) }
   pub struct Answered { pub answer: Answer, pub coverage: CoverageNote, pub ended: Ended }
+  pub enum Ended { Complete, Limited(Limit), Cancelled }
+  impl IndexedRead<'_> { pub fn query(self, query, options: QueryOptions) -> Result<Answering, QueryError>; }
+  impl Answering<'_> {
+      pub fn finish(self) -> Result<Answered, QueryError>;
+      pub fn write(self, format: AnswerFormat, writer) -> Result<Ended, WriteError>;
+  }
   ```
 
-  `Ended` is `Complete`, `Limited(limit)` or `Cancelled`. `write_answer(&Answered, format)` writes JSON, XML,
-  CSV and TSV results through `sparesults`, and a graph answer through the dataset writers.
-- `sparql` and its variants return `Answered`. `QueryRows` goes, and its callers in `graphshell` move in the
-  same change.
+- `Answering` gives each row when it is asked for, so a host can show or write the first before the last is known.
+  `sparql` and its variants give the whole answer. `QueryRows` is gone, and its callers in Graphshell moved with it.
+- `QueryOptions` holds the base address, the coverage note, the limits and the cancellation token.
+- Rows go out as JSON, XML, CSV or TSV, a yes or no as JSON or XML, and a graph in any RDF format. A format that has
+  no form for an answer refuses it. No format can say that an answer is cut short, so `write` returns that.
+- `SELECT *` keeps the order in which the query names its variables. It was alphabetical.
+- `mere-cli` has `--format`, prints the graph of a `CONSTRUCT`, and writes row by row.
+- Open: an answer to an invited peer is still text without types, because the wire form is. (Question 5 below.)
 - Done when: the result-format tests (`csv-tsv-res`, `json-res` and the 1.2 result tests) have engine rows;
   a directional string, a typed number and a triple term survive a round trip through each format that can
   carry them; `mere-cli` prints a `CONSTRUCT`.
@@ -191,7 +196,11 @@ calls itself experimental. I found framing in neither.
   expanding then `toRdf` on our own expansion agrees with `oxjsonld` on every toRdf test.
 - 2026-12-23: the four operations pass every test they run (380, 245, 55, 53). `toRdf` over our own expansion
   gives the suite's expected dataset on all 334 tests compared. `#te122` is set aside: `oxjsonld` refuses the
-  null `@id` that the expanded form keeps. Framing is open; its suite waits for question 1.
+  null `@id` that the expanded form keeps. Framing is open; its suite is on the test machine.
+- 2026-12-23: JSON-LD in HTML passes its 50 tests at the engine. `acquire::markup::json_ld_document` takes the page
+  tree that S8 defines, the page's address and which scripts are wanted (the first, all, or the one a fragment
+  names), and gives the JSON and its base. The remote-document tests stay the host's, because the engine opens no
+  connection.
 - Follow-up: `to_jsonld_compact` still has a small compaction of its own. Graphshell's tests fix its output, so
   moving it onto the crate changes both repositories together.
 
@@ -299,7 +308,7 @@ per-source records, and an edit refreshes in 0.3 to 1.7 ms.
 - Build: `examples/scale.rs`, with a seeded generator (people, documents, a skewed set of predicates, long
   literals, reifiers) at 1, 5 and 10 million quads. It times parse, term storage, sort, first answer, a
   two-hop join, a skewed join, a property path, an aggregate, one edit and a batch edit, and records peak
-  memory. One public dataset is measured beside it if Mark agrees to the download. (Question 1 below.)
+  memory. The first 250 MB of dblp's own RDF dump are measured beside it.
 - Done when: the table is in the indexed dataset brief at the three sizes, from a quiet machine; quad index
   P3's open item (`externalize_expression_term` on a numeric `FILTER`) has its number.
 
@@ -354,9 +363,11 @@ exactly with two searches.
 
 ### L6. An answer without a wait
 
-- Build: `QueryLimits { rows, time, memory }` and a cancellation token on every query entry point, through the
-  token `spareval` already has. Rows come through an iterator, so a host can show the first page before the
-  last row exists.
+- Built with S3: `QueryLimits { rows, time }` and a cancellation token on every query entry point, and rows through
+  an iterator. Whatever a query gave before it was stopped is right. A test checks that over 18 shapes of query,
+  stopped at every point.
+- Build: a limit on memory, for what a sort, a group or a join holds; and a check for the token inside a large sort,
+  which has none.
 - The host's rule: whatever passes one frame runs off the drawing thread. The engine's types that cross
   threads are `Send`.
 - Done when: at 10 million quads the first 100 rows of an unordered query arrive within 10 ms; a cancelled
@@ -429,7 +440,7 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
   statements, texts or addresses grow with the square of the page or faster. A limit on the page's size doesn't
   help, so `Limits` counts the result and the work. Eleven such pages are tests.
 - 2026-12-23, **W3C's page suites miss rules.** With every test passing, a comparison with Rudof's readers over
-  random pages found seven rules we read differently from the specifications. They are corrected, and
+  random pages found eight rules we read differently from the specifications. They are corrected, and
   `tests/page_markup/rules.rs` has a test for each. The differences that remain were judged one kind at a time,
   and in each kind the text or a W3C test is on our side.
 - 2026-12-23, **RDFa's text and its suite disagree about lists.** By steps 8 and 13, the items below a link join a
@@ -437,6 +448,14 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
   the object is a new node.
 - 2026-12-23, **a computed double is written `1.0E0`.** Oxigraph now writes the canonical form. A host that shows
   a computed number as it comes shows that; S3's typed results let it format the value.
+- 2026-12-23, **`spargebra` sorted the columns of `SELECT *`.** SPARQL leaves their order open, and W3C's CSV tests
+  want the order of the query. The harness had not run those tests: they are in a manifest of their own, which has
+  rows now. Fixed in the fork.
+- 2026-12-23, **W3C's tests want `@graph` around a single flattened node.** JSON-LD 1.0 said that flattening with a
+  context keeps it. The text of 1.1 no longer does, and three HTML tests still expect it. Other processors disagree
+  among themselves. We follow the tests: `flatten` with a context always answers with `@graph`.
+- 2026-12-23, **CSV and TSV have no form for a yes or no.** Neither has one in SPARQL 1.1 or in the 1.2 draft, so a
+  request for one is refused and nothing is invented.
 
 ## Questions for Mark
 
@@ -444,11 +463,14 @@ Asked together, with the evidence above.
 
 Two and four are built the recommended way while they wait, and can be changed.
 
-1. Which suites and data may be downloaded.
+1. Which suites and data may be downloaded. Answered, 2026-12-23: the six suites and the first 250 MB of dblp
+   ("Those three are fine").
 2. JSON-LD: our own crate (recommended), or one of the two libraries.
 3. An index on disk for datasets larger than memory, once L1 has numbers.
 4. What `DELETE` does to a statement someone else asserted: report it and leave it (recommended), or withdraw
    it from this person's view.
+5. Whether an answer to an invited peer keeps its types: each cell as an N-Triples term (recommended), W3C's JSON
+   results for each page, or text as now. It changes the wire form of `chirograph`'s query page.
 
 ## Progress
 
@@ -459,3 +481,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   SPARQL or JSON-LD has a failing test.
 - 2026-12-23: S6 done: SHACL 1.2 Core from 113 to 162 of 162, SHACL 1.2 SPARQL from 80 to 98 of 98.
 - 2026-12-23: S8's engine part done: 1,222 of 1,222 RDFa tests and 84 of 84 microdata tests.
+- 2026-12-23: S3 done: typed answers, their writers, and the first part of L6 with them.
+- 2026-12-23: JSON-LD in HTML scored at the engine for the first time: 50 of 50.
