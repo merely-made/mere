@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1, S2, S4 and S6 are done. Of S5,
-expand, compact, flatten and fromRdf are done and framing is open.
+expand, compact, flatten and fromRdf are done and framing is open. Of S8, the engine's part is done.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -250,12 +250,24 @@ into these groups:
 
 ### S8. Linked data inside pages
 
-- Build: `acquire/markup.rs`. The host gives a parse tree through a small trait (element name, attributes,
-  children, text, base address), and the engine returns quads. One walk for RDFa 1.1 Core and Lite, one for
-  microdata, and the embedded JSON-LD scripts through the existing reader.
-- Genet's `fleece` is the first implementer: it already walks pages for microdata and JSON-LD scripts.
+The engine's part is done, 2026-12-23: every W3C test for RDFa 1.1 and for Microdata to RDF passes, and a page
+with all three syntaxes gives one dataset. The host's part and the suites' home are open.
+
+- `acquire/markup.rs` has the trait `Markup`, which a host implements for its page tree: elements with names and
+  attributes, and texts, in document order. `read(markup, address, contexts, options)` gives `PageClaims`, as the
+  JSON-LD reader did. `ReadOptions` says which syntaxes to read, the page's language, whether to read `role`,
+  whether to give warnings, and the microdata vocabularies.
+- Every block and every diagnostic names its syntax. Claims that were kept before are read as JSON-LD.
+- RDFa's vocabulary expansion and processor graph are functions over the claims: `vocabulary_expansion` and
+  `processor_graph`.
+- `Limits` bounds what one page may state: 200,000 statements, 64 MiB of text and 256 MiB of work. A syntax that
+  passes a limit gives a diagnostic and no statements.
+- Open: the adapter from Genet's `LayoutDom` to `Markup`. Mere and Genet don't depend on each other, so it belongs
+  to a repository above both: `graphshell-host`, or Turnstone, which reads JSON-LD scripts from the same tree.
+- Open: the two suites are plain clones on the test machine. They go to `paredros` with the other four.
 - Done when: the RDFa suite's HTML5 tests and the microdata-to-RDF tests have rows; a page with all three
-  syntaxes gives one dataset whose statements each name the syntax they came from.
+  syntaxes gives one dataset whose statements each name the syntax they came from; a page opened in Turnstone
+  gives its RDFa and microdata.
 
 ### S9. Proofs made by one repository are verified by the other
 
@@ -413,6 +425,16 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
   `scope-interactions/admission-prebound-values-draft` covers the rule itself.
 - 2026-12-23, **reports with triple terms have no standard comparison.** RDFC-1.0 has none, so the runner compares
   reports with `oxrdf`'s own canonical form.
+- 2026-12-23, **a small page can ask for a very large answer.** In both syntaxes, short pages exist whose
+  statements, texts or addresses grow with the square of the page or faster. A limit on the page's size doesn't
+  help, so `Limits` counts the result and the work. Eleven such pages are tests.
+- 2026-12-23, **W3C's page suites miss rules.** With every test passing, a comparison with Rudof's readers over
+  random pages found seven rules we read differently from the specifications. They are corrected, and
+  `tests/page_markup/rules.rs` has a test for each. The differences that remain were judged one kind at a time,
+  and in each kind the text or a W3C test is on our side.
+- 2026-12-23, **RDFa's text and its suite disagree about lists.** By steps 8 and 13, the items below a link join a
+  list of the link's subject. Test 0226 has them in a list of the link's object. We follow the test, also where
+  the object is a new node.
 - 2026-12-23, **a computed double is written `1.0E0`.** Oxigraph now writes the canonical form. A host that shows
   a computed number as it comes shows that; S3's typed results let it format the value.
 
@@ -436,3 +458,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-23: S1 and S2 done. The 24 failures of the baseline pass, the fork is pushed, and no engine row for RDF,
   SPARQL or JSON-LD has a failing test.
 - 2026-12-23: S6 done: SHACL 1.2 Core from 113 to 162 of 162, SHACL 1.2 SPARQL from 80 to 98 of 98.
+- 2026-12-23: S8's engine part done: 1,222 of 1,222 RDFa tests and 84 of 84 microdata tests.

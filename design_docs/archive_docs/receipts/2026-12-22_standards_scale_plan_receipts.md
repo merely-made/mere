@@ -77,6 +77,56 @@ in `pre-binding/unsupported-sparql-002`, where the undeclared prefix fails first
 Turnstone and `graphshell-host` ran on a tree that also held the start of S8, which gives page claims a new field;
 Turnstone needed one line for that.
 
+## 2026-12-23: S8
+
+`rdfa.github.io` `b388107da890` and `microdata-rdf` `f4162846153d`, plain clones beside the others. Mere on
+`7f5236fb2`, Linux x86_64, rustc 1.100.0, debug build.
+
+```text
+W3C_SUITES_DIR=<Code/crates> cargo test -p mere --features query --test page_markup -- --include-ignored --nocapture
+```
+
+RDFa 1.1, tests that pass. None fail or are skipped, and an empty cell has no tests.
+
+| Manifest | HTML 5 | HTML 5, invalid | HTML 4 | XHTML 5 | XHTML 5, invalid | XHTML 1 | SVG | XML |
+|---|---|---|---|---|---|---|---|---|
+| `rdfa1.1` | 170 | 28 | 169 | 177 | 23 | 181 | 31 | 126 |
+| `rdfa1.1-lite` | 54 | 2 | 34 | 56 | | 37 | 12 | 30 |
+| `rdfa1.1-proc` | 4 | 1 | 4 | 4 | 1 | 5 | 5 | 5 |
+| `rdfa1.1-role` | 3 | 4 | | 3 | 4 | 7 | | 6 |
+| `rdfa1.1-vocab` | 6 | | 6 | 6 | | 6 | 6 | 6 |
+
+A test's `ASK` query decides. The whole graph is compared with the test's Turtle as well, in 1,115 of the 1,222: the
+rest expect an empty answer or a processor graph, or are 0280, 0281, 0282 and 0295, whose Turtle is wrong.
+Microdata: 83 evaluation tests, graph for graph, and one negative syntax test.
+
+| Check | Result |
+|---|---|
+| The page tests written by hand | 10 pass |
+| `cargo test -p mere --features query --lib` | 113 pass, 1 ignored |
+| `w3c_conformance` (the command under 2026-12-22) | 14 of 14 test functions, 76 rows, none moved |
+| `cargo test --workspace` in Mere | 451 pass, 19 ignored |
+| `cargo check` of `mere` without default features, with `query`, with `data-integrity`, and of `mere` and `mere-shacl` for `wasm32-unknown-unknown` | clean |
+
+Random pages, against `rudof_rdfa` and `rudof_microdata` of the fork `29ffdf4e`, 5,000 of each syntax:
+
+- As first generated: 7,339 graphs equal and 2,464 different.
+- After the corrections, with what was judged left out of the generator: 9,984 equal and 7 different. In the 7, two
+  items share a third one and have different vocabularies; the specification states it once in each.
+- With lists: 136 more are different, all by the rule in the plan's findings.
+- On the remaining 4 to 9 pages of a run, Rudof's reader ends in an error.
+
+What was left out: `head` and `body` with a type, a resource with a space, a prefix or vocabulary with a relative
+address, a date and time without seconds, an unknown datatype, a link with only unknown terms, a language-tagged
+type without a language, the order of attributes in `rdf:HTML`, and the namespaces in `rdf:XMLLiteral`.
+
+Time to read real pages, release build, on a machine that was busy with other builds:
+
+| Page | HTML parse | RDFa | JSON-LD | Microdata |
+|---|---|---|---|---|
+| RDFa's own test report, 7.2 MB with 50,896 elements that state something | 579 ms | 330 ms | 57 ms | 59 ms |
+| A 6.0 MB page without linked data | | 44 ms | 70 ms | 56 ms |
+
 ## 2026-12-23: S1 and S2
 
 Fork `mark-ik/oxigraph` `19b67b61` (Oxigraph 0.5.14), Mere on `3f1969280` with a fresh resolve, Linux x86_64,

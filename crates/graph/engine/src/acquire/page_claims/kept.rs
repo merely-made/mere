@@ -2,7 +2,7 @@ use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term, Triple};
 use oxttl::{NQuadsParser, NQuadsSerializer};
 use serde::{Deserialize, Serialize};
 
-use super::{PageClaimBlock, PageClaimDiagnostic, PageClaims};
+use super::{PageClaimBlock, PageClaimDiagnostic, PageClaims, Syntax};
 use crate::dataset::IndexedDataset;
 use crate::model::ResourceNode;
 
@@ -139,6 +139,8 @@ struct StoredClaims {
 #[serde(deny_unknown_fields)]
 struct StoredBlock {
     order: u64,
+    #[serde(default, skip_serializing_if = "Syntax::is_default")]
+    syntax: Syntax,
     nquads: String,
 }
 
@@ -152,6 +154,7 @@ impl From<&PageClaimBlock> for StoredBlock {
         }
         Self {
             order: block.order,
+            syntax: block.syntax,
             nquads: String::from_utf8(writer.finish()).expect("N-Quads is UTF-8"),
         }
     }
@@ -167,6 +170,7 @@ impl TryFrom<StoredBlock> for PageClaimBlock {
             .map_err(|error| error.to_string())?;
         Ok(Self {
             order: block.order,
+            syntax: block.syntax,
             quads,
         })
     }
