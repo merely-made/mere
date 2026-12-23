@@ -1,47 +1,44 @@
 # Mere
 
-Mere is a Rust library for working with linked data. It keeps a graph of
-resources such as pages, papers, and people. A connection in that graph can
-express a claim as simple as “this paper cites that paper.” Mere can keep who
-made the claim, where it came from, and whether it was later withdrawn.
+Mere is an experimental Rust library for working with linked data in a
+personal or shared graph. Connections in the graph carry claims (such as "this
+paper cites that paper") together with who asserted the claim, which source
+edition supplied it, and whether it was later withdrawn.
 
-Suppose a library catalog names Ada as the author of a paper, and a
-publisher credits both Ada and Grace. An application using Mere can keep
-both accounts, ask which sources credit Grace, and show the reader the
-evidence for each answer. It can read and write the graph in standard
-linked-data formats such as JSON-LD and Turtle. [Engine API](crates/graph/engine/src/lib.rs)
+Suppose a library catalog names Ada as the author of a paper while the
+publisher credits both Ada and Grace. An application over Mere keeps both
+accounts, queries which sources credit Grace, and reads or writes the graph in
+standard RDF formats such as JSON-LD, Turtle, N-Quads, and TriG.
 
-## Mere in the Turnstone browser
+## Workspace
 
-In Turnstone, open a page and choose **Save source and keep** in the
-Inspector. Turnstone decides which edition of the page to save. Graphshell
-supplies Cambium, the shared interface toolkit that draws the Inspector’s
-button and delivers the click. When the saved page contains structured
-claims, Mere can record them with a link to the exact edition and the block
-that supplied them.
+| Area | Package | Role |
+| --- | --- | --- |
+| `crates/graph/engine` | `mere` | Core linked-data graph engine, profiles, declared lenses, rule evaluator, and optional SPARQL query/update ([API](crates/graph/engine/src/lib.rs)) |
+| `crates/graph/jsonld` | `mere-jsonld` | JSON-LD expansion, compaction, flattening, framing, and RDF serialization with caller-supplied contexts |
+| `crates/graph/ontology` | `mere-ontology` | Vocabulary packs, lens resolution, and predicate axes |
+| `crates/graph/rdfc` | `mere-rdfc` | RDF Dataset Canonicalization (RDFC-1.0) |
+| `crates/graph/shacl` | `mere-shacl` | SHACL shape validation over Mere graphs |
+| `crates/graph/test-surface` | `mere-test-surface` | Shared graph test fixtures and assertions |
+| `crates/domain/` | `mere-records`, `mere-facts`, `mere-projects` | Immutable domain records, biographical facts, and Git-backed project draft references |
+| `crates/system/` | `catchment`, `mere-checkout`, `pandect` | Local staging, Git checkout draft capture/recovery, and graph sessions / page claims |
 
-If the publisher later changes the author list at the same address, the
-earlier capture can still tell you what the page said when you saved it.
-To try the graphical interface, start with [Turnstone’s browser
-instructions](https://github.com/merely-made/turnstone#build-and-run).
-For the implementation, see the [Turnstone save scenario](https://github.com/merely-made/turnstone/blob/main/scenarios/r1_source_keep_seed.scn),
-[Graphshell toolkit](https://github.com/merely-made/graphshell), and
-[Mere’s saved page claims](https://github.com/merely-made/mere/blob/main/crates/system/pandect/src/graph_session/page_claims.rs).
+Storage primitives (`muniment`, `periplus`, `quadstore`, `stickleback`) live in
+[Eidetic](https://github.com/merely-made/eidetic); the host toolkit and
+`mere-cli` live in [Graphshell](https://github.com/merely-made/graphshell); the
+browser lives in [Turnstone](https://github.com/merely-made/turnstone).
 
-## Who named each author?
+## Try a provenance query
 
-The terminal inspector can answer the question from the catalog example above.
-The [sample graph](crates/graph/engine/examples/fixtures/paper-authors.trig)
-records each author credit and the organization that made it. From the
-repository root, run the inspector with the included [SPARQL query](crates/graph/engine/examples/fixtures/paper-authors.rq).
+The included [`paper-authors.trig`](crates/graph/engine/examples/fixtures/paper-authors.trig)
+fixture records both author credits and the organizations that asserted them.
+Run the terminal inspector with [`paper-authors.rq`](crates/graph/engine/examples/fixtures/paper-authors.rq):
 
 ```sh
 sample=crates/graph/engine/examples/fixtures
 cargo run -p mere --features query --example inspect -- \
   "$sample/paper-authors.trig" --query "$(cat "$sample/paper-authors.rq")"
 ```
-
-The inspector prints a summary of the graph, followed by these rows.
 
 ```text
 query (3 rows): author | namedBy
@@ -50,50 +47,30 @@ query (3 rows): author | namedBy
   Grace | Publisher
 ```
 
-Ada appears twice because two sources credit her. The query follows each
-credit to its recorded source, then looks up both names. To ask about your
-own paper, use its identifier in place of `ex:paper` and supply a graph with
-the same attribution and name fields. If a credit has no recorded source, this query returns
-no row for that credit.
+Across devices, Graphshell's [`mere-cli`](https://github.com/merely-made/graphshell/tree/main/host/ports/mere-cli)
+evaluates the same query remotely (`mere serve` on the owner's device,
+`mere query --invite paper.invite --query "$sample/paper-authors.rq"` on the
+reader's device over iroh, I2P, or Reticulum), returning only the result rows.
+In Turnstone, **Save source and keep** captures page claims tied to a specific
+page edition, and **Co-op** shares live attributed edits between peers.
 
-## Across devices
-
-A reader can ask the same question while the graph stays on its owner’s
-device. With the `mere` command-line tool, the reader sends the owner a
-contact, and the owner runs `mere serve` with the graph, the query they want
-to share and that contact. The reader gets a private invitation and runs the
-following command.
+## Build and development
 
 ```sh
-mere query --invite paper.invite --query "$sample/paper-authors.rq"
+cargo test --workspace
+cargo test -p mere --features query
 ```
 
-```json
-[["Ada","Library catalog"],["Ada","Publisher"],["Grace","Publisher"]]
-```
-
-The owner evaluates the query. Only the rows come back, and the credits
-still refer to the catalog and publisher whichever device hosts the graph.
-Terminal readers use iroh, I2P or Reticulum; a browser reader opens a link in
-Turnstone’s query page. The tool is built on Graphshell’s host toolkit and
-lives there: [mere-cli](https://github.com/merely-made/graphshell/tree/main/host/ports/mere-cli).
-
-For live graph sharing, Turnstone has a **Co-op** view where the
-owner can invite a contact and grant access to a particular graph. In a
-test on two Linux desktops, Turnstone used Djinn, the local background
-service on each device, and a direct iroh connection. The guest edited the
-shared graph and the owner’s copy retained the guest’s attribution. [Two-device sharing example](https://github.com/merely-made/turnstone/blob/main/design_docs/archive_docs/receipts/2026-10-28_graphshell_host_plan_receipts.md#2026-11-20-n2-native-co-op-on-t-pc-and-s-pc)
-
-## Development
-
-The [workspace manifest](Cargo.toml) lists the engine packages and dependencies.
-The [toolchain file](rust-toolchain.toml) selects Rust for the checkout.
-The repository records resolved dependency versions in Git notes. Use
-`house resolved show <commit>` to inspect a recorded resolution.
-For work across sibling checkouts, see the [local Cargo configuration
-example](.cargo/config.toml.example). The [commit hooks](.pre-commit-config.yaml)
-list the repository checks.
+`Cargo.lock` is recorded per commit in git notes (`house resolved show <commit>`);
+see [`.cargo/config.toml.example`](.cargo/config.toml.example) for sibling
+checkout redirects and [`design_docs/DOC_README.md`](design_docs/DOC_README.md)
+for active plans and stack doctrine. Enable commit hooks with `prek install`
+and run `prek run --all-files`.
 
 ## License
 
-[MPL-2.0](LICENSE)
+[MPL-2.0](LICENSE).
+
+---
+
+*This readme is periodically refreshed with an automated workflow. I edit as needed but take it with a grain of salt!*
