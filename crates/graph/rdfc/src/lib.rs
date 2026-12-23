@@ -1,8 +1,10 @@
 mod algorithm;
 mod intern;
+mod line;
 
 use std::collections::BTreeMap;
 
+pub use line::write_canonical_quad;
 use oxrdf::Quad;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

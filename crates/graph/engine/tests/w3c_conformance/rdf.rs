@@ -166,6 +166,12 @@ pub(crate) fn adapter_accepts(fmt: Fmt, bytes: &[u8]) -> Option<Result<(), Strin
     }
 }
 
+fn sorted_lines(text: &str) -> String {
+    let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+    lines.sort_unstable();
+    lines.concat()
+}
+
 pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
     for e in entries {
         let manifest = rel(
@@ -193,8 +199,6 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
         let fmt = fmt_of(kind);
         let skip_both = if e.rejected {
             Some("approval Rejected in the manifest")
-        } else if category == "c14n" {
-            Some("canonical N-Triples/N-Quads output is not exposed")
         } else if category == "entailment" {
             Some("no entailment stage yet")
         } else if category == "other" || fmt.is_none() || e.action.is_none() {
@@ -225,6 +229,45 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
             },
         };
         let base = test_base(root, action);
+        if category == "c14n" {
+            let expected = e
+                .result
+                .as_ref()
+                .and_then(|p| std::fs::read_to_string(p).ok());
+            let outcome = |got: Result<String, String>| match (got, &expected) {
+                (_, None) => Outcome::Skip("no expected result"),
+                (Err(err), _) => Outcome::Fail(format!("rejected: {err}")),
+                (Ok(got), Some(want)) if sorted_lines(want) == got => Outcome::Pass,
+                (Ok(got), Some(_)) => Outcome::Fail(format!("wrote {got:?}")),
+            };
+            report.record(
+                "parser",
+                &manifest,
+                category,
+                &id,
+                outcome(parse_rdf(fmt, &bytes, &base).map(|dataset| {
+                    let text: String = dataset.iter().map(|quad| format!("{quad} .\n")).collect();
+                    sorted_lines(&text)
+                })),
+            );
+            report.record(
+                "adapter",
+                &manifest,
+                category,
+                &id,
+                Outcome::Skip("the adapter writes no canonical lines"),
+            );
+            report.record(
+                "engine",
+                &manifest,
+                category,
+                &id,
+                outcome(engine_parse(fmt, &bytes, &base).map(|dataset| {
+                    mere::canonical_nquads(dataset.iter().map(|quad| quad.into_owned()))
+                })),
+            );
+            continue;
+        }
 
         let parsed = parse_rdf(fmt, &bytes, &base);
         let out = if !eval {

@@ -26,7 +26,7 @@ insigne = { workspace = true, optional = true }
 ed25519-dalek = { version = "3", default-features = false, optional = true }
 sha2 = { version = "0.11", default-features = false, optional = true }
 bs58 = { version = "0.5", default-features = false, optional = true }
-oxsdatatypes = { version = "0.2", optional = true }
+oxsdatatypes = { version = "0.2.5", optional = true }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 uuid = { workspace = true, features = ["v5"] }
@@ -36,27 +36,27 @@ rpds = "1.2.1"
 url = "2.5"
 oxiri = "0.3.1"
 web-time = "1"
-oxjsonld = "0.2"
-oxrdfio = { version = "0.2", default-features = false, features = ["rdf-12"] }
-oxttl = { version = "0.2", features = ["rdf-12"] }
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxjsonld = "0.2.8"
+oxrdfio = { version = "0.2.8", default-features = false, features = ["rdf-12"] }
+oxttl = { version = "0.2.6", features = ["rdf-12"] }
+oxrdf = { version = "0.3.6", features = ["rdf-12"] }
 mere-jsonld = { version = "0.1.0", path = "../jsonld" }
 mere-rdfc = { version = "0.1.0", path = "../rdfc" }
-oxrdfxml = { version = "0.2", features = ["rdf-12"] }
+oxrdfxml = { version = "0.2.6", features = ["rdf-12"] }
 periplus.workspace = true
 quadstore.workspace = true
 muniment.workspace = true
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 semver = "1"
-spareval = { version = "0.2.9", optional = true, features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
-spargebra = { version = "0.4", optional = true, features = ["sparql-12"] }
+spareval = { version = "0.2.10", optional = true, features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
+spargebra = { version = "0.4.9", optional = true, features = ["sparql-12"] }
 regex = { version = "1", optional = true }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
 uuid = { workspace = true, features = ["js"] }
-oxsdatatypes = { version = "0.2", features = ["js"], optional = true }
+oxsdatatypes = { version = "0.2.5", features = ["js"], optional = true }
 
 [build-dependencies]
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
@@ -65,9 +65,9 @@ eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-aut
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing", "pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 identity.workspace = true
 proptest = { version = "1.11", default-features = false, features = ["std"] }
-oxrdf = { version = "0.3", features = ["rdf-12", "rdfc-10"] }
+oxrdf = { version = "0.3.6", features = ["rdf-12", "rdfc-10"] }
 postcard = { version = "1", features = ["alloc"] }
-sparesults = { version = "0.3", features = ["sparql-12"] }
+sparesults = { version = "0.3.6", features = ["sparql-12"] }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.79"

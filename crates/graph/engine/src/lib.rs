@@ -45,12 +45,13 @@ pub use acquire::ingest::{
     from_quads_envelope, is_bundled_context, referenced_context_urls,
 };
 pub use formats::canon::{
-    CanonError, CanonHash, CanonOptions, Canonical, DEFAULT_MAX_HNDQ_CALLS, DEFAULT_MAX_PERMUTATIONS,
-    SortedNQuadsError, canonicalize, canonicalize_quads, sorted_nquads,
+    CanonError, CanonHash, CanonOptions, Canonical, DEFAULT_MAX_HNDQ_CALLS,
+    DEFAULT_MAX_PERMUTATIONS, SortedNQuadsError, canonical_nquads, canonical_ntriples,
+    canonicalize, canonicalize_quads, sorted_nquads,
 };
 pub use formats::parse::{
-    JsonLdOptions, ProcessingMode, parse_jsonld, parse_nquads, parse_ntriples, parse_rdfxml,
-    parse_trig, parse_turtle,
+    JsonLdOptions, ProcessingMode, TextDirection, parse_jsonld, parse_nquads, parse_ntriples,
+    parse_rdfxml, parse_trig, parse_turtle,
 };
 pub use formats::serialize::{
     from_nquads, from_nquads_envelope, from_trig, from_trig_envelope, to_nquads,

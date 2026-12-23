@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use oxrdf::{BlankNodeRef, GraphNameRef, NamedOrBlankNodeRef, Quad, TermRef};
+use oxrdf::{BlankNodeRef, GraphNameRef, NamedOrBlankNodeRef, Quad, QuadRef, TermRef};
 use sha2::{Digest, Sha256, Sha384};
 
 use crate::intern::{
     EncodedQuad, InternedBlankNode, InternedGraphName, InternedNamedOrBlankNode, InternedTerm,
     Interner,
 };
-use crate::{Canonicalized, Error, HashAlgorithm, Options};
+use crate::{Canonicalized, Error, HashAlgorithm, Options, write_canonical_quad};
 
 struct Budget {
     calls: usize,
@@ -198,6 +198,42 @@ impl Canonicalizer {
         Ok(())
     }
 
+    fn line<'a>(
+        &'a self,
+        (s, p, o, g): &EncodedQuad,
+        label: impl Fn(InternedBlankNode) -> &'a str,
+    ) -> String {
+        let blank = |b: InternedBlankNode| BlankNodeRef::new_unchecked(label(b));
+        let mut line = String::new();
+        write_canonical_quad(
+            QuadRef::new(
+                match s {
+                    InternedNamedOrBlankNode::NamedNode(n) => {
+                        NamedOrBlankNodeRef::NamedNode(self.interner.named_ref(*n))
+                    },
+                    InternedNamedOrBlankNode::BlankNode(b) => {
+                        NamedOrBlankNodeRef::BlankNode(blank(*b))
+                    },
+                },
+                self.interner.named_ref(*p),
+                match o {
+                    InternedTerm::NamedNode(n) => TermRef::NamedNode(self.interner.named_ref(*n)),
+                    InternedTerm::BlankNode(b) => TermRef::BlankNode(blank(*b)),
+                    InternedTerm::Literal(l) => TermRef::Literal(self.interner.literal_ref(*l)),
+                },
+                match g {
+                    InternedGraphName::DefaultGraph => GraphNameRef::DefaultGraph,
+                    InternedGraphName::NamedNode(n) => {
+                        GraphNameRef::NamedNode(self.interner.named_ref(*n))
+                    },
+                    InternedGraphName::BlankNode(b) => GraphNameRef::BlankNode(blank(*b)),
+                },
+            ),
+            &mut line,
+        );
+        line
+    }
+
     fn output(&self, budget: &Budget) -> Canonicalized {
         let label = |b: InternedBlankNode| -> &str {
             self.canonical_issuer
@@ -208,37 +244,7 @@ impl Canonicalizer {
         let mut lines: Vec<String> = self
             .quads
             .iter()
-            .map(|(s, p, o, g)| {
-                let subject = match s {
-                    InternedNamedOrBlankNode::NamedNode(n) => {
-                        NamedOrBlankNodeRef::NamedNode(self.interner.named_ref(*n))
-                    },
-                    InternedNamedOrBlankNode::BlankNode(b) => {
-                        NamedOrBlankNodeRef::BlankNode(BlankNodeRef::new_unchecked(label(*b)))
-                    },
-                };
-                let predicate = self.interner.named_ref(*p);
-                let object = match o {
-                    InternedTerm::NamedNode(n) => TermRef::NamedNode(self.interner.named_ref(*n)),
-                    InternedTerm::BlankNode(b) => {
-                        TermRef::BlankNode(BlankNodeRef::new_unchecked(label(*b)))
-                    },
-                    InternedTerm::Literal(l) => TermRef::Literal(self.interner.literal_ref(*l)),
-                };
-                match g {
-                    InternedGraphName::DefaultGraph => {
-                        format!("{subject} {predicate} {object} .\n")
-                    },
-                    InternedGraphName::NamedNode(n) => {
-                        let g = GraphNameRef::NamedNode(self.interner.named_ref(*n));
-                        format!("{subject} {predicate} {object} {g} .\n")
-                    },
-                    InternedGraphName::BlankNode(b) => {
-                        let g = GraphNameRef::BlankNode(BlankNodeRef::new_unchecked(label(*b)));
-                        format!("{subject} {predicate} {object} {g} .\n")
-                    },
-                }
-            })
+            .map(|quad| self.line(quad, label))
             .collect();
         lines.sort_unstable();
         let issued = self
@@ -256,39 +262,15 @@ impl Canonicalizer {
     }
 
     fn hash_first_degree_quads(&self, reference: InternedBlankNode) -> String {
-        let mut nquads = Vec::new();
-        let quads = &self.blank_node_to_quads[&reference];
-        for &index in quads {
-            let (s, p, o, g) = &self.quads[index];
-            let special = |b: InternedBlankNode| {
-                BlankNodeRef::new_unchecked(if b == reference { "a" } else { "z" })
-            };
-            let subject = match s {
-                InternedNamedOrBlankNode::NamedNode(n) => {
-                    NamedOrBlankNodeRef::NamedNode(self.interner.named_ref(*n))
-                },
-                InternedNamedOrBlankNode::BlankNode(b) => {
-                    NamedOrBlankNodeRef::BlankNode(special(*b))
-                },
-            };
-            let predicate = self.interner.named_ref(*p);
-            let object = match o {
-                InternedTerm::NamedNode(n) => TermRef::NamedNode(self.interner.named_ref(*n)),
-                InternedTerm::BlankNode(b) => TermRef::BlankNode(special(*b)),
-                InternedTerm::Literal(l) => TermRef::Literal(self.interner.literal_ref(*l)),
-            };
-            nquads.push(match g {
-                InternedGraphName::DefaultGraph => format!("{subject} {predicate} {object} .\n"),
-                InternedGraphName::NamedNode(n) => {
-                    let g = GraphNameRef::NamedNode(self.interner.named_ref(*n));
-                    format!("{subject} {predicate} {object} {g} .\n")
-                },
-                InternedGraphName::BlankNode(b) => {
-                    let g = GraphNameRef::BlankNode(special(*b));
-                    format!("{subject} {predicate} {object} {g} .\n")
-                },
-            });
-        }
+        let mut nquads: Vec<String> = self.blank_node_to_quads[&reference]
+            .iter()
+            .map(|&index| {
+                self.line(
+                    &self.quads[index],
+                    |b| if b == reference { "a" } else { "z" },
+                )
+            })
+            .collect();
         nquads.sort();
         self.hash_function(&nquads.concat())
     }

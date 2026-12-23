@@ -1,9 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S4 is done. Of S5, expand,
-compact, flatten and fromRdf are done and framing is open. S1 is under way on a local copy of the Oxigraph
-fork; nothing of it is pushed.
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1, S2 and S4 are done. Of S5,
+expand, compact, flatten and fromRdf are done and framing is open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -66,6 +65,8 @@ verdict right and the report wrong.
 
 ### S1. The known failures
 
+Done, 2026-12-23, at `mark-ik/oxigraph` `19b67b61`. What the fork carries, and why, is in its `UPSTREAM.md`.
+
 Twenty-four tests fail at the baseline: 14 SPARQL 1.1 evaluation, 6 JSON-LD, 3 SPARQL 1.2 syntax and 1
 N-Triples. All of them are in Oxigraph's crates, so they are fixed in the fork, one commit per fix, each
 listed in its `UPSTREAM.md`.
@@ -89,11 +90,13 @@ listed in its `UPSTREAM.md`.
 
 ### S2. Canonical N-Triples and N-Quads
 
-RDF 1.2 defines one spelling for a line. `formats/canon.rs` sorts lines that `oxrdf` prints, and nothing has
-checked that spelling.
+Done, 2026-12-23. RDF 1.2 defines one spelling for a line. `formats/canon.rs` sorted lines that `oxrdf` prints,
+and nothing had checked that spelling.
 
-- Build: `write_canonical_ntriples` and `write_canonical_nquads`, over quads in any order, with the escaping,
-  spacing and language-tag rules in one function that RDFC-1.0 also uses.
+- Built: `canonical_ntriples` and `canonical_nquads`, over statements in any order. The escaping, spacing and
+  language-tag rules are in one function, `mere_rdfc::write_canonical_quad`, that RDFC-1.0 also uses.
+- RDF 1.2 leaves the order of lines open. Ours is by code point, each line once. A character that an IRI can't
+  hold is escaped, so a malformed IRI can't end its line.
 - Done when: the 82 `c14n` tests have rows and pass; RDFC-1.0's rows are unchanged.
 
 ### S3. Results keep their types
@@ -363,6 +366,24 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 - 2026-12-23, **the suite and the text differ on one compaction step.** For an index held in a property, step
   12.8.9.6.1 compacts the expanded key, and `#t0114` expects the key as the document has it. We follow the suite.
 
+- 2026-12-23, **a cancelled query could end like a complete one.** The evaluator lost an error raised inside of
+  `EXISTS` or skipped by `OFFSET`, and a cancelled path query over 1,000 rows went on for 501,000 reads. It
+  broke invariant 5. Fixed in the fork, with a test over twenty query shapes.
+- 2026-12-23, **merged graphs counted a statement once per graph.** With two graphs that share statements, 15,188
+  of 89,597 random queries answered differently than over one graph that holds both. Fixed in the fork. Upstream
+  removes the duplicates with a set as large as the result; L6 can merge the sorted orderings instead.
+- 2026-12-23, **W3C's suites miss wrong plans.** Every suite passed while random queries gave different answers
+  with and without the planner. Seven cases are now tests in the fork. S1's comparison is worth repeating
+  whenever the planner changes.
+- 2026-12-23, **planning can't be cancelled, so it has to be short.** 255 patterns about one subject took 33 s to
+  plan and take 3 ms now. Queries are limited to 128 nested groups and a depth of 256.
+- 2026-12-23, **a rule pack's fingerprint depends on how `spargebra` prints a query.** `rules/parse.rs` hashes
+  that text. When the fork grouped `a && b && c` differently, Mere refused its own OWL 2 RL pack. The fork keeps
+  the old form for up to 32 operands, and its `UPSTREAM.md` says why. A fingerprint over a form we own would end
+  the dependence, and would change the identity of every pack that exists.
+- 2026-12-23, **a computed double is written `1.0E0`.** Oxigraph now writes the canonical form. A host that shows
+  a computed number as it comes shows that; S3's typed results let it format the value.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -380,3 +401,5 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-22: baseline taken; SHACL 1.2 scored for the first time; plan written.
 - 2026-12-23: S4 done: SPARQL Update over the index, applied to a session for one asserter.
 - 2026-12-23: S5's crate `mere-jsonld` with expand, compact, flatten and fromRdf, in the engine and its harness.
+- 2026-12-23: S1 and S2 done. The 24 failures of the baseline pass, the fork is pushed, and no engine row for RDF,
+  SPARQL or JSON-LD has a failing test.

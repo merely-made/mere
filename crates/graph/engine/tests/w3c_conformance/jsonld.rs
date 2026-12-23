@@ -69,10 +69,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         let opt = &t["option"];
         let skip = if opt["specVersion"] == "json-ld-1.0" {
             Some("json-ld-1.0 only: outside the 1.1 profile")
-        } else if opt.get("expandContext").is_some() {
-            Some("expandContext option: no parser API")
-        } else if opt.get("rdfDirection").is_some() {
-            Some("rdfDirection option: parser is RDF 1.2 directional only")
         } else {
             None
         };
@@ -90,7 +86,19 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
             .as_str()
             .map(str::to_string)
             .unwrap_or_else(|| format!("{JLD_BASE}tests/{rel_in}"));
-        let mut parser = oxjsonld::JsonLdParser::new();
+        let rdf_direction = opt["rdfDirection"].as_str();
+        let expand_context = opt["expandContext"]
+            .as_str()
+            .map(|path| std::fs::read(tests.join(path)).map_err(|e| format!("{path}: {e}")))
+            .transpose()?;
+        let mut parser = oxjsonld::JsonLdParser::new().with_rdf_direction(match rdf_direction {
+            None => oxjsonld::JsonLdRdfDirection::Drop,
+            Some(id) => oxjsonld::JsonLdRdfDirection::from_id(id)
+                .ok_or_else(|| format!("unknown rdfDirection {id}"))?,
+        });
+        if let Some(context) = &expand_context {
+            parser = parser.with_expand_context(context.clone());
+        }
         if opt["processingMode"] == "json-ld-1.0" {
             parser = parser.with_processing_mode(oxjsonld::JsonLdProcessingMode::JsonLd1_0);
         }
@@ -143,6 +151,10 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
 
         let adapter_out = if opt["processingMode"] == "json-ld-1.0" {
             Outcome::Skip("processingMode json-ld-1.0: the adapter always runs 1.1")
+        } else if expand_context.is_some() {
+            Outcome::Skip("expandContext: the adapter has no option for it")
+        } else if rdf_direction.is_some() {
+            Outcome::Skip("rdfDirection: the adapter always keeps RDF 1.2 directions")
         } else {
             let adapted =
                 mere::from_jsonld_with_contexts_and_base_iri(&bytes, cache.clone(), Some(&base));
@@ -165,6 +177,17 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
                 } else {
                     mere::ProcessingMode::JsonLd1_1
                 },
+                text_direction: match rdf_direction {
+                    None => mere::TextDirection::Dropped,
+                    Some("i18n-datatype") => mere::TextDirection::I18nDatatype,
+                    Some("compound-literal") => mere::TextDirection::CompoundLiteral,
+                    Some(other) => return Err(format!("unknown rdfDirection {other}")),
+                },
+                expand_context: expand_context
+                    .as_deref()
+                    .map(serde_json::from_slice)
+                    .transpose()
+                    .map_err(|e| e.to_string())?,
             };
             let got = mere::parse_jsonld(&bytes, cache.clone(), Some(&base), options)
                 .map(|d| crate::rdf::dataset_of(&d));

@@ -73,8 +73,19 @@ pub fn parse_rdfxml(bytes: &[u8], base_iri: Option<&str>) -> Result<IndexedDatas
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextDirection {
+    #[default]
+    DirectionalLanguageTag,
+    I18nDatatype,
+    CompoundLiteral,
+    Dropped,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JsonLdOptions {
     pub processing_mode: ProcessingMode,
+    pub text_direction: TextDirection,
+    pub expand_context: Option<serde_json::Value>,
 }
 
 pub fn parse_jsonld(
@@ -83,11 +94,20 @@ pub fn parse_jsonld(
     base_iri: Option<&str>,
     options: JsonLdOptions,
 ) -> Result<IndexedDataset, IngestError> {
-    let mut parser =
-        oxjsonld::JsonLdParser::new().with_processing_mode(match options.processing_mode {
+    let mut parser = oxjsonld::JsonLdParser::new()
+        .with_processing_mode(match options.processing_mode {
             ProcessingMode::JsonLd1_0 => oxjsonld::JsonLdProcessingMode::JsonLd1_0,
             ProcessingMode::JsonLd1_1 => oxjsonld::JsonLdProcessingMode::JsonLd1_1,
+        })
+        .with_rdf_direction(match options.text_direction {
+            TextDirection::DirectionalLanguageTag => oxjsonld::JsonLdRdfDirection::DirLangString,
+            TextDirection::I18nDatatype => oxjsonld::JsonLdRdfDirection::I18nDatatype,
+            TextDirection::CompoundLiteral => oxjsonld::JsonLdRdfDirection::CompoundLiteral,
+            TextDirection::Dropped => oxjsonld::JsonLdRdfDirection::Drop,
         });
+    if let Some(context) = options.expand_context {
+        parser = parser.with_expand_context(context.to_string());
+    }
     if let Some(base) = base_iri {
         parser = parser
             .with_base_iri(base)
@@ -172,7 +192,7 @@ mod tests {
             br#"{"@context":{"name":"http://schema.org/name"}}"#.to_vec(),
         );
         let options = JsonLdOptions::default();
-        let ds = parse_jsonld(doc, cache, Some("http://x/"), options).unwrap();
+        let ds = parse_jsonld(doc, cache, Some("http://x/"), options.clone()).unwrap();
         assert_eq!(rows(&ds), 1);
         let err = parse_jsonld(doc, ContextCache::new(), Some("http://x/"), options).unwrap_err();
         assert!(err.to_string().contains("refused remote @context"));
@@ -184,6 +204,7 @@ mod tests {
         let parse = |mode| {
             let options = JsonLdOptions {
                 processing_mode: mode,
+                ..JsonLdOptions::default()
             };
             parse_jsonld(doc, ContextCache::new(), None, options)
         };
@@ -193,6 +214,48 @@ mod tests {
             ProcessingMode::JsonLd1_1
         );
         assert!(parse(ProcessingMode::JsonLd1_0).is_err());
+    }
+
+    #[test]
+    fn a_text_keeps_its_direction_unless_told_otherwise() {
+        let doc = br#"{"@id":"http://a/","http://p/":{"@value":"n","@language":"en","@direction":"ltr"}}"#;
+        let objects = |text_direction| {
+            let options = JsonLdOptions {
+                text_direction,
+                ..JsonLdOptions::default()
+            };
+            let ds = parse_jsonld(doc, ContextCache::new(), None, options).unwrap();
+            let mut objects: Vec<_> = ds
+                .quads(View::Live)
+                .map(|quad| quad.object.to_string())
+                .collect();
+            objects.sort();
+            objects
+        };
+        assert_eq!(objects(TextDirection::default()), ["\"n\"@en--ltr"]);
+        assert_eq!(objects(TextDirection::Dropped), ["\"n\"@en"]);
+        assert_eq!(
+            objects(TextDirection::I18nDatatype),
+            ["\"n\"^^<https://www.w3.org/ns/i18n#en_ltr>"]
+        );
+        assert_eq!(objects(TextDirection::CompoundLiteral).len(), 4);
+    }
+
+    #[test]
+    fn a_context_given_by_the_caller_applies_before_the_ones_of_the_document() {
+        let doc = br#"{"@id":"http://a/","name":"n"}"#;
+        let options = JsonLdOptions {
+            expand_context: Some(
+                serde_json::json!({"@context": {"name": "http://schema.org/name"}}),
+            ),
+            ..JsonLdOptions::default()
+        };
+        assert_eq!(
+            rows(&parse_jsonld(doc, ContextCache::new(), None, options).unwrap()),
+            1
+        );
+        let ds = parse_jsonld(doc, ContextCache::new(), None, JsonLdOptions::default()).unwrap();
+        assert_eq!(rows(&ds), 0);
     }
 
     #[test]

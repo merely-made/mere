@@ -1,10 +1,10 @@
-use oxrdf::{GraphName, NamedOrBlankNode, Quad, Term};
+use oxrdf::{GraphName, NamedOrBlankNode, Quad, Term, Triple};
 
 use crate::dataset::{IndexedDataset, View};
 
 pub use mere_rdfc::{
     Canonicalized as Canonical, DEFAULT_MAX_HNDQ_CALLS, DEFAULT_MAX_PERMUTATIONS,
-    Error as CanonError, HashAlgorithm as CanonHash, Options as CanonOptions,
+    Error as CanonError, HashAlgorithm as CanonHash, Options as CanonOptions, write_canonical_quad,
 };
 
 pub fn canonicalize(
@@ -35,19 +35,40 @@ impl std::fmt::Display for SortedNQuadsError {
 
 impl std::error::Error for SortedNQuadsError {}
 
-pub fn sorted_nquads(quads: impl IntoIterator<Item = Quad>) -> Result<String, SortedNQuadsError> {
-    let mut lines = Vec::new();
-    for quad in quads {
-        if quad_has_blank(&quad) {
-            return Err(SortedNQuadsError::BlankNode {
-                quad: format!("{quad} ."),
-            });
-        }
-        lines.push(format!("{quad} .\n"));
-    }
+pub fn canonical_nquads(quads: impl IntoIterator<Item = Quad>) -> String {
+    let mut lines: Vec<String> = quads
+        .into_iter()
+        .map(|quad| {
+            let mut line = String::new();
+            write_canonical_quad(quad.as_ref(), &mut line);
+            line
+        })
+        .collect();
     lines.sort_unstable();
     lines.dedup();
-    Ok(lines.concat())
+    lines.concat()
+}
+
+pub fn canonical_ntriples(triples: impl IntoIterator<Item = Triple>) -> String {
+    canonical_nquads(
+        triples
+            .into_iter()
+            .map(|triple| triple.in_graph(GraphName::DefaultGraph)),
+    )
+}
+
+pub fn sorted_nquads(quads: impl IntoIterator<Item = Quad>) -> Result<String, SortedNQuadsError> {
+    let mut blank = None;
+    let text = canonical_nquads(quads.into_iter().take_while(|quad| {
+        if quad_has_blank(quad) {
+            blank = Some(format!("{quad} ."));
+        }
+        blank.is_none()
+    }));
+    match blank {
+        Some(quad) => Err(SortedNQuadsError::BlankNode { quad }),
+        None => Ok(text),
+    }
 }
 
 fn quad_has_blank(quad: &Quad) -> bool {
