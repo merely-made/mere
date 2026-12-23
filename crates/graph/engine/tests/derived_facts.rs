@@ -322,7 +322,7 @@ fn stale_and_unsupported_results_cannot_publish_or_alias_another_revision() {
 #[test]
 fn indexed_sparql_and_graph_names_obey_markers_and_share_term_ids() {
     use mere::RdfSource;
-    use mere::query::{sparql_derived_on, sparql_on};
+    use mere::query::{Answered, QueryError, plain_text, sparql_derived_on, sparql_on};
     use spareval::QueryableDataset;
 
     let mut recorded = RecordedGraph::new();
@@ -361,44 +361,21 @@ fn indexed_sparql_and_graph_names_obey_markers_and_share_term_ids() {
     let join = "SELECT ?g ?end WHERE { <urn:p6:a> <urn:p6:basis> ?m . GRAPH ?g { ?m <urn:p6:next> ?end } }";
     let named_graph = "ASK { GRAPH <urn:p6:derived-graph> {} }";
     let list_graphs = "SELECT ?g WHERE { GRAPH ?g {} }";
+    let cells = |answered: Result<Answered, QueryError>| answered.unwrap().table(plain_text).1;
     for view in [View::Live, View::History] {
-        assert!(
-            sparql_on(&dataset, join, view, coverage.clone())
-                .unwrap()
-                .rows
-                .is_empty()
-        );
-        assert!(
-            sparql_on(&dataset, list_graphs, view, coverage.clone())
-                .unwrap()
-                .rows
-                .is_empty()
-        );
-        assert_eq!(
-            sparql_on(&dataset, named_graph, view, coverage.clone())
-                .unwrap()
-                .rows,
-            [[Some("false".into())]]
-        );
+        let asserted =
+            |query| cells(sparql_on(&dataset, query, view, coverage.clone().into()));
+        assert!(asserted(join).is_empty());
+        assert!(asserted(list_graphs).is_empty());
+        assert_eq!(asserted(named_graph), [[Some("false".into())]]);
     }
+    let both = |query| cells(sparql_derived_on(combined, query, coverage.clone().into()));
     assert_eq!(
-        sparql_derived_on(combined, join, coverage.clone())
-            .unwrap()
-            .rows,
+        both(join),
         [[Some("urn:p6:derived-graph".into()), Some("urn:p6:c".into())]]
     );
-    assert_eq!(
-        sparql_derived_on(combined, list_graphs, coverage.clone())
-            .unwrap()
-            .rows,
-        [[Some("urn:p6:derived-graph".into())]]
-    );
-    assert_eq!(
-        sparql_derived_on(combined, named_graph, coverage)
-            .unwrap()
-            .rows,
-        [[Some("true".into())]]
-    );
+    assert_eq!(both(list_graphs), [[Some("urn:p6:derived-graph".into())]]);
+    assert_eq!(both(named_graph), [[Some("true".into())]]);
 
     claim(&mut edge, "edit", "editor");
     recorded.write(&edge);

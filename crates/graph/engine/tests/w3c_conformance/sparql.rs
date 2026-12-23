@@ -1,14 +1,11 @@
 use std::path::Path;
 
-#[cfg(feature = "query")]
-use crate::rdf::{Fmt, isomorphic, parse_rdf};
-
+use crate::answers;
 use crate::manifest::{Entry, local, rel, test_base};
+use crate::rdf::{Fmt, isomorphic, parse_rdf};
 use crate::report::{Outcome, Report};
-#[cfg(feature = "query")]
 use crate::update::{update_control, update_eval};
 
-#[cfg(feature = "query")]
 pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
     use spargebra::SparqlParser;
     for e in entries {
@@ -55,10 +52,16 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
                     "no update executor in the dependencies (spareval runs queries and DELETE/INSERT deltas only)",
                 ),
             )
+        } else if kind == "CSVResultFormatTest" {
+            engine_out = Some(answers::csv(root, e));
+            (
+                "results-format",
+                Outcome::Skip("the engine layer writes the results"),
+            )
         } else {
             (
                 "other",
-                Outcome::Skip("protocol, service and results-format tests are out of scope"),
+                Outcome::Skip("protocol and service tests are out of scope"),
             )
         };
         report.record("parser", &manifest, category, &id, parser_out);
@@ -77,7 +80,7 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
             category,
             &id,
             engine_out.unwrap_or(Outcome::Skip(
-                "the engine layer evaluates queries and updates over its dataset entry points; syntax is the parser layer's",
+                "the engine layer evaluates queries and updates over its dataset entry points and writes the results; syntax is the parser layer's",
             )),
         );
         report.record(
@@ -91,7 +94,6 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
     update_control(root, entries, load);
 }
 
-#[cfg(feature = "query")]
 fn fmt_of_path(p: &Path) -> Option<Fmt> {
     match p.extension()?.to_str()? {
         "ttl" => Some(Fmt::Turtle),
@@ -103,23 +105,18 @@ fn fmt_of_path(p: &Path) -> Option<Fmt> {
     }
 }
 
-#[cfg(feature = "query")]
 fn load(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, String> {
     load_with(root, path, named, parse_rdf)
 }
 
-#[cfg(feature = "query")]
-fn load_engine(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, String> {
+pub(crate) fn load_engine(root: &Path, path: &Path, named: bool) -> Result<oxrdf::Dataset, String> {
     load_with(root, path, named, crate::rdf::engine_parse)
 }
 
-#[cfg(feature = "query")]
 type Parse = fn(Fmt, &[u8], &str) -> Result<oxrdf::Dataset, String>;
 
-#[cfg(feature = "query")]
 pub(crate) type Loader = fn(&Path, &Path, bool) -> Result<oxrdf::Dataset, String>;
 
-#[cfg(feature = "query")]
 fn load_with(
     root: &Path,
     path: &Path,
@@ -147,7 +144,6 @@ fn load_with(
     Ok(out)
 }
 
-#[cfg(feature = "query")]
 fn norm(term: oxrdf::Term) -> oxrdf::Term {
     use oxrdf::Term;
     if let Term::Literal(l) = &term {
@@ -165,7 +161,6 @@ fn norm(term: oxrdf::Term) -> oxrdf::Term {
     term
 }
 
-#[cfg(feature = "query")]
 fn rows_dataset(
     vars: &[String],
     rows: impl Iterator<Item = Vec<Option<oxrdf::Term>>>,
@@ -195,31 +190,164 @@ fn rows_dataset(
     ds
 }
 
-#[cfg(feature = "query")]
-type Rows = Vec<Vec<Option<oxrdf::Term>>>;
+const UNREAD: &str = "unsupported result file type";
 
-#[cfg(feature = "query")]
-fn expected_rows(
+pub(crate) struct Table {
+    pub(crate) variables: Vec<String>,
+    pub(crate) rows: Vec<Vec<Option<oxrdf::Term>>>,
+}
+
+pub(crate) enum Got {
+    Rows(Table),
+    Boolean(bool),
+    Graph(oxrdf::Dataset),
+}
+
+pub(crate) fn read_results(
     format: sparesults::QueryResultsFormat,
     bytes: &[u8],
-) -> Result<Option<(Vec<String>, Rows)>, String> {
+) -> Result<Got, String> {
     use sparesults::{QueryResultsParser, SliceQueryResultsParserOutput};
     match QueryResultsParser::from_format(format).for_slice(bytes) {
         Ok(SliceQueryResultsParserOutput::Solutions(sols)) => {
-            let vars: Vec<String> = sols.variables().iter().map(|v| v.as_str().into()).collect();
+            let variables: Vec<String> =
+                sols.variables().iter().map(|v| v.as_str().into()).collect();
             let mut rows = Vec::new();
             for s in sols {
-                let s = s.map_err(|e| format!("expected result unparseable: {e}"))?;
-                rows.push(vars.iter().map(|v| s.get(v.as_str()).cloned()).collect());
+                let s = s.map_err(|e| e.to_string())?;
+                rows.push(
+                    variables
+                        .iter()
+                        .map(|v| s.get(v.as_str()).cloned())
+                        .collect(),
+                );
             }
-            Ok(Some((vars, rows)))
+            Ok(Got::Rows(Table { variables, rows }))
         },
-        Ok(SliceQueryResultsParserOutput::Boolean(_)) => Ok(None),
-        Err(err) => Err(format!("expected result unparseable: {err}")),
+        Ok(SliceQueryResultsParserOutput::Boolean(value)) => Ok(Got::Boolean(value)),
+        Err(err) => Err(err.to_string()),
     }
 }
 
-#[cfg(feature = "query")]
+/// Compares an answer with the file that the test expects.
+pub(crate) fn judge(root: &Path, res: &Path, got: &Got) -> Result<(), String> {
+    let bytes = std::fs::read(res).map_err(|e| e.to_string())?;
+    let want = match (got, results_format(res)) {
+        (Got::Graph(_), _) => {
+            let fmt = fmt_of_path(res).ok_or(UNREAD)?;
+            Got::Graph(parse_rdf(fmt, &bytes, &test_base(root, res))?)
+        },
+        (_, Some(format)) => read_results(format, &bytes)
+            .map_err(|err| format!("expected result unparseable: {err}"))?,
+        (_, None) => {
+            let fmt = fmt_of_path(res).ok_or(UNREAD)?;
+            result_set(&parse_rdf(fmt, &bytes, &test_base(root, res))?).ok_or(UNREAD)?
+        },
+    };
+    match (got, want) {
+        (Got::Rows(got), Got::Rows(want)) => same_rows(got, &want),
+        (Got::Boolean(got), Got::Boolean(want)) if *got == want => Ok(()),
+        (Got::Graph(got), Got::Graph(want)) if isomorphic(got.clone(), want.clone()) => Ok(()),
+        _ => Err("results differ from the expected ones".into()),
+    }
+}
+
+const RESULT_SET: &str = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
+
+fn objects<'a>(
+    graph: &'a oxrdf::Dataset,
+    subject: oxrdf::NamedOrBlankNodeRef<'_>,
+    local: &str,
+) -> Vec<oxrdf::TermRef<'a>> {
+    let predicate = format!("{RESULT_SET}{local}");
+    graph
+        .quads_for_subject(subject)
+        .filter(|quad| quad.predicate.as_str() == predicate)
+        .map(|quad| quad.object)
+        .collect()
+}
+
+/// Reads a table that is written as a graph, as the first SPARQL tests did.
+fn result_set(graph: &oxrdf::Dataset) -> Option<Got> {
+    use oxrdf::TermRef;
+    let nodes = |subject, local| {
+        objects(graph, subject, local)
+            .into_iter()
+            .filter_map(|object| match object {
+                TermRef::NamedNode(node) => Some(node.into()),
+                TermRef::BlankNode(node) => Some(node.into()),
+                _ => None,
+            })
+            .collect::<Vec<oxrdf::NamedOrBlankNodeRef<'_>>>()
+    };
+    let text = |term: &TermRef<'_>| match term {
+        TermRef::Literal(name) => Some(name.value().to_owned()),
+        _ => None,
+    };
+    let table = graph
+        .iter()
+        .find(|quad| quad.object.to_string() == format!("<{RESULT_SET}ResultSet>"))?
+        .subject;
+    let variables: Vec<String> = objects(graph, table, "resultVariable")
+        .iter()
+        .filter_map(text)
+        .collect();
+    let rows = nodes(table, "solution")
+        .into_iter()
+        .map(|solution| {
+            let mut row = vec![None; variables.len()];
+            for binding in nodes(solution, "binding") {
+                let name = text(objects(graph, binding, "variable").first()?)?;
+                let at = variables.iter().position(|v| *v == name)?;
+                row[at] = Some(objects(graph, binding, "value").first()?.into_owned());
+            }
+            Some(row)
+        })
+        .collect::<Option<_>>()?;
+    Some(Got::Rows(Table { variables, rows }))
+}
+
+fn same_rows(got: &Table, want: &Table) -> Result<(), String> {
+    let columns: Vec<_> = want
+        .variables
+        .iter()
+        .map(|v| got.variables.iter().position(|g| g == v))
+        .collect();
+    let rows: Vec<Vec<_>> = got
+        .rows
+        .iter()
+        .map(|row| {
+            columns
+                .iter()
+                .map(|at| at.and_then(|at| row[at].clone()))
+                .collect()
+        })
+        .collect();
+    let (mut a, mut b) = (got.variables.clone(), want.variables.clone());
+    a.sort();
+    b.sort();
+    let first = |rows: &[Vec<Option<oxrdf::Term>>]| {
+        rows.first().map(|row| {
+            row.iter()
+                .map(|t| t.as_ref().map(|t| t.to_string()))
+                .collect::<Vec<_>>()
+        })
+    };
+    let note = format!(
+        "results differ: got {} rows {:?}, want {} rows {:?}",
+        rows.len(),
+        first(&rows),
+        want.rows.len(),
+        first(&want.rows),
+    );
+    let same = a == b
+        && isomorphic(
+            rows_dataset(&want.variables, rows.into_iter()),
+            rows_dataset(&want.variables, want.rows.iter().cloned()),
+        );
+    if same { Ok(()) } else { Err(note) }
+}
+
 fn from_iris(text: &str, base: &str) -> Vec<oxrdf::NamedNode> {
     use spargebra::Query;
     let Ok(parser) = spargebra::SparqlParser::new().with_base_iri(base) else {
@@ -241,12 +369,13 @@ fn from_iris(text: &str, base: &str) -> Vec<oxrdf::NamedNode> {
         .collect()
 }
 
-#[cfg(feature = "query")]
+pub(crate) fn held(data: &oxrdf::Dataset) -> mere::query::IndexedDataset {
+    let rows = data.iter().map(|quad| (quad.into_owned(), true));
+    mere::query::IndexedDataset::from_quads(rows)
+}
+
 fn query_eval(root: &Path, e: &Entry) -> (Outcome, Outcome, Outcome) {
-    use mere::query::{IndexedDataset, View};
-    let held = |data: &oxrdf::Dataset| {
-        IndexedDataset::from_quads(data.iter().map(|quad| (quad.into_owned(), true)))
-    };
+    use mere::query::View;
     let (parser, indexed) = match query_case(root, e, load) {
         Err(out) => (out.clone(), out),
         Ok((data, text, q, res)) => (
@@ -256,12 +385,11 @@ fn query_eval(root: &Path, e: &Entry) -> (Outcome, Outcome, Outcome) {
     };
     let engine = match query_case(root, e, load_engine) {
         Err(out) => out,
-        Ok((data, text, q, res)) => evaluate(root, &q, &res, &text, held(&data).read(View::Live)),
+        Ok((data, text, q, res)) => answers::evaluate(root, &q, &res, &text, &held(&data)),
     };
     (parser, indexed, engine)
 }
 
-#[cfg(feature = "query")]
 type Case = (
     oxrdf::Dataset,
     String,
@@ -269,8 +397,7 @@ type Case = (
     std::path::PathBuf,
 );
 
-#[cfg(feature = "query")]
-fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, Outcome> {
+pub(crate) fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, Outcome> {
     let (Some(q), Some(res)) = (
         e.parts.get("query").and_then(|v| v.first()),
         e.result.as_ref(),
@@ -327,7 +454,6 @@ fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, Outcome> {
     Ok((data, text, q.clone(), res.clone()))
 }
 
-#[cfg(feature = "query")]
 fn results_format(res: &Path) -> Option<sparesults::QueryResultsFormat> {
     use sparesults::QueryResultsFormat;
     match res.extension().and_then(|x| x.to_str()).unwrap_or("") {
@@ -338,7 +464,6 @@ fn results_format(res: &Path) -> Option<sparesults::QueryResultsFormat> {
     }
 }
 
-#[cfg(feature = "query")]
 fn evaluate<'a>(
     root: &Path,
     q: &Path,
@@ -346,11 +471,10 @@ fn evaluate<'a>(
     text: &str,
     dataset: impl spareval::QueryableDataset<'a>,
 ) -> Outcome {
-    use sparesults::{QueryResultsParser, SliceQueryResultsParserOutput};
     use spareval::{QueryEvaluator, QueryResults};
     use spargebra::SparqlParser;
 
-    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<bool, String> {
+    outcome(|| {
         let parser = SparqlParser::new()
             .with_base_iri(test_base(root, q))
             .map_err(|e| e.to_string())?;
@@ -361,83 +485,35 @@ fn evaluate<'a>(
             .prepare(&query)
             .execute(dataset)
             .map_err(|e| format!("evaluation: {e}"))?;
-        let result_bytes = std::fs::read(res).map_err(|e| e.to_string())?;
-        match (results, results_format(res)) {
-            (QueryResults::Boolean(got), Some(format)) => {
-                match QueryResultsParser::from_format(format).for_slice(&result_bytes) {
-                    Ok(SliceQueryResultsParserOutput::Boolean(want)) => Ok(got == want),
-                    Ok(_) => Err("expected solutions, got boolean".to_string()),
-                    Err(err) => Err(format!("expected result unparseable: {err}")),
-                }
-            },
-            (QueryResults::Solutions(sols), Some(format)) => {
-                let vars: Vec<String> =
+        let got = match results {
+            QueryResults::Boolean(value) => Got::Boolean(value),
+            QueryResults::Solutions(sols) => {
+                let variables: Vec<String> =
                     sols.variables().iter().map(|v| v.as_str().into()).collect();
-                let mut got: Rows = Vec::new();
+                let mut rows = Vec::new();
                 for s in sols {
                     let s = s.map_err(|e| format!("evaluation: {e}"))?;
-                    got.push(vars.iter().map(|v| s.get(v.as_str()).cloned()).collect());
+                    rows.push(s.into_values());
                 }
-                let Some((want_vars, want)) = expected_rows(format, &result_bytes)? else {
-                    return Err("expected a boolean, got solutions".to_string());
-                };
-                let got: Rows = got
-                    .iter()
-                    .map(|row| {
-                        want_vars
-                            .iter()
-                            .map(|v| {
-                                vars.iter()
-                                    .position(|g| g == v)
-                                    .and_then(|i| row[i].clone())
-                            })
-                            .collect()
-                    })
-                    .collect();
-                let (mut a, mut b) = (vars.clone(), want_vars.clone());
-                a.sort();
-                b.sort();
-                let note = format!(
-                    "got {} rows {:?}, want {} rows {:?}",
-                    got.len(),
-                    got.first().map(|r| r
-                        .iter()
-                        .map(|t| t.as_ref().map(|t| t.to_string()))
-                        .collect::<Vec<_>>()),
-                    want.len(),
-                    want.first().map(|r| r
-                        .iter()
-                        .map(|t| t.as_ref().map(|t| t.to_string()))
-                        .collect::<Vec<_>>()),
-                );
-                if a == b
-                    && isomorphic(
-                        rows_dataset(&want_vars, got.into_iter()),
-                        rows_dataset(&want_vars, want.into_iter()),
-                    )
-                {
-                    Ok(true)
-                } else {
-                    Err(format!("results differ: {note}"))
-                }
+                Got::Rows(Table { variables, rows })
             },
-            (QueryResults::Graph(triples), _) => {
-                let fmt = fmt_of_path(res).ok_or("unsupported result file type")?;
-                let want = parse_rdf(fmt, &result_bytes, &test_base(root, res))?;
-                let mut got = oxrdf::Dataset::new();
+            QueryResults::Graph(triples) => {
+                let mut graph = oxrdf::Dataset::new();
                 for t in triples {
                     let t = t.map_err(|e| format!("evaluation: {e}"))?;
-                    got.insert(&t.in_graph(oxrdf::GraphName::DefaultGraph));
+                    graph.insert(&t.in_graph(oxrdf::GraphName::DefaultGraph));
                 }
-                Ok(isomorphic(got, want))
+                Got::Graph(graph)
             },
-            (_, None) => Err("unsupported result file type".to_string()),
-        }
-    }));
-    match run {
-        Ok(Ok(true)) => Outcome::Pass,
-        Ok(Ok(false)) => Outcome::Fail("results differ from the expected ones".into()),
-        Ok(Err(msg)) if msg.starts_with("unsupported result file type") => {
+        };
+        judge(root, res, &got)
+    })
+}
+
+pub(crate) fn outcome(run: impl FnOnce() -> Result<(), String>) -> Outcome {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(Ok(())) => Outcome::Pass,
+        Ok(Err(msg)) if msg == UNREAD => {
             Outcome::Skip("expected result in a format the harness does not read")
         },
         Ok(Err(msg)) => Outcome::Fail(msg),

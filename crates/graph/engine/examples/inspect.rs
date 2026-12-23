@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 
 use mere::dataset::{IndexedDataset, View};
 #[cfg(feature = "query")]
-use mere::query::QueryRows;
+use mere::query::{Answered, plain_text};
 use mere::{
     ASSERTION_HISTORY_GRAPH_IRI, ContextCache, MERE_METHOD_VERSION, WITHDRAWAL_ACTIVITY_PREFIX,
 };
@@ -36,7 +36,7 @@ pub struct Report {
     pub graphs: BTreeMap<String, usize>,
     pub reasons: BTreeMap<String, usize>,
     #[cfg(feature = "query")]
-    pub query: Option<QueryRows>,
+    pub query: Option<Answered>,
 }
 
 fn show(term: &Term) -> String {
@@ -171,7 +171,7 @@ pub fn inspect(ds: &IndexedDataset, query: Option<&str>) -> Result<Report, Strin
                 ds,
                 q,
                 View::Live,
-                mere::model::CoverageNote::default(),
+                Default::default(),
             )?);
         }
         #[cfg(not(feature = "query"))]
@@ -208,13 +208,9 @@ impl std::fmt::Display for Report {
         }
         #[cfg(feature = "query")]
         if let Some(q) = &self.query {
-            writeln!(
-                f,
-                "\nquery ({} rows): {}",
-                q.rows.len(),
-                q.variables.join(" | ")
-            )?;
-            for row in &q.rows {
+            let (columns, rows) = q.table(plain_text);
+            writeln!(f, "\nquery ({} rows): {}", rows.len(), columns.join(" | "))?;
+            for row in &rows {
                 let cells: Vec<&str> = row.iter().map(|c| c.as_deref().unwrap_or("-")).collect();
                 writeln!(f, "  {}", cells.join(" | "))?;
             }

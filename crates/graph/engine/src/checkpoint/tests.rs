@@ -153,14 +153,10 @@ fn exchange_preserves_dataset_scope_and_graph_inventory() {
         {
             let join = "SELECT ?n WHERE { <urn:doc> <urn:ref> ?p . GRAPH <urn:ctx> { ?p <urn:number> ?n ; <urn:link> ?o } GRAPH ?p { ?o <urn:link> ?p } }";
             let run = |ctx: &Context| {
-                crate::query::sparql_on(
-                    &ctx.dataset(),
-                    join,
-                    View::Live,
-                    crate::model::CoverageNote::default(),
-                )
-                .unwrap()
-                .rows
+                crate::query::sparql_on(&ctx.dataset(), join, View::Live, Default::default())
+                    .unwrap()
+                    .table(crate::query::plain_text)
+                    .1
             };
             assert_eq!(run(&c).len(), 1);
             assert_eq!(run(&c), run(&other));
