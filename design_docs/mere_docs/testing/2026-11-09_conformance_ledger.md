@@ -14,12 +14,11 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
   `cargo test -p mere --features query --test w3c_conformance -- --ignored --nocapture`
   (`W3C_VERBOSE=1` lists failing tests). Without `--features query` the same command runs the RDF and JSON-LD
   rows at every layer, engine included, and skips the SPARQL rows and the evaluation controls (P6 L1, 2026-11-12).
-- **Suites** (from 2026-12-24): `rdf-tests`, `json-ld-api`, `rdf-canon` and `data-shapes` are read from
-  [paredros](https://github.com/merely-made/paredros), cloned beside Mere's main checkout. Its `suites.toml`
-  names each suite's upstream commit. Four are not in it and are still read from `Code/crates`:
-  `json-ld-framing` ([upstream](https://github.com/w3c/json-ld-framing)),
-  `microdata-rdf` ([upstream](https://github.com/w3c/microdata-rdf)), `rdfa.github.io`
-  ([upstream](https://github.com/rdfa/rdfa.github.io)) and `owl-test`, which holds `profile-RL.rdf`.
+- **Suites** (from 2026-12-24): `rdf-tests`, `json-ld-api`, `json-ld-framing`, `rdf-canon`, `data-shapes` and
+  `rdfa.github.io` are read from [paredros](https://github.com/merely-made/paredros), cloned beside Mere's main
+  checkout. Its `suites.toml` names each suite's upstream commit. Two state no licence, so they are not in it and are
+  read from `Code/crates`: `microdata-rdf` ([upstream](https://github.com/w3c/microdata-rdf)) and `owl-test`, which
+  holds `profile-RL.rdf`.
   `W3C_SUITES_DIR` names another folder with the suites in it, and `MERE_DATA_SHAPES_DIR` another copy of
   `data-shapes`; plain upstream clones work there. The crate `crates/graph/test-suites` does the lookup
   for every test that reads a suite.

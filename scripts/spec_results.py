@@ -27,7 +27,7 @@ schema = "merely.spec-results/v1"
 """
 
 # The suites that are not in paredros, as in crates/graph/test-suites.
-ELSEWHERE = {"json-ld-framing", "microdata-rdf", "owl-test", "rdfa.github.io"}
+ELSEWHERE = {"microdata-rdf", "owl-test"}
 
 IGNORED = "-- --include-ignored --nocapture"
 SHACL = "cargo run -q -p mere-shacl --example shacl_core_suite --"

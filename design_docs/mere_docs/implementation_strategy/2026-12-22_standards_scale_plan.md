@@ -315,7 +315,7 @@ profile's rules, all about named individuals: that one is in a class, has a prop
 
 The engine's part is done, 2026-12-23: every W3C test for RDFa 1.1 and for Microdata to RDF passes, and a page
 with all three syntaxes gives one dataset. So is the hosts' part: a page opened in Turnstone gives its RDFa and
-microdata. Only the suites' home is open.
+microdata.
 
 - `acquire/markup.rs` has the trait `Markup`, which a host implements for its page tree: elements with names and
   attributes, and texts, in document order. `read(markup, address, contexts, options)` gives `PageClaims`, as the
@@ -331,7 +331,8 @@ microdata. Only the suites' home is open.
   script that a statement came from.
 - Turnstone reads a page through it for the resource neighborhood, the validation of a kept page, its declared
   schemas and the evidence of an inference. Three places still take JSON-LD alone (question 7).
-- Open: the two suites are plain clones on the test machine. They go to `paredros` with the other four.
+- The suites' home (Mark, 2026-12-24): every suite that states a licence goes into `paredros`. RDFa's and JSON-LD
+  framing's are there. Microdata's states none, so it stays a plain clone in `Code/crates`.
 - Done when: the RDFa suite's HTML5 tests and the microdata-to-RDF tests have rows; a page with all three
   syntaxes gives one dataset whose statements each name the syntax they came from; a page opened in Turnstone
   gives its RDFa and microdata.
