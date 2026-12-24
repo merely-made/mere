@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use mere::dataset::{IndexedDataset, View};
 use mere::rules::shacl::{LowerError, lower};
@@ -185,18 +184,10 @@ fn run(path: &Path) -> Outcome {
 }
 
 #[test]
-#[ignore = "requires the pinned Data Shapes checkout (MERE_DATA_SHAPES_DIR)"]
+#[ignore = "needs the W3C suites in paredros"]
 fn shacl_inference_rules_suite() {
-    let checkout = std::env::var_os("MERE_DATA_SHAPES_DIR").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates/data-shapes"),
-        PathBuf::from,
-    );
-    let pinned = Command::new("git")
-        .current_dir(&checkout)
-        .args(["diff", "--quiet", PIN, "--", SUITE])
-        .status()
-        .unwrap();
-    assert!(pinned.success(), "the suite files must match {PIN}");
+    let checkout = mere_test_suites::suite("data-shapes");
+    mere_test_suites::assert_pinned(&checkout, SUITE, PIN);
     let mut passed = 0;
     let mut failed = 0;
     let mut refused = BTreeMap::new();

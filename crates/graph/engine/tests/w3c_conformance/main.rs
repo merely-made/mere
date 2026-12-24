@@ -21,20 +21,10 @@ mod tree;
 #[cfg(feature = "query")]
 mod update;
 
-use std::path::{Path, PathBuf};
-
 use manifest::walk;
+use mere_test_suites::suite;
 use rdf::{Fmt, adapter_accepts, isomorphic, parse_rdf};
 use report::Report;
-
-fn suites_dir() -> Option<PathBuf> {
-    if let Ok(dir) = std::env::var("W3C_SUITES_DIR") {
-        let dir = PathBuf::from(dir);
-        return dir.join("rdf-tests").is_dir().then_some(dir);
-    }
-    let guess = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates");
-    guess.join("rdf-tests").is_dir().then_some(guess)
-}
 
 #[test]
 fn instrument_controls() {
@@ -55,15 +45,11 @@ fn instrument_controls() {
 }
 
 #[test]
-#[ignore = "needs the vendored W3C suites; see the module doc"]
+#[ignore = "needs the W3C suites in paredros"]
 fn w3c_conformance() {
-    let Some(dir) = suites_dir() else {
-        println!("W3C suites absent (set W3C_SUITES_DIR): skipping");
-        return;
-    };
-    println!("SUITES\t{}", dir.display());
+    let rdf_tests = suite("rdf-tests");
+    println!("SUITES\t{}", rdf_tests.parent().unwrap().display());
 
-    let rdf_tests = dir.join("rdf-tests");
     let mut rdf_suites = vec![
         ("rdf12", "rdf/rdf12/manifest.ttl"),
         ("rdf11", "rdf/rdf11/manifest.ttl"),
@@ -106,28 +92,25 @@ fn w3c_conformance() {
         report.print(suite);
     }
 
-    let jsonld = dir.join("json-ld-api");
-    if jsonld.is_dir() {
-        let mut report = Report::default();
-        jsonld::run_jsonld(&jsonld, &mut report).unwrap_or_else(|e| panic!("json-ld: {e}"));
-        total_pass += report
-            .leaf
-            .iter()
-            .filter(|((l, _, _), _)| l == "parser")
-            .map(|(_, c)| c.pass)
-            .sum::<usize>();
-        report.print("jsonld11");
-    }
-    let canon = dir.join("rdf-canon");
-    if canon.is_dir() {
-        let mut entries = Vec::new();
-        walk(&canon.join("tests/manifest.ttl"), &mut entries)
-            .unwrap_or_else(|e| panic!("rdf-canon: {e}"));
-        println!("SUITE\trdfc10\t{} entries", entries.len());
-        let mut report = Report::default();
-        rdfc::run_rdfc(&canon, &entries, &mut report).unwrap_or_else(|e| panic!("rdf-canon: {e}"));
-        report.print("rdfc10");
-    }
+    let mut report = Report::default();
+    jsonld::run_jsonld(&suite("json-ld-api"), &mut report)
+        .unwrap_or_else(|e| panic!("json-ld: {e}"));
+    total_pass += report
+        .leaf
+        .iter()
+        .filter(|((l, _, _), _)| l == "parser")
+        .map(|(_, c)| c.pass)
+        .sum::<usize>();
+    report.print("jsonld11");
+
+    let canon = suite("rdf-canon");
+    let mut entries = Vec::new();
+    walk(&canon.join("tests/manifest.ttl"), &mut entries)
+        .unwrap_or_else(|e| panic!("rdf-canon: {e}"));
+    println!("SUITE\trdfc10\t{} entries", entries.len());
+    let mut report = Report::default();
+    rdfc::run_rdfc(&canon, &entries, &mut report).unwrap_or_else(|e| panic!("rdf-canon: {e}"));
+    report.print("rdfc10");
     assert!(
         total_pass > 0,
         "no test passed: the harness is not reading the suites"

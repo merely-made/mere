@@ -91,9 +91,7 @@ fn parse(text: &str) -> Vec<Quad> {
 #[test]
 #[ignore = "requires the W3C OWL 2 cases (W3C_SUITES_DIR/owl-test/profile-RL.rdf)"]
 fn owl2_rl_profile_cases() {
-    let path = super::suites_dir()
-        .expect("the local W3C fixtures")
-        .join("owl-test/profile-RL.rdf");
+    let path = mere_test_suites::suite("owl-test").join("profile-RL.rdf");
     let bytes = std::fs::read(&path).unwrap();
     let digest = eidetic::schema::Hash::digest(eidetic::schema::HashFn::Blake3, &bytes);
     let digest = digest.to_multihash_bytes();

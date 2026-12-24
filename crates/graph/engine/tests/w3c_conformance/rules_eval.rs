@@ -1,6 +1,5 @@
 use std::collections::{BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use mere::dataset::DerivedFact;
 use mere::dataset::{DerivedKey, IndexedDataset, View};
@@ -18,19 +17,11 @@ const PIN: &str = "e79670afeeff120e9b3671f3be0913f2055f1f74";
 const SUITE: &str = "shacl12-test-suite/tests/sparql-rl";
 
 #[test]
-#[ignore = "requires the pinned Data Shapes checkout (MERE_DATA_SHAPES_DIR)"]
+#[ignore = "needs the W3C suites in paredros"]
 fn sparql_rl_evaluation() {
-    let checkout = std::env::var_os("MERE_DATA_SHAPES_DIR").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates/data-shapes"),
-        PathBuf::from,
-    );
+    let checkout = mere_test_suites::suite("data-shapes");
+    mere_test_suites::assert_pinned(&checkout, SUITE, PIN);
     let suite = checkout.join(SUITE);
-    let pinned = Command::new("git")
-        .current_dir(&checkout)
-        .args(["diff", "--quiet", PIN, "--", SUITE])
-        .status()
-        .unwrap();
-    assert!(pinned.success(), "the suite files must match {PIN}");
 
     let mut total_failed = 0;
     for (group, expected_count) in [("eval", 66), ("eval2", 4), ("examples", 5)] {

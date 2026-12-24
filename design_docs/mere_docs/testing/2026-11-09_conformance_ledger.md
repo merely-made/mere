@@ -10,10 +10,18 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
 ## How a result is scored
 
 - **Harness**: `crates/graph/engine/tests/w3c_conformance/` (`main.rs` and its modules) (package `mere`, lib
-  `mere`; moved from `crates/graph/linked-data` by engine split P5 L2, 2026-11-12). Ignored by default; skips cleanly if the suites are absent. Command:
-  `W3C_SUITES_DIR=<Code/crates> cargo test -p mere --features query --test w3c_conformance -- --ignored --nocapture`
+  `mere`; moved from `crates/graph/linked-data` by engine split P5 L2, 2026-11-12). Ignored by default. A missing suite is an error (until 2026-12-24 it was skipped). Command:
+  `cargo test -p mere --features query --test w3c_conformance -- --ignored --nocapture`
   (`W3C_VERBOSE=1` lists failing tests). Without `--features query` the same command runs the RDF and JSON-LD
   rows at every layer, engine included, and skips the SPARQL rows and the evaluation controls (P6 L1, 2026-11-12).
+- **Suites** (from 2026-12-24): `rdf-tests`, `json-ld-api`, `rdf-canon` and `data-shapes` are read from
+  [paredros](https://github.com/merely-made/paredros), cloned beside Mere's main checkout. Its `suites.toml`
+  names each suite's upstream commit. Three are not in it and are still read from `Code/crates`:
+  `microdata-rdf` ([upstream](https://github.com/w3c/microdata-rdf)), `rdfa.github.io`
+  ([upstream](https://github.com/rdfa/rdfa.github.io)) and `owl-test`, which holds `profile-RL.rdf`.
+  `W3C_SUITES_DIR` names another folder with the suites in it, and `MERE_DATA_SHAPES_DIR` another copy of
+  `data-shapes`; plain upstream clones work there. The crate `crates/graph/test-suites` does the lookup
+  for every test that reads a suite.
 - **Layers.** `parser` runs the parsers the adapter wraps (`oxttl`, `oxrdfxml`, `oxjsonld`, `spargebra`, `spareval`, `sparesults`)
   with the adapter's features and options, and scores what the suite specifies: accept or reject
   for syntax tests, isomorphism of the produced dataset against the expected one for evaluation
@@ -43,7 +51,7 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
   as an equality check only; it is not a claim on the RDFC-1.0 row.
 - Parser, adapter and indexed stay beside the engine layer (F8). D61's provisional two-layer scoring ended
   when the engine API existed (P5 L4, 2026-11-12).
-- **A fail is "engine" only with a control**: the test `engine_controls` in the harness loads the case's data by hand (inline TriG, or the suite file for RDF/XML) and runs `spareval`, `spargebra` or `oxrdfxml` directly, printing the result beside the expected one; a positive control (a plain pattern, and FROM NAMED over a plain GRAPH pattern) proves the instrument answers correctly. Fails with no control built are unconfirmed: the SPARQL and RDF/XML syntax fails, `ntriples-version-1`, and the JSON-LD toRdf fails. An engine-layer fail is confirmed upstream when the parser layer fails the same test, because the parser layer calls the dependency with no engine code in between; every engine fail below is such a case (the fail lists were diffed, 2026-11-12), and the controls above, or their absence, carry over.
+- **A fail is "engine" only with a control**: the test `engine_controls` in the harness (with `engine_controls_from_files` for RDF/XML, from the suite's files) loads the case's data by hand and runs `spareval`, `spargebra` or `oxrdfxml` directly, printing the result beside the expected one; a positive control (a plain pattern, and FROM NAMED over a plain GRAPH pattern) proves the instrument answers correctly. Fails with no control built are unconfirmed: the SPARQL and RDF/XML syntax fails, `ntriples-version-1`, and the JSON-LD toRdf fails. An engine-layer fail is confirmed upstream when the parser layer fails the same test, because the parser layer calls the dependency with no engine code in between; every engine fail below is such a case (the fail lists were diffed, 2026-11-12), and the controls above, or their absence, carry over.
 
 ## Starting point
 

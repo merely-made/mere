@@ -18,6 +18,7 @@ spareval = { version = "0.2.10", features = ["sparql-12"] }
 spargebra = { version = "0.4.9", features = ["sparql-12"] }
 
 [dev-dependencies]
+mere-test-suites = { path = "../test-suites" }
 identity.workspace = true
 
 [lints]

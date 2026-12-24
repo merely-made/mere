@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::process::Command;
 
 use mere::dataset::{IndexedDataset, View};
 use mere::profile::{load::Limits, load_local_rule_shape_selection};
@@ -14,19 +13,10 @@ const PIN: &str = "3cbb83bd6d325bcddb1e2496037adb770a9cd769";
 const SUITE: &str = "rdf/rdf11/rdf-mt";
 
 #[test]
-#[ignore = "requires the pinned rdf-tests checkout (W3C_SUITES_DIR)"]
+#[ignore = "needs the W3C suites in paredros"]
 fn rdf_mt_rdfs_entailment() {
-    let repo = super::suites_dir()
-        .expect("the local W3C fixtures")
-        .join("rdf-tests");
-    assert!(
-        Command::new("git")
-            .current_dir(&repo)
-            .args(["diff", "--quiet", PIN, "--", SUITE])
-            .status()
-            .unwrap()
-            .success()
-    );
+    let repo = mere_test_suites::suite("rdf-tests");
+    mere_test_suites::assert_pinned(&repo, SUITE, PIN);
     let manifest = repo.join(SUITE).join("manifest.ttl");
     let mut entries = Vec::new();
     walk(&manifest, &mut entries).unwrap();

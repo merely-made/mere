@@ -20,6 +20,7 @@ oxrdf = { version = "0.3", features = ["rdf-12"] }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [dev-dependencies]
+mere-test-suites = { path = "../test-suites" }
 oxjsonld = { version = "0.2", features = ["rdf-12"] }
 oxttl = { version = "0.2", features = ["rdf-12"] }
 

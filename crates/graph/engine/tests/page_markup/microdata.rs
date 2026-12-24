@@ -6,7 +6,7 @@ use mere::acquire::page_claims::Syntax;
 use oxrdf::{GraphName, NamedNodeRef, Term};
 
 use crate::tree::Tree;
-use crate::{canonical, check, manifest, suite, turtle};
+use crate::{canonical, check, manifest, turtle};
 
 const ROOT: &str = "https://w3c.github.io/microdata-rdf/tests/";
 
@@ -20,9 +20,7 @@ const RIGHT: NamedNodeRef<'_> =
 #[test]
 #[ignore = "needs the microdata test suite"]
 fn w3c_microdata() {
-    let Some(folder) = suite("microdata-rdf") else {
-        return;
-    };
+    let folder = mere_test_suites::suite("microdata-rdf");
     let read_file = |path: &str| {
         let path = folder.join(path);
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))

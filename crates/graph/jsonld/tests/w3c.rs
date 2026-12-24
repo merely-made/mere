@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use mere_jsonld::{
@@ -102,13 +102,9 @@ impl Suite {
     }
 }
 
-fn suite() -> Option<Suite> {
-    let suites = std::env::var_os("W3C_SUITES_DIR").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates"),
-        PathBuf::from,
-    );
-    let tests = suites.join("json-ld-api/tests");
-    tests.is_dir().then_some(Suite { tests })
+fn suite() -> Suite {
+    let tests = mere_test_suites::suite("json-ld-api").join("tests");
+    Suite { tests }
 }
 
 fn kinds(test: &Value) -> Vec<&str> {
@@ -233,10 +229,7 @@ fn judge(suite: &Suite, operation: &str, test: &Value) -> Result<(), String> {
 }
 
 fn check(operation: &str) {
-    let Some(suite) = suite() else {
-        println!("the json-ld-api suite is absent (set W3C_SUITES_DIR): skipping");
-        return;
-    };
+    let suite = suite();
     let tally = run(&suite, operation);
     println!(
         "{operation}: {} passed, {} failed, {} skipped as JSON-LD 1.0 only",
@@ -252,36 +245,33 @@ fn check(operation: &str) {
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn expansion() {
     check("expand");
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn compaction() {
     check("compact");
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn flattening() {
     check("flatten");
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn serialization_from_rdf() {
     check("fromRdf");
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn expansion_keeps_the_statements() {
-    let Some(suite) = suite() else {
-        println!("the json-ld-api suite is absent (set W3C_SUITES_DIR): skipping");
-        return;
-    };
+    let suite = suite();
     let manifest = suite.json("toRdf-manifest.jsonld").expect("a manifest");
     let mut compared = 0;
     let mut failed = Vec::new();
@@ -377,12 +367,9 @@ impl Trip {
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn compaction_keeps_the_statements() {
-    let Some(suite) = suite() else {
-        println!("the json-ld-api suite is absent (set W3C_SUITES_DIR): skipping");
-        return;
-    };
+    let suite = suite();
     let mut trip = Trip::new();
     for operation in ["expand", "compact", "toRdf"] {
         let manifest = suite
@@ -433,12 +420,9 @@ fn compaction_keeps_the_statements() {
 }
 
 #[test]
-#[ignore = "needs the vendored json-ld-api suite"]
+#[ignore = "needs the W3C suites in paredros"]
 fn serialization_keeps_the_statements() {
-    let Some(suite) = suite() else {
-        println!("the json-ld-api suite is absent (set W3C_SUITES_DIR): skipping");
-        return;
-    };
+    let suite = suite();
     let mut trip = Trip::new();
     let manifest = suite.json("toRdf-manifest.jsonld").expect("a manifest");
     for test in manifest["sequence"].as_array().expect("a sequence") {

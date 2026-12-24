@@ -249,26 +249,24 @@ fn engine_controls() {
             t.object
         );
     }
-    let suites = std::env::var("W3C_SUITES_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates")
-        })
-        .join("rdf-tests/rdf");
+    let _ = (GraphName::DefaultGraph, diverges);
+}
+
+#[test]
+#[ignore = "needs the W3C suites in paredros"]
+fn engine_controls_from_files() {
+    let suites = mere_test_suites::suite("rdf-tests").join("rdf");
     for (name, dir, stem) in [
         ("xml-canon-test001", "rdf11/rdf-xml/xml-canon", "test001"),
         ("xml-canon-test002", "rdf11/rdf-xml/xml-canon", "test002"),
         ("rdf12-xml-an-13", "rdf12/rdf-xml/eval", "rdf12-xml-an-13"),
         ("rdf12-xml-an-14", "rdf12/rdf-xml/eval", "rdf12-xml-an-14"),
     ] {
-        let (rdf, nt) = (
-            suites.join(dir).join(format!("{stem}.rdf")),
-            suites.join(dir).join(format!("{stem}.nt")),
-        );
-        let (Ok(rdf_bytes), Ok(nt_bytes)) = (std::fs::read(&rdf), std::fs::read(&nt)) else {
-            println!("CONTROL	{name}	UNCHECKED	suite files absent");
-            continue;
+        let read = |extension: &str| {
+            let file = suites.join(dir).join(format!("{stem}.{extension}"));
+            std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
         };
+        let (rdf_bytes, nt_bytes) = (read("rdf"), read("nt"));
         let base = "http://example.com/";
         let got = crate::rdf::parse_rdf(crate::rdf::Fmt::Xml, &rdf_bytes, base);
         let want = crate::rdf::parse_rdf(crate::rdf::Fmt::NTriples, &nt_bytes, base);
@@ -322,5 +320,4 @@ fn engine_controls() {
             literal_of(&want)
         );
     }
-    let _ = (GraphName::DefaultGraph, diverges);
 }

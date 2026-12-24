@@ -209,6 +209,8 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/test-surface/src/replay.rs`
 - `crates/graph/test-surface/src/session.rs`
 - `crates/graph/test-surface/src/statements.rs`
+- `crates/graph/test-suites/src/lib.rs`
+- `crates/graph/test-suites/src/tests.rs`
 - `crates/system/catchment/src/catalog.rs`
 - `crates/system/catchment/src/custody.rs`
 - `crates/system/catchment/src/ids.rs`

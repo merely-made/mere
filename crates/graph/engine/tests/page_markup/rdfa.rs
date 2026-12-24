@@ -11,7 +11,7 @@ use spareval::{QueryEvaluator, QueryResults};
 use spargebra::SparqlParser;
 
 use crate::tree::Tree;
-use crate::{canonical, check, manifest, suite, turtle};
+use crate::{canonical, check, manifest, turtle};
 
 const ROOT: &str = "http://rdfa.info/test-suite/test-cases/";
 
@@ -46,9 +46,7 @@ const WRONG_GRAPHS: [&str; 4] = ["0280", "0281", "0282", "0295"];
 #[test]
 #[ignore = "needs the RDFa test suite"]
 fn w3c_rdfa() {
-    let Some(folder) = suite("rdfa.github.io") else {
-        return;
-    };
+    let folder = mere_test_suites::suite("rdfa.github.io");
     let vocabulary = std::fs::read_to_string(folder.join("vocabs/rdfa-test.html")).unwrap();
     let vocabulary = claims(
         &Tree::html(&vocabulary),

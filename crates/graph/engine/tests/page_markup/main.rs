@@ -9,24 +9,10 @@ mod rules;
 mod tree;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use oxrdf::{Dataset, NamedNode, NamedOrBlankNode, Term, Triple};
 use oxttl::TurtleParser;
-
-/// A folder of W3C tests beside this repository, or in `W3C_SUITES_DIR`.
-fn suite(folder: &str) -> Option<PathBuf> {
-    let suites = std::env::var("W3C_SUITES_DIR").map_or_else(
-        |_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../crates"),
-        PathBuf::from,
-    );
-    let folder = suites.join(folder);
-    if folder.is_dir() {
-        return Some(folder);
-    }
-    println!("{} is absent: skipping", folder.display());
-    None
-}
 
 fn turtle(path: &Path, base: &str) -> Result<Vec<Triple>, String> {
     let text = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;

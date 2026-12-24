@@ -7,6 +7,7 @@ members = [
     "crates/graph/ontology",
     "crates/graph/rdfc",
     "crates/graph/shacl",
+    "crates/graph/test-suites",
     "crates/graph/test-surface",
     "crates/system/catchment",
     "crates/system/pandect",
