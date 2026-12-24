@@ -465,9 +465,19 @@ refused with a reason. See the
 The bundled list names no gateway, by [D5](#decisions). Both bundled search
 addresses, Kennedy and TLGS, answered a search on 2026-12-23.
 
-Still open: reading through a friend's Djinn. The friend issues a Dramatis
-certificate for `/gemini/fetch` with an end date, and their Djinn checks it on
-each read and limits how often its holder may ask. Micron pages still need
+**A friend's Djinn (2026-12-24).** A browser with no Djinn holds a key of its own.
+It saves a request file; the friend answers it in their Mere window, under
+**Reading for friends**, with a permission file. That is a Dramatis certificate
+for one action, `fetch` on `/gemini`, held by the browser's key, for one computer
+and with an end date. The two meet over iroh at the friend's relay, which cannot
+read the pages, so the friend needs no public address. The friend's Djinn checks
+the certificate on every read, so withdrawing it takes effect at the next one. By
+default it allows 30 pages a minute for each friend, four at once in all, and 30
+days. A relay must be named in Djinn's `coop_relay_urls`, which is empty by default;
+without one, turning this on is refused with that reason. Gopher pages do not go
+this way. (Graphshell `928f7741`, Turnstone `926e2047`.)
+
+Micron pages still need
 Turnstone; a gateway for them would need its own Reticulum connection, which is
 not started.
 
@@ -703,14 +713,18 @@ same computer, over its existing native messaging connection.
 - With Djinn stopped, a locked vault, or a link for someone else, the extension
   says which. Pages already kept do not need it.
 
-Open: publishing and holding from the extension through Djinn. Release-log R5 is
-met, but a holder takes only the logs its owner lists by hand, and each clip signed
+**Holding from the extension (2026-12-23).** **Keep on my other computers**, in a
+clip's details, leaves a copy with the person's paired computers through Djinn.
+Another of their browsers then opens the clip's link from there when its site is
+gone. Release-log R5 was met, but a holder took only the logs its owner lists by hand, and each clip signed
 here has a key of its own. Mark's answer (D4) is that a computer accepts them from
 the person's own named devices, up to a size limit. Murm's holder has that rule
 (`8ea3ffa`) and Djinn turns it on (Graphshell `c388f630`): by default up to 1,024
 logs, 64 MiB each and 1 GiB in all, under `own_devices` in the holder's settings.
-Two paired test devices pass it, over a restart and after unpairing. The extension
-has no step for it yet.
+Two paired test devices pass it, over a restart and after unpairing.
+
+Open: a stranger still needs the holder's ticket to read a held clip, and no app
+offers one yet.
 
 Runs: [browser receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-23--browser-companion-chosen-sites-page-data-gopher-and-this-computer).
 

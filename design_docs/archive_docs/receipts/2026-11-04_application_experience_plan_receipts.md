@@ -331,3 +331,42 @@ Results are under `Code/testing/turnstone/2026-12-23-checks/`:
 `links-chromium-071600`, `links-firefox-071636`, `clips-chromium-071739`,
 `clips-firefox-071825`, `device-chromium-070239`, `device-firefox-091313` and
 `sign-only-chromium-095023`.
+
+## 2026-12-23 — Keeping a clip on another own computer
+
+Headed Chrome and Firefox on Windows 11, release extension build, test Djinns.
+
+- **Keeping** (3 checks, both browsers): an open clip was kept on a paired
+  computer, and a browser that never had it opened it from there with its site gone
+  (`kept-chromium-203545`, `kept-firefox-203831`).
+- **This computer** (9 checks, both browsers) passed whole, in Chrome too, with
+  signing (`device-chromium-204926`, `device-firefox-204112`).
+- On the build before it, page links (30 checks), signed clips (16) and Gemini,
+  Gopher and search (17) passed in both browsers, with no gateway in the bundled list
+  (`links-*-1604*`, `links-*-1605*`, `clips-*-1702*`, `clips-*-1705*`,
+  `smolweb-*-1659*`, `smolweb-*-1700*`).
+
+Results are under `Code/testing/turnstone/2026-12-23-checks/`.
+
+## 2026-12-24 — Gemini pages through a friend's Djinn
+
+Headed Chrome 159 and Firefox 162 on Windows 11, release extension build. The
+friend's computer was a test Djinn; its relay and the Gemini site ran on the same
+laptop, so no run has crossed two networks yet.
+
+- **Seven checks passed in both browsers** (`friend-chromium-080649`,
+  `friend-firefox-080708`): a request without a name refused, the request saved, a
+  wrong file and a changed permission refused, a page read by a browser with no
+  Djinn, a page of half a megabyte, a read refused after withdrawal without the
+  site being asked, and every page drawn.
+- **Found on the way:** one block of text longer than about 16,000 characters in
+  Firefox, or 100,000 in either browser, stopped the extension from drawing until
+  the window was reloaded. The first runs passed without noticing, because they read
+  the page's text and not its picture. Cambium now sends only the letters near the
+  view (`5ae78e30`, `01afa0ab`), and the check fails when a page is not drawn.
+- **Djinn's tests:** reading until withdrawn, the limit for each minute, a changed
+  permission, and starting again after a restart. One older test in the same crate,
+  `the_route_adapter_takes_the_lifecycle_and_shows_the_route`, failed before this
+  work too.
+
+Results are under `Code/testing/turnstone/2026-12-24-checks/`.
