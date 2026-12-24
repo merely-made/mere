@@ -428,6 +428,23 @@ Times, for all contradictions, as the median of several runs. The machine was in
 | 10,000 classes, 321,650 | 71 ms | 107 | 4.9 ms |
 | 100,000 classes, 3,216,789 | 1.59 s | 977 | 173 ms |
 
+## 2026-12-24: the text of a query
+
+Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change, T-PC, rustc 1.99.1, debug builds.
+
+| Check | Result |
+|---|---|
+| The fork's library crates, all features; `oxsdatatypes` and `oxrdf` with their defaults | 175 and 123 pass |
+| `cargo test -p oxigraph-testsuite`, where each evaluation and update test also runs from its own written-out text | 40 groups pass |
+| Mere: `cargo test --workspace`; `cargo test -p mere --lib --features query` | 566 pass, 22 ignored; 192 pass, 1 ignored |
+| `scripts/spec_results.py` | no count moved |
+| The pins of the RDFS and OWL 2 RL packs | hold |
+
+- With the old texts, 14 of the 17 queries in the fork's `lib/spareval/tests/printing.rs` have other solutions, and 2 of
+  W3C's update tests fail: `dawg-delete-with-02` and `-06`, whose `WITH` was written as `USING`.
+- 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
+  the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
+
 ## 2026-12-23: S8 in Graphshell and Turnstone
 
 Graphshell `bd6ea7d2` and Turnstone `e2a34a14`, Linux x86_64, rustc 1.99.1, debug builds.

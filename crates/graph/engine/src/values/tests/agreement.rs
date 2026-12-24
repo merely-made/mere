@@ -1,5 +1,4 @@
-//! Queries read numbers and times with `oxsdatatypes`. Both readers know the same texts and tell the same values apart,
-//! but `oxsdatatypes` also reads `inf` and `nan`, and a duration with nothing behind its `T`.
+//! Queries read numbers and times with `oxsdatatypes`. Both readers know the same texts and tell the same values apart.
 
 use std::str::FromStr;
 
@@ -24,7 +23,13 @@ fn agree<T: FromStr + Copy>(
         prop_assert_eq!(read, parsed, "{:?} {:?}", datatype, &texts[at]);
     }
     if let ([Some(one), Some(other)], [Some(first), Some(second)]) = (values, parsed) {
-        prop_assert_eq!(one == other, same(first, second), "{:?} {:?}", datatype, texts);
+        prop_assert_eq!(
+            one == other,
+            same(first, second),
+            "{:?} {:?}",
+            datatype,
+            texts
+        );
     }
     Ok(())
 }
@@ -35,7 +40,7 @@ fn two(pattern: &str) -> impl Strategy<Value = [String; 2]> + use<> {
 }
 
 fn floats() -> impl Strategy<Value = [String; 2]> {
-    two("[+-]?([019]{0,2}([.][01]{0,2})?([eE][+-]?[0-9]{0,3})?|INF)|NaN")
+    two("[+-]?([019]{0,2}([.][01]{0,2})?([eE][+-]?[0-9]{0,3})?|INF|[iI]nf(inity)?|NaN|nan)|NaN")
 }
 
 const DAY: &str = "-?[0-2][09]0[0-9]-(0[0-9]|1[0-3])-([0-2][0-9]|3[0-2])";
@@ -93,7 +98,6 @@ proptest! {
         days in two("-?P([01]D)?(T(2?4?H)?([06]0?M)?([06]?0?([.]0?5?)?S)?)?"),
         all in two("-?P([01]Y)?([01]2?M)?([01]D)?(T(24H)?([06]0?M)?([01]([.][05]{0,2})?S)?)?"),
     ) {
-        let [days, all] = [days, all].map(|two| two.map(|text| text.trim_end_matches('T').to_owned()));
         agree(Datatype::YearMonthDuration, &months, xsd::YearMonthDuration::is_identical_with)?;
         agree(Datatype::DayTimeDuration, &days, xsd::DayTimeDuration::is_identical_with)?;
         agree(Datatype::Duration, &months, xsd::Duration::is_identical_with)?;

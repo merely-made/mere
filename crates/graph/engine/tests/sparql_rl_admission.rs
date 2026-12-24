@@ -104,6 +104,38 @@ fn parsing_allocated_identifiers_does_not_move_the_digest() {
 }
 
 #[test]
+fn brackets_that_change_a_rule_change_its_digest() {
+    let admitted = |body: &str| {
+        let body = format!("?s <urn:a> ?a . ?s <urn:b> ?b . ?s <urn:c> ?c . {body}");
+        admit(
+            &format!("RULE {{ ?s <urn:d> ?a }} WHERE {{ {body} }}"),
+            None,
+        )
+        .unwrap()
+    };
+    for (one, other) in [
+        ("(?a + ?b) * ?c", "?a + ?b * ?c"),
+        ("?a - (?b - ?c)", "?a - ?b - ?c"),
+        ("?a / (?b * ?c)", "?a / ?b * ?c"),
+        ("-(?a + ?b)", "-?a + ?b"),
+        ("!(?a + ?b)", "!?a + ?b"),
+    ] {
+        for (before, after) in [("FILTER(", " > 3)"), ("SET(?x := ", ")")] {
+            let [one, other] =
+                [one, other].map(|value| admitted(&format!("{before}{value}{after}")));
+            assert_ne!(
+                one.digest(),
+                other.digest(),
+                "{}",
+                one.rules()[0].canonical()
+            );
+        }
+    }
+    let same = ["FILTER((?a * ?b) + ?c > 3)", "FILTER(?a * ?b + ?c > 3)"].map(admitted);
+    assert_eq!(same[0].digest(), same[1].digest());
+}
+
+#[test]
 fn local_pack_checks_revision_and_normalized_digest() {
     const IRI: &str = "urn:admission:rules";
     const TEXT: &str = "RULE { ?s <urn:test:other> ?o } WHERE { ?s <urn:test:original> ?o }";

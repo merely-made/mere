@@ -645,9 +645,16 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 - 2026-12-24, **Turnstone reads XHTML with the HTML parser.** Over the tree that Genet makes of a page, W3C's 1,306
   tests for RDFa and microdata pass when each page is read by its type. 17 fail when all are read as HTML: 10 XML, 5
   SVG and 2 XHTML pages. Turnstone keeps only HTML and XHTML.
-- 2026-12-24, **queries read numbers and durations that XSD does not have.** `oxsdatatypes` takes `inf`, `infinity`
-  and `nan` in any case, and a duration that ends in `T`. So `"nan"^^xsd:double` is a number for a query, and stands
-  for nothing by `mere::values`. The place for a change is the fork.
+- 2026-12-24, **queries read numbers and durations that XSD does not have.** `oxsdatatypes` took `inf`, `infinity`
+  and `nan` in any case, and a duration that ends in `T`. So `"nan"^^xsd:double` was a number for a query, and stood
+  for nothing by `mere::values`. Fixed in the fork.
+- 2026-12-24, **two rules with different meanings had one digest.** A rule set's digest is taken from the text that
+  Oxigraph writes for its rules, and that text left out brackets: `(?a + ?b) * ?c` and `?a + ?b * ?c` came out alike.
+  Filters in a group of their own, the `LIMIT` of a nested `SELECT` and the `WITH` of an update changed their meaning
+  too. The fork now adds a bracket where the text would be read in another way without it, so a text that was right
+  keeps its digest, and no built-in pack moved. A local pack is refused once if a rule of it needed one.
+- 2026-12-24, **Oxigraph 0.6 will move the digest of every rule set.** Its texts have all brackets, needed or not. The
+  move to 0.6 needs a ruling on the packs' pins.
 
 ## Questions for Mark
 
