@@ -3914,10 +3914,18 @@ draws_on = ["engine-split D275", "engine-split D277"]
 plans = ["engine-split"]
 
 [decisions."rule-evaluator D2"]
-title = "`purrdf` is an outside check, not a dependency (coordinating Claude, 2026-12-23; Mark has not ruled)"
+title = "`purrdf` is an outside check, not a dependency (Mark, 2026-12-23)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-22_rule_evaluator_plan.md"
 area = "The stack"
 summary = "purrdf stays outside the shipped build, as a second opinion on answers and speed."
+draws_on = ["engine-split D277"]
+plans = ["engine-split"]
+
+[decisions."rule-evaluator D3"]
+title = "The remaining gap to differential-dataflow is accepted (Mark, 2026-12-23)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_rule_evaluator_plan.md"
+area = "The stack"
+summary = "Our rule evaluator is fast enough beside differential-dataflow; one kind of wide withdrawal stays about a third slower."
 draws_on = ["engine-split D277"]
 plans = ["engine-split"]
 

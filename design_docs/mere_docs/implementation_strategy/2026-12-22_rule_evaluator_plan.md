@@ -1,11 +1,9 @@
 # Rule evaluator plan: full runs and edits held to the library's cost
 
 **Date**: 2026-12-22
-**Status**: R0, R1 and R2 are built, 2026-12-23, except one condition: one of the
-nine timed kinds of edit is still slower to withdraw than in differential-dataflow, by about a third in the
-quietest run (Open questions). Mark
-ruled for one kept proof per fact (D1). `purrdf` as an outside check only (D2) was chosen without his
-ruling and is his to overrule.
+**Status**: Closed, 2026-12-23. R0, R1 and R2 are built. Mark ruled for one kept proof per fact (D1) and
+`purrdf` as an outside check only (D2), and accepted the one kind of edit that is slower to withdraw than in
+differential-dataflow (D3).
 **For**: the work engine-split D277 owes: "We can keep it if we can do as well or better than the
 library by just implementing some of the obvious and clear methodologies that they blaze that trail."
 **Related**: [engine split plan](2026-11-07_engine_split_plan.md) P6, D275 to D277;
@@ -81,15 +79,16 @@ proof used it, unless another proof is found that does not rest on what was with
 
   Links: area The stack · draws on engine-split D275, engine-split D277 · plans engine-split P6 · summary A derived fact keeps one proof; its other routes are worked out on request, within a limit, and say when they stopped short.
 
-- **D2. `purrdf` is an outside check, not a dependency (coordinating Claude, 2026-12-23; Mark has not ruled):** It passes 33 of the 75 W3C cases, being on the September draft, does not run our packs as written, and brings its own AES-GCM and Ed25519. Its method is borrowed. Taken on the coordinator's go-ahead because it can be undone; Mark may overrule it. Outcome: applies engine-split D277.
+- **D2. `purrdf` is an outside check, not a dependency (Mark, 2026-12-23):** It passes 33 of the 75 W3C cases, being on the September draft, does not run our packs as written, and brings its own AES-GCM and Ed25519. Its method is borrowed. Taken first on the coordinator's go-ahead; asked in the project chat whether purrdf "would stay only as an outside check", Mark answered "Okay. To both." Outcome: applies engine-split D277.
 
   Links: area The stack · draws on engine-split D277 · plans engine-split P6 · summary purrdf stays outside the shipped build, as a second opinion on answers and speed.
 
+- **D3. The remaining gap to differential-dataflow is accepted (Mark, 2026-12-23):** Withdrawing "a property is a sub-property of the root", which 19,814 facts rest on, takes 119 ms against 89 in the quietest of three runs; the other eight timed edits match or beat the library there (Findings, second timing). Choosing the join order for each fact did not help and was taken out. Asked whether that is fast enough to close the plan, Mark answered "Okay. To both." R2 closes. Outcome: applies engine-split D277.
+
+  Links: area The stack · draws on engine-split D277 · plans engine-split P6 · summary Our rule evaluator is fast enough beside differential-dataflow; one kind of wide withdrawal stays about a third slower.
+
 ## Open questions
 
-- **One wide withdrawal.** Withdrawing "a property is a sub-property of the root", which 19,814 facts rest on,
-  takes 119 ms against differential-dataflow's 89 (Findings, 2026-12-23, second timing). R2 closes when that
-  is matched, or when Mark accepts it. Choosing the join order for each fact did not help and was taken out.
 - **Routes in dense graphs.** One fact of a 40-level ladder took 3 s to list 64 routes.
 
 ## Findings
@@ -188,6 +187,7 @@ proof used it, unless another proof is found that does not rest on what was with
 
 ## Progress
 
+- 2026-12-23: Mark accepted the remaining gap (D3) and `purrdf` as an outside check (D2). The plan is closed.
 - 2026-12-23: wide withdrawals sped up (Findings, second timing). The reference, W3C, `mere-shacl` and
   `pandect` tests pass, and `mere` checks for wasm and without `query`.
 - 2026-12-23: R1 and R2 built, and the dataset carries its layer across `refresh_at`. The reference agrees on
