@@ -7,6 +7,8 @@ use oxttl::TurtleParser;
 pub(crate) const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 pub(crate) const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 pub(crate) const RDFT: &str = "http://www.w3.org/ns/rdftest#";
+#[cfg(feature = "query")]
+pub(crate) const QT: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
 pub(crate) const UT: &str = "http://www.w3.org/2009/sparql/tests/test-update#";
 pub(crate) const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 pub(crate) const TEST_BASE: &str = "https://w3c.github.io/rdf-tests/";
@@ -74,7 +76,7 @@ impl Index {
             .unwrap_or_default()
     }
 
-    fn store(&self, heads: &[Term]) -> Store {
+    pub(crate) fn store(&self, heads: &[Term]) -> Store {
         let mut store = Store::default();
         for head in heads {
             let head = head.to_string();

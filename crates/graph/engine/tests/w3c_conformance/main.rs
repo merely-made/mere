@@ -12,11 +12,16 @@ mod rdf;
 mod rdfc;
 #[cfg(feature = "query")]
 mod rdfs;
+#[cfg(feature = "query")]
+mod remote;
 mod report;
 #[cfg(feature = "query")]
 mod rules_eval;
 #[cfg(feature = "query")]
 mod sparql;
+#[cfg(feature = "query")]
+#[path = "../stand_in/mod.rs"]
+mod stand_in;
 #[path = "../page_markup/tree.rs"]
 #[allow(dead_code, reason = "the page tests use the rest")]
 mod tree;

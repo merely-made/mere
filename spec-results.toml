@@ -36,6 +36,10 @@ spec = "sparql12-update"
 measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: SPARQL 1.1 and 1.2, syntax and update evaluation", engine = "mere", wpt_pass = 160, wpt_total = 160 }
 
 [[result]]
+spec = "sparql12-federated-query"
+measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: SPARQL 1.1", engine = "mere", wpt_pass = 7, wpt_total = 7 }
+
+[[result]]
 spec = "sparql12-results-json"
 measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: SPARQL 1.1", engine = "mere", wpt_pass = 4, wpt_total = 4 }
 

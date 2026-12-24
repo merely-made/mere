@@ -60,6 +60,8 @@ SPECS = [
      r"parser (sparql11-query|sparql12) syntax|engine (sparql11-query|sparql12) query-eval"),
     ("sparql12-update", "rdf-tests", "SPARQL 1.1 and 1.2, syntax and update evaluation",
      r"parser sparql11-update syntax|engine (sparql11-update|sparql12) update-eval"),
+    ("sparql12-federated-query", "rdf-tests", "SPARQL 1.1",
+     r"engine sparql/sparql11/service federated"),
     ("sparql12-results-json", "rdf-tests", "SPARQL 1.1",
      r"engine sparql/sparql11/json-res .*"),
     ("sparql12-results-csv-tsv", "rdf-tests", "SPARQL 1.1",

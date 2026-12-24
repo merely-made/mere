@@ -7,6 +7,7 @@ use oxrdf::Term;
 
 #[path = "query/answer.rs"]
 mod answer;
+mod federated;
 #[path = "query/indexed.rs"]
 mod indexed;
 #[path = "query/update.rs"]
@@ -22,9 +23,14 @@ pub use answer::{
     Answer, Answered, Answering, Ended, Items, Limit, QueryError, QueryLimits, QueryOptions, Row,
     Rows, plain_text,
 };
+pub use federated::{
+    Call, Endpoint, Federated, FederatedError, FederatedOptions, FederatedStep, PausedQuery,
+    Service, ServiceLimits, services, sparql_federated_on,
+};
 pub use indexed::IndexedRead;
 pub use sparesults::QueryResultsFormat;
 pub use spareval::CancellationToken;
+pub(crate) use update::relabel;
 pub use update::{
     LoadRequest, PausedUpdate, UpdateError, UpdateOptions, UpdateStep, sparql_update_on,
 };

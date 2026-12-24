@@ -9,7 +9,7 @@ use spareval::{
     CancellationToken, QueryEvaluationError, QueryEvaluator, QueryResults, QuerySolution,
     QueryableDataset,
 };
-use spargebra::SparqlParser;
+use spargebra::{Query, SparqlParser};
 use web_time::Instant;
 
 use super::IndexedRead;
@@ -150,6 +150,7 @@ pub struct Items<'a, T> {
     ended: Option<Ended>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Bounds {
     pub limits: QueryLimits,
     pub cancellation: Option<CancellationToken>,
@@ -171,6 +172,14 @@ impl Bounds {
                 || check.is_multiple_of(CHECKS_PER_CLOCK)
                     && end.is_some_and(|end| Instant::now() >= end)
         })
+    }
+
+    pub(super) fn evaluator(&self, token: CancellationToken) -> QueryEvaluator {
+        let evaluator = QueryEvaluator::new().with_cancellation_token(token);
+        match self.limits.memory {
+            Some(bytes) => evaluator.with_memory_limit(bytes),
+            None => evaluator,
+        }
     }
 
     /// What stopped the evaluator, or the error if nothing here did.
@@ -261,25 +270,36 @@ pub(super) fn parser(base_iri: Option<&str>) -> Result<SparqlParser, String> {
     }
 }
 
+pub(super) fn parse(query: &str, base_iri: Option<&str>) -> Result<Query, QueryError> {
+    parser(base_iri)
+        .map_err(QueryError::Base)?
+        .parse_query(query)
+        .map_err(|error| QueryError::Syntax(error.to_string()))
+}
+
 pub(super) fn start<'a>(
     dataset: impl QueryableDataset<'a>,
     query: &str,
     options: QueryOptions,
 ) -> Result<Answering<'a>, QueryError> {
-    let query = parser(options.base_iri.as_deref())
-        .map_err(QueryError::Base)?
-        .parse_query(query)
-        .map_err(|error| QueryError::Syntax(error.to_string()))?;
+    let query = parse(query, options.base_iri.as_deref())?;
     let bounds = Bounds {
         limits: options.limits,
         cancellation: options.cancellation,
     };
-    let mut evaluator = QueryEvaluator::new().with_cancellation_token(bounds.token());
-    if let Some(bytes) = bounds.limits.memory {
-        evaluator = evaluator.with_memory_limit(bytes);
-    }
+    let evaluator = bounds.evaluator(bounds.token());
+    run(dataset, &query, &evaluator, bounds, options.coverage)
+}
+
+pub(super) fn run<'a>(
+    dataset: impl QueryableDataset<'a>,
+    query: &Query,
+    evaluator: &QueryEvaluator,
+    bounds: Bounds,
+    coverage: CoverageNote,
+) -> Result<Answering<'a>, QueryError> {
     let results = evaluator
-        .prepare(&query)
+        .prepare(query)
         .execute(dataset)
         .map_err(|error| bounds.error(error))?;
     let answer = match results {
@@ -293,10 +313,7 @@ pub(super) fn start<'a>(
         QueryResults::Boolean(value) => Answer::Boolean(value),
         QueryResults::Graph(triples) => Answer::Graph(items(triples, bounds)),
     };
-    Ok(Answering {
-        answer,
-        coverage: options.coverage,
-    })
+    Ok(Answering { answer, coverage })
 }
 
 fn items<'a, T>(

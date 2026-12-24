@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S7, L1 to L6 and L8 are
-done. Of S8, only the suites' home is open. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, L1 to L6 and L8 are
+done. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -367,11 +367,46 @@ layer signs could not be checked by our own engine.
 
 ### S10. Remote stores, by grant
 
-- Build: `acquire/remote.rs`: SPARQL Protocol and Graph Store Protocol requests as values, the four result
-  formats read back, and a `SERVICE` handler that refuses every endpoint without a grant. A grant names one
-  endpoint and which variables' bindings may be sent.
+A query can ask servers of other people, and a host can read and change their graphs. The engine writes the requests
+and reads the responses, and the host carries the requests out.
+
+- `acquire/remote.rs` has a `Grant` for one address. With it a server gets the text of a query and nothing else.
+  Values from the graph here and changes of what a server holds are each allowed by a word of their own:
+  `with_values` names the variables, `with_writing` allows changes.
+- Queries and updates travel as a form unless the grant says otherwise. Every server reads one, and no value ends up
+  in an address that somebody logs. Rows are read as JSON, XML and TSV. CSV has no types, so it is neither asked for
+  nor read. `PATCH` on a graph is left out: the draft only describes it, and an update does the same.
+- `query/federated.rs` answers a query with `SERVICE` clauses in steps. `sparql_federated_on` gives the answer, or a
+  `PausedQuery` with its requests, and `resume` takes the responses. It stands beside the query code because all of
+  its work is on the algebra of the query.
+- `services` lists the servers that a query wants to ask, and the variables whose values would make the questions
+  smaller. A host can put that before the person first.
+- If one server of a query has no grant, nothing is sent to any of them. A server that another server would ask needs
+  a grant too, and a value goes to the first one only if both may see it. Which servers are the values of a variable
+  is known only on the way. If one of them has no grant, the query ends there.
+- What is sent to a server is its clause and, in a `VALUES` after it, the values that the rest of the query leaves
+  over. For that a pattern about the graph here is taken from the query: everything that a row of the clause has to go
+  together with, and each `FILTER`, `MINUS` and `EXISTS` that can be checked before the server answers.
+- Never sent: a blank node, since it means nothing elsewhere; an address or a language tag that could end its place in
+  the text; and the host's own base address. A clause whose rows only go together with blank nodes is not asked. If
+  it is `SILENT`, it is asked for no rows, because an answer and a failure mean different things for the query.
+- More than 100 rows of values go in several requests, unless the clause has something that each request would
+  choose anew, such as `LIMIT` or `RAND`. More than 10,000 rows, or 64 MiB of responses, end the query with an error.
+  A host can set all three. Asking without the values instead would change what a server sees and answers, so the
+  engine doesn't do it by itself.
+- Clauses are asked in the order of the text, each with what the ones before it brought. `NOW`, `RAND`, a `LIMIT` and
+  whatever else would come out differently in the next step is worked out once.
+- An answer is checked: its columns, that each row has the values it must have, and that a row is about the values
+  that were asked for. A server that ignores `VALUES` costs time and changes nothing. Blank nodes of two responses are
+  different nodes.
+- A time limit also counts the waiting for servers. A server that fails under `SILENT` is named in the coverage note.
+- An update with a `SERVICE` is refused as before.
 - Done when: the federated-query tests have rows against a local stand-in; a query with an ungranted
   `SERVICE` is refused before any binding leaves, and a test proves it by recording requests.
+- State: done, 2026-12-24. All 7 tests of W3C's `sparql11/service` pass over the stand-in, in three formats, and with
+  and without values sent. A table of 151 small queries says for each which values go to a server and which
+  rows come back. 995,415 random queries asked in steps give the rows that one evaluation gives. No host carries the
+  requests out yet (question 11).
 
 ## Scale
 
@@ -512,7 +547,9 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   terms would only grow. It is built anew when it has more than 16,384 terms and twice as many as at first.
 - That build, and the first one, read the map on every core with the feature `parallel`: each core numbers the terms
   of 1,024 pages or resources by itself, and the pieces are joined in order. So the numbers are the same as on one.
-- `kernel::rdf::HeldIndex` in Graphshell holds an index and follows its graph. The saved queries use it.
+- `kernel::rdf::HeldIndex` in Graphshell holds an index and follows its graph. The saved queries use it. Knot's kept
+  document versions follow their graph over it too, on a local branch. With 100,000 pages they take 55 ms after an
+  edit where they took 206, and nothing without one where they took 81.
 - Done when: an index that followed any sequence of edits equals a fresh one; one edit and one lookup fit into a frame
   at 100,000 pages; the terms of a held index stay within a bound.
 - State: done, with the numbers in the brief (§1). Finding one page after an edit takes 0.08 ms at 10,000 pages and
@@ -533,13 +570,13 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   - Data Integrity proofs and canonical JSON. `insigne` signs the family's own documents and checks them where there is
     neither RDF nor JSON-LD: one proof, and no numbers. Mere checks what anyone signed. Both write canonical JSON with
     `serde_json_canonicalizer`, and Mere's tests have each read the other's.
-  - Text selectors of web annotations. They are in `fleece::w3c`, and Inker takes them from there. Knot writes the
-    same two with types of its own, without a reason.
+  - Text selectors of web annotations. They are in `fleece::w3c`, and Inker takes them from there. Knot had the same
+    two as types of its own, without a reason, and takes Fleece's on the same local branch.
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
-- State, 2026-12-24: 25 standards have their counts from one run. The registry has a row for every standard that the
-  stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site.
-  Knot's selectors are open.
+- State, 2026-12-24: 26 standards have their counts from one run. The registry has a row for every standard that the
+  stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site. So
+  does Knot's branch.
 
 ## Findings
 
@@ -656,6 +693,29 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   keeps its digest, and no built-in pack moved. A local pack is refused once if a rule of it needed one.
 - 2026-12-24, **Oxigraph 0.6 will move the digest of every rule set.** Its texts have all brackets, needed or not. The
   move to 0.6 needs a ruling on the packs' pins.
+- 2026-12-24, **a path can begin at a number.** `:p*` and `:p?` also lead from a value to itself, and `^:p` begins at
+  an object. Oxigraph took the start of every path for a node, so `FILTER(?x = 1)` on it became a comparison of terms
+  and lost `1.0`. The random federated queries found it. Fixed in the fork; Oxigraph's main has it too.
+- 2026-12-24, **a waiting query did not see that its time was over.** The token that carries a time limit looks at the
+  clock at one check in 64, and a query that waits for a server makes hardly any. S10 looks at the clock before each
+  step.
+- 2026-12-24, **the planner took a server to know the row around its clause.** `BIND(?x AS ?y)` in a `SERVICE` counted
+  as a value for `?y`, because `?x` has one outside. A server gets the clause without that row, so `?y` has none, and
+  a join on it lost rows. The random federated queries found it twice, once after 12,291 that agreed and once after
+  114,118. Fixed in the fork; Oxigraph's main has it too.
+- 2026-12-24, **434,561 random queries agreed, and ten small ones were wrong.** S10 reads from the query around a
+  clause which values matter to it. The variable of a `GRAPH`, of a `BIND`, or of the right side of an `OPTIONAL` can
+  have another value there than in the whole row. A filter on such a variable left out values that were needed, and
+  rows were lost. Reading the code found nine and one more after the correction. In the random queries, too many
+  variables kept the parts from meeting in one. The comparison now puts a clause into one to six layers from a list of
+  84, with three variables and few values. It finds the tenth mistake about once in 70,000 queries.
+- 2026-12-24, **a `BIND` in an `EXISTS` has no meaning for a variable of the row around it.** The 1.2 draft of
+  22 December leaves it undefined, and what Oxigraph gives depends on its plan. The comparison leaves such queries
+  out.
+- 2026-12-24, **inside an `EXISTS`, a `MINUS` also sees the row around it.** SPARQL 1.1 left open what the row does
+  there. The 1.2 draft of 22 December puts it into both sides, as Oxigraph does, so a `MINUS` whose sides share no
+  variable of their own takes something away after all. A condition with one can't be checked for a part of a row, and
+  S10 waits for the server's answer with it.
 
 ## Questions for Mark
 
@@ -680,6 +740,9 @@ Two and four are built the recommended way while they wait, and can be changed.
    (recommended): `security/data-integrity/v2`, `security/multikey/v1` and `security/jwk/v1`, three small files of W3C.
 10. Whether the RDFS pack becomes 0.2.0 with what RDF 1.2 adds: that a triple term is an `rdfs:Proposition` and its
     predicate a property. It moves the pack's pin. `mere::entailment` has both already.
+11. Which host asks servers first. S10 has the requests and the grants, and no host carries them out yet. `mere query`
+    with a flag for each server (recommended), since a person sees there what they allow. Or Turnstone's saved
+    queries, which need a place in the window for it.
 
 ## Progress
 
@@ -703,3 +766,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: S9 done but for P-384: what Dramatis signs verifies in Mere. W3C's page tests pass over Genet's tree.
 - 2026-12-24: S5 done: framing passes all 90 of its tests for JSON-LD 1.1.
 - 2026-12-24: S7 done: all 77 tests of RDF's semantics, 1.1 and 1.2.
+- 2026-12-24: S10 done: a query can ask the servers that a person allows, and all 7 federated-query tests pass.

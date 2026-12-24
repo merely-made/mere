@@ -367,7 +367,7 @@ fn relabel_node(
     }
 }
 
-fn relabel(term: Term, labels: &mut HashMap<BlankNode, BlankNode>) -> Term {
+pub(crate) fn relabel(term: Term, labels: &mut HashMap<BlankNode, BlankNode>) -> Term {
     match term {
         Term::BlankNode(label) => labels.entry(label).or_default().clone().into(),
         Term::Triple(triple) => {

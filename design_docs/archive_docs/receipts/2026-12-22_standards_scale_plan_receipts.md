@@ -445,6 +445,37 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-24: S10
+
+Mere on `0abb3b5ae` with S10, the Oxigraph fork at `3dee8937`, rustc 1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds
+unless it says otherwise, `rdf-tests` `3cbb83bd6d32`.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Y-PC | 606 passed, 0 failed, 25 ignored |
+| W3C, `sparql11/service`, over the stand-in, in three formats for rows, with and without values sent | 7 of 7 |
+| W3C, `sparql11/protocol`: W3C's own requests to the stand-in | 34 tests with 39 requests, answered as they say |
+| The same operations as our client asks for them, each in three ways and three formats | 192 requests, the same answers |
+| W3C, `sparql11/graph-store-protocol`: W3C's requests to the stand-in, then ours | 14 lists, 40 and 40 requests |
+| 151 small queries: the variables whose values are sent, and how many rows come back | as the table says |
+| Random queries with `SERVICE`, in steps and evaluated at once, T-PC, release | 995,415 agree. 236,898 of them sent values, 311,704 have rows. 18,209 more have no defined meaning and are left out |
+| The rules taken out one at a time, T-PC: 41 about requests and 222 about queries | a test notices each |
+| `scripts/spec_results.py`, T-PC | a new row, `sparql12-federated-query` with 7 of 7, and the other 25 as before |
+| The fork with its two corrections: library crates, `oxsdatatypes` and `oxrdf`, its W3C suites | 177, 123 and 40 groups pass |
+
+- The single tests record every request. A query that asks two servers, one of them without a grant, sends nothing.
+  Values go only to a server whose grant names their variable, and blank nodes and unfit addresses never do.
+- W3C's 14 wrong requests to a query server are refused by the stand-in. Our client has no words for 11 of them: two
+  queries or updates in one request, a wrong or missing media type, an update by `GET`, a text that isn't UTF-8.
+- The comparison evaluates the whole query with one evaluator that asks the stand-in without any grant. That is
+  Oxigraph's own way with `SERVICE`. 2,171,109 more agreed over the code before the last parts that did nothing were
+  taken out of it.
+- The first time, 49 of 229 rules about queries were not noticed. Eight did nothing and are out of the code. The
+  others have a test now.
+- What the random queries and the single tests found before that: a row lost under `SILENT` when a server didn't
+  answer; paths that begin at a number, and `BIND` in a clause with a variable of the query around it (both in the
+  fork); a time limit that didn't count the waiting; and a `MINUS` inside of an `EXISTS`, checked too early.
+
 ## 2026-12-23: S8 in Graphshell and Turnstone
 
 Graphshell `bd6ea7d2` and Turnstone `e2a34a14`, Linux x86_64, rustc 1.99.1, debug builds.

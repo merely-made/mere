@@ -88,6 +88,11 @@ impl IndexedRead {
         })
     }
 
+    #[cfg(feature = "query")]
+    pub(crate) fn parts(&self) -> (&IndexedDataset, ReadView) {
+        (&self.dataset, self.view)
+    }
+
     pub fn quads_matching<'a>(
         &'a self,
         subject: Option<&NamedOrBlankNode>,

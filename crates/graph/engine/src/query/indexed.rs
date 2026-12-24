@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
-use crate::dataset::{DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
+use crate::dataset::{self, DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
 use oxrdf::{NamedNodeRef, Term, TermRef};
 use quadstore::{Estimate, Graphs, Place, Quad, TermId, Terms as InPlace, View};
 use spareval::{
@@ -24,6 +24,19 @@ impl<'a> DerivedView<'a> {
         IndexedRead {
             dataset: self.dataset,
             view: ReadView::Combined,
+            transient: ExtraTerms::default(),
+            memory: None,
+        }
+    }
+}
+
+impl dataset::IndexedRead {
+    /// To query what this holds.
+    pub fn read(&self) -> IndexedRead<'_> {
+        let (dataset, view) = self.parts();
+        IndexedRead {
+            dataset,
+            view,
             transient: ExtraTerms::default(),
             memory: None,
         }
