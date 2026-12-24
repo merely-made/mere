@@ -8,6 +8,7 @@ use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef}
 pub use quadstore::View;
 use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId};
 
+mod build;
 #[cfg(feature = "query")]
 mod counts;
 mod derived;
@@ -104,6 +105,8 @@ struct Parts {
     sources: HashMap<ProjectionSource, Contribution>,
     shared: HashMap<Row, u32>,
     resources_version: u64,
+    /// How many terms there were at first.
+    terms: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +153,20 @@ fn intern(terms: &mut Terms, quad: &oxrdf::Quad) -> Quad {
     internal_quad(quad, |term| Some(terms.intern(term))).expect("every term gets a number")
 }
 
+/// The same quad where the term with number n has the n-th number of `ids`.
+fn renumbered(quad: &Quad, ids: &[TermId]) -> Quad {
+    let new = |id: TermId| match id {
+        TermId::DEFAULT_GRAPH => id,
+        id => ids[id.as_u32() as usize - 1],
+    };
+    Quad {
+        subject: new(quad.subject),
+        predicate: new(quad.predicate),
+        object: new(quad.object),
+        graph: new(quad.graph),
+    }
+}
+
 fn meta(held: bool) -> QuadMeta {
     if held { QuadMeta::HELD } else { WITHDRAWN }
 }
@@ -175,6 +192,15 @@ impl Contribution {
             subject,
             rows: rows.into_boxed_slice(),
         }
+    }
+
+    #[cfg(feature = "parallel")]
+    fn renumber(&mut self, ids: &[TermId]) {
+        self.subject = self.subject.map(|id| ids[id.as_u32() as usize - 1]);
+        for (quad, _) in &mut self.rows {
+            *quad = renumbered(quad, ids);
+        }
+        self.rows.sort_unstable();
     }
 }
 
@@ -206,57 +232,6 @@ impl IndexedDataset {
         Self {
             bound: Some(derived::BoundRevision::new(cursor)),
             ..Self::from_quads(quads)
-        }
-    }
-
-    pub fn for_graph<S: RdfSource + ?Sized>(graph: &S) -> Self {
-        let key = Some(graph.projection_key());
-        let Some(sources) = graph.sources() else {
-            let held = graph.held_quads().map(|quad| (quad, true));
-            let withdrawn = graph
-                .withdrawn_reifier_quads()
-                .into_iter()
-                .map(|quad| (quad, false));
-            return Self {
-                key,
-                ..Self::from_quads(held.chain(withdrawn))
-            };
-        };
-        let mut terms = Terms::default();
-        let mut parts = Parts {
-            sources: HashMap::with_capacity(sources.len()),
-            shared: HashMap::new(),
-            resources_version: graph.resource_graph().version(),
-        };
-        let mut all: Vec<Row> = Vec::new();
-        for source in sources {
-            if let Some(quads) = graph.source_quads(source) {
-                let contribution = Contribution::new(&mut terms, &quads);
-                all.extend_from_slice(&contribution.rows);
-                parts.sources.insert(source, contribution);
-            }
-        }
-        all.sort_unstable();
-        for run in all.chunk_by(|a, b| a == b).filter(|run| run.len() > 1) {
-            let count = u32::try_from(run.len()).expect("sources fit u32");
-            parts.shared.insert(run[0], count);
-        }
-        Self::from_parts(terms, all, key, parts)
-    }
-
-    pub fn for_graph_at<S: RdfSource + ?Sized>(graph: &S, cursor: Seq) -> Self {
-        Self {
-            bound: Some(derived::BoundRevision::new(cursor)),
-            ..Self::for_graph(graph)
-        }
-    }
-
-    fn from_parts(terms: Terms, rows: Vec<Row>, key: Option<ProjectionKey>, parts: Parts) -> Self {
-        let index = QuadIndex::build(rows.into_iter().map(|(quad, held)| (quad, meta(held))));
-        Self {
-            key,
-            parts: Some(parts),
-            ..Self::of(terms, index)
         }
     }
 

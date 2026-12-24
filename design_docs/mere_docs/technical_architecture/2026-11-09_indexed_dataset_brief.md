@@ -245,6 +245,21 @@ A stopped query answers first and then frees what it kept: 0.12 to 0.14 s for th
 
 A wait is tried at five moments and can miss a longer one. So a copy of the evaluator noted the time between any two looks at the token, for 18 queries over the made-up statements, while other builds ran on the machine. In 15 of them it was 6 ms at most. `MINUS` had 8.8 ms and `OPTIONAL` 9.5 ms once each, to free a table after the last row. A `GROUP_CONCAT` of hundreds of megabytes into one cell had 112 ms.
 
+### 2026-12-23: a person's map after an edit (standards and scale plan, L8)
+
+`adapter_scale 10000 100000` in Graphshell, release, on the same ThinkPad, nearly quiet, medians of three runs. A page has eight statements. "Before" is Graphshell `bd3fbe12` with Mere `c6cdcbd9c`: the holder of the index built all of it again after an edit. "After", it reads what the edit touched, and the index still equals a fresh one.
+
+| | 10,000 pages, before | after | 100,000 pages, before | after |
+|---|---|---|---|---|
+| find one page after an edit | 154 ms | 0.08 ms | 1.90 s | 0.10 ms |
+| two hops after an edit | 157 ms | 2.97 ms | 1.91 s | 21 ms |
+| the same two hops without an edit | 2.14 ms | 2.86 ms | 21.7 ms | 21 ms |
+| first build | 150 ms | 56 ms | 1.85 s | 0.57 s |
+
+Reading an edit takes 0.05 ms for a new statement, 0.07 for a withdrawn one, 0.19 for another tag, 0.015 for a title or an address and 0.003 for a page that goes. At 100,000 pages these are 0.06, 0.08, 0.22, 0.015 to 0.017 and 0.003. The first edit after a build takes 7 ms there, because the record of the sources grows once. The index takes 0.8 and 8.3 MB, and the record of what each page contributed 3.0 and 27 MB. "After" builds on four cores where "before" used one.
+
+The two hops at 10,000 pages are slower than in a fresh index, because hundreds of scattered edits have split its blocks. Neighbours that are small are merged again, so it goes no further.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

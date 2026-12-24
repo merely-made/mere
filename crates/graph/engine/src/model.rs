@@ -1,5 +1,6 @@
 pub mod assertion_handles;
 pub mod author;
+pub mod change_log;
 pub mod clock;
 pub mod coverage;
 pub mod edge_data;
@@ -31,6 +32,7 @@ pub mod uuid_archive;
 pub use uuid_archive::UuidAsBytes;
 
 pub use author::{Author, AuthorKind, USER_AUTHOR};
+pub use change_log::ChangeLog;
 pub use coverage::{CoverageLayer, CoverageLimit, CoverageNote};
 pub use edge_data::{
     AssertionData, RelationAssertion, RelationAssertionSpec, SemanticData, SemanticStatement,

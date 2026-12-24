@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use crate::RdfSource;
 use crate::dataset::DerivedView;
@@ -114,11 +114,6 @@ pub fn sparql_resource_members_on<S: RdfSource + ?Sized>(
         .ok_or_else(|| {
             QueryError::Unsuitable(format!("SELECT has no member variable ?{member_variable}"))
         })?;
-    let identities: HashMap<_, _> = graph
-        .resource_graph()
-        .resource_nodes()
-        .map(|r| (r.canonical_iri(), r.id()))
-        .collect();
     let mut members = BTreeSet::new();
     let mut missing = BTreeSet::new();
     for row in rows.by_ref() {
@@ -131,10 +126,11 @@ pub fn sparql_resource_members_on<S: RdfSource + ?Sized>(
                 )));
             },
         };
-        if let Some(id) = identities.get(iri.as_str()) {
-            members.insert(*id);
+        let id = crate::model::ResourceNode::for_term(&iri).id();
+        if graph.resource_graph().resource(id).is_some() {
+            members.insert(id);
         } else {
-            missing.insert(crate::model::ResourceNode::for_term(&iri).id());
+            missing.insert(id);
         }
     }
     let missing_resources: Vec<_> = missing.into_iter().collect();

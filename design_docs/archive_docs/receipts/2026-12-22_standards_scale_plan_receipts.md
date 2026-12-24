@@ -248,6 +248,33 @@ The times at 5 and 10 million, and the time between two looks at the token, are 
 `scale 10`, `scale --memory 10` and `scale --file - 10` with the first 250 MB of dblp's `dblp.nt.gz`, on T-PC; `scale 1 5`
 on Y-PC.
 
+## 2026-12-23: L8
+
+Eidetic `eaf5202b`, fork `mark-ik/oxigraph` `2a208c38`, Mere on `c6cdcbd9c`, Graphshell on `bd3fbe12`, Linux x86_64,
+rustc 1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds unless a line says otherwise.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` in Mere | 489 pass, 19 ignored |
+| `cargo test -p mere --features query`; `cargo test -p mere --no-default-features --lib` | 200 pass, 9 ignored; 118 pass, 1 ignored |
+| `w3c_conformance` and `page_markup` (the command under 2026-12-22, with both tests) | 26 of 26 test functions, none of the 509 rows moved |
+| `cargo check -p mere --no-default-features --features query --target wasm32-unknown-unknown` | clean |
+| Graphshell's `incipit-graph` with `query,fixtures`; `mere-view` with `query,front-canvas`; `mere-cli` | 554 pass, 3 ignored; 86 pass; 3 pass |
+| Graphshell's `mere-cartography` with all features; `cargo check -p mere-resident --all-targets` | 844 passed, 25 ignored; clean. `physics_device` crashes on T-PC as it closes, after its three tests have passed: a thread still polls the device while the Vulkan validation layer is taken down. None of this change's code is in the trace |
+
+Comparisons, each against an index built afresh after every step:
+
+- 24 random sequences of 80 steps over Graphshell's map, with 26 kinds of edit: navigation, retraction, tags,
+  classifications, statements between resources that no page shows, and pages that go. 1,631 refreshes read 4,087
+  pages, 78 of them after a removal, and none was a rebuild.
+- An index that got 2,048 new properties twelve times was built anew between one and five times, and stayed under
+  32,768 terms.
+- The numbers that several cores give to the terms are those of a single core, over pieces of three resources.
+
+The times are in the brief (§1). Command: `adapter_scale 10000 100000` in Graphshell's `incipit-graph`, release, three
+runs each before, after, and with `mere/parallel`. `mere query` counts 10 million statements of an N-Triples file in
+4.3 s with 0.5 GB, where it took 15.5 s and 1.8 GB (T-PC, release, two runs each).
+
 ## 2026-12-23: S8 in Graphshell and Turnstone
 
 Graphshell `bd6ea7d2` and Turnstone `e2a34a14`, Linux x86_64, rustc 1.99.1, debug builds.

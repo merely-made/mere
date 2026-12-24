@@ -14,7 +14,7 @@ use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
 #[cfg(feature = "parallel")]
 use rayon::{iter::ParallelBridge, join, prelude::*};
 
-use super::{IndexedDataset, Terms};
+use super::{IndexedDataset, Terms, renumbered};
 
 #[cfg(test)]
 mod tests;
@@ -445,17 +445,8 @@ impl Loaded {
             parts.push((part.rows, self.terms.adopt(&part.terms)));
         }
         let renumber = |(rows, ids): &mut (Vec<Quad>, Vec<TermId>)| {
-            let new = |id: TermId| match id {
-                TermId::DEFAULT_GRAPH => id,
-                id => ids[id.as_u32() as usize - 1],
-            };
             for row in rows {
-                *row = Quad {
-                    subject: new(row.subject),
-                    predicate: new(row.predicate),
-                    object: new(row.object),
-                    graph: new(row.graph),
-                };
+                *row = renumbered(row, ids);
             }
         };
         #[cfg(feature = "parallel")]

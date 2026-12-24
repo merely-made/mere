@@ -1,9 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6 and L1 to L6 are done.
-Of S5, expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, only the suites'
-home is open.
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6, L1 to L6 and L8 are
+done. Of S5, expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, only the
+suites' home is open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -427,6 +427,28 @@ Ten million quads need about 500 MB of index. A dataset ten times that does not 
 machines we use. Keeping an index on disk contradicts indexed-dataset D2 ("nothing of the dense id is
 persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 
+### L8. A person's own map, after every edit
+
+L1 to L6 measure a dataset that is loaded and stays as it is. A person's map changes with every page. Quad index P4
+gave the engine a refresh that reads only what an edit touched, but no host used it: Graphshell built the whole index
+again after each edit, while the window waited. That took 154 ms with 10,000 pages and 1.9 s with 100,000.
+
+- The refresh needed the list of edits from whoever records them, and a holder that only sees the map has none. So the
+  map says itself what changed. `model::ChangeLog` keeps the last 2,048 changes with the version before each, and
+  answers `since(version)` with the names, or with nothing if it can't say. Mere's resources and Graphshell's pages
+  both use it. A change without a name makes the log forget, and then all of it is read again.
+- A page or a resource that is gone is taken out in place. Before, that was a rebuild.
+- A term stays in the dictionary when its last statement goes. A held index is never rebuilt for an edit now, so its
+  terms would only grow. It is built anew when it has more than 16,384 terms and twice as many as at first.
+- That build, and the first one, read the map on every core with the feature `parallel`: each core numbers the terms
+  of 1,024 pages or resources by itself, and the pieces are joined in order. So the numbers are the same as on one.
+- `kernel::rdf::HeldIndex` in Graphshell holds an index and follows its graph. The saved queries use it.
+- Done when: an index that followed any sequence of edits equals a fresh one; one edit and one lookup fit into a frame
+  at 100,000 pages; the terms of a held index stay within a bound.
+- State: done, with the numbers in the brief (§1). Finding one page after an edit takes 0.08 ms at 10,000 pages and
+  0.10 ms at 100,000. 1,631 edits of 26 kinds gave the same index as a fresh build after each. The first build of
+  100,000 pages takes 0.57 s on four cores, and took 1.85 s on one.
+
 ## R1. The repositories agree
 
 - The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
@@ -520,6 +542,9 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
   pattern and the unnamed middles of a path, which are not part of a solution. Both came with Oxigraph 0.5.14, and
   are fixed in the fork.
 
+- 2026-12-23, **the refresh of quad index P4 had no caller.** It was built, tested and measured in November, and each
+  host still built the index anew. The done-conditions named the engine's own time and no host's. L8 names the host's.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -558,3 +583,4 @@ Two, four and six are built the recommended way while they wait, and can be chan
 - 2026-12-23: S8's hosts done: Graphshell `bd6ea7d2`, Turnstone `e2a34a14`.
 - 2026-12-23: L6 done: a cancelled sort of 10 million statements stops after 0.3 ms where it took 17.7 s, a query can
   have a limit on memory, and counts come from the index.
+- 2026-12-23: L8 done: Graphshell's index follows the map from edit to edit, 0.1 ms where it took 1.9 s.

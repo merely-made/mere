@@ -80,7 +80,7 @@ pub struct SourceQuads {
 
 pub use crate::session::SessionGraph;
 
-pub trait RdfSource {
+pub trait RdfSource: Sync {
     fn held_quads(&self) -> Box<dyn Iterator<Item = Quad> + '_>;
 
     fn withdrawn_reifier_quads(&self) -> Vec<Quad>;

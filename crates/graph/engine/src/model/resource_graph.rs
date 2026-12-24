@@ -2,13 +2,14 @@ use std::collections::HashSet;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use petgraph::graph::EdgeIndex;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use super::{
-    ClassificationVariant, EdgePayload, NodeProperty, PersistedResourceFacet,
-    PersistedResourceRecord, RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, ResourceNode,
+    ChangeLog, ClassificationVariant, EdgePayload, NodeProperty, PersistedResourceFacet,
+    PersistedResourceRecord, RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, ResourceNode, Shared,
     TAG_CONCEPT, TAGGED_WITH_IRI, TagConcept,
 };
 
@@ -17,11 +18,14 @@ fn fresh_version() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+type Held = periplus::Graph<Shared<ResourceNode>, Shared<EdgePayload>>;
+
 #[derive(Clone)]
 pub struct ResourceGraph {
-    graph: periplus::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>,
+    graph: Held,
     facets: periplus::FacetStore<Uuid>,
     version: u64,
+    changes: Shared<ChangeLog<Uuid>>,
 }
 
 impl std::fmt::Debug for ResourceGraph {
@@ -41,7 +45,7 @@ impl Default for ResourceGraph {
 }
 
 impl Deref for ResourceGraph {
-    type Target = periplus::Graph<super::Shared<ResourceNode>, super::Shared<EdgePayload>>;
+    type Target = Held;
 
     fn deref(&self) -> &Self::Target {
         &self.graph
@@ -50,6 +54,7 @@ impl Deref for ResourceGraph {
 
 impl DerefMut for ResourceGraph {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.changes.forget();
         self.version = fresh_version();
         &mut self.graph
     }
@@ -61,6 +66,7 @@ impl ResourceGraph {
             graph: periplus::Graph::new(),
             facets: periplus::FacetStore::new(),
             version: fresh_version(),
+            changes: Shared::default(),
         }
     }
 
@@ -68,11 +74,44 @@ impl ResourceGraph {
         self.version
     }
 
+    /// The resources that changed since `version`, or nothing if that is no longer known.
+    pub fn changed_since(&self, version: u64) -> Option<Vec<Uuid>> {
+        if version == self.version {
+            return Some(Vec::new());
+        }
+        Some(self.changes.since(version)?.copied().collect())
+    }
+
+    fn note(&mut self, touched: impl IntoIterator<Item = Uuid>) {
+        self.changes.record(self.version, touched);
+        self.version = fresh_version();
+    }
+
+    pub(super) fn changing(&mut self, touched: impl IntoIterator<Item = Uuid>) -> &mut Held {
+        self.note(touched);
+        &mut self.graph
+    }
+
+    pub(super) fn changing_edge(&mut self, key: EdgeIndex) -> &mut Held {
+        let ends = self.graph.inner().edge_endpoints(key);
+        let ends = ends.map(|(from, to)| [from, to]).into_iter().flatten();
+        let touched: Vec<_> = ends
+            .filter_map(|key| Some(self.graph.node(key)?.id()))
+            .collect();
+        self.changing(touched)
+    }
+
+    pub(super) fn changing_facets(&mut self, id: Uuid) -> &mut periplus::FacetStore<Uuid> {
+        self.note([id]);
+        &mut self.facets
+    }
+
     pub fn facets(&self) -> &periplus::FacetStore<Uuid> {
         &self.facets
     }
 
     pub fn facets_mut(&mut self) -> &mut periplus::FacetStore<Uuid> {
+        self.changes.forget();
         self.version = fresh_version();
         &mut self.facets
     }
@@ -90,10 +129,12 @@ impl ResourceGraph {
     ) -> impl Iterator<Item = (&ResourceNode, &ResourceNode, &EdgePayload)> {
         self.graph.inner().edge_references().map(|edge| {
             (
-                &**self.graph
+                &**self
+                    .graph
                     .node(edge.source())
                     .expect("resource endpoint exists"),
-                &**self.graph
+                &**self
+                    .graph
                     .node(edge.target())
                     .expect("resource endpoint exists"),
                 &**edge.weight(),

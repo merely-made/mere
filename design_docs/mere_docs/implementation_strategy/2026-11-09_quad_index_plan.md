@@ -234,6 +234,12 @@ In `crates/graph/linked-data/src/query/`, behind the existing `query` feature. `
     `next_seq`). A refresh that takes its deltas from the journal by cursor range, and stores the
     cursor it reached, therefore sees a gap with no change to what the kernel records. That holds
     wherever a journal exists, as in a pandect session, but not for a bare kernel `Graph`.
+- Progress, 2026-12-23 (standards and scale plan, L8): two of the limits above are gone. Node removal is
+  read in place, and only import records and an edit without a name fall back. The list of touched sources
+  no longer has to come from captured deltas: resources name themselves through `ResourceGraph::changed_since`
+  and pages through the graph's input keys, so a missed edit is seen by its version, also for a bare kernel
+  `Graph`. A held index is also built anew when old terms make up more than half of its dictionary. Graphshell
+  holds one for the saved queries (`kernel::rdf::HeldIndex`), the first host to use the refresh.
 
 ## Decisions
 

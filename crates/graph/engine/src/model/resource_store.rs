@@ -139,7 +139,7 @@ impl ResourceStore {
         if self.graph.resource(id) == Some(&resource) && held == facets {
             return None;
         }
-        self.graph.insert(resource.into());
+        self.graph.changing([id]).insert(resource.into());
         self.write_facets(id, facets);
         self.note_literals(id);
         Some(self.record_delta(id))
@@ -155,8 +155,8 @@ impl ResourceStore {
         {
             return None;
         }
-        self.graph.remove(key);
-        self.graph.facets_mut().remove_node(&id);
+        self.graph.changing([id]).remove(key);
+        self.graph.changing_facets(id).remove_node(&id);
         Some(self.record_delta(id))
     }
 
@@ -178,29 +178,38 @@ impl ResourceStore {
         {
             return None;
         }
+        let graph = self.graph.changing([from, to]);
         for key in current {
-            self.graph.disconnect(key);
+            graph.disconnect(key);
         }
-        for payload in payloads.into_iter().rev() {
-            let key = self.graph.connect(source, target, payload.into());
+        let added = payloads.into_iter().rev();
+        let added: Vec<_> = added
+            .map(|payload| graph.connect(source, target, payload.into()))
+            .collect();
+        for key in added {
             self.note_edge(key);
         }
         Some(self.pair_delta(from, to))
     }
 
     pub fn connect(&mut self, from: NodeIndex, to: NodeIndex, payload: EdgePayload) -> EdgeIndex {
-        let key = self.graph.connect(from, to, payload.into());
+        let ends = [from, to].into_iter();
+        let ends: Vec<_> = ends
+            .filter_map(|key| Some(self.graph.node(key)?.id()))
+            .collect();
+        let key = self.graph.changing(ends).connect(from, to, payload.into());
         self.note_edge(key);
         key
     }
 
     pub fn edge_mut(&mut self, key: EdgeIndex) -> Option<&mut EdgePayload> {
         self.note_edge(key);
-        self.graph.edge_mut(key).map(|edge| &mut **edge)
+        let graph = self.graph.changing_edge(key);
+        graph.edge_mut(key).map(|edge| &mut **edge)
     }
 
     pub fn disconnect(&mut self, key: EdgeIndex) {
-        self.graph.disconnect(key);
+        self.graph.changing_edge(key).disconnect(key);
     }
 
     pub fn record_delta(&self, id: Uuid) -> ResourceDelta {
@@ -248,7 +257,7 @@ impl ResourceStore {
             .filter(|facet| !facets.contains_key(*facet))
             .cloned()
             .collect();
-        let store = self.graph.facets_mut();
+        let store = self.graph.changing_facets(id);
         if facets.is_empty() {
             store.remove_node(&id);
         }

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem::size_of;
 
 use super::{
-    Contribution, IndexedDataset, ReadView, Row,
+    Contribution, IndexedDataset, Parts, ReadView, Row,
     derived::{BoundRevision, held_assertion},
     meta, subject_term,
 };
@@ -10,6 +10,10 @@ use crate::RdfSource;
 use crate::projection::ProjectionSource;
 use muniment::journal::Seq;
 use quadstore::{Graphs, View};
+
+/// A term stays when its last statement goes. An index that has more terms than this, and twice as many as at
+/// first, is built anew.
+const MANY_TERMS: usize = 1 << 14;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refresh {
@@ -19,6 +23,9 @@ pub enum Refresh {
 }
 
 impl IndexedDataset {
+    /// Reads the `touched` sources again, and the resources that say themselves that they changed.
+    ///
+    /// Whoever names a source that is gone also names the sources that pointed at it.
     pub fn refresh<S: RdfSource + ?Sized>(
         &mut self,
         graph: &S,
@@ -55,7 +62,8 @@ impl IndexedDataset {
         if self.is_current(graph) {
             return Refresh::Current;
         }
-        if self.try_refresh(graph, touched).is_none() {
+        let outgrown = |parts: &Parts| self.terms.len() > MANY_TERMS.max(2 * parts.terms);
+        if self.parts.as_ref().is_some_and(outgrown) || self.try_refresh(graph, touched).is_none() {
             *self = Self::for_graph(graph);
             return Refresh::Rebuilt;
         }
@@ -71,13 +79,15 @@ impl IndexedDataset {
         let parts = self.parts.as_mut()?;
         let mut queue: BTreeSet<ProjectionSource> = touched.iter().copied().collect();
         let resources_version = graph.resource_graph().version();
-        let names_a_resource = queue.iter().any(|source| {
-            matches!(
-                source,
-                ProjectionSource::Resource(_) | ProjectionSource::Resources
-            )
-        });
-        if resources_version != parts.resources_version && !names_a_resource {
+        if let Some(changed) = graph
+            .resource_graph()
+            .changed_since(parts.resources_version)
+        {
+            queue.extend(changed.into_iter().map(ProjectionSource::Resource));
+        } else if !queue
+            .iter()
+            .any(|source| matches!(source, ProjectionSource::Resource(_)))
+        {
             queue.insert(ProjectionSource::Resources);
         }
         if queue.remove(&ProjectionSource::Resources) {
@@ -100,10 +110,12 @@ impl IndexedDataset {
                 continue;
             }
             let old = parts.sources.remove(&source);
-            let Some(quads) = graph.source_quads(source) else {
-                old.is_none().then_some(())?;
+            let read = graph.source_quads(source);
+            let present = read.is_some();
+            if !present && old.is_none() {
                 continue;
-            };
+            }
+            let quads = read.unwrap_or_default();
             if let Some(old_subject) = old.as_ref().and_then(|old| old.subject) {
                 let same = quads
                     .subject
@@ -119,7 +131,9 @@ impl IndexedDataset {
             let new = Contribution::new(&mut self.terms, &quads);
             let old_rows: &[Row] = old.as_ref().map_or(&[], |old| &old.rows);
             diff(old_rows, &new.rows, &mut net);
-            parts.sources.insert(source, new);
+            if present {
+                parts.sources.insert(source, new);
+            }
         }
 
         let (mut asserted, mut removed) = (Vec::new(), Vec::new());
@@ -235,3 +249,7 @@ fn diff(old: &[Row], new: &[Row], net: &mut HashMap<Row, i64>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "refresh_tests.rs"]
+mod tests;
