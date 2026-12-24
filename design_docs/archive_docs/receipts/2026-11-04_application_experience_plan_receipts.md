@@ -384,7 +384,12 @@ with two pages ran on the same laptop.
 - **Gateway test:** a page, refused paths, a page over the size limit, an unknown
   node, and a gateway with no Reticulum connection. A new node answers nobody until it has made its network
   stamp, which took seconds on a busy laptop, so the test asks again until it does.
-- **Not run:** Micron through a running Djinn, a public Reticulum network, and
-  stock NomadNet.
+- **Through Djinn:** a debug build with `reticulum_address` set read the page, and
+  the nine earlier checks for this computer passed, in both browsers
+  (`device-chromium-175247`, `device-firefox-175627`).
+- **The rest of the browser checks** passed on the same build: refusals
+  (`refusals-chromium-174214`, `refusals-firefox-174219`) and clips kept on another
+  computer (`kept-chromium-180113`, `kept-firefox-180236`).
+- **Not run:** a public Reticulum network, and stock NomadNet.
 
 Results are under `Code/testing/turnstone/2026-12-24-checks/`.
