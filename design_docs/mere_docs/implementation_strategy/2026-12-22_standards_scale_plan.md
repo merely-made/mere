@@ -1,9 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6, L1 to L6 and L8 are
+**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6, L1 to L6 and L8 are
 done. Of S5, expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, only the
-suites' home is open.
+suites' home is open. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -285,15 +285,31 @@ microdata. Only the suites' home is open.
 
 ### S9. Proofs made by one repository are verified by the other
 
-`insigne` writes `eddsa-jcs-2022` proofs and `mere` verifies `eddsa-rdfc-2022`, so a document our own custody
-layer signs cannot be checked by our own engine.
+`insigne` writes `eddsa-jcs-2022` proofs and `mere` verified `eddsa-rdfc-2022` alone, so a document our own custody
+layer signs could not be checked by our own engine.
 
-- Build: verification of `eddsa-jcs-2022`, `ecdsa-rdfc-2019` and `ecdsa-jcs-2019`, following the
-  specifications' algorithms over the maintained signature and JCS crates already in the family (D143). The
-  negative tests cover a changed document, a changed proof option, a wrong key and a wrong purpose.
-- Verifiable Credentials 2.0 data-model checks: required terms, validity dates, status left to the caller.
+- Built: `mere::identity::proof::verify` checks `eddsa-rdfc-2022`, `eddsa-jcs-2022`, `ecdsa-rdfc-2019` and
+  `ecdsa-jcs-2019`. It follows the specifications' algorithms over `ed25519-dalek`, `p256` and
+  `serde_json_canonicalizer` (D143).
+- The caller names a controller and a purpose. Every proof of that controller for that purpose has to hold, and so has
+  every proof that one of them was made over. The answer says for each proof what it covers, and which proofs nobody
+  checked.
+- A domain or a challenge has to be the one that the caller expects. One that the caller did not expect is refused too,
+  since nobody would have compared it. A proof or a key with an end is refused when the caller gives no time.
+- A `did:key` needs no controller document. The caller hands in every other one and vouches for it. Its id can be any
+  absolute address, such as the `urn:uuid` of a persona or of a device.
+- `mere::identity::credential` reads Verifiable Credentials 2.0: the members that a credential and a presentation need,
+  their forms, and the validity dates. In a presentation, a credential without a proof counts only when the holder
+  issued it. Asking for a credential's status is left to the caller.
+- Turnstone checks a kept page's signature with it. Its panel says when a credential has expired or is not valid yet,
+  that its status was not asked for, and how many signatures of a block were not checked.
+- Keys for P-384 are refused, because `insigne` does not read that kind (question 8).
 - Done when: each suite has rows on the specification's vectors; a document signed by `insigne` verifies in
   `mere` in a test that uses both.
+- State: done but for P-384. Of W3C's nine examples six verify, with every canonical text, hash and signature equal to
+  the published one, and the three with P-384 keys are refused. W3C's proof sets and chains verify. So do the documents
+  that `insigne` signs for a persona, a device and a root, and `insigne` reads W3C's example. 18 rules of the check
+  were taken out one at a time, and a test noticed each.
 
 ### S10. Remote stores, by grant
 
@@ -460,15 +476,16 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
     types and properties as text. Its README names the reason, and nothing outside Genet reads them.
   - Links. Genet reads the `<link>` elements of a page, Mere the `Link` header of a response.
   - `did:key`. The key and its encoding are `insigne`'s, and Mere builds the DID document around them.
-  - Data Integrity proofs and canonical JSON. `insigne` writes and checks `eddsa-jcs-2022`, Mere checks
-    `eddsa-rdfc-2022`. S9 brings them together.
+  - Data Integrity proofs and canonical JSON. `insigne` signs the family's own documents and checks them where there is
+    neither RDF nor JSON-LD: one proof, and no numbers. Mere checks what anyone signed. Both write canonical JSON with
+    `serde_json_canonicalizer`, and Mere's tests have each read the other's.
   - Text selectors of web annotations. They are in `fleece::w3c`, and Inker takes them from there. Knot writes the
     same two with types of its own, without a reason.
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
 - State, 2026-12-24: 24 standards have their counts from one run. The registry has a row for every standard that the
   stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site.
-  Knot's selectors and S9 are open.
+  Knot's selectors are open.
 
 ## Findings
 
@@ -559,6 +576,23 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 - 2026-12-23, **the refresh of quad index P4 had no caller.** It was built, tested and measured in November, and each
   host still built the index anew. The done-conditions named the engine's own time and no host's. L8 names the host's.
 
+- 2026-12-24, **Mere could not find the keys of our own personas.** It knew controllers by `did:key` and `did:web`,
+  and Dramatis calls the documents of a persona, a device and a root `urn:uuid:…`. It also passed over a key's
+  `expires` and `revoked` without a word. S9 closes both.
+- 2026-12-24, **`insigne` ignores the end of a proof.** A document whose proof has expired passes its check. That is
+  Dramatis's to change.
+- 2026-12-24, **the Recommendation and the draft of 1.1 sign different texts.** In the canonical JSON suites of 15
+  May 2025 a proof is signed as it stands. The draft for Data Integrity 1.1 first puts the document's `@context` into
+  it. Mere and `insigne` both follow the Recommendation.
+- 2026-12-24, **what JSON-LD drops is found by leaving out each member in turn.** The verifier does that for at most
+  128 members, and its time grows with the square of the document. An expansion that reports what it drops would do it
+  in one pass, and `mere-jsonld` has none yet.
+- 2026-12-24, **Turnstone read a signed block against the page's address.** Data Integrity 2.4.3 gives a signed
+  document no base address. A block with relative addresses is refused now.
+- 2026-12-24, **Turnstone reads XHTML with the HTML parser.** Over the tree that Genet makes of a page, W3C's 1,306
+  tests for RDFa and microdata pass when each page is read by its type. 17 fail when all are read as HTML: 10 XML, 5
+  SVG and 2 XHTML pages. Turnstone keeps only HTML and XHTML.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -576,6 +610,10 @@ Two and four are built the recommended way while they wait, and can be changed.
 6. How the index stores statements. Answered, 2026-12-24: the packed rows of L3 stay (quad index D11).
 7. What else reads RDFa and microdata. An identity profile in a page counts only as JSON-LD, queries over kept pages
    read JSON-LD alone, and the browser extension drops the attributes that the other two need.
+8. Whether `insigne` reads keys for P-384 (recommended): one more kind of key. Without it Mere refuses the half of the
+   two ECDSA suites that uses them.
+9. Whether Mere brings the three security contexts that Data Integrity 2.4 asks for, so that nobody has to fetch them
+   (recommended): `security/data-integrity/v2`, `security/multikey/v1` and `security/jwk/v1`, three small files of W3C.
 
 ## Progress
 
@@ -596,3 +634,4 @@ Two and four are built the recommended way while they wait, and can be changed.
   have a limit on memory, and counts come from the index.
 - 2026-12-23: L8 done: Graphshell's index follows the map from edit to edit, 0.1 ms where it took 1.9 s.
 - 2026-12-24: L8 in Graphshell is `22cae30c` and `3228c544`. R1: the counts of 24 standards come from one script.
+- 2026-12-24: S9 done but for P-384: what Dramatis signs verifies in Mere. W3C's page tests pass over Genet's tree.

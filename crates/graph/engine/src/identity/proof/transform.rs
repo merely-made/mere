@@ -1,26 +1,24 @@
 use oxrdf::Quad;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::dataset::View;
 use crate::{
-    CanonError, CanonHash, CanonOptions, ContextCache, JsonLdOptions, canonicalize_quads,
-    parse_jsonld,
+    CanonHash, CanonOptions, ContextCache, JsonLdOptions, canonicalize_quads, parse_jsonld,
 };
 
 use super::{ProofError, ProofLimits};
 
 pub(super) struct Transform<'a> {
     contexts: &'a ContextCache,
-    base: Option<&'a str>,
     work: CanonOptions,
     remaining_probes: usize,
 }
 
 impl<'a> Transform<'a> {
-    pub fn new(contexts: &'a ContextCache, base: Option<&'a str>, limits: ProofLimits) -> Self {
+    pub fn new(contexts: &'a ContextCache, limits: ProofLimits) -> Self {
         Self {
             contexts,
-            base,
             work: CanonOptions {
                 hash: CanonHash::Sha256,
                 max_hndq_calls: Some(limits.max_hndq_calls),
@@ -30,20 +28,22 @@ impl<'a> Transform<'a> {
         }
     }
 
-    pub fn rdf(&self, value: &Value) -> Result<Vec<Quad>, ProofError> {
+    /// Without a base address, as Data Integrity 2.4.3 asks: a relative address means nothing here.
+    pub fn rdf(&self, value: &impl Serialize) -> Result<Vec<Quad>, ProofError> {
         let bytes = serde_json::to_vec(value).map_err(ProofError::Json)?;
         parse_jsonld(
             &bytes,
             self.contexts.clone(),
-            self.base,
+            None,
             JsonLdOptions::default(),
         )
         .map(|dataset| dataset.quads(View::Live).collect())
         .map_err(ProofError::JsonLd)
     }
 
-    pub fn canonicalize(&mut self, quads: &[Quad]) -> Result<String, CanonError> {
-        let result = canonicalize_quads(quads, &self.work)?;
+    pub fn canonicalize(&mut self, quads: &[Quad], hash: CanonHash) -> Result<String, ProofError> {
+        self.work.hash = hash;
+        let result = canonicalize_quads(quads, &self.work).map_err(ProofError::Canonical)?;
         if let Some(bound) = &mut self.work.max_hndq_calls {
             *bound -= result.hndq_calls;
         }
@@ -53,9 +53,21 @@ impl<'a> Transform<'a> {
         Ok(result.nquads)
     }
 
-    pub fn claims(&mut self, document: &Value, expected: &str) -> Result<(), ProofError> {
-        let mut path = Vec::new();
-        self.visit(document, document, expected, &mut path)
+    /// Leaves out each member in turn, of the whole document or of one member. What changes nothing
+    /// was never signed.
+    pub fn claims(
+        &mut self,
+        document: &Value,
+        within: Option<&str>,
+        expected: &str,
+        hash: CanonHash,
+    ) -> Result<(), ProofError> {
+        self.work.hash = hash;
+        let (value, mut path) = match within {
+            Some(member) => (&document[member], vec![Position::Key(member)]),
+            None => (document, Vec::new()),
+        };
+        self.visit(document, value, expected, &mut path)
     }
 
     fn visit<'v>(
@@ -121,7 +133,7 @@ impl<'a> Transform<'a> {
             },
         }
         match self.rdf(&changed) {
-            Ok(quads) if self.canonicalize(&quads).map_err(ProofError::Canonical)? == expected => {
+            Ok(quads) if self.canonicalize(&quads, self.work.hash)? == expected => {
                 let mut pointer = String::new();
                 for part in path {
                     pointer.push('/');

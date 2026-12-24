@@ -72,6 +72,7 @@ fn validate_did_document(document: &Value, did: &str) -> Result<(), IdentityErro
             did,
             &resolved.id,
             VerificationRelationship::AssertionMethod,
+            None,
         )?;
         if document.get("alsoKnownAs").is_some() {
             return Err(IdentityError::DidKeyCannotDeclareAlsoKnownAs);

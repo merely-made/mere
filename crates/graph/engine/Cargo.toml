@@ -21,13 +21,15 @@ bundled-contexts = []
 parallel = ["dep:rayon", "quadstore/parallel"]
 query = ["dep:foldhash", "dep:regex", "dep:sparesults", "dep:spareval", "dep:spargebra", "oxjsonld/rdf-12"]
 identity = ["dep:insigne"]
-data-integrity = ["identity", "dep:ed25519-dalek", "dep:sha2", "dep:bs58"]
+data-integrity = ["identity", "dep:bs58", "dep:ed25519-dalek", "dep:p256", "dep:serde_json_canonicalizer", "dep:sha2"]
 
 [dependencies]
 insigne = { workspace = true, optional = true }
 ed25519-dalek = { version = "3", default-features = false, optional = true }
 sha2 = { version = "0.11", default-features = false, optional = true }
 bs58 = { version = "0.5", default-features = false, optional = true }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa"], optional = true }
+serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 oxsdatatypes = "0.2.5"
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
@@ -72,6 +74,7 @@ eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-sig
 html5ever = "0.40"
 quick-xml = "0.42"
 identity.workspace = true
+insigne = { workspace = true, features = ["document"] }
 proptest = { version = "1.11", default-features = false, features = ["std"] }
 oxrdf = { version = "0.3.6", features = ["rdf-12", "rdfc-10"] }
 postcard = { version = "1", features = ["alloc"] }

@@ -44,6 +44,7 @@ fn did_key_resolves_from_its_insigne_encoded_identifier() {
         DID_KEY,
         &resolved.id,
         VerificationRelationship::AssertionMethod,
+        None,
     )
     .unwrap();
     assert_eq!(through_relationship, resolved);
@@ -85,8 +86,9 @@ fn did_key_resolution_refuses_reticulum_identity_text() {
             &reticulum,
             "did:reticulum:identity#key",
             VerificationRelationship::AssertionMethod,
+            None,
         ),
-        Err(IdentityError::UnsupportedDidMethod)
+        Err(IdentityError::InvalidControllerId)
     );
 }
 
@@ -102,6 +104,7 @@ fn did_key_document_cannot_reassign_the_immutable_key() {
             DID_KEY,
             &resolved.id,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::DidKeyDocumentMismatch)
     );
@@ -121,6 +124,7 @@ fn did_key_rejects_bad_method_ids_and_unsupported_relationships() {
             DID_KEY,
             "did:key:else#wrong",
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::InvalidVerificationMethodId)
     );
@@ -130,6 +134,7 @@ fn did_key_rejects_bad_method_ids_and_unsupported_relationships() {
             DID_KEY,
             &resolved.id,
             VerificationRelationship::KeyAgreement,
+            None,
         ),
         Err(IdentityError::VerificationRelationshipNotAuthorized)
     );
@@ -198,6 +203,7 @@ fn did_web_accepts_matching_host_supplied_controller_and_method() {
         DID_WEB,
         METHOD_ID,
         VerificationRelationship::AssertionMethod,
+        None,
     )
     .unwrap();
     assert_eq!(resolved.id, METHOD_ID);
@@ -215,6 +221,7 @@ fn did_web_rejects_subject_controller_method_and_purpose_mismatches() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::ControllerSubjectMismatch)
     );
@@ -227,6 +234,7 @@ fn did_web_rejects_subject_controller_method_and_purpose_mismatches() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::VerificationMethodControllerMismatch)
     );
@@ -239,6 +247,7 @@ fn did_web_rejects_subject_controller_method_and_purpose_mismatches() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::VerificationRelationshipNotAuthorized)
     );
@@ -254,6 +263,7 @@ fn did_web_rejects_wrong_method_type_and_malformed_multibase() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::UnsupportedVerificationMethod)
     );
@@ -266,6 +276,7 @@ fn did_web_rejects_wrong_method_type_and_malformed_multibase() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::InvalidPublicKeyMultibase(_))
     ));
@@ -280,6 +291,7 @@ fn resolver_rejects_relative_and_conflicting_method_definitions() {
             DID_WEB,
             "#key-1",
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::InvalidVerificationMethodId)
     );
@@ -300,6 +312,7 @@ fn resolver_rejects_relative_and_conflicting_method_definitions() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::ConflictingVerificationMethodDefinitions)
     );
@@ -318,6 +331,7 @@ fn resolver_rejects_unknown_or_inline_context_rebinding() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::UnsupportedDocumentContext)
     );
@@ -332,6 +346,7 @@ fn resolver_rejects_unknown_or_inline_context_rebinding() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::UnsupportedDocumentContext)
     );
@@ -344,6 +359,7 @@ fn resolver_rejects_unknown_or_inline_context_rebinding() {
             DID_WEB,
             METHOD_ID,
             VerificationRelationship::AssertionMethod,
+            None,
         ),
         Err(IdentityError::UnsupportedDocumentContext)
     );
@@ -485,6 +501,7 @@ fn resolver_never_fetches_or_rewrites_the_host_document() {
         DID_WEB,
         METHOD_ID,
         VerificationRelationship::AssertionMethod,
+        None,
     )
     .unwrap();
     assert_eq!(document, copy);

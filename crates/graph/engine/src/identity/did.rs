@@ -4,17 +4,20 @@ use insigne::{KeyParseError, TypedKey};
 use serde_json::{Value, json};
 use url::{Host, Url};
 
+use super::moment::{milliseconds, signed};
 use super::{IdentityError, ResolvedVerificationMethod, VerificationRelationship};
 
 const DID_KEY_CONTEXT: &str = "https://www.w3.org/ns/did/v1";
 const MULTIKEY_CONTEXT: &str = "https://w3id.org/security/multikey/v1";
 const DID_V1_1_CONTEXT: &str = "https://www.w3.org/ns/did/v1.1";
 const CID_CONTEXT: &str = "https://www.w3.org/ns/cid/v1";
-const SUPPORTED_CONTEXTS: [&str; 4] = [
+const PROOF_CONTEXT: &str = "https://w3id.org/security/data-integrity/v2";
+const SUPPORTED_CONTEXTS: [&str; 5] = [
     DID_KEY_CONTEXT,
     MULTIKEY_CONTEXT,
     DID_V1_1_CONTEXT,
     CID_CONTEXT,
+    PROOF_CONTEXT,
 ];
 
 pub fn did_web_document_url(did: &str) -> Result<Url, IdentityError> {
@@ -98,7 +101,14 @@ pub fn validate_did_web_document(did: &str, document: &Value) -> Result<(), Iden
 }
 
 pub(super) fn validate_document_context(document: &Value) -> Result<(), IdentityError> {
-    if contains_nested_context(document, true) {
+    // A context among the methods could change what their members mean. One in a member that is not
+    // read, such as a signed document's proof, changes nothing.
+    let mut read = VerificationRelationship::ALL
+        .map(VerificationRelationship::property)
+        .into_iter()
+        .chain(["verificationMethod"])
+        .filter_map(|member| document.get(member));
+    if read.any(contains_context) {
         return Err(IdentityError::UnsupportedDocumentContext);
     }
     let Some(context) = document.get("@context") else {
@@ -130,14 +140,12 @@ pub(super) fn validate_document_context(document: &Value) -> Result<(), Identity
     Ok(())
 }
 
-fn contains_nested_context(value: &Value, is_document_root: bool) -> bool {
+fn contains_context(value: &Value) -> bool {
     match value {
-        Value::Object(object) => object.iter().any(|(key, value)| {
-            (key == "@context" && !is_document_root) || contains_nested_context(value, false)
-        }),
-        Value::Array(values) => values
-            .iter()
-            .any(|value| contains_nested_context(value, false)),
+        Value::Object(object) => {
+            object.contains_key("@context") || object.values().any(contains_context)
+        },
+        Value::Array(values) => values.iter().any(contains_context),
         _ => false,
     }
 }
@@ -186,11 +194,15 @@ pub fn did_key_document(did: &str) -> Result<Value, IdentityError> {
     }))
 }
 
+/// Controlled Identifiers 1.0, section 3.3, over a document that the caller vouches for.
+///
+/// `now_ms` counts from 1970. A method with an end is refused without it.
 pub fn resolve_verification_method(
     document: &Value,
     expected_controller: &str,
     method_id: &str,
     expected_relationship: VerificationRelationship,
+    now_ms: Option<u64>,
 ) -> Result<ResolvedVerificationMethod, IdentityError> {
     if expected_controller.starts_with("did:key:") {
         validate_method_url(expected_controller, method_id)?;
@@ -199,14 +211,17 @@ pub fn resolve_verification_method(
             expected_controller,
             method_id,
             expected_relationship,
+            now_ms,
         );
     }
     if expected_controller.starts_with("did:web:") {
         validate_did_web_document(expected_controller, document)?;
-        validate_method_url(expected_controller, method_id)?;
-    } else {
+    } else if expected_controller.starts_with("did:") {
         return Err(IdentityError::UnsupportedDidMethod);
+    } else {
+        validate_controlled_document(expected_controller, document)?;
     }
+    validate_method_url(expected_controller, method_id)?;
 
     let method = find_verification_method(document, method_id)?
         .ok_or(IdentityError::VerificationMethodMissing)?;
@@ -228,6 +243,7 @@ pub fn resolve_verification_method(
     if !relationship_contains(document, method_id, expected_relationship) {
         return Err(IdentityError::VerificationRelationshipNotAuthorized);
     }
+    require_in_use(method, now_ms)?;
     Ok(ResolvedVerificationMethod {
         id: method_id.to_owned(),
         controller: expected_controller.to_owned(),
@@ -235,11 +251,42 @@ pub fn resolve_verification_method(
     })
 }
 
+/// Any URL can name a controlled identifier document, such as a persona's `urn:uuid`.
+fn validate_controlled_document(id: &str, document: &Value) -> Result<(), IdentityError> {
+    if Url::parse(id).is_ok_and(|url| url.fragment().is_none()) {
+        validate_document_context(document)?;
+        if document.get("id").and_then(Value::as_str) == Some(id) {
+            return Ok(());
+        }
+        return Err(IdentityError::ControllerSubjectMismatch);
+    }
+    Err(IdentityError::InvalidControllerId)
+}
+
+/// From its `expires` or its `revoked` on, a method verifies nothing, whenever the proof says it
+/// was made: whoever holds a revoked key can write any date.
+fn require_in_use(method: &Value, now_ms: Option<u64>) -> Result<(), IdentityError> {
+    for end in ["expires", "revoked"] {
+        let Some(end) = method.get(end) else {
+            continue;
+        };
+        let end = end
+            .as_str()
+            .and_then(milliseconds)
+            .ok_or(IdentityError::InvalidVerificationMethodEnd)?;
+        if signed(now_ms.ok_or(IdentityError::TimeNeeded)?) >= end {
+            return Err(IdentityError::VerificationMethodEnded);
+        }
+    }
+    Ok(())
+}
+
 fn resolve_did_key_method(
     document: &Value,
     did: &str,
     method_id: &str,
     relationship: VerificationRelationship,
+    now_ms: Option<u64>,
 ) -> Result<ResolvedVerificationMethod, IdentityError> {
     validate_document_context(document)?;
     let resolved = resolve_did_key(did)?;
@@ -266,6 +313,7 @@ fn resolve_did_key_method(
     if relationship == VerificationRelationship::KeyAgreement {
         return Err(IdentityError::VerificationRelationshipNotAuthorized);
     }
+    require_in_use(method, now_ms)?;
     Ok(resolved)
 }
 
@@ -280,17 +328,11 @@ fn find_verification_method<'a>(
         .into_iter()
         .flatten()
         .chain(
-            [
-                VerificationRelationship::Authentication,
-                VerificationRelationship::AssertionMethod,
-                VerificationRelationship::KeyAgreement,
-                VerificationRelationship::CapabilityInvocation,
-                VerificationRelationship::CapabilityDelegation,
-            ]
-            .into_iter()
-            .filter_map(|purpose| document.get(purpose.property()).and_then(Value::as_array))
-            .flatten()
-            .filter(|entry| entry.is_object()),
+            VerificationRelationship::ALL
+                .into_iter()
+                .filter_map(|purpose| document.get(purpose.property()).and_then(Value::as_array))
+                .flatten()
+                .filter(|entry| entry.is_object()),
         );
     for definition in definitions {
         if definition.get("id").and_then(Value::as_str) != Some(method_id) {
@@ -307,8 +349,7 @@ fn find_verification_method<'a>(
 fn validate_method_url(controller: &str, method_id: &str) -> Result<(), IdentityError> {
     let parsed = Url::parse(method_id).map_err(|_| IdentityError::InvalidVerificationMethodId)?;
     let expected_prefix = format!("{controller}#");
-    if parsed.scheme() != "did"
-        || !method_id.starts_with(&expected_prefix)
+    if !method_id.starts_with(&expected_prefix)
         || parsed.fragment().is_none_or(str::is_empty)
         || method_id.chars().any(char::is_whitespace)
     {
@@ -428,3 +469,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "did_tests.rs"]
+mod tests;

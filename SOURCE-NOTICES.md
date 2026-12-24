@@ -337,9 +337,17 @@ SPDX-License-Identifier: MPL-2.0
 ```
 
 - `crates/graph/engine/src/identity.rs`
+- `crates/graph/engine/src/identity/credential.rs`
+- `crates/graph/engine/src/identity/credential_tests.rs`
 - `crates/graph/engine/src/identity/did.rs`
+- `crates/graph/engine/src/identity/did_tests.rs`
+- `crates/graph/engine/src/identity/moment.rs`
 - `crates/graph/engine/src/identity/proof.rs`
+- `crates/graph/engine/src/identity/proof/chain.rs`
+- `crates/graph/engine/src/identity/proof/error.rs`
 - `crates/graph/engine/src/identity/proof/json.rs`
+- `crates/graph/engine/src/identity/proof/stated.rs`
+- `crates/graph/engine/src/identity/proof/suite.rs`
 - `crates/graph/engine/src/identity/proof/transform.rs`
 - `crates/graph/engine/src/identity/tests.rs`
 - `crates/graph/engine/src/identity/webid.rs`
@@ -359,7 +367,12 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/src/rules/parse/canonical.rs`
 - `crates/graph/engine/src/rules/parse/lex.rs`
 - `crates/graph/engine/src/rules/validate.rs`
-- `crates/graph/engine/tests/data_integrity_eddsa.rs`
+- `crates/graph/engine/tests/data_integrity/chains.rs`
+- `crates/graph/engine/tests/data_integrity/dramatis.rs`
+- `crates/graph/engine/tests/data_integrity/made_here.rs`
+- `crates/graph/engine/tests/data_integrity/main.rs`
+- `crates/graph/engine/tests/data_integrity/refusals.rs`
+- `crates/graph/engine/tests/data_integrity/vectors.rs`
 - `crates/graph/engine/tests/rdfs_pack.rs`
 - `crates/graph/engine/tests/sparql_rl_admission.rs`
 - `crates/graph/engine/tests/w3c_conformance/rdfs.rs`

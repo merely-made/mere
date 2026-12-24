@@ -1,4 +1,6 @@
+pub mod credential;
 pub mod did;
+mod moment;
 pub mod webid;
 
 #[cfg(feature = "data-integrity")]
@@ -20,6 +22,14 @@ pub enum VerificationRelationship {
 }
 
 impl VerificationRelationship {
+    const ALL: [Self; 5] = [
+        Self::Authentication,
+        Self::AssertionMethod,
+        Self::KeyAgreement,
+        Self::CapabilityInvocation,
+        Self::CapabilityDelegation,
+    ];
+
     pub(super) const fn property(self) -> &'static str {
         match self {
             Self::Authentication => "authentication",
@@ -28,6 +38,12 @@ impl VerificationRelationship {
             Self::CapabilityInvocation => "capabilityInvocation",
             Self::CapabilityDelegation => "capabilityDelegation",
         }
+    }
+
+    pub(super) fn named(property: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|relationship| relationship.property() == property)
     }
 }
 
@@ -43,6 +59,7 @@ pub enum IdentityError {
     MalformedDid,
     UnsupportedDocumentContext,
     UnsupportedDidMethod,
+    InvalidControllerId,
     InvalidDidKey(insigne::KeyParseError),
     InvalidDidWebIdentifier,
     ControllerSubjectMismatch,
@@ -53,6 +70,9 @@ pub enum IdentityError {
     UnsupportedVerificationMethod,
     InvalidPublicKeyMultibase(insigne::KeyParseError),
     VerificationRelationshipNotAuthorized,
+    InvalidVerificationMethodEnd,
+    VerificationMethodEnded,
+    TimeNeeded,
     DidKeyDocumentMismatch,
     WebIdSubjectMismatch,
     DidSubjectMismatch,
@@ -66,6 +86,7 @@ impl core::fmt::Display for IdentityError {
             Self::MalformedDid => "malformed DID or DID URL",
             Self::UnsupportedDocumentContext => "unsupported or rebinding DID document context",
             Self::UnsupportedDidMethod => "unsupported DID method",
+            Self::InvalidControllerId => "a controller's id must be an absolute URL",
             Self::InvalidDidKey(_) => "invalid did:key encoding",
             Self::InvalidDidWebIdentifier => "did:web cannot be mapped safely to HTTPS",
             Self::ControllerSubjectMismatch => "controller document subject mismatch",
@@ -82,6 +103,11 @@ impl core::fmt::Display for IdentityError {
             Self::VerificationRelationshipNotAuthorized => {
                 "verification relationship does not authorize method"
             },
+            Self::InvalidVerificationMethodEnd => {
+                "a verification method's expires and revoked must be dates with times"
+            },
+            Self::VerificationMethodEnded => "verification method was revoked or has expired",
+            Self::TimeNeeded => "verification method runs out, and no time was given",
             Self::DidKeyDocumentMismatch => "did:key document material differs from its DID",
             Self::WebIdSubjectMismatch => "WebID profile subject mismatch",
             Self::DidSubjectMismatch => "DID document subject mismatch",

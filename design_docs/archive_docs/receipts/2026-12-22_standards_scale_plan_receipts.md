@@ -276,6 +276,61 @@ The times are in the brief (§1). Command: `adapter_scale 10000 100000` in Graph
 runs each before, after, and with `mere/parallel`. `mere query` counts 10 million statements of an N-Triples file in
 4.3 s with 0.5 GB, where it took 15.5 s and 1.8 GB (T-PC, release, two runs each).
 
+## 2026-12-24: S9
+
+Mere `0d5a5e90a` with the change, Y-PC, rustc 1.100.0, debug builds. The examples are W3C's: the Recommendations "Data
+Integrity EdDSA Cryptosuites v1.0" and "Data Integrity ECDSA Cryptosuites v1.0" of 15 May 2025, with the files that
+they are built from in `w3c/vc-di-eddsa` `07cb4c5` and `w3c/vc-di-ecdsa` `ffa5f74`.
+
+| Suite | Key | Examples | Result |
+|---|---|---|---|
+| `eddsa-rdfc-2022` | Ed25519 | alumni credential, employment credential | both verify |
+| `eddsa-jcs-2022` | Ed25519 | alumni credential | verifies |
+| `ecdsa-rdfc-2019` | P-256 | alumni credential, employment credential | both verify |
+| `ecdsa-jcs-2019` | P-256 | alumni credential | verifies |
+| `ecdsa-rdfc-2019` | P-384 | alumni credential, employment credential | refused by the kind of key |
+| `ecdsa-jcs-2019` | P-384 | alumni credential | refused by the kind of key |
+
+In the six that verify, the unsecured document, both canonical texts, both hashes and the signature equal the
+published ones. W3C's proof sets and chains, `eddsa-rdfc-2022` with several keys, verify as well.
+
+| Check | Result |
+|---|---|
+| `cargo test -p mere --features data-integrity --test data_integrity` | 25 pass |
+| The unit tests of `identity` with the same feature | 25 pass |
+| `cargo test -p mere --features data-integrity,query` | 251 pass, 9 ignored |
+| `cargo test --workspace` | 489 pass, 19 ignored |
+| `cargo check` of `mere` without default features, with `identity`, with `data-integrity`, and with `data-integrity,query` for `wasm32-unknown-unknown` | clean |
+| `cargo test -p mere --features data-integrity,query` and `cargo test -p pandect`, on `939dd0fb9` | 251 pass, 10 ignored; 158 pass, 2 ignored |
+
+Rules of the check that were taken out one at a time, each with the tests of `identity` and `data_integrity`. At least
+one test failed for each:
+
+- a previous proof is checked; what JSON-LD drops is an error in the document, and in an earlier proof;
+- the proof's options and the statements made of them agree; a proof's own context equals the document's;
+- the end of a proof, its domain and its challenge; an unknown member of a proof;
+- under JCS the document is signed without a context of its own that the proof does not have; a number that another
+  processor would write differently;
+- a `did:key` and a method of a document that have ended; a controller document with another id; a context inside of a
+  method;
+- a circle of proofs; two proofs with one id; a credential in a presentation that nobody signed and another party
+  issued.
+
+## 2026-12-24: W3C's page tests over Genet's tree
+
+T-PC, rustc 1.99.1, debug build. Mere's `page_markup` tests (Mere `59dea6bee`, the suites of S8), with the tree that
+Genet's `StaticDocument` makes of a page, read through `graphshell_host::page_markup::PageTree` (Graphshell `3228c544`).
+The harness is a crate outside of the repositories.
+
+| How a page is read | RDFa | Microdata |
+|---|---|---|
+| By its type: HTML with the HTML parser, XHTML, SVG and XML with the XML parser | 1,222 of 1,222 | 84 of 84 |
+| All with the HTML parser | 1,205 of 1,222 | 84 of 84 |
+
+The 17 are 10 XML and 5 SVG pages, and `rdfa1.1/xhtml1/0113` and `rdfa1.1-proc/xhtml1/0236`. In 0113 the HTML parser
+reads `<span/>` as a start tag, as HTML says. 0236 is not well-formed and wants an error for that, which only an XML
+parser has.
+
 ## 2026-12-24: R1
 
 Mere `59dea6bee` with the two new scripts, Y-PC, rustc 1.100.0, debug build, the suites of the baseline with
