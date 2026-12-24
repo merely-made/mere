@@ -350,7 +350,7 @@ moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of
   a group, and a copy shares the groups. Blocks of row numbers were built first and measured: they edit as fast,
   but keep the wide read slow and the memory high.
 - This replaces the direct insert chosen in quad index P4. A merged overlay was measured there and stalled for
-  about 80 ms at each merge; blocks have no merge. It also goes against quad index D4, see question 6.
+  about 80 ms at each merge; blocks have no merge. It also replaces quad index D4 (quad index D11, 2026-12-24).
 - Done when: the P4 equality tests pass over blocks; one edit costs under 0.1 ms at 1 and at 10 million
   quads; copying the index at 10 million costs under 5 ms; a wide read is no slower than L1's.
 - State: the tests pass, a copy at 5 million takes 0.06 ms, and a wide read takes 1.2 ms where it took 1.7 (100,000
@@ -563,7 +563,7 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 
 Asked together, with the evidence above.
 
-Two, four and six are built the recommended way while they wait, and can be changed.
+Two and four are built the recommended way while they wait, and can be changed.
 
 1. Which suites and data may be downloaded. Answered, 2026-12-23: the six suites and the first 250 MB of dblp
    ("Those three are fine").
@@ -573,10 +573,7 @@ Two, four and six are built the recommended way while they wait, and can be chan
    it from this person's view.
 5. Whether an answer to an invited peer keeps its types: each cell as an N-Triples term (recommended), W3C's JSON
    results for each page, or text as now. It changes the wire form of `chirograph`'s query page.
-6. How the index stores statements. Quad index D4 has one table and lists of row numbers. The packed rows of L3 take
-   half the memory, add a statement ten times faster and read a wide range faster. Withdrawing got slower, 0.09 ms
-   for 0.005. Asked on 2026-12-23. The packed rows (recommended) are in use meanwhile. To go back, the loader, the
-   planner's estimates and the counts would have to be written for lists.
+6. How the index stores statements. Answered, 2026-12-24: the packed rows of L3 stay (quad index D11).
 7. What else reads RDFa and microdata. An identity profile in a page counts only as JSON-LD, queries over kept pages
    read JSON-LD alone, and the browser extension drops the attributes that the other two need.
 

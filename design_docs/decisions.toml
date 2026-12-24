@@ -3764,6 +3764,15 @@ summary = "Incremental refresh at 100k nodes is met at 0.3 to 0.7 ms on the deve
 draws_on = ["quad-index D9"]
 plans = ["quad-index"]
 
+[decisions."quad-index D11"]
+title = "Every order holds the rows themselves, packed in small blocks (Mark, 2026-12-24)"
+source = "design_docs/mere_docs/implementation_strategy/2026-11-09_quad_index_plan.md"
+area = "The stack"
+summary = "Each of the six orderings holds the rows themselves, packed in blocks of at most 256 rows, 19 MB at 800k quads."
+draws_on = ["indexed-dataset D3"]
+replaces = ["quad-index D4"]
+plans = ["quad-index", "standards-scale"]
+
 [decisions."ranged-fetch D1"]
 title = "One handle, three calls"
 source = "design_docs/mere_docs/implementation_strategy/2026-09-20_ranged_fetch_plan.md"
