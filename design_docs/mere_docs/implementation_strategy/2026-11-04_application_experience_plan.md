@@ -1,9 +1,9 @@
 # Application experience: link-first sharing and the browser companion
 
-**Status:** 2026-12-23. P0, S1 and B1 have partial implementation. The browser
+**Status:** 2026-12-24. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
-local gateway and site, and through Djinn on the same computer. A fresh extension
+local gateway and site, and through Djinn on the same computer or a friend's. A fresh extension
 has no Gemini pages until one of those is there ([D5](#decisions)). [S2](#s2-copy-a-link-to-an-owned-retained-edition) opens signed clips and
 folders in Turnstone, in the extension and in a plain page.
 [S3](#s3-audience-restricted-and-live-links)'s links for named people and links to
@@ -477,9 +477,14 @@ days. A relay must be named in Djinn's `coop_relay_urls`, which is empty by defa
 without one, turning this on is refused with that reason. Gopher pages do not go
 this way. (Graphshell `928f7741`, Turnstone `926e2047`.)
 
-Micron pages still need
-Turnstone; a gateway for them would need its own Reticulum connection, which is
-not started.
+**Micron (2026-12-24).** The extension opens a NomadNet address such as
+`<node>:/page/index.mu`, keeps the original bytes and follows links to the same
+node. The gateway or Djinn that reads it needs the IP address and port of a
+Reticulum TCP interface in its settings. Neither has a default, and one without it
+is passed over. Each read uses a new Reticulum identity. Form fields and request
+links are shown as text and nothing is sent. A friend's permission does not cover
+Micron. It has been tested against Retinue's own node on one laptop, not a public
+Reticulum network or stock NomadNet. (Graphshell `310936f8`, Turnstone `ef739801`.)
 
 **Gopher (2026-12-23).** The gateways and the extension also read Gopher menus,
 text files and searches. Text is shown exactly as it was sent. Gopher has no

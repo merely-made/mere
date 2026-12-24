@@ -370,3 +370,21 @@ laptop, so no run has crossed two networks yet.
   work too.
 
 Results are under `Code/testing/turnstone/2026-12-24-checks/`.
+
+## 2026-12-24 — Micron pages in the extension
+
+Headed Chrome 159 and Firefox 162 on Windows 11, release extension build from the
+working tree committed as Turnstone `ef739801`. The gateway and a Retinue NomadNet node
+with two pages ran on the same laptop.
+
+- **Nineteen checks passed in both browsers** (`smolweb-chromium-173038`,
+  `smolweb-firefox-173155`): the seventeen for Gemini, Gopher and search, and two for
+  Micron. A page opened and its link led to the next one, and it reopened with the
+  node and gateway stopped, with the inspector saying Reticulum encrypted it.
+- **Gateway test:** a page, refused paths, a page over the size limit, an unknown
+  node, and a gateway with no Reticulum connection. A new node answers nobody until it has made its network
+  stamp, which took seconds on a busy laptop, so the test asks again until it does.
+- **Not run:** Micron through a running Djinn, a public Reticulum network, and
+  stock NomadNet.
+
+Results are under `Code/testing/turnstone/2026-12-24-checks/`.
