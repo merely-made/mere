@@ -5,6 +5,7 @@
 //! the times, because counting slows the loading down. Run it with `--release` on a quiet machine.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::io::{BufRead, BufReader};
@@ -195,6 +196,11 @@ fn queries(table: &mut Table, data: &IndexedDataset, prologue: &str, queries: &[
             None,
         ),
         (
+            "longest wait to stop a DISTINCT",
+            "SELECT DISTINCT * { ?s ?p ?o }",
+            None,
+        ),
+        (
             "longest wait to stop a group",
             "SELECT ?o (COUNT(*) AS ?n) { ?s ?p ?o } GROUP BY ?o",
             None,
@@ -205,23 +211,33 @@ fn queries(table: &mut Table, data: &IndexedDataset, prologue: &str, queries: &[
             ask(data, query, usize::MAX, QueryOptions::default());
             start.elapsed()
         });
+        let freed = Cell::new(Duration::ZERO);
         let longest = longest_wait(whole, |token| {
             let options = QueryOptions {
                 cancellation: Some(token),
                 ..QueryOptions::default()
             };
-            if let Ok(answer) = data.read(View::Live).query(query, options)
-                && let Answer::Rows(found) = answer.answer
-            {
-                black_box(found.rows.take_while(Result::is_ok).count());
-            }
+            let answer = data.read(View::Live).query(query, options);
+            let Ok(Answer::Rows(mut found)) = answer.map(|answer| answer.answer) else {
+                return Instant::now();
+            };
+            black_box(found.rows.by_ref().take_while(Result::is_ok).count());
+            let ended = Instant::now();
+            drop(found);
+            freed.set(freed.get().max(ended.elapsed()));
+            ended
         });
-        table.set(name, format!("{} (of {})", shown(longest), shown(whole)));
+        let (longest, freed) = (shown(longest), shown(freed.get()));
+        let text = format!(
+            "{longest} (of {}), then {freed} to free its memory",
+            shown(whole)
+        );
+        table.set(name, text);
     }
 }
 
 /// Cancels something at five times, and tells the longest time that it went on after that.
-fn longest_wait(whole: Duration, run: impl Fn(CancellationToken)) -> Duration {
+fn longest_wait(whole: Duration, run: impl Fn(CancellationToken) -> Instant) -> Duration {
     let wait = |part: f64| {
         let token = CancellationToken::new();
         std::thread::scope(|scope| {
@@ -230,8 +246,7 @@ fn longest_wait(whole: Duration, run: impl Fn(CancellationToken)) -> Duration {
                 token.cancel();
                 Instant::now()
             });
-            run(token.clone());
-            let ended = Instant::now();
+            let ended = run(token.clone());
             ended.saturating_duration_since(stopper.join().expect("the stopper"))
         })
     };
@@ -328,6 +343,7 @@ fn main() {
                 },
             );
             black_box(stopped.is_err());
+            Instant::now()
         });
         table.set("longest wait to stop a load", shown(longest));
         let start = Instant::now();

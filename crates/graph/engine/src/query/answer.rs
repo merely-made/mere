@@ -13,6 +13,7 @@ use spargebra::SparqlParser;
 use web_time::Instant;
 
 use super::IndexedRead;
+use super::indexed::TooManyTerms;
 use crate::dataset::{IndexedDataset, View};
 use crate::model::CoverageNote;
 
@@ -43,12 +44,16 @@ pub struct QueryLimits {
     pub rows: Option<usize>,
     /// Counted from the start of the query, also while nobody asks for the next row.
     pub time: Option<Duration>,
+    /// Bytes for what sorts, groups and joins keep, and as many for the terms that the query computes. The
+    /// answer itself is not counted.
+    pub memory: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Limit {
     Rows(usize),
     Time(Duration),
+    Memory(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +83,7 @@ impl fmt::Display for Limit {
         match self {
             Self::Rows(rows) => write!(f, "{rows} rows"),
             Self::Time(time) => write!(f, "{time:?}"),
+            Self::Memory(bytes) => write!(f, "{bytes} bytes of memory"),
         }
     }
 }
@@ -167,21 +173,30 @@ impl Bounds {
         })
     }
 
-    /// The limit that stopped the evaluator, or `None` if the caller did.
-    fn limit(&self) -> Option<Limit> {
+    /// What stopped the evaluator, or the error if nothing here did.
+    fn end(&self, error: QueryEvaluationError) -> Result<Ended, QueryError> {
         let caller = self.cancellation.as_ref();
-        self.limits
-            .time
-            .filter(|_| !caller.is_some_and(CancellationToken::is_cancelled))
-            .map(Limit::Time)
+        let limit = match &error {
+            QueryEvaluationError::Cancelled
+                if caller.is_some_and(CancellationToken::is_cancelled) =>
+            {
+                None
+            },
+            QueryEvaluationError::Cancelled => self.limits.time.map(Limit::Time),
+            QueryEvaluationError::MemoryLimit => self.limits.memory.map(Limit::Memory),
+            QueryEvaluationError::Dataset(error) if error.is::<TooManyTerms>() => {
+                self.limits.memory.map(Limit::Memory)
+            },
+            _ => return Err(QueryError::Evaluation(error.to_string())),
+        };
+        Ok(limit.map_or(Ended::Cancelled, Ended::Limited))
     }
 
     fn error(&self, error: QueryEvaluationError) -> QueryError {
-        match error {
-            QueryEvaluationError::Cancelled => self
-                .limit()
-                .map_or(QueryError::Cancelled, QueryError::Limited),
-            error => QueryError::Evaluation(error.to_string()),
+        match self.end(error) {
+            Ok(Ended::Limited(limit)) => QueryError::Limited(limit),
+            Ok(_) => QueryError::Cancelled,
+            Err(error) => error,
         }
     }
 }
@@ -207,12 +222,12 @@ impl<T> Iterator for Items<'_, T> {
         }
         self.ended = Some(match self.source.next() {
             None => Ended::Complete,
-            Some(Err(QueryEvaluationError::Cancelled)) => {
-                self.bounds.limit().map_or(Ended::Cancelled, Ended::Limited)
-            },
-            Some(Err(error)) => {
-                self.failed = true;
-                return Some(Err(self.bounds.error(error)));
+            Some(Err(error)) => match self.bounds.end(error) {
+                Ok(ended) => ended,
+                Err(error) => {
+                    self.failed = true;
+                    return Some(Err(error));
+                },
             },
             Some(Ok(item)) => match self.bounds.limits.rows {
                 Some(rows) if self.given >= rows => Ended::Limited(Limit::Rows(rows)),
@@ -228,7 +243,12 @@ impl<T> Iterator for Items<'_, T> {
 
 impl<'a> IndexedRead<'a> {
     /// Starts to answer a query, so that a host can show the first row before the last one is known.
-    pub fn query(self, query: &str, options: QueryOptions) -> Result<Answering<'a>, QueryError> {
+    pub fn query(
+        mut self,
+        query: &str,
+        options: QueryOptions,
+    ) -> Result<Answering<'a>, QueryError> {
+        self.limit_terms(options.limits.memory);
         start(self, query, options)
     }
 }
@@ -254,8 +274,11 @@ pub(super) fn start<'a>(
         limits: options.limits,
         cancellation: options.cancellation,
     };
-    let results = QueryEvaluator::new()
-        .with_cancellation_token(bounds.token())
+    let mut evaluator = QueryEvaluator::new().with_cancellation_token(bounds.token());
+    if let Some(bytes) = bounds.limits.memory {
+        evaluator = evaluator.with_memory_limit(bytes);
+    }
+    let results = evaluator
         .prepare(&query)
         .execute(dataset)
         .map_err(|error| bounds.error(error))?;

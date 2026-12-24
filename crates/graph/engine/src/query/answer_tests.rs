@@ -199,6 +199,46 @@ fn a_time_limit_stops_a_query_that_reads_nothing_more() {
 }
 
 #[test]
+fn a_memory_limit_stops_what_keeps_or_computes_too_much() {
+    let data = people();
+    let limited = |query: &str, bytes: usize| {
+        let limits = QueryLimits {
+            memory: Some(bytes),
+            ..QueryLimits::default()
+        };
+        ask(&data, query, limits)
+    };
+    for query in [
+        "SELECT ?s ?a WHERE { ?s :age ?a } ORDER BY ?a ?s",
+        "SELECT DISTINCT ?s ?o WHERE { ?s ?p ?o }",
+        "SELECT ?s (MIN(?p) AS ?n) WHERE { ?s ?p ?o } GROUP BY ?s",
+        "SELECT ?s WHERE { ?s :age ?a MINUS { ?t ?p ?s ; :name ?n } }",
+        "SELECT ?s WHERE { :p0 :knows+ ?s }",
+        "SELECT (CONCAT(STR(?s), STR(?o)) AS ?both) WHERE { ?s ?p ?o }",
+        "SELECT (GROUP_CONCAT(STR(?s)) AS ?all) WHERE { ?s ?p ?o }",
+    ] {
+        let whole = rows(&all(&data, query));
+        let answered = limited(query, 200).unwrap();
+        assert_eq!(
+            answered.ended,
+            Ended::Limited(Limit::Memory(200)),
+            "{query}"
+        );
+        let given = rows(&answered);
+        assert!(given.iter().all(|row| whole.contains(row)), "{query}");
+        let answered = limited(query, 20_000).unwrap();
+        assert_eq!(answered.ended, Ended::Complete, "{query}");
+        assert_eq!(rows(&answered).len(), whole.len(), "{query}");
+    }
+    let nobody = "ASK { { SELECT ?s (MIN(?p) AS ?n) { ?s ?p ?o } GROUP BY ?s } FILTER(?n = 1) }";
+    let error = limited(nobody, 200);
+    assert_eq!(
+        error.unwrap_err().to_string(),
+        "no answer within 200 bytes of memory"
+    );
+}
+
+#[test]
 fn a_caller_can_cancel_before_the_time_is_over() {
     let data = people();
     let token = CancellationToken::new();
@@ -328,8 +368,8 @@ fn a_query_computes_with_the_values_of_the_terms() {
     }));
     let read = data.read(View::Live);
     for term in terms {
-        let Ok(id) = read.internalize_term(term.clone());
-        let Ok(value) = read.externalize_expression_term(id);
+        let id = read.internalize_term(term.clone()).unwrap();
+        let value = read.externalize_expression_term(id).unwrap();
         assert!(value == ExpressionTerm::from(term.clone()), "{term}");
     }
 }

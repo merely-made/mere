@@ -1,5 +1,5 @@
-use std::cell::RefCell;
-use std::convert::Infallible;
+use std::cell::{Cell, RefCell};
+use std::fmt;
 
 use crate::dataset::{DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
 use oxrdf::{NamedNodeRef, Term, TermRef};
@@ -12,6 +12,7 @@ impl IndexedDataset {
             dataset: self,
             view: ReadView::Asserted(view),
             transient: ExtraTerms::default(),
+            memory: None,
         }
     }
 }
@@ -22,6 +23,7 @@ impl<'a> DerivedView<'a> {
             dataset: self.dataset,
             view: ReadView::Combined,
             transient: ExtraTerms::default(),
+            memory: None,
         }
     }
 }
@@ -31,10 +33,34 @@ pub struct IndexedRead<'a> {
     dataset: &'a IndexedDataset,
     view: ReadView,
     transient: ExtraTerms,
+    /// The most bytes for the transient terms.
+    memory: Option<usize>,
 }
 
+impl IndexedRead<'_> {
+    pub(super) fn limit_terms(&mut self, bytes: Option<usize>) {
+        self.memory = bytes;
+    }
+}
+
+/// A query computes more terms than it has memory for.
+#[derive(Debug)]
+pub struct TooManyTerms;
+
+impl fmt::Display for TooManyTerms {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the terms that the query computes take too much memory")
+    }
+}
+
+impl std::error::Error for TooManyTerms {}
+
 #[derive(Clone, Debug, Default)]
-pub(super) struct ExtraTerms(RefCell<Terms>);
+pub(super) struct ExtraTerms {
+    terms: RefCell<Terms>,
+    /// About how many bytes they take.
+    bytes: Cell<usize>,
+}
 
 impl ExtraTerms {
     fn base(dataset: &IndexedDataset) -> u32 {
@@ -46,7 +72,13 @@ impl ExtraTerms {
         if let Some(id) = dataset.terms.lookup(term) {
             return id;
         }
-        let local = self.0.borrow_mut().intern(term);
+        let mut terms = self.terms.borrow_mut();
+        let known = terms.len();
+        let local = terms.intern(term);
+        if terms.len() > known {
+            // Beside its text, each term has 8 bytes for where it is and as many for finding it.
+            self.bytes.set(self.bytes.get() + text_length(term) + 16);
+        }
         let raw = Self::base(dataset)
             .checked_add(local.as_u32())
             .filter(|&raw| raw < u32::MAX)
@@ -73,7 +105,16 @@ impl ExtraTerms {
         }
         let local = TermId::from_u32(id.as_u32() - Self::base(dataset))
             .expect("an id above the dictionary is a transient one");
-        read(&self.0.borrow(), local).expect("the evaluator only has numbers from here")
+        read(&self.terms.borrow(), local).expect("the evaluator only has numbers from here")
+    }
+}
+
+fn text_length(term: TermRef<'_>) -> usize {
+    match term {
+        TermRef::NamedNode(node) => node.as_str().len(),
+        TermRef::BlankNode(node) => node.as_str().len(),
+        TermRef::Literal(literal) => literal.value().len(),
+        TermRef::Triple(_) => 15,
     }
 }
 
@@ -121,7 +162,7 @@ pub(super) fn estimated(found: Estimate) -> QuadsEstimate {
 
 impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
     type InternalTerm = TermId;
-    type Error = Infallible;
+    type Error = TooManyTerms;
 
     fn internal_quads_for_pattern(
         &self,
@@ -129,7 +170,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         predicate: Option<&TermId>,
         object: Option<&TermId>,
         graph_name: Option<Option<&TermId>>,
-    ) -> impl Iterator<Item = Result<InternalQuad<TermId>, Infallible>> + use<'a> {
+    ) -> impl Iterator<Item = Result<InternalQuad<TermId>, TooManyTerms>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
         dataset
             .pattern(
@@ -157,24 +198,31 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         )))
     }
 
-    fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
+    fn internal_named_graphs(
+        &self,
+    ) -> impl Iterator<Item = Result<TermId, TooManyTerms>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
         dataset.graph_names(self.view).map(Ok)
     }
 
-    fn contains_internal_graph_name(&self, graph_name: &TermId) -> Result<bool, Infallible> {
+    fn contains_internal_graph_name(&self, graph_name: &TermId) -> Result<bool, TooManyTerms> {
         Ok(self.dataset.contains_graph(*graph_name, self.view))
     }
 
-    fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {
-        Ok(self.transient.id(self.dataset, &term))
+    fn internalize_term(&self, term: Term) -> Result<TermId, TooManyTerms> {
+        let id = self.transient.id(self.dataset, &term);
+        let used = self.transient.bytes.get();
+        if self.memory.is_some_and(|most| used > most) {
+            return Err(TooManyTerms);
+        }
+        Ok(id)
     }
 
-    fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {
+    fn externalize_term(&self, term: TermId) -> Result<Term, TooManyTerms> {
         Ok(self.transient.term(self.dataset, term))
     }
 
-    fn externalize_expression_term(&self, term: TermId) -> Result<ExpressionTerm, Infallible> {
+    fn externalize_expression_term(&self, term: TermId) -> Result<ExpressionTerm, TooManyTerms> {
         Ok(self.transient.value(self.dataset, term))
     }
 }
