@@ -215,6 +215,7 @@ impl Closure {
             terms: &self.terms,
             memo: &self.memo,
             base: rule.base.as_ref(),
+            cancellation: None,
         };
         let heads = rule.plan.iter();
         heads.flat_map(move |plan| {

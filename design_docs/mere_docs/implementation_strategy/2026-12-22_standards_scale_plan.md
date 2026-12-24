@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6, L1 to L6 and L8 are
-done. S5 is done. Of S8, only the suites' home is open. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S7, L1 to L6 and L8 are
+done. Of S8, only the suites' home is open. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -265,12 +265,51 @@ into these groups:
 
 ### S7. RDF semantics
 
-- RDF 1.2 semantics (29 tests), and RDF 1.1's datatype and consistency tests (12) that the RDFS pack leaves
-  out.
-- Build: datatype value comparison and ill-typed literal detection as an engine check, beside the entailment
-  packs and not inside them, since a pack derives facts and an inconsistency is a finding.
+Done, 2026-12-24. All 48 tests of RDF 1.1's semantics and all 29 of RDF 1.2's pass at the engine. Before, 12 of
+them were run, by the RDFS pack.
+
+- `mere::values` reads what a literal stands for, for 43 datatypes: 39 of XSD, and RDF's `langString`,
+  `dirLangString`, `XMLLiteral` and `JSON`. `rdf:HTML` needs a parser for pages, which is a host's.
+- `mere::entailment` answers two questions about some graphs of a dataset, which it reads as one.
+  `contradictions` gives the statements that cannot all be true, each time with the cause. `entails` says whether a
+  claim follows. Neither adds anything to the graph. The caller says which words have a meaning (none, RDF's, or RDF
+  Schema's too) and which datatypes are recognized, and can set limits and stop it.
+- Both use the rules of the RDFS pack, which stays as it is. What RDF 1.2 adds is given to the rules as statements:
+  a triple term is an `rdfs:Proposition`, and its predicate is a property. A contradiction is a finding and not a
+  derived fact, so the pack has no part in it.
+- `contradictions` does not run the rules over the whole graph. No rule joins two statements about ordinary things,
+  so one made-up statement for each property and each class stands for all others with it. What follows for the
+  things themselves is then looked up in the index. `entails` does run them over the whole graph.
+- Two literals stand for the same thing if XSD calls their values identical, which is stricter than equal:
+  - `0` and `-0` are two doubles, and a moment is another value in another time zone. No double is a decimal.
+  - The strings, numbers and truth values of JSON are the same values as XSD's strings, doubles and booleans.
+  - XML content is compared as DOM's `isEqualNode` compares nodes. So the prefix of an element counts, and a CDATA
+    section is not the text that it holds.
+  - A duration that is too long to add up, or JSON that is nested deeper than 128 levels, is never called wrong. Its
+    value is unknown.
+- Two kinds of conclusions are missed, and the documentation says so. One takes a look at the values of a datatype
+  one by one: an `xsd:boolean` is one of two, but what holds for both of them is not concluded for it. The other is
+  about a triple term that the graph does not have, where all of them are said to be classes or properties.
+- A run of rules takes a limit on its statements and a token that stops it, as a query does.
+- OWL 2 RL's rule `dt-not-type` asks `mere::values` now, so it covers every datatype of the profile.
 - Done when: both suites have rows; the RDFS and OWL 2 RL rows are unchanged. OWL 2 RL's 16 failing positive
   cases are each given a cause here. A cause in the rule evaluator goes to its plan.
+- State: done. Over 40,000 random graphs the answers are those of a slow second version, which tries the
+  specification's rules one after the other. Each rule of the search was taken out once, and a test fails for all but
+  three, which change nothing that can be seen. In 10 million statements `contradictions` takes 0.1 s, and 0.4 s if
+  their vocabulary gives ranges to its properties.
+
+#### The 16 conclusions that OWL 2 RL does not reach
+
+None has its cause in the rule evaluator. Theorem PR1 of OWL 2 Profiles promises three kinds of conclusions from the
+profile's rules, all about named individuals: that one is in a class, has a property, or is the same as another.
+
+| What they conclude | Tests |
+|---|---|
+| Things are different | `New-Feature-DisjointDataProperties-002`, `New-Feature-DisjointObjectProperties-001`, `-002`, `WebOnt-differentFrom-001`, `owl2-rl-rules-fp-differentFrom`, `owl2-rl-rules-ifp-differentFrom` |
+| A class expression, such as everything but girls | `DisjointClasses-001`, `-003`, `New-Feature-ObjectQCR-002`, `WebOnt-I5.26-010`, `WebOnt-I5.5-005` |
+| An axiom about a property | `WebOnt-I5.8-006`, `-008`, `-009`, `chain2trans1` |
+| Something that a reflexive property has, which the profile leaves out | `New-Feature-ReflexiveProperty-001` |
 
 ### S8. Linked data inside pages
 
@@ -606,6 +645,9 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 - 2026-12-24, **Turnstone reads XHTML with the HTML parser.** Over the tree that Genet makes of a page, W3C's 1,306
   tests for RDFa and microdata pass when each page is read by its type. 17 fail when all are read as HTML: 10 XML, 5
   SVG and 2 XHTML pages. Turnstone keeps only HTML and XHTML.
+- 2026-12-24, **queries read numbers and durations that XSD does not have.** `oxsdatatypes` takes `inf`, `infinity`
+  and `nan` in any case, and a duration that ends in `T`. So `"nan"^^xsd:double` is a number for a query, and stands
+  for nothing by `mere::values`. The place for a change is the fork.
 
 ## Questions for Mark
 
@@ -628,6 +670,8 @@ Two and four are built the recommended way while they wait, and can be changed.
    two ECDSA suites that uses them.
 9. Whether Mere brings the three security contexts that Data Integrity 2.4 asks for, so that nobody has to fetch them
    (recommended): `security/data-integrity/v2`, `security/multikey/v1` and `security/jwk/v1`, three small files of W3C.
+10. Whether the RDFS pack becomes 0.2.0 with what RDF 1.2 adds: that a triple term is an `rdfs:Proposition` and its
+    predicate a property. It moves the pack's pin. `mere::entailment` has both already.
 
 ## Progress
 
@@ -650,3 +694,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: L8 in Graphshell is `22cae30c` and `3228c544`. R1: the counts of 24 standards come from one script.
 - 2026-12-24: S9 done but for P-384: what Dramatis signs verifies in Mere. W3C's page tests pass over Genet's tree.
 - 2026-12-24: S5 done: framing passes all 90 of its tests for JSON-LD 1.1.
+- 2026-12-24: S7 done: all 77 tests of RDF's semantics, 1.1 and 1.2.

@@ -80,6 +80,13 @@ fn agree(
         }
         stands(fact, wanted)?;
     }
+    let all = dataset.quads(View::Live);
+    let given: HashSet<_> = all.filter(|quad| quad.graph_name == scope.target).collect();
+    let facts = kept.iter().map(|fact| fact.quad.clone());
+    let mut all = dataset.quads(View::Live).chain(facts);
+    if let Some(quad) = all.find(|quad| closure.holds(quad) != given.contains(quad)) {
+        return Err(format!("given or derived: {quad}"));
+    }
     Ok(kept.len())
 }
 
@@ -172,6 +179,10 @@ fn edits_agree(
         }
         if expected != carried {
             return Err(format!("{told}: the reported changes are not the changes"));
+        }
+        let mut all = held.iter().chain(&carried);
+        if let Some(quad) = all.find(|quad| closure.holds(quad) != held.contains(quad)) {
+            return Err(format!("{told}: given or derived: {quad}"));
         }
         // The RDFS pack derives hundreds of facts from nothing. All are compared above; the routes of
         // some of them are, a different set at each step.

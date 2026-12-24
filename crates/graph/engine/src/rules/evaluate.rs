@@ -20,6 +20,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Quad, Term, Triple, Variable};
+use spareval::CancellationToken;
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
 use super::ValidatedRuleSet;
@@ -39,6 +40,8 @@ pub enum RuleEvalError {
     UnsupportedPattern,
     Query(spareval::QueryEvaluationError),
     FixedPointLimit { stratum: usize, passes: usize },
+    StatementLimit { max: usize },
+    Cancelled,
     MissingReplayContext,
     InvalidReplayTime,
 }
@@ -62,21 +65,32 @@ impl fmt::Display for RuleEvalError {
                 f,
                 "rule stratum {stratum} did not converge within {passes} passes"
             ),
+            Self::StatementLimit { max } => {
+                write!(f, "the rules lead to more than {max} statements")
+            },
+            Self::Cancelled => f.write_str("the rule run was cancelled"),
         }
     }
 }
 
 impl std::error::Error for RuleEvalError {}
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct EvalOptions {
     pub max_passes_per_stratum: usize,
+    /// How many statements there may be, held and derived. Each takes about 150 bytes. In a closure that has seen
+    /// edits, statements that are gone may still count.
+    pub max_statements: Option<usize>,
+    /// A rule with `NOT`, a group or a new blank node is not stopped halfway.
+    pub cancellation: Option<CancellationToken>,
 }
 
 impl Default for EvalOptions {
     fn default() -> Self {
         Self {
             max_passes_per_stratum: 1024,
+            max_statements: None,
+            cancellation: None,
         }
     }
 }

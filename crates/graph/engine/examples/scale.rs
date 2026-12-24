@@ -2,7 +2,9 @@
 //!
 //! `scale <millions>…` makes the data up. `scale --file <data.nt> <millions>…` reads the first lines of an
 //! N-Triples file, and `-` stands for the standard input. With `--memory` it prints the memory in place of
-//! the times, because counting slows the loading down. Run it with `--release` on a quiet machine.
+//! the times, because counting slows the loading down. With `--vocabulary <classes>` it only looks for
+//! contradictions, in made-up data with so many classes and half as many properties. Run it with `--release` on a
+//! quiet machine.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -15,7 +17,9 @@ use std::time::{Duration, Instant};
 
 use mere::ContextCache;
 use mere::dataset::{IndexedDataset, LoadError, LoadOptions, Progress, View};
+use mere::entailment::EntailmentOptions;
 use mere::query::{Answer, CancellationToken, QueryOptions};
+use oxrdf::{GraphName, Term};
 use oxrdfio::RdfFormat;
 
 #[path = "scale/made_up.rs"]
@@ -88,6 +92,14 @@ const DBLP_QUERIES: [(&str, &str); 9] = [
         "SELECT ?r ?t { ?r d:title ?t } ORDER BY ?t LIMIT 100",
     ),
 ];
+
+/// The last statement is wrong.
+const DBLP_VOCABULARY: &str = r#"
+<https://dblp.org/rdf/schema#numberOfCreators> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/rdf/schema#title> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://dblp.org/rdf/schema#signatureOrdinal> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
+<urn:x> <https://dblp.org/rdf/schema#numberOfCreators> "many" .
+"#;
 
 #[derive(Default)]
 struct Table {
@@ -236,6 +248,42 @@ fn queries(table: &mut Table, data: &IndexedDataset, prologue: &str, queries: &[
     }
 }
 
+fn graphs(data: &IndexedDataset) -> Vec<GraphName> {
+    let query = "SELECT ?g { GRAPH ?g {} }";
+    let answer = data.read(View::Live).query(query, QueryOptions::default());
+    let Ok(Answer::Rows(found)) = answer.map(|answer| answer.answer) else {
+        panic!("a SELECT query");
+    };
+    let names = found.rows.filter_map(|row| match row.ok()?.pop()?? {
+        Term::NamedNode(name) => Some(GraphName::from(name)),
+        _ => None,
+    });
+    names.chain([GraphName::DefaultGraph]).collect()
+}
+
+/// In all graphs, read as one.
+fn look_for_contradictions(table: &mut Table, data: &IndexedDataset, about: &str) {
+    let graphs = graphs(data);
+    let look = |token: Option<CancellationToken>| {
+        let options = EntailmentOptions {
+            graphs: graphs.clone(),
+            cancellation: token,
+            ..EntailmentOptions::default()
+        };
+        let answer = data.read(View::Live).contradictions(&options);
+        answer.expect("a right question").found.len()
+    };
+    let (found, took) = median(5, || look(None));
+    let name = format!("contradictions, {about}");
+    table.set(&name, format!("{} ({found} found)", shown(took)));
+    let longest = longest_wait(took, |token| {
+        black_box(look(Some(token)));
+        Instant::now()
+    });
+    let name = format!("longest wait to stop that, {about}");
+    table.set(&name, shown(longest));
+}
+
 /// Cancels something at five times, and tells the longest time that it went on after that.
 fn longest_wait(whole: Duration, run: impl Fn(CancellationToken) -> Instant) -> Duration {
     let wait = |part: f64| {
@@ -281,6 +329,16 @@ fn main() {
     });
     COUNTING.store(memory, Relaxed);
     let mut table = Table::default();
+    if args.first().is_some_and(|arg| arg == "--vocabulary") {
+        for classes in &args[1..] {
+            table.sizes.push(format!("{classes} classes"));
+            let text = made_up::with_classes(classes.parse().expect("a number of classes"));
+            let data = load(&text, LoadOptions::default()).expect("N-Quads");
+            table.set("statements", data.len().to_string());
+            look_for_contradictions(&mut table, &data, "large vocabulary");
+        }
+        return table.print();
+    }
     for millions in &args {
         let size = (millions.parse::<f64>().expect("millions of statements") * 1e6) as usize;
         let text = match file.as_deref() {
@@ -333,7 +391,13 @@ fn main() {
             Some(_) => queries(&mut table, &data, DBLP, &DBLP_QUERIES),
         }
         table.set("copy the dataset", shown(median(9, || data.clone()).1));
+        look_for_contradictions(&mut table, &data, "as it is");
         drop(data);
+        let vocabulary = file
+            .as_ref()
+            .map_or(made_up::VOCABULARY, |_| DBLP_VOCABULARY);
+        let data = load(&(text.clone() + vocabulary), LoadOptions::default());
+        look_for_contradictions(&mut table, &data.expect("N-Quads"), "with ranges");
         let longest = longest_wait(took, |token| {
             let stop = || token.is_cancelled();
             let stopped = load(

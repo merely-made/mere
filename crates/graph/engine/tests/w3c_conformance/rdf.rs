@@ -166,6 +166,9 @@ pub(crate) fn adapter_accepts(fmt: Fmt, bytes: &[u8]) -> Option<Result<(), Strin
     }
 }
 
+#[cfg(feature = "query")]
+const NO_ENTAILMENT: Outcome = Outcome::Skip("only the engine has an entailment stage");
+
 fn sorted_lines(text: &str) -> String {
     let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
     lines.sort_unstable();
@@ -200,7 +203,16 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
         let skip_both = if e.rejected {
             Some("approval Rejected in the manifest")
         } else if category == "entailment" {
-            Some("no entailment stage yet")
+            #[cfg(feature = "query")]
+            {
+                report.record("parser", &manifest, category, &id, NO_ENTAILMENT);
+                report.record("adapter", &manifest, category, &id, NO_ENTAILMENT);
+                let outcome = crate::entailment::outcome(root, e);
+                report.record("engine", &manifest, category, &id, outcome);
+                continue;
+            }
+            #[cfg(not(feature = "query"))]
+            Some("needs the feature `query`")
         } else if category == "other" || fmt.is_none() || e.action.is_none() {
             Some("unrecognised test type")
         } else {

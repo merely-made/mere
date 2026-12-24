@@ -127,7 +127,10 @@ pub(crate) fn internal_quad(
     })
 }
 
-fn graph_id(name: &GraphName, id: impl FnOnce(TermRef<'_>) -> Option<TermId>) -> Option<TermId> {
+pub(crate) fn graph_id(
+    name: &GraphName,
+    id: impl FnOnce(TermRef<'_>) -> Option<TermId>,
+) -> Option<TermId> {
     match name {
         GraphName::DefaultGraph => Some(TermId::DEFAULT_GRAPH),
         GraphName::NamedNode(name) => id(name.as_ref().into()),

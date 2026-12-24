@@ -17,6 +17,7 @@ mod working;
 mod write;
 
 pub use crate::dataset::{IndexedDataset, View};
+pub(crate) use answer::Bounds;
 pub use answer::{
     Answer, Answered, Answering, Ended, Items, Limit, QueryError, QueryLimits, QueryOptions, Row,
     Rows, plain_text,

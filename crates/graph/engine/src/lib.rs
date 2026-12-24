@@ -24,6 +24,9 @@ pub mod acquire;
 
 pub mod dataset;
 
+#[cfg(feature = "query")]
+pub mod entailment;
+
 pub mod formats;
 
 #[cfg(feature = "identity")]
@@ -36,6 +39,8 @@ pub mod query;
 
 #[cfg(feature = "query")]
 pub mod rules;
+
+pub mod values;
 
 pub use acquire::ingest::{
     ContextCache, EdgeContribution, GraphContribution, ImportEnvelope, IngestError,

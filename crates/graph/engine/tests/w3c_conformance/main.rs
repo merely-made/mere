@@ -1,18 +1,20 @@
 #[cfg(feature = "query")]
 mod answers;
 mod controls;
+#[cfg(feature = "query")]
+mod entailment;
 mod jsonld;
 mod jsonld_api;
 mod manifest;
-mod rdf;
-mod rdfc;
-mod report;
-#[cfg(feature = "query")]
-mod rdfs;
-#[cfg(feature = "query")]
-mod rules_eval;
 #[cfg(feature = "query")]
 mod owl;
+mod rdf;
+mod rdfc;
+#[cfg(feature = "query")]
+mod rdfs;
+mod report;
+#[cfg(feature = "query")]
+mod rules_eval;
 #[cfg(feature = "query")]
 mod sparql;
 #[path = "../page_markup/tree.rs"]

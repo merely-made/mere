@@ -9,7 +9,7 @@ use spargebra::SparqlParser;
 use super::manifest::{Entry, Index, MF, local, test_base, walk};
 use super::rdf::{Fmt, engine_parse};
 
-const PIN: &str = "3cbb83bd6d325bcddb1e2496037adb770a9cd769";
+pub(crate) const PIN: &str = "3cbb83bd6d325bcddb1e2496037adb770a9cd769";
 const SUITE: &str = "rdf/rdf11/rdf-mt";
 
 #[test]
@@ -109,7 +109,7 @@ fn extra_datatypes(index: &Index, case: &Entry) -> bool {
         })
 }
 
-fn read_graph(repo: &Path, path: &Path) -> Vec<Quad> {
+pub(crate) fn read_graph(repo: &Path, path: &Path) -> Vec<Quad> {
     let format = match path.extension().and_then(|ext| ext.to_str()) {
         Some("ttl") => Fmt::Turtle,
         Some("nt") => Fmt::NTriples,

@@ -32,8 +32,8 @@ impl<'a> DerivedView<'a> {
 
 #[derive(Debug)]
 pub struct IndexedRead<'a> {
-    dataset: &'a IndexedDataset,
-    view: ReadView,
+    pub(crate) dataset: &'a IndexedDataset,
+    pub(crate) view: ReadView,
     transient: ExtraTerms,
     /// The most bytes for the transient terms.
     memory: Option<usize>,
