@@ -1,11 +1,11 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status: in progress, 2026-12-23.** D1 to D12 are ruled. D9 to D12
+**Status: in progress, 2026-12-24.** D1 to D12 are ruled. D9 to D12
 cover project history and private drafts. Their records, capture and
 restore are built, the resident serves them, and the recovery passes
 between two paired replicas. No editor or command uses it yet.
-Woodshed, Hocket, Redshank and Knot now keep their data in the reservoir
-(see Progress for what is untested). Turnstone, Signalman, Isocosm and Gemot
+Woodshed, Hocket, Redshank, Knot and Turnstone now keep their data in the
+reservoir (see Progress for what is untested). Signalman, Isocosm and Gemot
 remain.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
@@ -499,7 +499,7 @@ neither the sender's source rights nor a route back to private drafts.
 | Redshank | `listening` | Library, subscriptions, notes and voice notes, progress, pins, transcripts | Enclosure cache, budget, volume, rate | Weak: timestamp note ids, whole-model JSON | `redshank-model` (pure, typed errors) | Moved 2026-12-23 |
 | Ringdown | none of its own | Presets and bindings ride Woodshed's settings | BLE pairing, MIDI ports | Positional bank slots | `ringdown` profile checks | Instrument has no read-back |
 | Knot Editor | `notes`, backed by its operation store (D4) | Sealed document vault, retained captures, clips and relations | Search index, file catalog, `knot-sync.json` writers | Stable ids with revisions | `knot-document` and its operation semantics | Moved 2026-12-23 |
-| Turnstone | `browsing` | Session graphs, trails, recycle bin, retained clips | Cookies (persona custody), windows, workbench, page bytes over budget | UUID sessions; no domain crate | New work | Generic graph needs a validator |
+| Turnstone | `browsing` | Session graphs, trails, recycle bin, retained clips | Cookies (persona custody), windows, workbench, page bytes over budget | UUID sessions | `browsing`, in Turnstone | Moved 2026-12-24; its plan has the open questions |
 | Signalman / Murm | `conversations` (D3) | Every conversation linked to the identity or a derived identity, any transport; contacts | Radio and device journals, station grants, channel keys | Journal-counter ids | `message.rs` read model, maybe | No persistence home yet for `shell/comms`; cross-transport identity linking |
 | Isocosm | `worlds` for personal saves | Mesocosm and Eponym saves; a GM's own secrets | Session network state | Pure `isocosm-core`; revisions unclear | `isocosm-core` | Campaign retirement plan F3 |
 | Gemot | the person's slice only | Roles, standing and membership references | Relay, pool, cache | Operation hashes; deterministic folds | Per-lane `verify` | Moot records are communal |
@@ -682,3 +682,22 @@ its data reaches a second device.
   other's edits. It uses a test domain on one machine. No application has been
   opened on screen against the installed Djinn, and none has run on two real
   devices.
+- 2026-12-24: a domain that syncs opens as a plain store until this device
+  holds the group key, then carries its sessions across at the next start. The
+  plain store stays on disk (Graphshell `059f39a7`).
+- 2026-12-24: `djinn --approve-domain` installs an application's signed
+  validator, and a tool signs one with the owner's key (Graphshell `57c45035`).
+  A domain with a guest validator does not sync on a device until that is done
+  there. The command has not been run against a real vault.
+- 2026-12-24: Woodshed, Hocket and Redshank ask for sync (Woodshed `c3bf02c1`).
+  Turnstone keeps sessions, bin, clips and saved sources in `browsing`
+  (Turnstone `6d04574b`, `f07998c9`).
+- 2026-12-24: Djinn sealed synced domain data and kept document bodies under
+  the local profile name. Pairing lets each device choose that name, so two
+  devices with different names received each other's operations and could not
+  read them. The seal now names only the lane and the person (Graphshell
+  `ffa7f67e`). A device still opens what it sealed the old way, but its other
+  devices cannot.
+- 2026-12-24: Turnstone's two-device test passes (Turnstone `5fc4dd95`): a
+  session edited together and apart ends the same on both. It uses two stores
+  and two test vaults on one computer.
