@@ -2,25 +2,30 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mere_jsonld::{
-    ContextError, ContextSource, Document, Error, Options, ProcessingMode, RdfDirection,
-    RemoteDocument, compact, expand, flatten, from_rdf,
+    ContextError, ContextSource, Document, Error, Framing, Options, ProcessingMode, RdfDirection,
+    RemoteDocument, compact, expand, flatten, frame, from_rdf,
 };
 use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::{Dataset, Literal, Quad, Term};
 use serde_json::Value;
 
 const BASE: &str = "https://w3c.github.io/json-ld-api/tests/";
+const FRAMING_BASE: &str = "https://w3c.github.io/json-ld-framing/tests/";
+const LAST_IS_ONLY_IN_1_0: [&str; 1] = ["frame#t0059"];
 const NULL_ID_REFUSED_BY_OXJSONLD: [&str; 1] = ["#te122"];
 const RELATIVE_WITHOUT_A_BASE: [&str; 3] = ["expand#t0060", "toRdf#te060", "toRdf#tli14"];
 const LOST_BY_THE_REQUIRED_RESULT: [&str; 2] = ["compact#t0080", "compact#t0083"];
 
 struct Suite {
     tests: PathBuf,
+    base: &'static str,
 }
 
 impl ContextSource for Suite {
     fn context(&self, iri: &str) -> Result<RemoteDocument, ContextError> {
-        let path = iri.strip_prefix(BASE).ok_or(ContextError::NotSupplied)?;
+        let path = iri
+            .strip_prefix(self.base)
+            .ok_or(ContextError::NotSupplied)?;
         let document = self.json(path).map_err(ContextError::Unreadable)?;
         Ok(RemoteDocument {
             url: iri.to_owned(),
@@ -80,11 +85,18 @@ impl Suite {
             return Ok(from_rdf(&self.quads(input)?, &options));
         }
         let value = self.json(input)?;
-        let url = format!("{BASE}{input}");
-        let document = Document {
-            url: Some(&url),
-            ..Document::from(&value)
-        };
+        let url = format!("{}{input}", self.base);
+        let document = located(&value, &url);
+        if let Some(path) = test["frame"].as_str() {
+            let pattern = self.json(path)?;
+            let url = format!("{}{path}", self.base);
+            let framing = Framing {
+                omit_graph: test["option"]["omitGraph"].as_bool(),
+                ..Framing::default()
+            };
+            let pattern = located(&pattern, &url);
+            return Ok(frame(document, pattern, &framing, &options, self));
+        }
         let context = match test["context"].as_str() {
             Some(path) => Some(self.json(path)?),
             None => None,
@@ -104,7 +116,14 @@ impl Suite {
 
 fn suite() -> Suite {
     let tests = mere_test_suites::suite("json-ld-api").join("tests");
-    Suite { tests }
+    Suite { tests, base: BASE }
+}
+
+fn framing_suite() -> Suite {
+    Suite {
+        tests: mere_test_suites::suite("json-ld-framing").join("tests"),
+        base: FRAMING_BASE,
+    }
 }
 
 fn kinds(test: &Value) -> Vec<&str> {
@@ -134,9 +153,12 @@ fn alike(left: &Value, right: &Value, ordered: bool) -> bool {
         (Value::Object(left), Value::Object(right)) => {
             left.len() == right.len()
                 && left.iter().all(|(key, value)| {
-                    right
-                        .get(key)
-                        .is_some_and(|other| alike(value, other, key == "@list"))
+                    right.get(key).is_some_and(|other| match (value, other) {
+                        (Value::String(left), Value::String(right)) if key == "@language" => {
+                            left.eq_ignore_ascii_case(right)
+                        },
+                        _ => alike(value, other, key == "@list"),
+                    })
                 })
         },
         _ => left == right,
@@ -183,15 +205,13 @@ fn run(suite: &Suite, operation: &str) -> Tally {
         failed: Vec::new(),
     };
     for test in manifest["sequence"].as_array().expect("a sequence") {
-        if test["option"]["specVersion"] == "json-ld-1.0" {
+        let id = format!("{operation}{}", test["@id"].as_str().unwrap_or("?"));
+        let of_1_0 = test["option"]["specVersion"] == "json-ld-1.0";
+        if of_1_0 || LAST_IS_ONLY_IN_1_0.contains(&&*id) {
             tally.skipped += 1;
             continue;
         }
-        let name = format!(
-            "{operation}{} {}",
-            test["@id"].as_str().unwrap_or("?"),
-            test["name"].as_str().unwrap_or("?")
-        );
+        let name = format!("{id} {}", test["name"].as_str().unwrap_or("?"));
         match judge(suite, operation, test) {
             Ok(()) => tally.passed += 1,
             Err(reason) => tally.failed.push(format!("{name}\n    {reason}")),
@@ -216,10 +236,16 @@ fn judge(suite: &Suite, operation: &str, test: &Value) -> Result<(), String> {
         return Ok(());
     }
     let wanted = suite.json(test["expect"].as_str().ok_or("no expected result")?)?;
-    let same = if operation == "fromRdf" {
-        alike(&value, &wanted, false)
-    } else {
-        value == wanted
+    let same = match operation {
+        "fromRdf" => alike(&value, &wanted, false),
+        "frame" => {
+            let options = suite.options(test)?;
+            let expanded = |value: &Value| {
+                expand(value, &options, suite).map_err(|error| format!("{error} in {value}"))
+            };
+            alike(&value, &wanted, false) && alike(&expanded(&value)?, &expanded(&wanted)?, false)
+        },
+        _ => value == wanted,
     };
     if same {
         Ok(())
@@ -229,7 +255,11 @@ fn judge(suite: &Suite, operation: &str, test: &Value) -> Result<(), String> {
 }
 
 fn check(operation: &str) {
-    let suite = suite();
+    let suite = if operation == "frame" {
+        framing_suite()
+    } else {
+        suite()
+    };
     let tally = run(&suite, operation);
     println!(
         "{operation}: {} passed, {} failed, {} skipped as JSON-LD 1.0 only",
@@ -260,6 +290,12 @@ fn compaction() {
 #[ignore = "needs the W3C suites in paredros"]
 fn flattening() {
     check("flatten");
+}
+
+#[test]
+#[ignore = "needs W3C's json-ld-framing"]
+fn framing() {
+    check("frame");
 }
 
 #[test]

@@ -91,10 +91,6 @@ impl Processor<'_> {
         value: Option<&Value>,
         reverse: bool,
     ) -> Result<Option<&'c str>, Error> {
-        let value = value.map(|value| match value.get("@preserve") {
-            Some(preserved) => as_slice(preserved).first().unwrap_or(value),
-            None => value,
-        });
         let map = value.and_then(Value::as_object);
         let indexed = map.is_some_and(|map| map.contains_key("@index"));
         let graph = value.is_some_and(is_graph_object);

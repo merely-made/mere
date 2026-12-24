@@ -5,7 +5,9 @@ use crate::context::{Context, Direction};
 use crate::error::{Error, ErrorCode, invalid};
 use crate::keyword::is_framing;
 use crate::processor::Processor;
-use crate::value::{add_value, into_array, is_node_object, is_only, is_scalar, single};
+use crate::value::{
+    Object, add_value, as_slice, into_array, is_node_object, is_only, is_scalar, single,
+};
 
 impl Processor<'_> {
     pub(super) fn expand_keyword(
@@ -72,6 +74,7 @@ impl Processor<'_> {
                 .expand_element(within(place.property), value)?
                 .unwrap_or(Value::Null),
             "@reverse" => return self.expand_reverse(within(Some("@reverse")), node, value),
+            "@default" if place.frame => self.expand_default(place, value)?,
             framing if place.frame && is_framing(framing) => {
                 Value::Array(self.expand_array(within(Some(framing)), value)?)
             },
@@ -79,6 +82,25 @@ impl Processor<'_> {
         };
         node.result.insert(keyword.to_owned(), expanded);
         Ok(())
+    }
+
+    /// A default is expanded as a value of the property that it stands in for. A null stays `@null`,
+    /// whatever the type of the property.
+    fn expand_default(&mut self, place: Place<'_>, value: &Value) -> Result<Value, Error> {
+        let place = Place {
+            frame: false,
+            from_map: false,
+            ..place
+        };
+        let mut defaults = Vec::new();
+        for item in as_slice(value) {
+            if item.is_null() || item == "@null" {
+                defaults.push(Value::from("@null"));
+            } else {
+                defaults.append(&mut self.expand_array(place, item)?);
+            }
+        }
+        Ok(Value::Array(defaults))
     }
 
     fn expand_reverse(
@@ -116,12 +138,13 @@ fn accept(place: Place<'_>, value: &Value, fits: impl Fn(&Value) -> bool) -> Opt
     if !place.frame {
         return fits(value).then(|| value.clone());
     }
-    let accepted = match value {
-        Value::Array(items) => items.iter().all(fits),
-        Value::Object(wildcard) => wildcard.is_empty(),
-        value => fits(value),
-    };
-    accepted.then(|| Value::Array(into_array(value.clone())))
+    let values = as_slice(value);
+    let accepted = values.iter().all(fits) || matches!(values, [only] if is_wildcard(only));
+    accepted.then(|| Value::Array(values.to_vec()))
+}
+
+fn is_wildcard(value: &Value) -> bool {
+    value.as_object().is_some_and(Object::is_empty)
 }
 
 fn expand_ids(active: &Context, value: Value) -> Value {
@@ -138,29 +161,26 @@ fn expand_ids(active: &Context, value: Value) -> Value {
 }
 
 fn expand_types(place: Place<'_>, type_scoped: &Context, value: &Value) -> Result<Value, Error> {
-    let named = |value: &Value| match value {
-        Value::Array(items) => items.iter().all(Value::is_string),
-        value => value.is_string(),
-    };
-    let expand = |value: &Value| match value {
+    let expanded = match value {
         Value::Array(items) => items
             .iter()
-            .filter_map(Value::as_str)
-            .map(|name| expand_type(type_scoped, name))
+            .map(|item| expand_one_type(place, type_scoped, item))
             .collect(),
-        value => value
-            .as_str()
-            .map_or(Value::Null, |name| expand_type(type_scoped, name)),
+        value => expand_one_type(place, type_scoped, value),
     };
+    expanded.ok_or_else(|| invalid(ErrorCode::InvalidTypeValue, value.to_string()))
+}
+
+fn expand_one_type(place: Place<'_>, type_scoped: &Context, value: &Value) -> Option<Value> {
     match value {
-        value if named(value) => Ok(expand(value)),
-        Value::Object(map) if place.frame && map.is_empty() => Ok(value.clone()),
-        Value::Object(map)
-            if place.frame && is_only(map, "@default") && named(&map["@default"]) =>
-        {
-            Ok(single("@default", expand(&map["@default"])))
+        Value::String(name) => Some(expand_type(type_scoped, name)),
+        Value::Object(map) if place.frame && map.is_empty() => Some(value.clone()),
+        Value::Object(map) if place.frame && is_only(map, "@default") => {
+            let names = as_slice(&map["@default"]).iter();
+            let names = names.map(|name| Some(expand_type(type_scoped, name.as_str()?)));
+            Some(single("@default", names.collect::<Option<Value>>()?))
         },
-        _ => Err(invalid(ErrorCode::InvalidTypeValue, value.to_string())),
+        _ => None,
     }
 }
 

@@ -27,13 +27,14 @@ schema = "merely.spec-results/v1"
 """
 
 # The suites that are not in paredros, as in crates/graph/test-suites.
-ELSEWHERE = {"microdata-rdf", "owl-test", "rdfa.github.io"}
+ELSEWHERE = {"json-ld-framing", "microdata-rdf", "owl-test", "rdfa.github.io"}
 
 IGNORED = "-- --include-ignored --nocapture"
 SHACL = "cargo run -q -p mere-shacl --example shacl_core_suite --"
 RUNS = [
     ("", "cargo test -p mere --features query --test w3c_conformance --test page_markup"
          f" --test sparql_rl_admission {IGNORED}"),
+    ("", f"cargo test -p mere-jsonld --test w3c {IGNORED} framing"),
     ("", f"cargo test -p mere-shacl --test inference_rules {IGNORED}"),
     ("shacl10-core", f"{SHACL} --edition 1.0 data-shapes-test-suite/tests/core"),
     ("shacl10-sparql", f"{SHACL} --edition 1.0 --sparql data-shapes-test-suite/tests/sparql"),
@@ -68,6 +69,7 @@ SPECS = [
     ("json-ld11-api", "json-ld-api",
      "expand, compact, flatten, toRdf, fromRdf, HTML, and the remote documents that a host fetches",
      r"engine jsonld11 .*"),
+    ("json-ld11-framing", "json-ld-framing", "the tests for JSON-LD 1.1", r"jsonld frame"),
     ("rdf-canon", "rdf-canon", "evaluation, issued identifiers and refusal", r"engine rdfc10 .*"),
     ("rdfa-core", "rdfa.github.io", "RDFa 1.1 in HTML, XHTML, SVG and XML", r"rdfa11 .* query"),
     ("rdfa-lite", "rdfa.github.io", "RDFa 1.1 Lite", r"rdfa11 rdfa1\.1-lite/.* query"),
@@ -114,6 +116,8 @@ def counts(prefix, lines):
             add(f"sparql-rl {m[1]}", m[2], [int(m[3]) - int(m[2])])
         elif m := re.search(r"OWL2-RL (\w+) pass (\d+) fail (\d+) outside (\d+)", line):
             add(f"owl2-rl {m[1]}", m[2], m.group(3, 4))
+        elif m := re.search(r"\bframe: (\d+) passed, (\d+) failed", line):
+            add("jsonld frame", m[1], m.group(2))
         elif m := re.search(r"SHACL-INFERENCE pass (\d+) refused (\d+) fail (\d+)", line):
             add("shacl-inference", m[1], m.group(2, 3))
     return found

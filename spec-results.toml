@@ -52,6 +52,10 @@ spec = "json-ld11-api"
 measured = { on = "2026-12-24", scope = "json-ld-api fd4f7eb41f67: expand, compact, flatten, toRdf, fromRdf, HTML, and the remote documents that a host fetches", engine = "mere", wpt_pass = 1238, wpt_total = 1258 }
 
 [[result]]
+spec = "json-ld11-framing"
+measured = { on = "2026-12-24", scope = "json-ld-framing 3bf782ba9a40: the tests for JSON-LD 1.1", engine = "mere", wpt_pass = 90, wpt_total = 90 }
+
+[[result]]
 spec = "rdf-canon"
 measured = { on = "2026-12-24", scope = "rdf-canon 5ffaaa13c0e1: evaluation, issued identifiers and refusal", engine = "mere", wpt_pass = 86, wpt_total = 86 }
 

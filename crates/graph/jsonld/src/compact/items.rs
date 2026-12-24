@@ -151,7 +151,11 @@ impl Processor<'_> {
     ) -> Result<(), Error> {
         let container = active.container(Some(property));
         let grouped = self.is_grouped(container, property);
-        let mut compacted = self.compact_element(active, Some(property), item)?;
+        let mut compacted = if item.is_null() && grouped {
+            Value::Array(Vec::new())
+        } else {
+            self.compact_element(active, Some(property), item)?
+        };
         let maps = Container::LANGUAGE
             .with(Container::INDEX)
             .with(Container::ID)

@@ -11,7 +11,12 @@ use std::{env, fs};
 const PAREDROS: &str = "https://github.com/merely-made/paredros.git";
 
 /// Suites that paredros does not have. They are in `Code/crates`.
-const ELSEWHERE: [&str; 3] = ["microdata-rdf", "owl-test", "rdfa.github.io"];
+const ELSEWHERE: [&str; 4] = [
+    "json-ld-framing",
+    "microdata-rdf",
+    "owl-test",
+    "rdfa.github.io",
+];
 
 /// The folder of a suite. A missing one is an error, so no test passes without its files.
 pub fn suite(name: &str) -> PathBuf {

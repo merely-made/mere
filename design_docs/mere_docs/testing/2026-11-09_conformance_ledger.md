@@ -16,14 +16,15 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
   rows at every layer, engine included, and skips the SPARQL rows and the evaluation controls (P6 L1, 2026-11-12).
 - **Suites** (from 2026-12-24): `rdf-tests`, `json-ld-api`, `rdf-canon` and `data-shapes` are read from
   [paredros](https://github.com/merely-made/paredros), cloned beside Mere's main checkout. Its `suites.toml`
-  names each suite's upstream commit. Three are not in it and are still read from `Code/crates`:
+  names each suite's upstream commit. Four are not in it and are still read from `Code/crates`:
+  `json-ld-framing` ([upstream](https://github.com/w3c/json-ld-framing)),
   `microdata-rdf` ([upstream](https://github.com/w3c/microdata-rdf)), `rdfa.github.io`
   ([upstream](https://github.com/rdfa/rdfa.github.io)) and `owl-test`, which holds `profile-RL.rdf`.
   `W3C_SUITES_DIR` names another folder with the suites in it, and `MERE_DATA_SHAPES_DIR` another copy of
   `data-shapes`; plain upstream clones work there. The crate `crates/graph/test-suites` does the lookup
   for every test that reads a suite.
 - **Counts for the public list** (from 2026-12-24): `python scripts/spec_results.py` runs the suites and writes the
-  counts of 24 standards into `spec-results.toml`, which merelyllc.com's list of standards reads. With `--check` it
+  counts of 25 standards into `spec-results.toml`, which merelyllc.com's list of standards reads. With `--check` it
   changes nothing, and fails when the file and the run disagree. It looks for the suites where the tests do.
 - **Layers.** `parser` runs the parsers the adapter wraps (`oxttl`, `oxrdfxml`, `oxjsonld`, `spargebra`, `spareval`, `sparesults`)
   with the adapter's features and options, and scores what the suite specifies: accept or reject
@@ -43,7 +44,8 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
   engine has no syntax-only entry point, so it stays the parser layer's. Update evaluation is scored here and at
   the indexed layer from 2026-12-23: the change set of `mere::query::sparql_update_on` is applied to the data and
   the result compared as a dataset, empty graphs included. The JSON-LD operations beyond toRdf are scored from
-  2026-12-23 by exact JSON equality, except that fromRdf ignores the order of arrays outside `@list`. JSON-LD in
+  2026-12-23 by exact JSON equality, except that fromRdf ignores the order of arrays outside `@list`. So does framing
+  (from 2026-12-24), which is compared a second time after both sides are expanded. JSON-LD in
   HTML goes through `mere::acquire::markup::json_ld_document` first, then through the operation the test names. **The engine rows are
   the declared profile** (section below); the parser layer remains the control for them.
 - **The `indexed` layer** (SPARQL query evaluation only, from 2026-11-10, quad index plan P2) loads each case's data
@@ -111,6 +113,7 @@ One pre-existing library test was ignored.
 | SPARQL 1.2 | Update evaluation | `rdf-tests` `3cbb83bd6d32`, `sparql/sparql12` | 2026-12-23, Linux x64: engine 3/3, indexed 3/3; none passes when nothing is changed |
 | JSON-LD 1.1 | toRdf (JSON-LD to RDF) | `json-ld-api` `tests/toRdf-manifest.jsonld` (468 tests at `fd4f7eb41f67`) | rerun 2026-12-23 (fork `mark-ik/oxigraph` `19b67b61`, `oxjsonld` 0.2.8): parser and engine `parse_jsonld` 455/455, 13 skipped (11 are 1.0-only, 1 expected output unreadable, 1 rejected only for an out-of-suite context). `rdfDirection` and `expandContext` are options of both now. A test that sets no `rdfDirection` runs with directions dropped, as JSON-LD 1.1 says; the engine's own default keeps them as RDF 1.2 directional strings. Adapter `from_jsonld_with_contexts_and_base_iri` accept or reject 442/442, 26 skipped. Before: 2026-11-14 (467 tests; Mere `0d7e587ca`, fork `mark-ik/oxigraph` `d3ba9ecc`; `oxjsonld` 0.2.7 from the fork): parser 443/449 (6 fail: `tc013`, `tdi02`, `tdi04`, `tdi05`, `tdi06` are dataset mismatches, `tli12` rejects its base); 18 skipped (11 are 1.0-only, 4 `rdfDirection`, 1 `expandContext`, 1 expected output unreadable, 1 rejected only for an out-of-suite context). Adapter `from_jsonld_with_contexts_and_base_iri` accept or reject 441/442 (fails `tli12`); 25 skipped (those 18 less 1 plus 8 `processingMode` 1.0 tests). Engine `parse_jsonld` (dataset isomorphism, base IRI, offline cache and `processingMode`; P6 L1 F-R2) 2026-11-14 443/449, the same 6 fails as the parser layer; 18 skipped, the same as the parser layer's. Before (2026-11-12): 439/449 with 10 fails, the six above and `t0122`, `t0123`, `te062`, `te091`, fixed by the fork; before F-R2: 432/442 and 25, the 8 `processingMode` 1.0 tests skipped. The adapter is unchanged (441/442, 25 skipped, fails `tli12`) |
 | JSON-LD 1.1 | Expand, compact, flatten, fromRdf | `json-ld-api` `fd4f7eb41f67`, the four operation manifests | 2026-12-23, Linux x64: engine `mere::formats::jsonld` (the crate `mere-jsonld`, contexts from `ContextCache`) expand 380/380, compact 245/245, flatten 55/55, fromRdf 53/53. Skipped as JSON-LD 1.0 only: 9, 2, 3 and 1. The adapter and `oxjsonld` have no such operations. [Run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md) |
+| JSON-LD 1.1 Framing | Framing | `json-ld-framing` `3bf782b`, `tests/frame-manifest.jsonld` (92 tests) | 2026-12-24, Linux x64: engine `mere::formats::jsonld::frame` (the crate `mere-jsonld`) **90/90**, 2 skipped as JSON-LD 1.0 only. The adapter and `oxjsonld` have no framing. [Run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-24-json-ld-framing) |
 | JSON-LD 1.1 | Remote documents | `json-ld-api` `tests/remote-doc-manifest.jsonld` (18 tests) | not run: the engine opens no connection, so the loader and its rules are the host's |
 | JSON-LD 1.1 HTML Content Algorithms | `mere::acquire::markup::json_ld_document` over a page tree that the host gives, then expand, compact, flatten or toRdf | `json-ld-api` `fd4f7eb41f67`, `tests/html-manifest.jsonld` (50 tests: 21 expand, 4 compact, 5 flatten, 20 toRdf, and 15 of them must be refused) | 2026-12-23, Linux x64: engine **50/50**, documents compared as exact JSON and datasets as graphs. [Run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-23-json-ld-in-html) |
 | JSON-LD 1.1 HTML Content Algorithms | Turnstone strict HTML script processing through Genet, Fleece and Mere | W3C `json-ld-api` at `fd4f7eb41f67`, `tests/html-manifest.jsonld` | Replaced 2026-12-23, Turnstone `e2a34a14`: it has no script processing of its own any more. `mere::acquire::markup` (the row above) reads the tree that Genet parsed, and this row's harness left with the old code. Rerun before that on the same day, Turnstone with Mere `3ecf6bf05` and the fork `mark-ik/oxigraph` `19b67b61`: all 50 cases score the same ([per-case scores](../../../../../testing/mere/standards/html_jsonld_turnstone/cases.tsv)). First: 2026-12-01, Turnstone `7e97453d`, Windows native library. All 13 positive ToRDF cases matched the expected RDF. In 13 Expand, four Compact and five Flatten cases, the RDF graphs matched. Exact JSON outputs for these 22 remain unscored. Seven missing-script cases produced the selection error and eight malformed-script cases produced a typed extraction error. The XHTML fixture ran through the HTML parser. Its XML parsing behavior remains unscored. The wrong-base control changed the graph. [Published harness](https://github.com/merely-made/turnstone/blob/7e97453dbc5a28023aa4ae7be5809228591de69b/src/trail_memory/kept_validation/tests/html_manifest.rs), [per-case scores](../../../../../testing/engine-split/p6_html_jsonld_turnstone/cases.tsv) and [run and pins](../../../../../testing/engine-split/p6_html_jsonld_turnstone/README.md). |
@@ -150,6 +153,7 @@ is parse only; Turtle, TriG, N-Triples, N-Quads and JSON-LD are engine, and so i
 | SPARQL 1.1 and 1.2 syntax | not scored | parser | none |
 | SPARQL 1.1 and 1.2 update evaluation (2026-12-23) | 97 / 0 / 0 | not scorable | none |
 | JSON-LD 1.1 expand, compact, flatten, fromRdf (2026-12-23) | 733 / 0 / 15 | not scorable | none |
+| JSON-LD 1.1 framing (2026-12-24) | 90 / 0 / 2 | not scorable | none |
 | JSON-LD 1.1 in HTML (2026-12-23) | 50 / 0 / 0 | not scorable | none |
 | RDFa 1.1 in eight page languages (2026-12-23) | 1,222 / 0 / 0 | none | none |
 | Microdata to RDF (2026-12-23) | 84 / 0 / 0 | none | none |

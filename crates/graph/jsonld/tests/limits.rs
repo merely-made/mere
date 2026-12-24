@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mere_jsonld::{
-    ContextError, Error, ErrorCode, Limits, Options, RemoteDocument, compact, expand, flatten,
-    from_rdf,
+    ContextError, Embed, Error, ErrorCode, Framing, Limits, Options, RemoteDocument, compact,
+    expand, flatten, frame, from_rdf,
 };
 use oxrdf::vocab::rdf;
 use oxrdf::{BlankNode, GraphName, NamedNode, Quad, Term};
@@ -139,6 +139,51 @@ fn lists_nested_past_the_limit_stay_as_statements() {
     assert_eq!(kept, quads.len());
 }
 
+fn chain(length: usize) -> Value {
+    let link = |at| json!({ "@id": format!("http://e/{at}"), "http://e/p": { "@id": format!("http://e/{}", at + 1) } });
+    (0..length).map(link).collect()
+}
+
+/// Each node names the next one twice, so each step doubles what `@always` shows.
+fn doubling(steps: usize) -> Value {
+    let step = |at| {
+        let next = json!({ "@id": format!("http://e/{}", at + 1) });
+        json!({ "@id": format!("http://e/{at}"), "http://e/p": next, "http://e/q": next })
+    };
+    (0..steps).map(step).collect()
+}
+
+#[test]
+fn a_framed_document_stays_within_its_limits() {
+    let framed = |data: &Value, embed: Embed, limits: Limits| {
+        let framing = Framing {
+            embed,
+            ..Framing::default()
+        };
+        let options = Options {
+            limits,
+            ..Options::default()
+        };
+        let first = json!({ "@id": "http://e/0" });
+        frame(data, &first, &framing, &options, &no_contexts)
+    };
+    let limits = Limits::default();
+    assert!(framed(&chain(limits.depth - 1), Embed::Once, limits).is_ok());
+    for length in [limits.depth, 5_000] {
+        let too_deep = Err(Error::TooDeep(limits.depth));
+        assert_eq!(framed(&chain(length), Embed::Once, limits), too_deep);
+        assert!(framed(&chain(length), Embed::Never, limits).is_ok());
+    }
+    let limits = Limits {
+        framed_size: 10_000,
+        ..limits
+    };
+    assert!(framed(&doubling(60), Embed::Once, limits).is_ok());
+    assert!(framed(&doubling(10), Embed::Always, limits).is_ok());
+    let too_large = Err(Error::TooLarge(10_000));
+    assert_eq!(framed(&doubling(60), Embed::Always, limits), too_large);
+}
+
 #[test]
 fn contexts_that_name_each_other_stop_at_the_limit() {
     let contexts: HashMap<String, Arc<Value>> = (0..200)
@@ -185,4 +230,9 @@ fn work_stops_when_it_is_interrupted() {
         cancelled
     );
     assert_eq!(flatten(&document, None, &options, &no_contexts), cancelled);
+    let framing = Framing::default();
+    assert_eq!(
+        frame(&document, &context, &framing, &options, &no_contexts),
+        cancelled
+    );
 }

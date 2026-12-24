@@ -186,6 +186,10 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/jsonld/src/expand/keywords.rs`
 - `crates/graph/jsonld/src/expand/maps.rs`
 - `crates/graph/jsonld/src/flatten.rs`
+- `crates/graph/jsonld/src/frame.rs`
+- `crates/graph/jsonld/src/frame/finish.rs`
+- `crates/graph/jsonld/src/frame/matching.rs`
+- `crates/graph/jsonld/src/frame/pattern.rs`
 - `crates/graph/jsonld/src/from_rdf.rs`
 - `crates/graph/jsonld/src/iri.rs`
 - `crates/graph/jsonld/src/keyword.rs`
@@ -193,6 +197,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/jsonld/src/nodes.rs`
 - `crates/graph/jsonld/src/processor.rs`
 - `crates/graph/jsonld/src/value.rs`
+- `crates/graph/jsonld/tests/frame.rs`
 - `crates/graph/jsonld/tests/limits.rs`
 - `crates/graph/jsonld/tests/w3c.rs`
 - `crates/graph/rdfc/src/line.rs`

@@ -85,6 +85,7 @@ pub enum Error {
     ContextNeeded(String),
     TripleTerm,
     TooDeep(usize),
+    TooLarge(usize),
     Cancelled,
 }
 
@@ -93,7 +94,7 @@ impl Error {
         match self {
             Self::Invalid { code, .. } => Some(*code),
             Self::ContextNeeded(_) => Some(ErrorCode::LoadingRemoteContextFailed),
-            Self::TripleTerm | Self::TooDeep(_) | Self::Cancelled => None,
+            Self::TripleTerm | Self::TooDeep(_) | Self::TooLarge(_) | Self::Cancelled => None,
         }
     }
 }
@@ -105,6 +106,12 @@ impl fmt::Display for Error {
             Self::ContextNeeded(iri) => write!(f, "the context {iri} was not supplied"),
             Self::TripleTerm => f.write_str("JSON-LD has no form for an RDF 1.2 triple term"),
             Self::TooDeep(limit) => write!(f, "the document nests more than {limit} levels"),
+            Self::TooLarge(limit) => {
+                write!(
+                    f,
+                    "the framed document has more than {limit} nodes and values"
+                )
+            },
             Self::Cancelled => f.write_str("cancelled"),
         }
     }

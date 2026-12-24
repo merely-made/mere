@@ -43,11 +43,25 @@ struct Node {
 }
 
 impl Processor<'_> {
-    pub(crate) fn expand_document(
+    pub(crate) fn expand_document(&mut self, document: Document<'_>) -> Result<Value, Error> {
+        Ok(contents(self.expand_whole(document, false)?))
+    }
+
+    /// Says beside the expanded frame whether it had `@graph` at its top.
+    pub(crate) fn expand_frame(&mut self, frame: Document<'_>) -> Result<(Value, bool), Error> {
+        let expanded = self.expand_whole(frame, true)?;
+        let graph = expanded
+            .as_ref()
+            .and_then(|expanded| expanded.get("@graph"));
+        let has_graph = graph.is_some();
+        Ok((contents(expanded), has_graph))
+    }
+
+    fn expand_whole(
         &mut self,
         document: Document<'_>,
         frame: bool,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         let origin = document.url.or(self.options.base.as_deref());
         let base: Option<Arc<str>> = origin.map(Arc::from);
         let mut active = Context::initial(self.fresh_id(), base.clone());
@@ -69,13 +83,7 @@ impl Processor<'_> {
             frame,
             from_map: false,
         };
-        Ok(match self.expand_element(place, document.value)? {
-            None => Value::Array(Vec::new()),
-            Some(Value::Object(mut map)) if is_only(&map, "@graph") => {
-                Value::Array(into_array(map["@graph"].take()))
-            },
-            Some(expanded) => Value::Array(into_array(expanded)),
-        })
+        self.expand_element(place, document.value)
     }
 
     fn expand_element(
@@ -83,10 +91,6 @@ impl Processor<'_> {
         place: Place<'_>,
         element: &Value,
     ) -> Result<Option<Value>, Error> {
-        let place = Place {
-            frame: place.frame && place.property != Some("@default"),
-            ..place
-        };
         match element {
             Value::Null => Ok(None),
             Value::Array(items) => {
@@ -289,6 +293,14 @@ impl Processor<'_> {
     }
 }
 
+fn contents(expanded: Option<Value>) -> Value {
+    Value::Array(match expanded {
+        None => Vec::new(),
+        Some(Value::Object(mut map)) if is_only(&map, "@graph") => into_array(map["@graph"].take()),
+        Some(expanded) => into_array(expanded),
+    })
+}
+
 fn as_graph(value: Value) -> Value {
     single("@graph", Value::Array(into_array(value)))
 }
@@ -388,10 +400,9 @@ fn finish(place: Place<'_>, mut result: Object) -> Result<Option<Value>, Error> 
     }
     let dropped = is_only(&result, "@language")
         || place.is_free_floating()
-            && (result.is_empty()
-                || result.contains_key("@value")
+            && (result.contains_key("@value")
                 || result.contains_key("@list")
-                || !place.frame && is_only(&result, "@id"));
+                || !place.frame && (result.is_empty() || is_only(&result, "@id")));
     Ok((!dropped).then_some(Value::Object(result)))
 }
 

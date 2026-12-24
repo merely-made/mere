@@ -20,6 +20,7 @@ RDFS graph positives 7/7; graph negatives 5/5; outside consistency 10, datatype 
 SPARQL-RL eval2 4/4 (suite pin e79670af)
 wellformed: 58/59
 SHACL-INFERENCE pass 41 refused 7 fail 0
+test framing ... frame: 89 passed, 1 failed, 2 skipped as JSON-LD 1.0 only
 """.splitlines()
 
 SHAPES = """\
@@ -43,6 +44,7 @@ class SpecResultsTests(unittest.TestCase):
             "sparql-rl SPARQL-RL eval2": [4, 4],
             "sparql-rl wellformed": [58, 59],
             "shacl-inference": [41, 48],
+            "jsonld frame": [89, 90],
         }.items():
             self.assertEqual(found[name], row, name)
         self.assertEqual(counts("shacl12-core", SHAPES), {"shacl12-core": [2, 4]})

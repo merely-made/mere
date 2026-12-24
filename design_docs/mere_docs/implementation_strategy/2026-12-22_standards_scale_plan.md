@@ -2,8 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6, L1 to L6 and L8 are
-done. Of S5, expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, only the
-suites' home is open. Of S9, only keys for P-384 are open.
+done. S5 is done. Of S8, only the suites' home is open. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -197,11 +196,26 @@ calls itself experimental. I found framing in neither.
   expanding then `toRdf` on our own expansion agrees with `oxjsonld` on every toRdf test.
 - 2026-12-23: the four operations pass every test they run (380, 245, 55, 53). `toRdf` over our own expansion
   gives the suite's expected dataset on all 334 tests compared. `#te122` is set aside: `oxjsonld` refuses the
-  null `@id` that the expanded form keeps. Framing is open; its suite is on the test machine.
+  null `@id` that the expanded form keeps.
 - 2026-12-23: JSON-LD in HTML passes its 50 tests at the engine. `acquire::markup::json_ld_document` takes the page
   tree that S8 defines, the page's address and which scripts are wanted (the first, all, or the one a fragment
   names), and gives the JSON and its base. The remote-document tests stay the host's, because the engine opens no
   connection.
+- 2026-12-24: framing passes the 90 tests of `json-ld-framing` that are for JSON-LD 1.1; 2 are for 1.0 only.
+  `frame(document, frame, framing, options, contexts)` reads the frame as a tree of patterns first, and refuses a
+  bad one before it looks at a node. The keywords in a frame win over the flags of the call, which are `Framing`.
+- A frame can show the same node many times, so its answer can be much larger than its document.
+  `Limits::framed_size` ends it, at about a million nodes and values unless the caller says otherwise. A frame that
+  embeds always ends on a circle, because a node inside itself is only named.
+- Where the text of the framing specification leaves a choice, or differs from its tests:
+  - The first of `@id` and `@type` in a frame decides alone, unless `@requireAll` is set. An empty `@id` fits every
+    node. Other processors do both.
+  - A property with several patterns shows the values that fit any of them, and frames nodes by the first pattern
+    for nodes. The text reads the first pattern alone, and `jsonld.js` refuses a second one.
+  - A node held against a pattern for values is only asked for the pattern's `@type`, as test 0057 wants.
+  - The texts `"true"` and `"false"` count as flags, because W3C's own frames use them.
+  - `omit_graph: false` always answers with `@graph`, also around one result or none.
+  - A blank node in a frame's `@id`, `@type` or default is refused: its label means nothing in another document.
 - Follow-up: `to_jsonld_compact` still has a small compaction of its own. Graphshell's tests fix its output, so
   moving it onto the crate changes both repositories together.
 
@@ -483,7 +497,7 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
     same two with types of its own, without a reason.
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
-- State, 2026-12-24: 24 standards have their counts from one run. The registry has a row for every standard that the
+- State, 2026-12-24: 25 standards have their counts from one run. The registry has a row for every standard that the
   stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site.
   Knot's selectors are open.
 
@@ -635,3 +649,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-23: L8 done: Graphshell's index follows the map from edit to edit, 0.1 ms where it took 1.9 s.
 - 2026-12-24: L8 in Graphshell is `22cae30c` and `3228c544`. R1: the counts of 24 standards come from one script.
 - 2026-12-24: S9 done but for P-384: what Dramatis signs verifies in Mere. W3C's page tests pass over Genet's tree.
+- 2026-12-24: S5 done: framing passes all 90 of its tests for JSON-LD 1.1.

@@ -302,6 +302,11 @@ published ones. W3C's proof sets and chains, `eddsa-rdfc-2022` with several keys
 | `cargo test --workspace` | 489 pass, 19 ignored |
 | `cargo check` of `mere` without default features, with `identity`, with `data-integrity`, and with `data-integrity,query` for `wasm32-unknown-unknown` | clean |
 | `cargo test -p mere --features data-integrity,query` and `cargo test -p pandect`, on `939dd0fb9` | 251 pass, 10 ignored; 158 pass, 2 ignored |
+| Turnstone's tests of kept signatures, the swatch, identity and validation, with the newest of everything else (T-PC) | 147 pass, 1 ignored |
+| All of Turnstone's tests, at `4fba047f` with the new call (T-PC) | 1,861 pass, 12 ignored, 1 fails |
+
+The one that fails is `retained_semantics_bounds_and_pointer_visibility_share_ancestor_clips`, a layout test. It fails at
+`4fba047f` without the new call as well.
 
 Rules of the check that were taken out one at a time, each with the tests of `identity` and `data_integrity`. At least
 one test failed for each:
@@ -315,6 +320,34 @@ one test failed for each:
   method;
 - a circle of proofs; two proofs with one id; a credential in a presentation that nobody signed and another party
   issued.
+
+## 2026-12-24: JSON-LD framing
+
+Y-PC, rustc 1.100.0, the crate `mere-jsonld`. Suite `json-ld-framing` `3bf782b`.
+
+| Check | Result |
+|---|---|
+| W3C's framing tests | 90 of 90; `t0010` and `t0059` are skipped, because they are for JSON-LD 1.0 only |
+| W3C's other JSON-LD operations, on the changed crate | expand 380, compact 245, flatten 55, fromRdf 53, as before |
+| `cargo test -p mere-jsonld`, the tests of its own | 34 pass |
+
+A result and the expected one are compared as JSON, without the order of arrays outside of `@list`, and once more after
+both are expanded.
+
+59 rules of framing were taken out one at a time, and a test failed for each. In the first round 18 went unnoticed.
+One of them did nothing and is gone; nine new tests cover the others.
+
+Time in a release build, for documents of books with two authors each and people who know each other. The answer has no
+limit here. The machine was in use.
+
+| Frame | 10,000 nodes | 100,000 nodes |
+|---|---|---|
+| (expand and flatten alone) | 0.17 s | 1.76 s |
+| one book with its authors' names | 0.18 s | 2.38 s |
+| the books of one year, authors only named | 0.29 s | 1.91 s |
+| every book with its authors' names | 0.84 s | 4.89 s |
+| every person with their books, by `@reverse` | 0.42 s | 4.74 s |
+| everything, each node named where it is referred to | 0.37 s | 4.62 s |
 
 ## 2026-12-24: W3C's page tests over Genet's tree
 

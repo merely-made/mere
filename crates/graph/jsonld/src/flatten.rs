@@ -24,6 +24,10 @@ struct Flattener<'f> {
 
 impl Processor<'_> {
     pub(crate) fn flatten_expanded(&self, expanded: Value) -> Result<Value, Error> {
+        Ok(self.node_map(expanded)?.into_document())
+    }
+
+    pub(crate) fn node_map(&self, expanded: Value) -> Result<Graphs, Error> {
         let mut flattener = Flattener {
             processor: self,
             graphs: Graphs::new(),
@@ -31,7 +35,7 @@ impl Processor<'_> {
             issued: 0,
         };
         flattener.collect(expanded, Graphs::DEFAULT, Holder::Nothing, &mut None)?;
-        Ok(flattener.graphs.into_document())
+        Ok(flattener.graphs)
     }
 }
 

@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::value::{Object, digest, is_only};
+use crate::error::Error;
+use crate::processor::Processor;
+use crate::value::{Object, as_slice, digest, is_only};
 
 const SCANNED: usize = 16;
 
@@ -121,6 +123,40 @@ impl Graphs {
         self.names.insert(name.to_owned(), self.graphs.len());
         self.graphs.push(Graph::default());
         self.graphs.len() - 1
+    }
+
+    pub(crate) fn find(&self, name: &str) -> Option<usize> {
+        self.names.get(name).copied()
+    }
+
+    /// The default graph takes in what the named graphs say, which they keep for themselves too.
+    pub(crate) fn merge_into_default(&mut self, processor: &Processor<'_>) -> Result<(), Error> {
+        let mut names: Vec<_> = self.names.iter().collect();
+        names.sort_unstable();
+        let Some((default, named)) = self.graphs.split_first_mut() else {
+            return Ok(());
+        };
+        for (_, at) in names {
+            for node in &named[at - 1].nodes {
+                processor.check_interrupted()?;
+                let holder = default.node(node.id());
+                let holder = &mut default.nodes[holder];
+                for (property, values) in &node.entries {
+                    match property.as_str() {
+                        "@id" => {},
+                        "@index" => {
+                            holder.entries.insert(property.clone(), values.clone());
+                        },
+                        _ => {
+                            for value in as_slice(values) {
+                                holder.include(property, value.clone());
+                            }
+                        },
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn into_document(self) -> Value {

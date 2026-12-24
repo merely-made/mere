@@ -3,6 +3,7 @@ mod context;
 mod error;
 mod expand;
 mod flatten;
+mod frame;
 mod from_rdf;
 mod iri;
 mod keyword;
@@ -16,6 +17,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde_json::Value;
 
+use self::compact::Listed;
 pub use error::{Error, ErrorCode};
 pub use from_rdf::from_rdf;
 
@@ -36,6 +38,9 @@ pub enum RdfDirection {
 pub struct Limits {
     pub remote_contexts: usize,
     pub depth: usize,
+    /// The nodes and values that a framed document may show, with one more for every 64 bytes of
+    /// text. A small document can ask for a huge one: `@always` repeats a node wherever it is named.
+    pub framed_size: usize,
 }
 
 impl Default for Limits {
@@ -43,6 +48,7 @@ impl Default for Limits {
         Self {
             remote_contexts: 32,
             depth: 128,
+            framed_size: 1 << 20,
         }
     }
 }
@@ -76,6 +82,28 @@ impl Default for Options {
             interrupt: None,
         }
     }
+}
+
+/// Where a property refers to a node, whether the node is shown there or only named.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Embed {
+    Always,
+    #[default]
+    Once,
+    Never,
+}
+
+/// What W3C's framing API takes beside a frame. The frame's own keywords go before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Framing {
+    pub embed: Embed,
+    pub explicit: bool,
+    pub omit_default: bool,
+    /// Without a choice, `@graph` is left out unless there are several results, and in JSON-LD 1.0
+    /// it never is.
+    pub omit_graph: Option<bool>,
+    pub require_all: bool,
+    pub frame_default: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,7 +164,7 @@ pub fn expand<'d>(
     contexts: &dyn ContextSource,
 ) -> Result<Value, Error> {
     let mut processor = processor::Processor::new(options, contexts);
-    processor.expand_document(document.into(), false)
+    processor.expand_document(document.into())
 }
 
 pub fn compact<'d>(
@@ -147,8 +175,9 @@ pub fn compact<'d>(
 ) -> Result<Value, Error> {
     let mut processor = processor::Processor::new(options, contexts);
     let document = document.into();
-    let expanded = processor.expand_document(document, false)?;
-    processor.compact_document(&expanded, context, document.url, false)
+    let expanded = processor.expand_document(document)?;
+    let url = document.url;
+    processor.compact_document(&expanded, context, url, url, Listed::IfSeveral)
 }
 
 /// With a context, `@graph` holds the nodes even when there is only one. JSON-LD 1.0 says so and
@@ -161,10 +190,23 @@ pub fn flatten<'d>(
 ) -> Result<Value, Error> {
     let mut processor = processor::Processor::new(options, contexts);
     let document = document.into();
-    let expanded = processor.expand_document(document, false)?;
+    let expanded = processor.expand_document(document)?;
     let flattened = processor.flatten_expanded(expanded)?;
+    let url = document.url;
     match context {
-        Some(context) => processor.compact_document(&flattened, context, document.url, true),
+        Some(context) => processor.compact_document(&flattened, context, url, url, Listed::IfAny),
         None => Ok(flattened),
     }
+}
+
+/// Lays the nodes of a document out as the frame asks, in the frame's own context.
+pub fn frame<'d, 'f>(
+    document: impl Into<Document<'d>>,
+    frame: impl Into<Document<'f>>,
+    framing: &Framing,
+    options: &Options,
+    contexts: &dyn ContextSource,
+) -> Result<Value, Error> {
+    let mut processor = processor::Processor::new(options, contexts);
+    processor.frame_document(document.into(), frame.into(), framing)
 }
