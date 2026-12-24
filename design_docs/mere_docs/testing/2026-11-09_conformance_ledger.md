@@ -22,6 +22,9 @@ the [receipts](../../archive_docs/receipts/2026-11-07_engine_split_plan_receipts
   `W3C_SUITES_DIR` names another folder with the suites in it, and `MERE_DATA_SHAPES_DIR` another copy of
   `data-shapes`; plain upstream clones work there. The crate `crates/graph/test-suites` does the lookup
   for every test that reads a suite.
+- **Counts for the public list** (from 2026-12-24): `python scripts/spec_results.py` runs the suites and writes the
+  counts of 24 standards into `spec-results.toml`, which merelyllc.com's list of standards reads. With `--check` it
+  changes nothing, and fails when the file and the run disagree. It looks for the suites where the tests do.
 - **Layers.** `parser` runs the parsers the adapter wraps (`oxttl`, `oxrdfxml`, `oxjsonld`, `spargebra`, `spareval`, `sparesults`)
   with the adapter's features and options, and scores what the suite specifies: accept or reject
   for syntax tests, isomorphism of the produced dataset against the expected one for evaluation

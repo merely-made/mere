@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Run W3C's test suites over Mere and write the counts to spec-results.toml.
 
-    W3C_SUITES_DIR=<folder with the suites> python scripts/spec_results.py [--check]
+    python scripts/spec_results.py [--check]
 
 merelyllc.com's list of standards reads that file. --check changes nothing and
-fails when the file and the run disagree.
+fails when the file and the run disagree. Mere's tests and this script look for the
+suites in the same places.
 """
 
 import argparse
@@ -24,6 +25,9 @@ HEAD = """# How many of W3C's tests Mere passes, for the public list of standard
 # scripts/spec_results.py runs the suites and writes this file.
 schema = "merely.spec-results/v1"
 """
+
+# The suites that are not in paredros, as in crates/graph/test-suites.
+ELSEWHERE = {"microdata-rdf", "owl-test", "rdfa.github.io"}
 
 IGNORED = "-- --include-ignored --nocapture"
 SHACL = "cargo run -q -p mere-shacl --example shacl_core_suite --"
@@ -115,16 +119,27 @@ def counts(prefix, lines):
     return found
 
 
-def run(suites):
+def suite_folder(name):
+    if name == "data-shapes" and (folder := os.environ.get("MERE_DATA_SHAPES_DIR")):
+        return Path(folder)
+    if folder := os.environ.get("W3C_SUITES_DIR"):
+        return Path(folder) / name
+    git = ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]
+    done = subprocess.run(git, cwd=ROOT, text=True, capture_output=True, check=True)
+    main = Path(done.stdout.strip()).parent
+    if name in ELSEWHERE:
+        return main.parent.parent / "crates" / name
+    return main.with_name("paredros") / name
+
+
+def run():
     found = {}
-    env = dict(os.environ, W3C_SUITES_DIR=str(suites),
-               MERE_DATA_SHAPES_DIR=str(suites / "data-shapes"))
     for prefix, command in RUNS:
         command = command.split()
         if prefix:
-            command[-1] = str(suites / "data-shapes" / command[-1])
+            command[-1] = str(suite_folder("data-shapes") / command[-1])
         print(prefix or " ".join(command[:4]), file=sys.stderr)
-        done = subprocess.run(command, cwd=ROOT, env=env, text=True, encoding="utf-8",
+        done = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8",
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if done.returncode:
             sys.exit("\n".join((done.stdout + done.stderr).splitlines()[-40:]))
@@ -132,14 +147,14 @@ def run(suites):
     return found
 
 
-def revision(suites, name):
+def revision(suite):
     """The commit that a suite is at. Paredros lists them in suites.toml."""
-    listed = suites / "suites.toml"
+    listed = suite.with_name("suites.toml")
     if listed.exists():
-        for suite in tomllib.loads(listed.read_text("utf-8"))["suite"]:
-            if suite["path"] == name:
-                return suite["commit"][:12]
-    done = subprocess.run(["git", "-C", str(suites / name), "rev-parse", "--short=12", "HEAD"],
+        for row in tomllib.loads(listed.read_text("utf-8"))["suite"]:
+            if row["path"] == suite.name:
+                return row["commit"][:12]
+    done = subprocess.run(["git", "-C", str(suite), "rev-parse", "--short=12", "HEAD"],
                           text=True, capture_output=True)
     return done.stdout.strip()
 
@@ -173,11 +188,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true")
     check = parser.parse_args().check
-    if "W3C_SUITES_DIR" not in os.environ:
-        sys.exit("set W3C_SUITES_DIR to the folder with the suites")
-    suites = Path(os.environ["W3C_SUITES_DIR"]).resolve()
-    revisions = {suite: revision(suites, suite) for _, suite, _, _ in SPECS}
-    new = dict(results(run(suites), revisions, datetime.date.today().isoformat()))
+    for variable in ("W3C_SUITES_DIR", "MERE_DATA_SHAPES_DIR"):
+        if folder := os.environ.get(variable):
+            os.environ[variable] = str(Path(folder).resolve())
+    revisions = {suite: revision(suite_folder(suite)) for _, suite, _, _ in SPECS}
+    new = dict(results(run(), revisions, datetime.date.today().isoformat()))
     if not check:
         FILE.write_text(written(new), encoding="utf-8", newline="\n")
         return

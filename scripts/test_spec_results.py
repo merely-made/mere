@@ -1,7 +1,10 @@
+import os
+from pathlib import Path
 import tomllib
 import unittest
+from unittest import mock
 
-from spec_results import counts, results, written
+from spec_results import counts, results, suite_folder, written
 
 PRINTED = """\
 test w3c ... ROW\trdf11\tentailment\tengine\t0\t0\t48
@@ -47,6 +50,17 @@ class SpecResultsTests(unittest.TestCase):
     def test_a_suite_that_did_not_run(self):
         with self.assertRaises(SystemExit):
             dict(results({}, {"rdf-tests": ""}, "2026-12-23"))
+
+    def test_where_the_suites_are(self):
+        with mock.patch.dict(os.environ, clear=False):
+            os.environ.pop("W3C_SUITES_DIR", None)
+            os.environ.pop("MERE_DATA_SHAPES_DIR", None)
+            self.assertEqual(suite_folder("rdf-tests").parts[-2:], ("paredros", "rdf-tests"))
+            self.assertEqual(suite_folder("owl-test").parts[-2:], ("crates", "owl-test"))
+            os.environ["W3C_SUITES_DIR"] = "suites"
+            self.assertEqual(suite_folder("rdf-tests"), Path("suites/rdf-tests"))
+            os.environ["MERE_DATA_SHAPES_DIR"] = "shapes"
+            self.assertEqual(suite_folder("data-shapes"), Path("shapes"))
 
     def test_the_file(self):
         file = tomllib.loads(written({"shacl": {"on": "2026-12-23", "wpt_pass": 3}}))
