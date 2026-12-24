@@ -445,6 +445,23 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-24: the shapes of packs
+
+Mere with S10 and this change, Rudof `29ffdf4e`, `data-shapes` `e79670afeeff`, rustc 1.99.1 on T-PC, a debug build.
+
+| Check | W3C's shapes for 1.0 | Ours for 1.2 |
+|---|---|---|
+| The 289 files of `core` and `sparql` in the 1.2 suite, each as a shapes graph | 13 refused | none refused, four warnings |
+| Its 313 other files | not run | none refused |
+| Wrong shapes: 144 in a table, and one for each of 52 parameters | not run | each refused by its own rule |
+| Each line of the file taken out once | not run | a test notices it |
+
+- The 13: `closed-003`, `closed-004`, `class-002`, `datatype-003`, `datatype-004`, `disjoint-002`, `equals-002`,
+  `lessThan-003`, `lessThanOrEquals-002`, two `nodeKind-002`, `deactivated-select-001` and `targetNode-select-001`.
+- The warnings are for an empty `sh:in` (`in-002`, `in-003`) and an empty `sh:xone` (`xone-002`, `xone-003`).
+- Two rules about reifiers can't be said this way, and a pack can't hold a triple term. A path that contains itself
+  and a wrong regular expression are refused when the shapes are read.
+
 ## 2026-12-24: S10
 
 Mere on `0abb3b5ae` with S10, the Oxigraph fork at `3dee8937`, rustc 1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds

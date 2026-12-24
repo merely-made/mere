@@ -114,6 +114,35 @@ fn malformed_shape_returns_a_meta_report() {
 }
 
 #[test]
+fn what_the_syntax_rules_cannot_say_is_refused_when_the_shapes_are_read() {
+    for wrong in [
+        "[ sh:path _:p ; sh:minCount 1 ] . _:p sh:inversePath _:p",
+        "[ sh:path _:p ; sh:minCount 1 ] . _:p sh:inversePath [ sh:zeroOrMorePath _:p ]",
+        "[ sh:path <urn:name> ; sh:pattern '(' ]",
+    ] {
+        let property = "[ sh:path <urn:name> ; sh:minCount 1 ]";
+        let shapes = canonical_turtle(&PERSON_SHAPE.replace(property, wrong));
+        let error = load(&header(SHAPES, shapes)).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ShapeLoadError::Set {
+                    error: ShapeSetError::InvalidShape(_),
+                    ..
+                }
+            ),
+            "{wrong}: {error}"
+        );
+    }
+}
+
+#[test]
+fn an_advice_does_not_refuse_a_pack() {
+    let empty = canonical_turtle(&PERSON_SHAPE.replace("sh:minCount 1", "sh:in ()"));
+    load(&header(SHAPES, empty)).unwrap();
+}
+
+#[test]
 fn rdf_must_be_canonical_and_scoped_to_one_graph() {
     let nquads = canonical_turtle(PERSON_SHAPE);
     let cases = [

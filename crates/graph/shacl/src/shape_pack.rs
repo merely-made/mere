@@ -20,13 +20,15 @@ use crate::{
     validate_compiled,
 };
 
-const META_SHAPES: &str = include_str!("../assets/shacl-shacl.ttl");
+const META_SHAPES: &str = include_str!("../assets/shacl12-shacl.ttl");
 const OWL_IMPORTS: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/2002/07/owl#imports");
 const SH_ENTAILMENT: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#entailment");
 const SH_RULES: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#RulesEntailment");
+const SH_VIOLATION: NamedNodeRef<'_> =
+    NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#Violation");
 
 #[derive(Debug, Clone)]
 pub struct PackedShape {
@@ -176,11 +178,10 @@ impl fmt::Display for ShapeSetError {
             Self::Rules(error) => write!(formatter, "{error}"),
             Self::InvalidShape(error) => write!(formatter, "Could not compile SHACL: {error}"),
             Self::MetaReport(report) => {
-                write!(
-                    formatter,
-                    "SHACL-SHACL found {} problems",
-                    report.findings.len()
-                )
+                let findings = report.findings.iter();
+                let violations = findings.filter(|f| f.severity.as_str() == SH_VIOLATION.as_str());
+                let count = violations.count();
+                write!(formatter, "SHACL-SHACL found {count} problems")
             },
         }
     }
@@ -221,9 +222,7 @@ pub fn canonical_shape_nquads(graph: &Graph) -> Result<String, CanonError> {
 fn interpret(selected: ShapeSelection) -> Result<ShapeProfile, ShapeLoadError> {
     let mut declared: BTreeMap<String, PackedShape> = BTreeMap::new();
     if !selected.packs.is_empty() {
-        let meta = mere::parse_turtle(META_SHAPES, None)
-            .map_err(|error| ShapeLoadError::Meta(crate::validation_error(error)))?;
-        let meta = compile_shapes(&graph_from(&meta)).map_err(ShapeLoadError::Meta)?;
+        let meta = meta_shapes().map_err(ShapeLoadError::Meta)?;
         for pack in &selected.packs {
             let BodyValue::Map(sets) = &pack.body else {
                 return Err(ShapeLoadError::Body {
@@ -310,18 +309,30 @@ fn check_set(
         return Err(ShapeSetError::UnsupportedDirective(OWL_IMPORTS));
     }
     let rules = entailed_rules(&graph)?;
-    let report = validate_compiled(
-        IndexedRead::asserted(data, View::Live),
-        GraphSelector::Default,
-        meta,
-        &ValidationOptions::default(),
-    )
-    .map_err(ShapeSetError::InvalidShape)?;
+    let report = check_syntax(data, meta).map_err(ShapeSetError::InvalidShape)?;
     if !report.conforms {
         return Err(ShapeSetError::MetaReport(Box::new(report)));
     }
     compile_shapes(&graph).map_err(ShapeSetError::InvalidShape)?;
     Ok((graph, rules))
+}
+
+fn meta_shapes() -> Result<CompiledShapes, ValidationError> {
+    let shapes = mere::parse_turtle(META_SHAPES, None).map_err(crate::validation_error)?;
+    compile_shapes(&graph_from(&shapes))
+}
+
+/// The warnings are about what the specification only advises against, such as an empty `sh:in`.
+fn check_syntax(
+    shapes: IndexedDataset,
+    meta: &CompiledShapes,
+) -> Result<ValidationReport, ValidationError> {
+    let options = ValidationOptions {
+        conformance_disallows: Some(vec![SH_VIOLATION.into_owned()]),
+        ..ValidationOptions::default()
+    };
+    let shapes = IndexedRead::asserted(shapes, View::Live);
+    validate_compiled(shapes, GraphSelector::Default, meta, &options)
 }
 
 fn entailed_rules(graph: &Graph) -> Result<Option<LoweredRules>, ShapeSetError> {
@@ -352,3 +363,7 @@ fn graph_from(dataset: &IndexedDataset) -> Graph {
 #[cfg(test)]
 #[path = "shape_pack_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shape_rules_tests.rs"]
+mod rule_tests;

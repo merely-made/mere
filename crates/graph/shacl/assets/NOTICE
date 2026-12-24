@@ -1,5 +1,22 @@
-shacl-shacl.ttl is the frozen W3C SHACL 1.0 shapes-graph validator from
-https://github.com/w3c/data-shapes/blob/ce71ce35e0e24f0dda1dfb7d7d1de8adc8bbe4c1/data-shapes-test-suite/tests/core/complex/shacl-shacl-data-shapes.ttl
-Copyright © 2017 W3C® (MIT, ERCIM, Keio, Beihang).
-Distributed under the W3C Software and Document License (LICENSE-W3C).
-Whitespace outside Turtle literals was normalized.
+shacl12-shacl.ttl includes material copied from or derived from the W3C SHACL for SHACL Validator, which the W3C Data
+Shapes Working Group has as a draft for SHACL 1.2:
+https://github.com/w3c/data-shapes/blob/e79670afeeff120e9b3671f3be0913f2055f1f74/shacl12-vocabularies/shacl-shacl.ttl
+Copyright © 2026 World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/
+LICENSE-W3C is the text of this license.
+
+Changes:
+- No shape refers to itself. The lists of sh:and, sh:or and sh:xone and those in paths are checked as lists, and their
+  members by the shapes that have them as targets.
+- These parameters also make a node a shape: sh:targetWhere, sh:expression, sh:nodeByExpression,
+  sh:reificationRequired, sh:reifierShape, sh:rootClass, sh:someValue, sh:sparql, sh:subsetOf and sh:uniqueValuesFor.
+  The values of sh:targetWhere, sh:reifierShape and sh:someValue are shapes.
+- What the text of SHACL 1.2 Core allows is allowed: any term for sh:targetNode, a blank node for sh:deactivated,
+  rdf:HTML and rdf:dirLangString for sh:message, sh:TripleTerm and lists for sh:nodeKind, and paths for sh:equals,
+  sh:disjoint, sh:lessThan and sh:lessThanOrEquals.
+- Rules were added for sh:subsetOf, sh:values, sh:defaultValue, sh:reifierShape, sh:reificationRequired, sh:rootClass,
+  sh:uniqueValuesFor, sh:shape, sh:incomplete and sh:incompleteURIStart, for the list of sh:in, and for each instance of
+  sh:NodeShape and sh:PropertyShape.
+- Rules that this text does not have were taken out: counts and lengths of at least 0, and at least one member for
+  sh:languageIn and sh:ignoredProperties.
+- The rules about data graphs and about validation reports were taken out.
+- The head has its own label and imports nothing.

@@ -462,9 +462,11 @@ active set's graph and declaring pin through `mere_shacl::load_shape_profile`. A
 keys each inline set by an absolute IRI under the pack's `provides` namespaces. Each value is the
 RDFC-1.0 SHA-256 canonical N-Quads text of one default graph. The root lens names the active set IRIs.
 The loader refuses an unresolved or multiply declared set, an RDF 1.2 triple term, a named graph,
-and an exhausted RDFC budget. It checks admitted sets using the frozen W3C SHACL 1.0 SHACL-SHACL
-fixture and returns the RDF report for a syntax violation. Shape imports, and entailment regimes
-other than SHACL's rules, are refused in this offline path.
+and an exhausted RDFC budget. It checks admitted sets by the syntax rules of SHACL 1.2 Core and
+returns the RDF report for a violation. A warning, such as the one for an empty `sh:in`, refuses
+nothing. The rules are in `crates/graph/shacl/assets/shacl12-shacl.ttl`, which is made from W3C's
+draft of SHACL-SHACL (2026-12-24; the frozen one for SHACL 1.0 refused right shapes of 1.2). Shape
+imports, and entailment regimes other than SHACL's rules, are refused in this offline path.
 
 `mere_shacl::load_local_shape_pack` takes bare canonical bytes for a lens with its shapes, selected
 explicitly by the host's user. It resolves with the embedded core alone. The host can retain those
@@ -592,7 +594,7 @@ This is the debt D6 and D8 name. The steps, as ruled at its assessment (D16 to D
 | Licence | SPDX license expressions | malformed-expression fixtures |
 | Rules | SPARQL 1.2 RL (W3C Working Draft, labeled); SHACL-AF Note and SHACL 1.2 inference rules (lowered) | `sparql-rl` (292 admission, 75 evaluation at `e79670afeeff`), `shacl12-inference-rules` (48) |
 | Entailment | RDF 1.1 Semantics (RDFS); OWL 2 Profiles §4.3 (RL) | rdf-mt RDFS rows; the OWL 2 RL conformance cases (vendored under F-M5) |
-| Shapes | SHACL 1.2 Core and SPARQL; SHACL-SHACL | `shacl12` core 162, sparql 98; a shapes-graph refusal fixture |
+| Shapes | SHACL 1.2 Core and SPARQL; SHACL-SHACL | `shacl12` core 162, sparql 98; a wrong shape for each syntax rule |
 | Shapes canonical form | RDFC-1.0 | `rdf-canon` (P6's row); round-trip fixture |
 | Resolution, overlaps, lens | none; Cargo, OCI, TUF and `owl:imports` compared | golden selection records; refusal fixtures; an order-independence proptest |
 | Hot-path dispatch | none | L3's probe with both controls, against M8 |

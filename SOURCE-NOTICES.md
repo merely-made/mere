@@ -252,6 +252,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/shacl/src/read.rs`
 - `crates/graph/shacl/src/shape_pack.rs`
 - `crates/graph/shacl/src/shape_pack_tests.rs`
+- `crates/graph/shacl/src/shape_rules_tests.rs`
 - `crates/graph/shacl/src/tests.rs`
 - `crates/graph/test-surface/src/held.rs`
 - `crates/graph/test-surface/src/lib.rs`

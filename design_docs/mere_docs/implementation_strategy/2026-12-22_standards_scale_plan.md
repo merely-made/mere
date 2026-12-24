@@ -229,6 +229,8 @@ Done, 2026-12-23, at `mark-ik/rudof` `29ffdf4e`. What the fork carries, and why,
 - The editions disagree in three places, so a 1.0 pack that depends on one has to ask for 1.0. In 1.2, the
   severities below `sh:Info` don't keep data from conforming; a SPARQL constraint may use `VALUES` for variables
   of its own, and a subquery that hides `$this`; and `$shapesGraph` and `$currentShape` are ordinary variables.
+- The shapes of a pack are checked by the syntax rules of SHACL 1.2 Core before they are used. The rules are shapes
+  too, made from W3C's draft of them, and `crates/graph/shacl/assets/NOTICE` lists the changes.
 
 #### The seven refused rule tests
 
@@ -716,6 +718,10 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   there. The 1.2 draft of 22 December puts it into both sides, as Oxigraph does, so a `MINUS` whose sides share no
   variable of their own takes something away after all. A condition with one can't be checked for a part of a row, and
   S10 waits for the server's answer with it.
+- 2026-12-24, **W3C's shapes for shapes lag behind its text.** Packs were checked with the ones for SHACL 1.0, and
+  these refuse 13 of the 289 Core and SPARQL files in W3C's own suite for 1.2. The draft for 1.2 can't be used as it
+  is. Its shape for paths refers to itself through a negation, which has no defined result, and it lacks rules that
+  the text has and has some that the text lacks. Mere's version follows the text.
 
 ## Questions for Mark
 
@@ -767,3 +773,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: S5 done: framing passes all 90 of its tests for JSON-LD 1.1.
 - 2026-12-24: S7 done: all 77 tests of RDF's semantics, 1.1 and 1.2.
 - 2026-12-24: S10 done: a query can ask the servers that a person allows, and all 7 federated-query tests pass.
+- 2026-12-24: the shapes of packs are checked by the syntax rules of SHACL 1.2.
