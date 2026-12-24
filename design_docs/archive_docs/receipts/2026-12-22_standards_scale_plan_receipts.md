@@ -221,6 +221,45 @@ Comparisons beyond the suites:
 The times at 1, 5 and 10 million are in the brief (§1). Command: `scale 1 5`, `scale 10`, `scale --memory 10` and
 `scale --file - 10` with the first 250 MB of dblp's `dblp.nt.gz`.
 
+## 2026-12-23: L6
+
+Eidetic `quadstore` at `eaf5202b`, fork `mark-ik/oxigraph` `2a208c38`, Mere on `8773695bd`, Linux x86_64, rustc
+1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds unless a line says otherwise.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` in Mere | 482 pass, 19 ignored |
+| `cargo test -p mere --features query`; `cargo test -p mere --no-default-features --lib` | 193 pass, 9 ignored; 112 pass, 1 ignored |
+| `w3c_conformance` and `page_markup` (the command under 2026-12-22, with both tests) | 26 of 26 test functions, none of the rows moved |
+| `quadstore`; with `parallel`; `periplus`; `quadstore` for `wasm32-unknown-unknown` | 25, 25 and 88 pass; clean |
+| The fork: `cargo check --workspace --all-targets`; its four query crates with all features; `cargo test -p oxigraph-testsuite` | clean; 169 pass; 40 groups pass |
+| `spareval` without features, and with `sep-0006` alone | 75 and 78 pass |
+
+Comparisons beyond the suites, each query unplanned and planned from no, exact and three kinds of random estimates:
+
+- 40,000 random queries that count (seeds 4001 and 4101 to 4103), over a dataset that can count. One was different:
+  it named a graph twice (plan, Findings). The rest also gave what the fork gave before it could count. As a control,
+  all counts were made wrong, and 361 of the 16,000 queries of seed 4001 gave something else.
+- 30,000 random queries of six mixes (seeds 5001 and 5002) with hash tables of at most 16 places, so that nearly each
+  one is split: 0 different. The fork before the change differs in 6 of them, which name a graph twice.
+- 96,000 random queries (seeds 2003 to 2006, 3001 and 3002) with the new sort, groups and joins: 0 different.
+
+The times at 5 and 10 million, and the time between two looks at the token, are in the brief (§1). Commands:
+`scale 10`, `scale --memory 10` and `scale --file - 10` with the first 250 MB of dblp's `dblp.nt.gz`, on T-PC; `scale 1 5`
+on Y-PC.
+
+## 2026-12-23: S8 in Graphshell and Turnstone
+
+Graphshell `bd6ea7d2` and Turnstone `e2a34a14`, Linux x86_64, rustc 1.99.1, debug builds.
+
+| Check | Result |
+|---|---|
+| `graphshell-host` with `page-markup,link-inspection`: the tests of both modules | 18 pass |
+| `cargo check -p graphshell-host --no-default-features --features page-markup`, also for `wasm32-unknown-unknown` | clean |
+| Turnstone's tests, all of them | 1,842 pass, 13 ignored |
+| Turnstone's tests for the web build | 313 pass, 8 ignored |
+| The tests around the change again, on the commit as pushed | 214 pass, 6 ignored |
+
 ## 2026-12-23: S1 and S2
 
 Fork `mark-ik/oxigraph` `19b67b61` (Oxigraph 0.5.14), Mere on `3f1969280` with a fresh resolve, Linux x86_64,

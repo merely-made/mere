@@ -202,7 +202,7 @@ fn queries(table: &mut Table, data: &IndexedDataset, prologue: &str, queries: &[
         ),
         (
             "longest wait to stop a group",
-            "SELECT ?o (COUNT(*) AS ?n) { ?s ?p ?o } GROUP BY ?o",
+            "SELECT ?o (SAMPLE(?s) AS ?n) { ?s ?p ?o } GROUP BY ?o",
             None,
         ),
     ] {
@@ -243,8 +243,9 @@ fn longest_wait(whole: Duration, run: impl Fn(CancellationToken) -> Instant) -> 
         std::thread::scope(|scope| {
             let stopper = scope.spawn(|| {
                 std::thread::sleep(whole.mul_f64(part));
+                let told = Instant::now();
                 token.cancel();
-                Instant::now()
+                told
             });
             let ended = run(token.clone());
             ended.saturating_duration_since(stopper.join().expect("the stopper"))

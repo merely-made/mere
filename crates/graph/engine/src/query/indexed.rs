@@ -3,8 +3,10 @@ use std::fmt;
 
 use crate::dataset::{DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
 use oxrdf::{NamedNodeRef, Term, TermRef};
-use quadstore::{Estimate, Graphs, Quad, TermId, Terms as InPlace, View};
-use spareval::{ExpressionTerm, InternalQuad, QuadsEstimate, QueryableDataset, TermsEstimate};
+use quadstore::{Estimate, Graphs, Place, Quad, TermId, Terms as InPlace, View};
+use spareval::{
+    ExpressionTerm, InternalQuad, QuadPlace, QuadsEstimate, QueryableDataset, TermsEstimate,
+};
 
 impl IndexedDataset {
     pub fn read(&self, view: View) -> IndexedRead<'_> {
@@ -198,6 +200,48 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         )))
     }
 
+    fn count_internal_quads(
+        &self,
+        subject: Option<&TermId>,
+        predicate: Option<&TermId>,
+        object: Option<&TermId>,
+        graph_name: Option<Option<&TermId>>,
+    ) -> Option<Result<u64, TooManyTerms>> {
+        let quads = self.dataset.count(
+            subject.copied(),
+            predicate.copied(),
+            object.copied(),
+            graphs(graph_name),
+            self.view,
+        )?;
+        Some(Ok(quads as u64))
+    }
+
+    fn count_internal_quads_by(
+        &self,
+        subject: Option<&TermId>,
+        predicate: Option<&TermId>,
+        object: Option<&TermId>,
+        graph_name: Option<Option<&TermId>>,
+        place: QuadPlace,
+    ) -> Option<impl Iterator<Item = Result<(TermId, u64), TooManyTerms>> + use<'a>> {
+        let dataset: &'a IndexedDataset = self.dataset;
+        let counts = dataset.counts(
+            subject.copied(),
+            predicate.copied(),
+            object.copied(),
+            graphs(graph_name),
+            match place {
+                QuadPlace::Subject => Place::Subject,
+                QuadPlace::Predicate => Place::Predicate,
+                QuadPlace::Object => Place::Object,
+                QuadPlace::GraphName => Place::Graph,
+            },
+            self.view,
+        )?;
+        Some(counts.map(|(term, quads)| Ok((term, quads as u64))))
+    }
+
     fn internal_named_graphs(
         &self,
     ) -> impl Iterator<Item = Result<TermId, TooManyTerms>> + use<'a> {
@@ -226,3 +270,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         Ok(self.transient.value(self.dataset, term))
     }
 }
+
+#[cfg(test)]
+#[path = "indexed_tests.rs"]
+mod tests;

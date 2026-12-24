@@ -1,9 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4 and S6 are done. Of S5,
-expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, the engine's part is done.
-L2 to L4 are built, and L1 has its numbers up to 5 million statements.
+**Status**: in progress, 2026-12-23. The baseline is taken at Mere `bea6f7bcf`. S1 to S4, S6 and L1 to L6 are done.
+Of S5, expand, compact, flatten, fromRdf and JSON-LD in HTML are done and framing is open. Of S8, only the suites'
+home is open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -261,7 +261,8 @@ into these groups:
 ### S8. Linked data inside pages
 
 The engine's part is done, 2026-12-23: every W3C test for RDFa 1.1 and for Microdata to RDF passes, and a page
-with all three syntaxes gives one dataset. The host's part and the suites' home are open.
+with all three syntaxes gives one dataset. So is the hosts' part: a page opened in Turnstone gives its RDFa and
+microdata. Only the suites' home is open.
 
 - `acquire/markup.rs` has the trait `Markup`, which a host implements for its page tree: elements with names and
   attributes, and texts, in document order. `read(markup, address, contexts, options)` gives `PageClaims`, as the
@@ -272,8 +273,11 @@ with all three syntaxes gives one dataset. The host's part and the suites' home 
   `processor_graph`.
 - `Limits` bounds what one page may state: 200,000 statements, 64 MiB of text and 256 MiB of work. A syntax that
   passes a limit gives a diagnostic and no statements.
-- Open: the adapter from Genet's `LayoutDom` to `Markup`. Mere and Genet don't depend on each other, so it belongs
-  to a repository above both: `graphshell-host`, or Turnstone, which reads JSON-LD scripts from the same tree.
+- Mere and Genet don't depend on each other, so the adapter from Genet's `LayoutDom` to `Markup` is above both:
+  `page_markup::PageTree` in `graphshell-host`, behind the feature `page-markup`. It also finds the element or the
+  script that a statement came from.
+- Turnstone reads a page through it for the resource neighborhood, the validation of a kept page, its declared
+  schemas and the evidence of an inference. Three places still take JSON-LD alone (question 7).
 - Open: the two suites are plain clones on the test machine. They go to `paredros` with the other four.
 - Done when: the RDFa suite's HTML5 tests and the microdata-to-RDF tests have rows; a page with all three
   syntaxes gives one dataset whose statements each name the syntax they came from; a page opened in Turnstone
@@ -404,6 +408,18 @@ exactly with two searches.
   threads are `Send`.
 - Done when: at 10 million quads the first 100 rows of an unordered query arrive within 10 ms; a cancelled
   query stops within 10 ms; a query stopped by a limit says which limit.
+- As built, 2026-12-23, in the fork's evaluator: the rows that a join, a sort, a group, a `DISTINCT` or a path keeps
+  are copied into pieces of 1,024, and not into an allocation each. The pieces are counted, and every loop over them
+  looks at the token. A sort compares bytes that are in SPARQL's order and sorts only what is read. A hash table
+  that is full is split, because growing a large one was a stall too. The error comes before anything is freed.
+- `QueryLimits::memory` limits what is kept, and the terms that a query computes. An update has no such limit.
+- Counts come from the index: `COUNT` over one pattern, alone or for each value of one variable, and
+  `SELECT DISTINCT` of one variable. `QuadIndex::counts` skips through the blocks, and a dataset passes it on through
+  `count_internal_quads` and `count_internal_quads_by`. A view that leaves out a layer of derived statements still
+  reads each one, and so does a query inside of an update.
+- State: done, with the numbers in the brief (§1). The first 100 rows of 10 million take 0.05 ms. Of 18 kinds of
+  query, 17 looked at the token at least every 9.5 ms, on a machine that was busy. The other took 112 ms: a
+  `GROUP_CONCAT` of hundreds of megabytes into a single cell. A memory limit ends that one early.
 
 ### L7. Larger than memory
 
@@ -492,13 +508,17 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 - 2026-12-23, **a number of threads changes what an error says.** The parser's words about an unfinished statement
   depend on what follows it, and in a part nothing does. The loader reads the failing line once more by itself, so
   that an error is the same however many cores there are.
-- 2026-12-23, **a cancelled query waits for its own cleaning up.** A sort of 1 million rows goes on for 1.4 s after
-  it was told to stop, a group for 0.3 s. A sort has no check inside, and a group frees its table row by row.
-  Both are L6's.
+- 2026-12-23, **a cancelled query waited for its own cleaning up.** A sort of 1 million rows went on for 1.4 s after
+  it was told to stop, a group for 0.3 s. A sort had no check inside, and a group freed its table row by row.
+  L6 fixed both.
 - 2026-12-23, **W3C's tests and random queries find different mistakes.** The planner was wrong twice about a
   `GROUP BY` in a for loop. W3C's tests found the first mistake. The random queries had missed it, because their
   generator never put `VALUES` after a `GROUP BY`. With that form added they found the second, in 1 of 128,000
   answers. Both times the evaluator and the planner disagreed about what a nested pattern returns.
+- 2026-12-23, **two wrong answers that no W3C test covers.** A graph that a query names twice with `FROM NAMED` gave
+  its rows twice, which 1 of 24,000 random queries showed. `COUNT(DISTINCT *)` also counted the blank nodes of a
+  pattern and the unnamed middles of a path, which are not part of a solution. Both came with Oxigraph 0.5.14, and
+  are fixed in the fork.
 
 ## Questions for Mark
 
@@ -516,8 +536,10 @@ Two, four and six are built the recommended way while they wait, and can be chan
    results for each page, or text as now. It changes the wire form of `chirograph`'s query page.
 6. How the index stores statements. Quad index D4 has one table and lists of row numbers. The packed rows of L3 take
    half the memory, add a statement ten times faster and read a wide range faster. Withdrawing got slower, 0.09 ms
-   for 0.005. Asked on 2026-12-23. The packed rows (recommended) are in use meanwhile. One revert in each
-   repository brings the table back.
+   for 0.005. Asked on 2026-12-23. The packed rows (recommended) are in use meanwhile. To go back, the loader, the
+   planner's estimates and the counts would have to be written for lists.
+7. What else reads RDFa and microdata. An identity profile in a page counts only as JSON-LD, queries over kept pages
+   read JSON-LD alone, and the browser extension drops the attributes that the other two need.
 
 ## Progress
 
@@ -533,3 +555,6 @@ Two, four and six are built the recommended way while they wait, and can be chan
 - 2026-12-23: L2, L3 and L4 built. 5 million statements load in 5.4 s where they took 17.6, on a laptop with two
   cores, and take 191 MB where they took 713.
 - 2026-12-23: L1 and L5 done. Joins are planned from the index's own counts.
+- 2026-12-23: S8's hosts done: Graphshell `bd6ea7d2`, Turnstone `e2a34a14`.
+- 2026-12-23: L6 done: a cancelled sort of 10 million statements stops after 0.3 ms where it took 17.7 s, a query can
+  have a limit on memory, and counts come from the index.

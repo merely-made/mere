@@ -226,6 +226,25 @@ Ten million statements, on the ThinkPad (T-PC, Ryzen 3 PRO 4450U, four cores, 15
 | longest wait to stop a sort | 85 s | 17.7 s | 31.2 s | 17.1 s |
 | longest wait to stop a group | 2.30 s | 3.03 s | 3.71 s | 2.35 s |
 
+### 2026-12-23: sorts, groups and counts (standards and scale plan, L6)
+
+Same instrument, same ThinkPad, nearly quiet. "Before" is the column "after" of the last table. Everything that a join, a sort, a group, a `DISTINCT` or a path keeps is now copied into large pieces that are counted, and each loop over them looks for a cancellation. Counts and lists of different values come from the index. Rows of the last table that are missing here are as they were.
+
+| 10 million statements | made up, before | after | dblp, before | after |
+|---|---|---|---|---|
+| count everything | 0.69 s | 5.1 ms | 0.76 s | 5.2 ms |
+| count the different authors | 106 ms | 8.6 ms | 53 ms | 3.9 ms |
+| count by graph | 129 ms | 0.4 ms | | |
+| two hops, count | 0.93 s | 0.55 s | 17 ms | 17 ms |
+| group, count and average | 0.70 s | 0.39 s | 136 ms | 59 ms |
+| sort, first 100 | 0.86 s | 0.12 s | 163 ms | 36 ms |
+| longest wait to stop a sort | 17.7 s | 0.3 ms | 17.1 s | 0.4 ms |
+| longest wait to stop a group | 3.03 s | 0.02 ms | 2.35 s | 0.02 ms |
+
+A stopped query answers first and then frees what it kept: 0.12 to 0.14 s for the sort of all 10 million, 0.04 to 0.08 s for the group. At 5 million, on the laptop of 2014, two hops take 273 ms (461 before), the group 191 ms (352), the first 100 rows of the sort 77 ms (444), and a stopped sort 0.4 ms (8.9 s).
+
+A wait is tried at five moments and can miss a longer one. So a copy of the evaluator noted the time between any two looks at the token, for 18 queries over the made-up statements, while other builds ran on the machine. In 15 of them it was 6 ms at most. `MINUS` had 8.8 ms and `OPTIONAL` 9.5 ms once each, to free a table after the last row. A `GROUP_CONCAT` of hundreds of megabytes into one cell had 112 ms.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

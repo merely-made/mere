@@ -8,6 +8,8 @@ use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef}
 pub use quadstore::View;
 use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId};
 
+#[cfg(feature = "query")]
+mod counts;
 mod derived;
 pub(crate) mod load;
 mod promotion;
