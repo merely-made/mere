@@ -251,7 +251,8 @@ on Y-PC.
 ## 2026-12-23: L8
 
 Eidetic `eaf5202b`, fork `mark-ik/oxigraph` `2a208c38`, Mere on `c6cdcbd9c`, Graphshell on `bd3fbe12`, Linux x86_64,
-rustc 1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds unless a line says otherwise.
+rustc 1.99.1 on T-PC and 1.100.0 on Y-PC, debug builds unless a line says otherwise. Pushed as Mere `59dea6bee` and
+Graphshell `22cae30c` and `3228c544`. Graphshell's tests ran again on the pushed Mere, with the same result.
 
 | Check | Result |
 |---|---|
@@ -274,6 +275,18 @@ Comparisons, each against an index built afresh after every step:
 The times are in the brief (§1). Command: `adapter_scale 10000 100000` in Graphshell's `incipit-graph`, release, three
 runs each before, after, and with `mere/parallel`. `mere query` counts 10 million statements of an N-Triples file in
 4.3 s with 0.5 GB, where it took 15.5 s and 1.8 GB (T-PC, release, two runs each).
+
+## 2026-12-24: R1
+
+Mere `59dea6bee` with the two new scripts, Y-PC, rustc 1.100.0, debug build, the suites of the baseline with
+`rdfa.github.io` `b388107d` and `microdata-rdf` `f4162846`.
+
+| Check | Result |
+|---|---|
+| `W3C_SUITES_DIR=<suites> python3 scripts/spec_results.py` | 24 results, each as the ledger has it |
+| The same with `--check`, then with one number of the file changed | exit 0; exit 1, and it names the row |
+| `python -m unittest test_spec_results` in `scripts` | 3 pass |
+| The registry's own checks over the changed list: `authority validate`, `m12`, `m13`, `m14` | 635 specs and 792 claims are valid; 12, 5 and 4 pass. One of `m14` fails until this file is on Mere's main and fetched there |
 
 ## 2026-12-23: S8 in Graphshell and Turnstone
 

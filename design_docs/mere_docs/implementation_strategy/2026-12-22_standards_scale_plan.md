@@ -453,8 +453,22 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 
 - The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
   ledger, the stance and each repository's code, and corrects it in the same change as the code it describes.
+- The counts come from a run. `scripts/spec_results.py` runs W3C's suites and writes `spec-results.toml`, and the
+  registry takes its numbers from that file. With `--check` the script says where the file and a run differ.
+- What more than one repository does:
+  - Linked data in a page. `mere::acquire::markup` makes statements of it. Genet's `fleece` collects the names of
+    types and properties as text. Its README names the reason, and nothing outside Genet reads them.
+  - Links. Genet reads the `<link>` elements of a page, Mere the `Link` header of a response.
+  - `did:key`. The key and its encoding are `insigne`'s, and Mere builds the DID document around them.
+  - Data Integrity proofs and canonical JSON. `insigne` writes and checks `eddsa-jcs-2022`, Mere checks
+    `eddsa-rdfc-2022`. S9 brings them together.
+  - Text selectors of web annotations. They are in `fleece::w3c`, and Inker takes them from there. Knot writes the
+    same two with types of its own, without a reason.
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
+- State, 2026-12-24: 24 standards have their counts from one run. The registry has a row for every standard that the
+  stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site.
+  Knot's selectors and S9 are open.
 
 ## Findings
 
@@ -584,3 +598,4 @@ Two, four and six are built the recommended way while they wait, and can be chan
 - 2026-12-23: L6 done: a cancelled sort of 10 million statements stops after 0.3 ms where it took 17.7 s, a query can
   have a limit on memory, and counts come from the index.
 - 2026-12-23: L8 done: Graphshell's index follows the map from edit to edit, 0.1 ms where it took 1.9 s.
+- 2026-12-24: L8 in Graphshell is `22cae30c` and `3228c544`. R1: the counts of 24 standards come from one script.
