@@ -22,6 +22,8 @@ pub use load::{LoadError, LoadLimits, LoadOptions, Progress};
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 pub(crate) use terms::Terms;
+#[cfg(feature = "query")]
+pub(crate) use terms::{Kept, Kind};
 
 const WITHDRAWN: QuadMeta = QuadMeta {
     held: false,
@@ -328,6 +330,18 @@ impl IndexedDataset {
                 };
                 visible.then_some(quad)
             })
+    }
+
+    /// Counts withdrawn and derived quads too, whatever the view.
+    #[cfg(feature = "query")]
+    pub(crate) fn estimate(
+        &self,
+        subject: Option<TermId>,
+        predicate: Option<TermId>,
+        object: Option<TermId>,
+        graphs: Graphs,
+    ) -> quadstore::Estimate {
+        self.index.estimate(subject, predicate, object, graphs)
     }
 
     pub(crate) fn declare_empty(&mut self, graph: &GraphName) {

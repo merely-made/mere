@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicUsize;
 use oxrdf::{BaseDirection, Dataset, Literal, NamedNode, Quad};
 use oxrdfio::{JsonLdProfile, RdfFormat};
 use sparesults::{QueryResultsFormat, QueryResultsParser, SliceQueryResultsParserOutput};
+use spareval::ExpressionTerm;
 
 use super::super::{AnswerFormat, WriteError, sparql_on, write_answer};
 use super::*;
@@ -307,6 +308,30 @@ fn held(terms: Vec<Term>) -> IndexedDataset {
         (quad, true)
     });
     IndexedDataset::from_quads(quads)
+}
+
+#[test]
+fn a_query_computes_with_the_values_of_the_terms() {
+    let mut terms = terms();
+    let data = held(terms.clone());
+    // The dataset does not have these.
+    let others = [
+        ("x", "integer"),
+        ("300", "byte"),
+        ("1.50", "decimal"),
+        ("1", "boolean"),
+        ("2026-12-23", "date"),
+    ];
+    terms.extend(others.map(|(text, datatype)| {
+        let datatype = NamedNode::new(format!("http://www.w3.org/2001/XMLSchema#{datatype}"));
+        Literal::new_typed_literal(text, datatype.unwrap()).into()
+    }));
+    let read = data.read(View::Live);
+    for term in terms {
+        let Ok(id) = read.internalize_term(term.clone());
+        let Ok(value) = read.externalize_expression_term(id);
+        assert!(value == ExpressionTerm::from(term.clone()), "{term}");
+    }
 }
 
 fn written(answered: &Answered, format: AnswerFormat) -> Result<Vec<u8>, WriteError> {

@@ -192,9 +192,39 @@ Before: the index of 2026-11-12, one table and six lists of row numbers, terms i
 | longest wait to stop a sort | 1.58 s | 1.44 s | 9.94 s | 8.75 s |
 | longest wait to stop a group | 304 ms | 272 ms | 1.01 s | 1.44 s |
 
-What is still slow is the evaluator's part, and L5 and L6 of the plan are about it: a join that starts from the wrong side, a sort and a group that can't be stopped, and about 90 ns for every row that passes through. 10 million statements and dblp follow, from the ThinkPad.
+What was still slow after L4 is the evaluator's part: a join that starts from the wrong side (L5, below), a sort and a group that can't be stopped, and about 90 ns for every row that passes through (L6).
 
 Single edits, at 800,000 rows (100,000 statements with their seven rows each), before and after, `quads_apply` in Eidetic, same machine: adding a statement 1.37 ms and 0.13 ms; withdrawing one 0.005 ms and 0.09 ms; 112,500 quads of one predicate 1.70 ms and 1.22 ms. At 10 million rows the new index adds a statement in 0.18 ms. Eidetic's `2026-11-09_chartulary_g3_quads.md` has the whole table.
+
+### 2026-12-23: joins planned from counts, and ten million statements (standards and scale plan, L5)
+
+Same instrument, same laptop. The dataset now tells the planner how many quads a pattern has. At 1 and 5 million the join from the rarest pattern takes 0.2 and 0.5 ms (105 and 595 before) and stops within 0.03 ms (27 and 135 before). The filter on a number takes 12.4 and 64.8 ms (14.6 and 74.8). The first 100 rows of everything take 0.02 ms longer, which is the planning. The other rows are within 8 % of the table above.
+
+30 more queries, over 1 million made-up statements and 2 million of dblp, were each timed with the chosen plan and with about 26 others that random counts lead to. The chosen plan took 1.03 to 1.07 times as long as the best one in the median, and 4.75 times at worst (1.7 ms).
+
+Ten million statements, on the ThinkPad (T-PC, Ryzen 3 PRO 4450U, four cores, 15 GB, Linux). `--file` reads N-Triples: here the first 10 million statements of dblp's own dump, with nine queries of its own. "Before" is the index and the loader of 2026-11-12. Other builds ran on the machine then, so those columns give the size of a number and not its last digit. "After" is L2 to L5 on a quiet machine. Memory was measured on the made-up data.
+
+| 10 million statements | made up, before | after | dblp, before | after |
+|---|---|---|---|---|
+| load | 37.3 s | 5.86 s | 42.0 s | 3.94 s |
+| the loaded dataset | 1,426 MB | 384 MB | | |
+| of it, the index | 480 MB | 162 MB | | |
+| most while loading, without the text | 5,987 MB | 576 MB | | |
+| longest wait to stop a load | can't be stopped | 43 ms | can't be stopped | 22 ms |
+| first 100 rows of everything | 0.07 ms | 0.05 ms | 0.05 ms | 0.05 ms |
+| count everything | 1.45 s | 0.69 s | 1.09 s | 0.76 s |
+| count the different authors | 227 ms | 106 ms | 152 ms | 53 ms |
+| two hops, count | 1.86 s | 0.93 s | 87 ms | 17 ms |
+| join from the rarest pattern, count | 3.33 s | 0.68 ms | 651 ms | 9.9 ms |
+| path of any length, count | 0.34 ms | 0.09 ms | | |
+| group, count and average | 2.20 s | 0.70 s | 175 ms | 136 ms |
+| filter on a number, count | 327 ms | 102 ms | 47 ms | 26 ms |
+| filter on a text, count | 512 ms | 124 ms | 86 ms | 37 ms |
+| sort, first 100 | 4.15 s | 0.86 s | 630 ms | 163 ms |
+| count by graph | 250 ms | 129 ms | | |
+| longest wait to stop a join | 463 ms | 0.02 ms | 334 ms | 0.03 ms |
+| longest wait to stop a sort | 85 s | 17.7 s | 31.2 s | 17.1 s |
+| longest wait to stop a group | 2.30 s | 3.03 s | 3.71 s | 2.35 s |
 
 ## 2. What the dataset is today
 

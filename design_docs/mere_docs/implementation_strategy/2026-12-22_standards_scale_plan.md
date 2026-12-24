@@ -312,8 +312,8 @@ per-source records, and an edit refreshes in 0.3 to 1.7 ms.
   Single edits are timed by `quads_apply` in Eidetic. The first 250 MB of dblp's own RDF dump are measured beside it.
 - Done when: the table is in the indexed dataset brief at the three sizes, from a quiet machine; quad index
   P3's open item (`externalize_expression_term` on a numeric `FILTER`) has its number.
-- State: the table is in the brief (§1, 2026-12-23) at 1 and 5 million, before and after L2 to L4. The new
-  program at 10 million and on dblp is open, and so is the open item, which goes with L5.
+- State: done. The tables are in the brief (§1, 2026-12-23): 1 and 5 million on a laptop of 2014, 10 million and
+  10 million statements of dblp on the ThinkPad. A numeric `FILTER` at 5 million takes 65 ms, and took 75 before L5.
 
 ### L2. One copy of each term
 
@@ -330,7 +330,7 @@ per-source records, and an edit refreshes in 0.3 to 1.7 ms.
   the number of its beginning and the rest, a literal the number of its datatype or language and its text. Terms,
   hashes and all, take 22 MB at 1 million statements, where they took 109 MB. Every number, date and text comes back
   as it was written.
-- Open: a numeric `FILTER` still builds a term from the text before it reads the number. That is L5's.
+- A numeric `FILTER` built a term from the text before it read the number. L5 reads it from the packed text.
 
 ### L3. An index that edits and copies in small pieces
 
@@ -370,7 +370,8 @@ moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of
   wrong results", so one core parses Turtle, TriG, RDF/XML and JSON-LD while the others number the terms. An error
   names the same line and says the same as on one core. The limits are a number of statements and an amount of memory.
 - State: the comparison is a test over made-up data, with parts of 300 bytes. The peak is 1.5 times the dataset, and
-  a load stops within 9 ms. Two cores load 0.93 to 1.09 million statements a second. The ThinkPad's number is open.
+  a load stops within 9 ms. Two cores load 0.93 to 1.09 million statements a second. The ThinkPad's four load 1.7
+  million a second, and 2.5 million of dblp, and stop within 43 ms at 10 million.
 
 ### L5. Plans from real counts
 
@@ -382,6 +383,15 @@ exactly with two searches.
 - `externalize_expression_term` is implemented for literals, so a filter does not build strings.
 - Done when: with and without counts every W3C query test gives the same answer; the skewed join in L1 starts
   from its rarest pattern and is no slower on any other query in the table.
+- As built, 2026-12-23: a bare count is not enough, because the size of a join depends on how many different terms
+  the patterns have in the place they share. A dataset answers `estimate_internal_quads` with the quads of a pattern
+  and, for each place, how many different terms these have and how unevenly they use them. `QuadIndex::estimate`
+  counts the quads exactly with its searches and estimates the rest from 16 sampled rows. The planner takes the
+  order with the lowest cost, and a hash join or a for loop at each step. Without estimates it guesses as before.
+- Numbers, dates and booleans are read straight from the packed text (`externalize_expression_term`).
+- State: done. Every W3C row is as before. 88,000 random queries gave the same answers unplanned and planned from no,
+  exact and three kinds of random estimates. The skewed join takes 0.5 ms at 5 million, and took 595. The counts cost
+  a query of one pattern 0.02 ms, and no other row got slower by more than the 8 % that two runs differ by.
 
 ### L6. An answer without a wait
 
@@ -485,6 +495,10 @@ persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
 - 2026-12-23, **a cancelled query waits for its own cleaning up.** A sort of 1 million rows goes on for 1.4 s after
   it was told to stop, a group for 0.3 s. A sort has no check inside, and a group frees its table row by row.
   Both are L6's.
+- 2026-12-23, **W3C's tests and random queries find different mistakes.** The planner was wrong twice about a
+  `GROUP BY` in a for loop. W3C's tests found the first mistake. The random queries had missed it, because their
+  generator never put `VALUES` after a `GROUP BY`. With that form added they found the second, in 1 of 128,000
+  answers. Both times the evaluator and the planner disagreed about what a nested pattern returns.
 
 ## Questions for Mark
 
@@ -518,3 +532,4 @@ Two, four and six are built the recommended way while they wait, and can be chan
 - 2026-12-23: JSON-LD in HTML scored at the engine for the first time: 50 of 50.
 - 2026-12-23: L2, L3 and L4 built. 5 million statements load in 5.4 s where they took 17.6, on a laptop with two
   cores, and take 191 MB where they took 713.
+- 2026-12-23: L1 and L5 done. Joins are planned from the index's own counts.

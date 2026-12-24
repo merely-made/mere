@@ -193,6 +193,34 @@ What the new tests compare:
 Timings: `scale 1 5` twice, `scale --memory 1`, `scale --memory 5`, and `quads_apply` in turns with the old one, two
 runs each. The tables are in the indexed dataset brief and in Eidetic's `2026-11-09_chartulary_g3_quads.md`.
 
+## 2026-12-23: L5
+
+Eidetic `quadstore` at `575b245`, fork `mark-ik/oxigraph` `3e46c554`, Mere on `fc1080db4`, Linux x86_64, rustc
+1.100.0 for Mere and Eidetic and 1.99.1 for the fork, debug builds unless a line says otherwise.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` in Mere | 480 pass, 19 ignored |
+| `cargo test -p mere --features query`; `cargo test -p mere --no-default-features --lib` | 191 pass, 9 ignored; 112 pass, 1 ignored |
+| `w3c_conformance` and `page_markup` (the command under 2026-12-22, with both tests) | 26 of 26 test functions, 510 rows, none moved |
+| `cargo check -p mere --features query --target wasm32-unknown-unknown`; with `data-integrity,identity,query` | clean |
+| `quadstore`; with `parallel`; `periplus` | 24, 24 and 88 pass |
+| The fork: `cargo check --workspace --all-targets`; its four query crates with all features; `cargo test -p oxigraph-testsuite` | clean; 145 pass; 40 groups pass |
+
+Comparisons beyond the suites:
+
+- 88,000 random queries in four mixes (seeds 1501, 1601 to 1603, 1701 to 1703), each unplanned and planned from no,
+  exact and three kinds of random estimates: 0 different. `GROUP BY` followed by `VALUES` is in the mix since 1501.
+- Without the fix for `GROUP BY` in a for loop, the new query of `lib/spareval/tests/plans.rs` fails.
+- Plans: 30 queries, each with the chosen plan and about 26 others, release build, Y-PC. 1 million made-up
+  statements: median 1.07 times the best plan, then 1.38, 1.58, 2.04 and 4.75 at worst. 2 million of dblp: median
+  1.03, worst 1.59.
+- Planning time, release build: 255 patterns about one subject 76 ms, a chain 6 ms, unions 10 ms, nested OPTIONALs
+  117 ms, and 274 ms with products between them.
+
+The times at 1, 5 and 10 million are in the brief (§1). Command: `scale 1 5`, `scale 10`, `scale --memory 10` and
+`scale --file - 10` with the first 250 MB of dblp's `dblp.nt.gz`.
+
 ## 2026-12-23: S1 and S2
 
 Fork `mark-ik/oxigraph` `19b67b61` (Oxigraph 0.5.14), Mere on `3f1969280` with a fresh resolve, Linux x86_64,

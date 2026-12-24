@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use oxrdf::{NamedOrBlankNode, Term, TermRef};
 use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId, View};
-use spareval::{InternalQuad, QueryableDataset};
+use spareval::{ExpressionTerm, InternalQuad, QuadsEstimate, QueryableDataset};
 
-use super::indexed::{ExtraTerms, graphs, internal};
+use super::indexed::{ExtraTerms, estimated, graphs, internal};
 use crate::dataset::{IndexedDataset, ReadView, external_quad, internal_quad};
 use crate::session::ChangeSet;
 
@@ -185,6 +185,21 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
         .map(|quad| Ok(internal(&quad)))
     }
 
+    /// It still counts what the update has removed.
+    fn estimate_internal_quads(
+        &self,
+        subject: Option<&TermId>,
+        predicate: Option<&TermId>,
+        object: Option<&TermId>,
+        graph_name: Option<Option<&TermId>>,
+    ) -> Option<QuadsEstimate> {
+        let (subject, predicate, object) = (subject.copied(), predicate.copied(), object.copied());
+        let graphs = graphs(graph_name);
+        let base = self.0.base.estimate(subject, predicate, object, graphs);
+        let added = self.0.added.estimate(subject, predicate, object, graphs);
+        Some(estimated(base) + estimated(added))
+    }
+
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
         let copy: &'a WorkingCopy = self.0;
         copy.graph_names().map(Ok)
@@ -200,5 +215,9 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {
         Ok(self.0.terms.term(&self.0.base, term))
+    }
+
+    fn externalize_expression_term(&self, term: TermId) -> Result<ExpressionTerm, Infallible> {
+        Ok(self.0.terms.value(&self.0.base, term))
     }
 }

@@ -69,6 +69,9 @@ In `crates/graph/linked-data/src/query/`, behind the existing `query` feature. `
   `edit_withdraw` median of 3 runs, release: 0.081 ms to 0.0011 ms at 10k nodes and 4.40 ms to 0.0010 ms at
   100k, flat in graph size. Machine busy only with this session's builds (none running during the runs). Test:
   `withdrawals_match_a_scan_and_a_state_rebuilt_from_scratch` in `handle_index_tests.rs`.
+- Progress, 2026-12-23: `externalize_expression_term`, the last open item, is built (standards and scale plan, L5).
+  Numbers, dates and booleans are read from the packed text. At 5 million statements a numeric `FILTER` takes 65 ms
+  where it took 75.
 
 ## P4. Incremental maintenance
 

@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
 
-use crate::dataset::{DerivedView, IndexedDataset, ReadView, Terms};
-use oxrdf::{Term, TermRef};
-use quadstore::{Graphs, Quad, TermId, View};
-use spareval::{InternalQuad, QueryableDataset};
+use crate::dataset::{DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
+use oxrdf::{NamedNodeRef, Term, TermRef};
+use quadstore::{Estimate, Graphs, Quad, TermId, Terms as InPlace, View};
+use spareval::{ExpressionTerm, InternalQuad, QuadsEstimate, QueryableDataset, TermsEstimate};
 
 impl IndexedDataset {
     pub fn read(&self, view: View) -> IndexedRead<'_> {
@@ -55,16 +55,40 @@ impl ExtraTerms {
     }
 
     pub(super) fn term(&self, dataset: &IndexedDataset, id: TermId) -> Term {
-        if let Some(term) = dataset.terms.term(id) {
-            return term;
+        self.read(dataset, id, Terms::term)
+    }
+
+    pub(super) fn value(&self, dataset: &IndexedDataset, id: TermId) -> ExpressionTerm {
+        self.read(dataset, id, value)
+    }
+
+    fn read<T>(
+        &self,
+        dataset: &IndexedDataset,
+        id: TermId,
+        read: fn(&Terms, TermId) -> Option<T>,
+    ) -> T {
+        if let Some(found) = read(&dataset.terms, id) {
+            return found;
         }
         let local = TermId::from_u32(id.as_u32() - Self::base(dataset))
             .expect("an id above the dictionary is a transient one");
-        self.0
-            .borrow()
-            .term(local)
-            .expect("the evaluator only has numbers from here")
+        read(&self.0.borrow(), local).expect("the evaluator only has numbers from here")
     }
+}
+
+/// What a query computes with. It takes no copy of the text of a number.
+fn value(terms: &Terms, id: TermId) -> Option<ExpressionTerm> {
+    let Kept { kind, name, text } = terms.kept(id)?;
+    Some(match kind {
+        Kind::Simple => ExpressionTerm::StringLiteral(text.to_owned()),
+        Kind::Typed => ExpressionTerm::from_typed_literal(text, NamedNodeRef::new_unchecked(name)),
+        Kind::Language => ExpressionTerm::LangStringLiteral {
+            value: text.to_owned(),
+            language: name.to_owned(),
+        },
+        _ => terms.term(id)?.into(),
+    })
 }
 
 pub(super) fn internal(quad: &Quad) -> InternalQuad<TermId> {
@@ -81,6 +105,17 @@ pub(super) fn graphs(name: Option<Option<&TermId>>) -> Graphs {
     match name {
         None => Graphs::Named,
         Some(name) => Graphs::One(name.copied().unwrap_or(TermId::DEFAULT_GRAPH)),
+    }
+}
+
+pub(super) fn estimated(found: Estimate) -> QuadsEstimate {
+    let terms = |InPlace { different, alike }| TermsEstimate { different, alike };
+    QuadsEstimate {
+        quads: found.rows,
+        subjects: terms(found.subjects),
+        predicates: terms(found.predicates),
+        objects: terms(found.objects),
+        graph_names: terms(found.graphs),
     }
 }
 
@@ -107,6 +142,21 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
             .map(|quad| Ok(internal(&quad)))
     }
 
+    fn estimate_internal_quads(
+        &self,
+        subject: Option<&TermId>,
+        predicate: Option<&TermId>,
+        object: Option<&TermId>,
+        graph_name: Option<Option<&TermId>>,
+    ) -> Option<QuadsEstimate> {
+        Some(estimated(self.dataset.estimate(
+            subject.copied(),
+            predicate.copied(),
+            object.copied(),
+            graphs(graph_name),
+        )))
+    }
+
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
         dataset.graph_names(self.view).map(Ok)
@@ -122,5 +172,9 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {
         Ok(self.transient.term(self.dataset, term))
+    }
+
+    fn externalize_expression_term(&self, term: TermId) -> Result<ExpressionTerm, Infallible> {
+        Ok(self.transient.value(self.dataset, term))
     }
 }
