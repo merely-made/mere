@@ -97,6 +97,8 @@ pub struct ApplicationSettings {
     pub key_chords: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_cache_mb: Option<u32>,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -128,6 +130,7 @@ impl Default for ApplicationSettings {
             omnibar_search_template: None,
             key_chords: BTreeMap::new(),
             device_label: None,
+            page_cache_mb: None,
         }
     }
 }
@@ -255,6 +258,7 @@ mod tests {
             omnibar_search_template: Some("https://search.example/?q=%s".into()),
             key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
             device_label: Some("o-pc".into()),
+            page_cache_mb: Some(0),
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
@@ -310,6 +314,17 @@ mod tests {
                 .unwrap();
         assert_eq!(chosen.omnibar_enter_page, Some(OmnibarEnter::Web));
         assert_eq!(chosen.omnibar_search.as_deref(), Some("kagi"));
+    }
+
+    #[test]
+    fn an_unset_page_cache_size_stays_out_of_the_file() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.page_cache_mb, None);
+        assert!(
+            !serde_json::to_string(&settings)
+                .unwrap()
+                .contains("page_cache_mb")
+        );
     }
 
     #[test]
