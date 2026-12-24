@@ -46,4 +46,14 @@ the gateway's statement. Captures are machine-local:
 `Code/testing/mere/release-log-r9-tor-browser.png` (window; this capture method
 drops the translucent statement) and `release-log-r9-tor-browser-page.png`.
 
-Not run: a holder on a public address, a radio link.
+## 2026-12-23: a holder on a public address
+
+With Mark's leave, a holder on T-PC listened on that machine's public IPv6
+address for about two minutes, from a throwaway test on graphshell `e67c533c`.
+Chrome 159.0.8154.113, headless, on the laptop opened the release after its
+publisher had closed: 200, with the gateway's statement. The tampered release
+answered 404, "this gateway does not hold that page". Both machines were on one
+home network. The port was then confirmed closed. Capture, machine-local:
+`Code/testing/mere/release-log-r9-chrome-public.png`.
+
+Not run: a reader on another network, a radio link.

@@ -1,8 +1,7 @@
 # Release log: carrier-neutral sites, shares and clips
 
-**Status:** 2026-12-23: in progress. R1 to R5, R7 and R8 are met. Open: R9's
-Chrome run through a holder on a public address; R6's Copy link control for
-named people, which the application experience plan carries.
+**Status:** 2026-12-23: landed. R1 to R9 are met; what they leave for later is
+in Findings, "Follow-ons".
 D12's conversation half is deferred (Findings, "Wave 5"). Sharing
 semantics refined in D9–D11 and R6. Phases rescoped 2026-11-03
 after a redundancy pass over Eidetic, Murm, Gemot, Dramatis, Armillary, Errand,
@@ -1022,8 +1021,28 @@ or a precise reference alone, and no storage migration is selected here.
   stalls for a minute or more, before any page is asked for. It isn't the
   holder: over 14 rounds from one client, ours answered every time within 7 s
   and the one stall was DuckDuckGo's onion. A reader has to retry.
-- **R9, still to show.** Chrome through a holder on a public address. Micron
-  sites have no HTML writer.
+- **R9 met.** Chrome 159 opened a release from a holder on a second machine's
+  public IPv6 address after its publisher had closed. The publisher was
+  relay-only, so its ticket held no direct address, and the tampered release
+  answered 404. Reader and holder shared a home network, so the run doesn't show
+  a reader reaching the holder from elsewhere on the internet.
+- **R6 met.** Turnstone `34699ac4` shares a locked folder by link: its scenarios
+  open it for the named person and refuse someone else holding the same link.
+
+### Follow-ons
+
+None of these is a done-condition of R1 to R9.
+
+- No app runs the chat or shared-vault pruning proposal, so D15's limit reaches
+  no user yet.
+- A maintained scheme for forward-secure conversations is still to be chosen
+  (D12).
+- Turnstone's opt-in associated clip tier signs every clip from sequence 0.
+- A plain shared folder's edition names only its manifest, so a holder doesn't
+  keep the files.
+- Murm's pools and privacy tiers aren't a resident setting.
+- Micron sites have no HTML writer.
+- Not run: Knot's gate on several physical devices, and a radio link.
 
 ## Progress
 
@@ -1080,3 +1099,5 @@ or a precise reference alone, and no storage migration is selected here.
   added after earlier messages; consumers are still on 0.9.
 - 2026-12-23: the Tor crate (murm `22b769c`) and the resident's onion holder
   (graphshell `1f020b37`) landed. R4 and R7 closed; R9 met in Tor Browser.
+- 2026-12-23: Chrome read a release from a holder on a public address, and named
+  sharing landed in Turnstone (`34699ac4`). R6 and R9 closed; the plan is done.
