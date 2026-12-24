@@ -48,6 +48,14 @@ pub enum ReaderColors {
     Warm,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FilterListChoice {
+    pub on: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub badware: bool,
+}
+
 fn left_on(value: &bool) -> bool {
     *value
 }
@@ -99,6 +107,10 @@ pub struct ApplicationSettings {
     pub device_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_cache_mb: Option<u32>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub filter_lists: BTreeMap<String, FilterListChoice>,
+    #[serde(skip_serializing_if = "left_on")]
+    pub filter_lists_update: bool,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -131,6 +143,8 @@ impl Default for ApplicationSettings {
             key_chords: BTreeMap::new(),
             device_label: None,
             page_cache_mb: None,
+            filter_lists: BTreeMap::new(),
+            filter_lists_update: true,
         }
     }
 }
@@ -259,6 +273,14 @@ mod tests {
             key_chords: BTreeMap::from([("browser.reload".into(), "f5".into())]),
             device_label: Some("o-pc".into()),
             page_cache_mb: Some(0),
+            filter_lists: BTreeMap::from([(
+                "https://lists.example/harm.txt".into(),
+                FilterListChoice {
+                    on: true,
+                    badware: true,
+                },
+            )]),
+            filter_lists_update: false,
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
@@ -314,6 +336,24 @@ mod tests {
                 .unwrap();
         assert_eq!(chosen.omnibar_enter_page, Some(OmnibarEnter::Web));
         assert_eq!(chosen.omnibar_search.as_deref(), Some("kagi"));
+    }
+
+    #[test]
+    fn only_filter_lists_that_someone_changed_are_in_the_file() {
+        let mut settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.filter_lists.is_empty());
+        assert!(settings.filter_lists_update);
+        let unset = serde_json::to_string(&settings).unwrap();
+        assert!(!unset.contains("filter_lists"));
+        let address = "https://lists.example/ads.txt";
+        settings
+            .filter_lists
+            .insert(address.into(), FilterListChoice::default());
+        let off = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            off["filter_lists"],
+            serde_json::json!({ address: { "on": false } })
+        );
     }
 
     #[test]

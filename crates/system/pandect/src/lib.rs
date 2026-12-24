@@ -34,8 +34,8 @@ pub mod transfer_offer;
 pub mod view_state;
 
 pub use application_settings_store::{
-    APPLICATION_SETTINGS_DIR, APPLICATION_SETTINGS_FILENAME, ApplicationSettings, OmnibarEnter,
-    ReaderColors, ShellbarEdge,
+    APPLICATION_SETTINGS_DIR, APPLICATION_SETTINGS_FILENAME, ApplicationSettings, FilterListChoice,
+    OmnibarEnter, ReaderColors, ShellbarEdge,
     application_settings_exist, application_settings_path, load_application_settings,
     save_application_settings,
 };
