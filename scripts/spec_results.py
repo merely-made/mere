@@ -54,8 +54,7 @@ SPECS = [
      r"engine rdf/rdf1[12]/rdf-trig\b.*"),
     ("rdf12-xml", "rdf-tests", "RDF 1.1 and 1.2, syntax and evaluation",
      r"engine rdf/rdf1[12]/rdf-xml\b.*"),
-    ("rdf12-semantics", "rdf-tests",
-     "RDF 1.1 and 1.2 entailment; so far only the RDFS graph cases of 1.1 are run",
+    ("rdf12-semantics", "rdf-tests", "RDF 1.1 and 1.2, entailment and consistency",
      r"engine rdf1[12] entailment"),
     ("sparql12-query", "rdf-tests", "SPARQL 1.1 and 1.2, syntax and query evaluation",
      r"parser (sparql11-query|sparql12) syntax|engine (sparql11-query|sparql12) query-eval"),
@@ -110,8 +109,6 @@ def counts(prefix, lines):
             found[f"{m[3]} {m[1]} {m[2]}"][1] -= int(m[4])
         elif m := re.search(r"ROW\t(\S+)\t([^\t]+)\t(\d+)\t(\d+)$", line):
             add(f"{m[1]} {m[2]}", m[3], m.group(4))
-        elif m := re.search(r"RDFS graph positives (\d+)/\d+; graph negatives (\d+)/", line):
-            found["engine rdf11 entailment"][0] += int(m[1]) + int(m[2])
         elif m := re.search(r"(syntax|wellformed|stratification|SPARQL-RL \w+):? (\d+)/(\d+)", line):
             add(f"sparql-rl {m[1]}", m[2], [int(m[3]) - int(m[2])])
         elif m := re.search(r"OWL2-RL (\w+) pass (\d+) fail (\d+) outside (\d+)", line):

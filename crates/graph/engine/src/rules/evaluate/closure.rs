@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use oxiri::Iri;
 use oxrdf::{BlankNode, GraphName, Literal, NamedNode, Quad, Term, Triple};
+use spareval::CancellationToken;
 use spargebra::algebra::GraphPattern;
 use spargebra::term::TriplePattern;
 
@@ -237,6 +238,13 @@ impl Closure {
             for _ in 0..options.max_passes_per_stratum {
                 let mut changed = false;
                 for &index in &rules {
+                    if options
+                        .cancellation
+                        .as_ref()
+                        .is_some_and(CancellationToken::is_cancelled)
+                    {
+                        return Err(RuleEvalError::Cancelled);
+                    }
                     let end = self.store.end();
                     let rule = &mut self.rules[index];
                     if rule.seen.is_some_and(|seen| rule.run_once || seen == end) {
@@ -244,10 +252,16 @@ impl Closure {
                     }
                     let seen = rule.seen.replace(end);
                     changed |= if rule.plan.is_some() {
-                        self.run_new(index, seen, end)?
+                        self.run_new(index, seen, end, options)?
                     } else {
                         self.run_whole(index)?
                     };
+                    match options.max_statements {
+                        Some(max) if self.store.end() as usize > max => {
+                            return Err(RuleEvalError::StatementLimit { max });
+                        },
+                        _ => {},
+                    }
                 }
                 if !changed {
                     converged = true;
@@ -273,6 +287,7 @@ impl Closure {
         index: usize,
         seen: Option<RowId>,
         end: RowId,
+        options: &EvalOptions,
     ) -> Result<bool, RuleEvalError> {
         let rule = &self.rules[index];
         let plan = rule.plan.as_ref().expect("a planned rule");
@@ -281,30 +296,24 @@ impl Closure {
             terms: &self.terms,
             memo: &self.memo,
             base: rule.base.as_ref(),
+            cancellation: options.cancellation.as_ref(),
         };
+        let max = options.max_statements.unwrap_or(usize::MAX);
         let mut found = Vec::new();
         let mut fresh = HashSet::new();
-        // Solutions that make a triple term no statement has mentioned yet.
-        let mut unnamed = Vec::new();
+        let mut size = end as usize;
         let mut emit = |row: &[Id], premises: &[Premise]| {
-            for (at, head) in plan.head.iter().enumerate() {
-                match plan::head(head, &self.terms, row) {
-                    plan::Head::Is(triple) => {
-                        let proven = self
-                            .store
-                            .row(&triple)
-                            .is_some_and(|row| self.store.proof(row).is_some());
-                        if !proven && fresh.insert(triple) {
-                            found.push((triple, Box::<[Premise]>::from(premises)));
-                        }
-                    },
-                    plan::Head::Unnamed => {
-                        unnamed.push((at, Box::<[Id]>::from(row), Box::from(premises)));
-                    },
-                    plan::Head::Never => {},
+            let heads = plan.head.iter();
+            for triple in heads.filter_map(|head| plan::head(head, &self.terms, row)) {
+                let known = self.store.row(&triple);
+                let proven = known.is_some_and(|row| self.store.proof(row).is_some());
+                if !proven && fresh.insert(triple) {
+                    size += usize::from(known.is_none());
+                    found.push((triple, Box::<[Premise]>::from(premises)));
                 }
             }
-            true
+            // If there are too many, `settle` says so once these are added.
+            size <= max
         };
         let mut row = vec![UNBOUND; plan.slots];
         match seen {
@@ -312,11 +321,6 @@ impl Closure {
             None => {
                 solver.all(&plan.steps, &mut row, end, &mut emit)?;
             },
-        }
-        for (at, row, premises) in unnamed {
-            if let Some(triple) = plan::instantiate(&plan.head[at], &mut self.terms, &row) {
-                found.push((triple, premises));
-            }
         }
         let mut changed = false;
         for (triple, premises) in found {
@@ -390,6 +394,16 @@ impl Closure {
     pub fn kept(&self, quad: &Quad) -> Option<DerivedSupport> {
         let row = self.derived_row(quad)?;
         Some(self.kept_by(row, &mut Walk::default()))
+    }
+
+    /// Whether `quad` was given, and not only derived.
+    pub fn holds(&self, quad: &Quad) -> bool {
+        quad.graph_name == self.scope.target
+            && self
+                .terms
+                .get_statement(quad)
+                .and_then(|triple| self.store.row(&triple))
+                .is_some_and(|row| self.store.is_held(row))
     }
 
     pub(super) fn derived_row(&self, quad: &Quad) -> Option<RowId> {

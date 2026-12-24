@@ -49,7 +49,17 @@ pub const QUERIES: [(&str, &str); 11] = [
     ),
 ];
 
+/// Of three properties and a class. The last statement is wrong.
+pub const VOCABULARY: &str = r#"
+<https://data.example/terms/year> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
+<http://xmlns.com/foaf/0.1/name> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<http://purl.org/dc/terms/title> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> .
+<https://data.example/terms/Article> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://data.example/terms/Document> .
+<https://data.example/document/5> <https://data.example/terms/year> "soon" .
+"#;
+
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
 const DCT: &str = "http://purl.org/dc/terms/";
 const FOAF: &str = "http://xmlns.com/foaf/0.1/";
@@ -213,6 +223,66 @@ pub fn nquads(size: usize) -> String {
             break;
         }
         lines += ends.count();
+    }
+    said.text
+}
+
+/// A tree of classes, half as many properties, half of these with a datatype as their range, and ten things for each
+/// class. One in a thousand properties has a value of the wrong datatype.
+pub fn with_classes(classes: usize) -> String {
+    let mut random = Random(classes as u64);
+    let mut said = Said {
+        text: String::new(),
+        graph: String::new(),
+    };
+    let class = |at: usize| format!("<{HERE}/class/{at}>");
+    let property = |at: usize| format!("{HERE}/property/{at}");
+    let (is, under) = (format!("{RDF}type"), format!("{RDFS}subClassOf"));
+    for at in 1..classes {
+        said.say(&class(at), &under, &class(random.below(at)));
+    }
+    let kinds = [
+        ("string", "text"),
+        ("integer", "12"),
+        ("date", "2026-12-24"),
+        ("boolean", "true"),
+    ];
+    let properties = classes / 2;
+    let range = |at: usize| kinds.get(at % 8);
+    for at in 0..properties {
+        let name = format!("<{}>", property(at));
+        said.say(
+            &name,
+            &format!("{RDFS}domain"),
+            &class(random.below(classes)),
+        );
+        let range = match range(at) {
+            Some((kind, _)) => format!("<{XSD}{kind}>"),
+            None => class(random.below(classes)),
+        };
+        said.say(&name, &format!("{RDFS}range"), &range);
+        if at > 100 && random.below(3) == 0 {
+            // One of the same kind.
+            let above = at % 8 + 8 * random.below(at / 8);
+            said.say(
+                &name,
+                &format!("{RDFS}subPropertyOf"),
+                &format!("<{}>", property(above)),
+            );
+        }
+    }
+    for at in 0..classes * 10 {
+        let thing = format!("<{HERE}/thing/{at}>");
+        said.say(&thing, &is, &class(random.below(classes)));
+        for _ in 0..2 {
+            let its = random.below(properties);
+            let value = match range(its) {
+                Some(_) if at % 1_000 == 0 => "\"wrong\"@en".to_owned(),
+                Some((kind, text)) => format!("\"{text}\"^^<{XSD}{kind}>"),
+                None => format!("<{HERE}/thing/{}>", random.below(classes * 10)),
+            };
+            said.say(&thing, &property(its), &value);
+        }
     }
     said.text
 }

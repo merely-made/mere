@@ -31,6 +31,7 @@ bs58 = { version = "0.5", default-features = false, optional = true }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa"], optional = true }
 serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 oxsdatatypes = "0.2.5"
+quick-xml = "0.42"
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 uuid = { workspace = true, features = ["v5"] }
@@ -72,7 +73,6 @@ eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-aut
 mere-test-suites = { path = "../test-suites" }
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing", "pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 html5ever = "0.40"
-quick-xml = "0.42"
 identity.workspace = true
 insigne = { workspace = true, features = ["document"] }
 proptest = { version = "1.11", default-features = false, features = ["std"] }

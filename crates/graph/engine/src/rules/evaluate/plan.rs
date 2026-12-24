@@ -309,7 +309,15 @@ impl<'a> Compiler<'a> {
             TermPattern::BlankNode(label) => {
                 self.named(Name::Blank(label.as_str().to_owned()), names)
             },
-            TermPattern::Triple(triple) => Arg::Quoted(Box::new(self.triple(triple, names))),
+            TermPattern::Triple(triple) => {
+                let parts = self.triple(triple, names);
+                if let [Arg::Is(subject), Arg::Is(predicate), Arg::Is(object)] = parts
+                    && let Some(term) = self.terms.intern_quoted([subject, predicate, object])
+                {
+                    return Arg::Is(term);
+                }
+                Arg::Quoted(Box::new(parts))
+            },
         }
     }
 }
@@ -507,46 +515,14 @@ pub(super) fn value(arg: &Arg, terms: &Terms, row: &[Id]) -> Value {
     }
 }
 
-/// The head statement under a complete `row`, as far as it can be named without a new term.
-pub(super) enum Head {
-    Is([Id; 3]),
-    Unnamed,
-    Never,
-}
-
-pub(super) fn head(args: &[Arg; 3], terms: &Terms, row: &[Id]) -> Head {
+/// The head statement under a complete `row`. A rule that can make new triple terms has no plan.
+pub(super) fn head(args: &[Arg; 3], terms: &Terms, row: &[Id]) -> Option<[Id; 3]> {
     let mut ids = [0; 3];
     for (id, arg) in ids.iter_mut().zip(args) {
-        match value(arg, terms, row) {
-            Value::Is(found) => *id = found,
-            Value::Unknown => return Head::Unnamed,
-            Value::Open => return Head::Never,
-        }
-    }
-    if terms.is_statement(ids) {
-        Head::Is(ids)
-    } else {
-        Head::Never
-    }
-}
-
-/// The head statement under a complete `row`, making triple terms as needed.
-pub(super) fn instantiate(args: &[Arg; 3], terms: &mut Terms, row: &[Id]) -> Option<[Id; 3]> {
-    let triple = parts(args, terms, row)?;
-    terms.is_statement(triple).then_some(triple)
-}
-
-fn parts(args: &[Arg; 3], terms: &mut Terms, row: &[Id]) -> Option<[Id; 3]> {
-    let mut ids = [0; 3];
-    for (id, arg) in ids.iter_mut().zip(args) {
-        *id = match arg {
-            Arg::Is(id) => *id,
-            Arg::Slot(slot) => (row[*slot] != UNBOUND).then(|| row[*slot])?,
-            Arg::Quoted(inner) => {
-                let inner = parts(inner, terms, row)?;
-                terms.intern_quoted(inner)?
-            },
+        let Value::Is(found) = value(arg, terms, row) else {
+            return None;
         };
+        *id = found;
     }
-    Some(ids)
+    terms.is_statement(ids).then_some(ids)
 }

@@ -498,8 +498,8 @@ plumbing has a test with a control that removes its premise (`crates/graph/engin
 - **Left out.** `eq-ref` is not materialized, since it states that every term equals itself; the
   violations it feeds have rules of their own. `dt-type2`, `dt-eq` and `dt-diff` conclude on literal
   subjects, which RDF does not hold; two different values under a functional or max-one property are
-  reported as a violation instead. `dt-not-type` covers the numeric, boolean, date-time, hexBinary,
-  language, normalizedString and token datatypes.
+  reported as a violation instead. `dt-not-type` covers every datatype of the profile
+  (`mere::values::Datatypes::OWL2_RL`, since 2026-12-24; before, 23 of its 31).
 - **With RDFS.** A lens that turns on both gets two rule sets, each with its own digest and closure.
 
 The lane also corrected the evaluator: `=` in a rule filter compared literals by term, so `41` and

@@ -261,6 +261,7 @@ fn refusal_preserves_the_previous_materialization() {
         &rules,
         &EvalOptions {
             max_passes_per_stratum: 1,
+            ..EvalOptions::default()
         },
     )
     .unwrap_err();

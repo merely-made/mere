@@ -74,7 +74,7 @@ const KINDS: [Kind; 9] = [
 
 impl Kept<'_> {
     /// The numbers of the terms in a triple.
-    fn parts(&self) -> [u32; 3] {
+    pub(crate) fn parts(&self) -> [u32; 3] {
         [0, 5, 10].map(|at| digits(&self.text[at..at + 5]) as u32)
     }
 }

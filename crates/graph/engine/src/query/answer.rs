@@ -150,13 +150,13 @@ pub struct Items<'a, T> {
     ended: Option<Ended>,
 }
 
-struct Bounds {
-    limits: QueryLimits,
-    cancellation: Option<CancellationToken>,
+pub(crate) struct Bounds {
+    pub limits: QueryLimits,
+    pub cancellation: Option<CancellationToken>,
 }
 
 impl Bounds {
-    fn token(&self) -> CancellationToken {
+    pub fn token(&self) -> CancellationToken {
         let caller = self.cancellation.clone();
         let Some(time) = self.limits.time else {
             return caller.unwrap_or_default();
@@ -192,7 +192,7 @@ impl Bounds {
         Ok(limit.map_or(Ended::Cancelled, Ended::Limited))
     }
 
-    fn error(&self, error: QueryEvaluationError) -> QueryError {
+    pub fn error(&self, error: QueryEvaluationError) -> QueryError {
         match self.end(error) {
             Ok(Ended::Limited(limit)) => QueryError::Limited(limit),
             Ok(_) => QueryError::Cancelled,

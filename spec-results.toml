@@ -25,7 +25,7 @@ measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: RDF 1.1 and 1.2
 
 [[result]]
 spec = "rdf12-semantics"
-measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: RDF 1.1 and 1.2 entailment; so far only the RDFS graph cases of 1.1 are run", engine = "mere", wpt_pass = 12, wpt_total = 77 }
+measured = { on = "2026-12-24", scope = "rdf-tests 3cbb83bd6d32: RDF 1.1 and 1.2, entailment and consistency", engine = "mere", wpt_pass = 77, wpt_total = 77 }
 
 [[result]]
 spec = "sparql12-query"

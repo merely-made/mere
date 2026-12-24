@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use oxiri::Iri;
 use oxrdf::Term;
+use spareval::CancellationToken;
 
 use super::plan::{Arg, Check, Pattern, Step, Test, Value, unify, value};
 use super::store::{Known, Premise, Reach, RowId, Store};
@@ -22,6 +23,7 @@ pub(super) struct Solver<'a> {
     pub terms: &'a Terms,
     pub memo: &'a RefCell<Memo>,
     pub base: Option<&'a Iri<String>>,
+    pub cancellation: Option<&'a CancellationToken>,
 }
 
 pub(super) enum Op<'p> {
@@ -201,6 +203,12 @@ impl<'a> Solver<'a> {
                 };
                 let mut filled = Vec::new();
                 for found in self.store.matching(ids, &reach) {
+                    if self
+                        .cancellation
+                        .is_some_and(CancellationToken::is_cancelled)
+                    {
+                        return Err(RuleEvalError::Cancelled);
+                    }
                     let triple = self.store.triple(found);
                     let mut go_on = true;
                     if unify(&pattern.args, triple, self.terms, row, &mut filled) {

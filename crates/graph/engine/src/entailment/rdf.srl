@@ -1,0 +1,16 @@
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+DATA {
+    rdf:nil rdf:type rdf:List .
+    rdf:type rdf:type rdf:Property .
+    rdf:subject rdf:type rdf:Property .
+    rdf:predicate rdf:type rdf:Property .
+    rdf:object rdf:type rdf:Property .
+    rdf:reifies rdf:type rdf:Property .
+    rdf:first rdf:type rdf:Property .
+    rdf:rest rdf:type rdf:Property .
+    rdf:value rdf:type rdf:Property .
+    rdf:_1 rdf:type rdf:Property .
+}
+
+RULE { ?p rdf:type rdf:Property } WHERE { ?s ?p ?o }

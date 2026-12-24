@@ -376,6 +376,58 @@ Mere `59dea6bee` with the two new scripts, Y-PC, rustc 1.100.0, debug build, the
 | `python -m unittest test_spec_results` in `scripts` | 3 pass |
 | The registry's own checks over the changed list: `authority validate`, `m12`, `m13`, `m14` | 635 specs and 792 claims are valid; 12, 5 and 4 pass. One of `m14` fails until this file is on Mere's main and fetched there |
 
+## 2026-12-24: S7
+
+Mere `2ea611a5a` with the change. Tests on Y-PC, rustc 1.100.0, debug builds; the large comparison and the times on
+T-PC, rustc 1.99.1, release builds. Suite `rdf-tests` `3cbb83bd6`.
+
+| Check | Result |
+|---|---|
+| W3C's tests of RDF 1.1's semantics, `rdf/rdf11/rdf-mt` | 48 of 48 |
+| W3C's tests of RDF 1.2's semantics, `rdf/rdf12/rdf-semantics` | 29 of 29 |
+| `python3 scripts/spec_results.py`, all 25 results | `rdf12-semantics` went from 12 to 77 of 77; the others are as before |
+| The tests of `values`: 198 literals with their values and 291 texts that a datatype does not have, all written out, and four comparisons with `oxsdatatypes` over 4,000 random texts each | 10 pass |
+| The tests of `entailment`, four of them comparisons with a slow second version | 35 pass |
+| `rule_limits`: seven kinds of rules, each with every limit and with a stop at every check | 4 pass |
+| `cargo test -p mere --features query` | 250 pass, 11 ignored |
+| `cargo test --workspace` | 565 pass, 22 ignored |
+| `cargo check -p mere --features query` for `wasm32-unknown-unknown` | clean |
+
+The second version tries the rules of the specification one after the other, over every subset of a graph if it has
+to. The graphs are random, 10,000 for each setting. A contradiction counts here only if none of its statements can be
+left out.
+
+| Recognized | Graphs without a contradiction | Contradictions of 1, 2, 3 … statements | Claims that follow | Claims that do not |
+|---|---|---|---|---|
+| Datatypes alone | 9,452 | 689 | 19,053 | 9,248 |
+| RDF's words | 9,296 | 689, 167 | 18,772 | 9,049 |
+| RDF Schema's words, few datatypes | 8,901 | 733, 289, 264, 114, 13 | 18,222 | 8,416 |
+| RDF Schema's words | 7,293 | 1,645, 868, 876, 374, 64, 8 | 14,908 | 6,893 |
+
+The rules of the search and of the claims were taken out one at a time, 106 of them, each with the tests of
+`entailment`. A test fails for 94 of them; 24 of these had gone unnoticed at first and have an example now. Nine were
+not needed, and are gone or simpler. Three change nothing that can be seen:
+
+- the line that puts `rdf:_1` and the like under `rdfs:member`: the pack has a rule for these names as well;
+- without RDF Schema, its words are not read. Reading them costs only time;
+- a search that hits its limit ends the question about a claim. The part after it would hit the same limit.
+
+Eight rules of the evaluator's limit and stop, and of what counts as given, were taken out too. A test fails for each.
+Three went unnoticed at first. The example for one of these showed that the limit counted conclusions that were known
+already, which it no longer does.
+
+Times, for all contradictions, as the median of several runs. The machine was in use.
+
+| Statements | Time | Found | Longest wait for a stop |
+|---|---|---|---|
+| 10 million, made up | 101 ms | 0 | 0.01 ms |
+| The same, with ranges for its properties | 416 ms | 1 | 0.18 ms |
+| dblp, its first 10 million | 101 ms | 0 | 0.01 ms |
+| The same, with ranges for its properties | 156 ms | 1 | 0.19 ms |
+| A vocabulary of 1,000 classes, 32,130 | 7.5 ms | 12 | 0.76 ms |
+| 10,000 classes, 321,650 | 71 ms | 107 | 4.9 ms |
+| 100,000 classes, 3,216,789 | 1.59 s | 977 | 173 ms |
+
 ## 2026-12-23: S8 in Graphshell and Turnstone
 
 Graphshell `bd6ea7d2` and Turnstone `e2a34a14`, Linux x86_64, rustc 1.99.1, debug builds.

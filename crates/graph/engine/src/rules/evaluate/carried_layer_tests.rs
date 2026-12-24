@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 
 use muniment::journal::Seq;
 use proptest::prelude::*;
+use spareval::CancellationToken;
 
 use super::super::admit;
-use super::{EvalOptions, RuleGraphScope, materialize_with_options};
+use super::{EvalOptions, RuleEvalError, RuleGraphScope, materialize_with_options};
 use crate::ResourceGraph;
 use crate::dataset::{IndexedDataset, View};
 use crate::model::{
@@ -67,6 +68,41 @@ impl Recorded {
 
 fn links() -> impl Strategy<Value = BTreeSet<(usize, usize)>> {
     prop::collection::btree_set((0..NODES, 0..NODES), 0..7)
+}
+
+#[test]
+fn an_edit_that_is_stopped_halfway_is_done_from_the_start() {
+    let rules = admit(RULES, Some("urn:t:rules")).unwrap();
+    let key = |cursor| RuleGraphScope::default().key(&rules, cursor);
+    let options = EvalOptions::default();
+    let mut recorded = Recorded::new();
+    recorded.write(&BTreeSet::from([(0, 1), (1, 2)]));
+    let mut data = IndexedDataset::for_graph_at(recorded.graph(), Seq(0));
+    materialize_with_options(&mut data, key(Seq(0)), &rules, &options).unwrap();
+    recorded.write(&BTreeSet::from([(1, 2), (2, 3)]));
+    data.refresh_at(recorded.graph(), Seq(1), &[]);
+
+    let stop = CancellationToken::new();
+    stop.cancel();
+    let stopped = EvalOptions {
+        cancellation: Some(stop),
+        ..EvalOptions::default()
+    };
+    let answer = materialize_with_options(&mut data, key(Seq(1)), &rules, &stopped);
+    assert!(
+        matches!(answer, Err(RuleEvalError::Cancelled)),
+        "{answer:?}"
+    );
+    assert!(data.derived_view(&key(Seq(1))).is_err());
+
+    materialize_with_options(&mut data, key(Seq(1)), &rules, &options).unwrap();
+    let mut fresh = IndexedDataset::for_graph_at(recorded.graph(), Seq(1));
+    materialize_with_options(&mut fresh, key(Seq(1)), &rules, &options).unwrap();
+    let quads = |data: &IndexedDataset| -> BTreeSet<String> {
+        let view = data.derived_view(&key(Seq(1))).unwrap();
+        view.quads().map(|quad| quad.to_string()).collect()
+    };
+    assert_eq!(quads(&data), quads(&fresh));
 }
 
 proptest! {

@@ -1,7 +1,7 @@
 //! The W3C OWL 2 cases in the RL profile, scored against the first-party OWL 2 RL pack.
 //! `owl-test/profile-RL.rdf` carries no licence statement, so it stays out of this repository.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mere::dataset::{IndexedDataset, View};
 use mere::profile::owl2rl::VIOLATES;
@@ -14,26 +14,43 @@ use super::rdfs::entails_graph;
 const TEST: &str = "http://www.w3.org/2007/OWL/testOntology#";
 const BLAKE3: &str = "9688061ac4eb1b985086161d3d71ddfbdd9cd12a815bd000ac0a65f038c2a745";
 
-/// Entailments the RL/RDF rules do not reach. Theorem PR1 of OWL 2 Profiles promises only class,
-/// property and `sameAs` assertions about named individuals. These conclude `differentFrom`, a class
-/// expression or a schema axiom, apart from the reflexive one, an axiom the profile leaves out.
-const UNREACHED: [&str; 16] = [
-    "chain2trans1",
-    "DisjointClasses-001",
-    "DisjointClasses-003",
-    "New-Feature-DisjointDataProperties-002",
-    "New-Feature-DisjointObjectProperties-001",
-    "New-Feature-DisjointObjectProperties-002",
-    "New-Feature-ObjectQCR-002",
-    "New-Feature-ReflexiveProperty-001",
-    "owl2-rl-rules-fp-differentFrom",
-    "owl2-rl-rules-ifp-differentFrom",
-    "WebOnt-I5.26-010",
-    "WebOnt-I5.5-005",
-    "WebOnt-I5.8-006",
-    "WebOnt-I5.8-008",
-    "WebOnt-I5.8-009",
-    "WebOnt-differentFrom-001",
+/// Conclusions that the RL/RDF rules do not reach, by what they say. Theorem PR1 of OWL 2 Profiles promises only
+/// class, property and `sameAs` assertions about named individuals.
+const UNREACHED: [(&str, &[&str]); 4] = [
+    (
+        "things are different",
+        &[
+            "New-Feature-DisjointDataProperties-002",
+            "New-Feature-DisjointObjectProperties-001",
+            "New-Feature-DisjointObjectProperties-002",
+            "WebOnt-differentFrom-001",
+            "owl2-rl-rules-fp-differentFrom",
+            "owl2-rl-rules-ifp-differentFrom",
+        ],
+    ),
+    (
+        "a class expression, such as everything but girls",
+        &[
+            "DisjointClasses-001",
+            "DisjointClasses-003",
+            "New-Feature-ObjectQCR-002",
+            "WebOnt-I5.26-010",
+            "WebOnt-I5.5-005",
+        ],
+    ),
+    (
+        "an axiom about a property",
+        &[
+            "WebOnt-I5.8-006",
+            "WebOnt-I5.8-008",
+            "WebOnt-I5.8-009",
+            "chain2trans1",
+        ],
+    ),
+    (
+        "takes a reflexive property, which the profile leaves out",
+        &["New-Feature-ReflexiveProperty-001"],
+    ),
 ];
 
 struct Cases(IndexedDataset);
@@ -178,11 +195,13 @@ fn owl2_rl_profile_cases() {
     for (kind, [passed, failed, outside]) in &tally {
         println!("OWL2-RL {kind} pass {passed} fail {failed} outside {outside}");
     }
-    let failed: Vec<_> = failed
+    let failed: BTreeSet<_> = failed
         .iter()
         .map(|(kind, id)| (*kind, id.as_str()))
         .collect();
-    assert_eq!(failed, UNREACHED.map(|id| ("PositiveEntailmentTest", id)));
+    let unreached = UNREACHED.iter().flat_map(|(_, ids)| *ids);
+    let unreached = unreached.map(|id| ("PositiveEntailmentTest", *id));
+    assert_eq!(failed, unreached.collect());
     let expected = [
         ("ConsistencyTest", [73, 0, 3]),
         ("InconsistencyTest", [11, 0, 3]),
