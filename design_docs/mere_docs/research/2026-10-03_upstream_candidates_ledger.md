@@ -602,6 +602,23 @@ So, for each item:
 - **Last checked:** p2panda upstream `main` `5c49a742` and v0.8.2 (tag
   `5c17446b`), 2026-12-04.
 
+### 25. CubeCL: `cubecl-metal` turns on `cubecl-cpp`'s defaults, and SQLite with them
+
+- **What happens:** `cubecl-metal` 0.12.0-pre.4 names `cubecl-cpp` with
+  `default-features = true`. Those defaults turn on `cubecl-runtime`'s, whose
+  `persistence` now always brings in `rusqlite` 0.41 (in pre.3 it was a
+  separate feature). Any Burn build with `std` reaches it, and no consumer can
+  switch it off. Cargo counts the crate while resolving on every platform,
+  though only macOS builds it.
+- **Why it matters:** Servo 0.9 needs `rusqlite` 0.38, and Cargo allows one
+  `links = "sqlite3"` crate in a graph, so Burn pre.4 and Servo cannot be
+  resolved together. A fresh resolve of Turnstone failed on it on 2026-12-23.
+- **What we carry:** `turnstone/vendor/cubecl-metal` (`57c312a8`), the published crate with
+  that one line set to `false`. With it Turnstone resolves with `rusqlite`
+  0.38 alone, and the crate compiles on macOS (15.8.3, Intel). Related: item 7.
+- **Last checked:** 2026-12-23. 0.12.0-pre.4 is the newest release, and
+  upstream `main` still has the line.
+
 ## 3. Progress
 
 **2026-10-03.** Opened with items 1 to 8 from the pairing plan and the Burn
@@ -656,3 +673,7 @@ upstream `p2panda-sync` with `test_utils`, built alone at `5c49a742`,
 compiles, because `sqlx-sqlite`, reached through `p2panda-store`'s default
 `sqlite`, enables `futures-channel`'s `sink`. Why the fork's packaged build
 failed on 2026-11-05 was not traced. Not raised.
+
+**2026-12-23.** Item 25 (`cubecl-metal` forces SQLite into every Burn pre.4
+resolve) added from Distillery's move to Burn 0.23.0-pre.4. Carried by a
+vendored copy in Turnstone. Not raised.
