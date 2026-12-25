@@ -157,7 +157,7 @@ fn changes_are_the_same_from_the_log_and_from_reading_both() {
     let (mut held, mut state) = (Records::default(), 11);
     let mut graph = Surface::default();
     for _ in 0..200 {
-        let before = graph.clone();
+        let (before, earlier) = (graph.clone(), held.clone());
         held = edited(&held, &mut state);
         KEPT.write(&mut graph, &held).unwrap();
         // A graph loaded again has no log that reaches back.
@@ -168,6 +168,9 @@ fn changes_are_the_same_from_the_log_and_from_reading_both() {
             changes(Some(&before), &apart),
         );
         assert_eq!(logged, read);
+        let since = KEPT.read_since((&before, &earlier), &graph);
+        assert_eq!(since.unwrap().unwrap(), held);
+        assert!(KEPT.read_since((&before, &earlier), &apart).is_none());
         assert_eq!(changes(None, &graph).len(), held.0.len());
     }
     let under = [Wanted::Under("mere://kept/item/".into())];

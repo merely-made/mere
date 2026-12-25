@@ -71,10 +71,23 @@ impl Vocabulary {
 
     pub fn write<G: SessionGraph>(&self, graph: &mut G, wanted: &Records) -> Result<(), String> {
         let held = self.read(graph)?;
+        self.write_over(graph, &held, wanted)
+    }
+
+    /// Writes where `held` is what the graph already holds.
+    pub fn write_over<G: SessionGraph>(
+        &self,
+        graph: &mut G,
+        held: &Records,
+        wanted: &Records,
+    ) -> Result<(), String> {
         for (key, body) in &held.0 {
             if wanted.0.get(key) != Some(body) {
                 let id = ResourceNode::for_term(&self.iri(key)).id();
                 SessionGraph::write_resource_record(graph, &Author::user(), id, None)?;
+                if graph.resources().resource_record(id).is_some() {
+                    return Err(format!("{key} could not be removed"));
+                }
             }
         }
         for (key, body) in &wanted.0 {
@@ -88,11 +101,7 @@ impl Vocabulary {
                 put_record(graph, record_of(&iri, self.class, &[property])?)?;
             }
         }
-        if self.read(graph)? == *wanted {
-            Ok(())
-        } else {
-            Err("the records were not written whole".into())
-        }
+        Ok(())
     }
 
     pub(crate) fn iri(&self, key: &str) -> String {
