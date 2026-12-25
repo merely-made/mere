@@ -12,8 +12,11 @@ use stickleback::{
     sign_elsewhere, stable_writer_subject, validate_causal_metadata,
 };
 
+#[path = "replica_early.rs"]
+mod early;
 #[path = "replica_signer.rs"]
 mod signer;
+pub use early::{Early, Refusal};
 pub use signer::DomainSigner;
 const LOG: u64 = 0;
 
@@ -62,9 +65,10 @@ struct Policy<F> {
     admits: F,
 }
 
-impl<F> OperationPolicy<DomainHeader> for Policy<F>
+impl<F, E> OperationPolicy<DomainHeader> for Policy<F>
 where
-    F: Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
+    F: Fn(SignedBy, &GroupCiphertext) -> Result<(), E> + Send + Sync,
+    E: Into<Refusal>,
 {
     type LogId = u64;
     fn admit(&self, op: &DomainOperation) -> Result<Admission<u64>, Reject> {
@@ -88,7 +92,7 @@ where
             },
         };
         let sealed = envelope(op).map_err(|e| Reject::new("domain-envelope", e))?;
-        (self.admits)(signed_by, &sealed).map_err(|e| Reject::new("domain-admission", e))?;
+        (self.admits)(signed_by, &sealed).map_err(|e| e.into().reject())?;
         Ok(Admission::keep(StoreTarget::new(
             Topic::from(self.topic),
             LOG,
@@ -101,6 +105,7 @@ pub struct DomainLog<B: Backend> {
     pub topic: [u8; 32],
     intake: std::sync::Arc<tokio::sync::Mutex<()>>,
     pub store: MunimentStore<B, DomainHeader>,
+    early: Early,
 }
 
 impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
@@ -109,13 +114,16 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             intake: Default::default(),
             topic: topic(mere),
             store: MunimentStore::new(backend),
+            early: Early::default(),
         }
     }
 
-    pub async fn accept(
+    /// Whether the edit is in the log now. One that can't be judged yet, or that waits
+    /// for its writer's last, is kept beside the log and answers no.
+    pub async fn accept<E: Into<Refusal>>(
         &self,
         op: &DomainOperation,
-        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
+        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), E> + Send + Sync,
     ) -> Result<bool, String> {
         let _guard = self.intake.lock().await;
         let processor = OperationProcessor::new(
@@ -125,10 +133,14 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
                 admits,
             },
         );
-        processor.preflight(op).map_err(|e| e.to_string())?;
-        let writer = op.header.verifying_key;
-        let prefix = format!("mere.pending/v1/{writer}/");
+        let prefix = format!("mere.pending/v1/{}/", op.header.verifying_key);
         let slot = format!("{prefix}{:010}/{}", op.header.seq_num, op.hash);
+        if let Err(error) = processor.preflight(op) {
+            return match self.is_early(op, &error).await? {
+                true => self.hold(op, slot).await.map(|()| false),
+                false => Err(error.to_string()),
+            };
+        }
         if self.waits_for_predecessor(op).await? {
             let bytes =
                 encode_cbor(&stickleback::operation_record(op, true)).map_err(|e| e.to_string())?;
@@ -140,7 +152,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             return Ok(false);
         }
         let inserted = processor
-            .process_with_writes(op, &[WriteOp::Delete { key: slot }])
+            .process_with_writes(op, &early::settled(op, slot))
             .await
             .map_err(|e| e.to_string())?;
         self.drain(&processor, &prefix).await?;
@@ -159,15 +171,18 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         Ok(u64::from(op.header.seq_num) > next)
     }
 
-    async fn drain<F>(
+    /// How many kept edits were taken or refused.
+    async fn drain<F, E>(
         &self,
         processor: &OperationProcessor<B, DomainHeader, Policy<F>>,
         prefix: &str,
-    ) -> Result<(), String>
+    ) -> Result<usize, String>
     where
-        F: Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
+        F: Fn(SignedBy, &GroupCiphertext) -> Result<(), E> + Send + Sync,
+        E: Into<Refusal>,
     {
         let backend = self.store.backend();
+        let mut moved = 0;
         let mut slots = backend.list(prefix).await.map_err(|e| e.to_string())?;
         slots.sort();
         for slot in slots {
@@ -178,37 +193,36 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             let stored = stickleback::decode_operation_record(&record)
                 .map_err(|e| e.to_string())?
                 .ok_or("invalid pending domain record")?;
-            if self.waits_for_predecessor(&stored).await? {
+            let overdue = self.overdue(&stored).await?;
+            if self.waits_for_predecessor(&stored).await? && !overdue {
                 continue;
             }
-            match processor
-                .process_with_writes(&stored, &[WriteOp::Delete { key: slot.clone() }])
-                .await
-            {
-                Ok(_) => {},
+            let settled = early::settled(&stored, slot);
+            match processor.process_with_writes(&stored, &settled).await {
+                Ok(_) => moved += 1,
                 Err(stickleback::ProcessError::Store(error)) => return Err(error.to_string()),
-                Err(stickleback::ProcessError::MissingPredecessor { .. }) => {},
+                Err(stickleback::ProcessError::MissingPredecessor { .. }) if !overdue => {},
+                Err(reason) if !overdue && self.is_early(&stored, &reason).await? => {},
                 Err(reason) => {
-                    backend
-                        .apply(&[
-                            WriteOp::Put {
-                                key: format!("mere.refused/v1/{}", stored.hash),
-                                value: reason.to_string().into_bytes(),
-                            },
-                            WriteOp::Delete { key: slot },
-                        ])
-                        .await
-                        .map_err(|e| e.to_string())?;
+                    let refused = WriteOp::Put {
+                        key: format!("mere.refused/v1/{}", stored.hash),
+                        value: reason.to_string().into_bytes(),
+                    };
+                    let writes: Vec<_> = settled.into_iter().chain([refused]).collect();
+                    backend.apply(&writes).await.map_err(|e| e.to_string())?;
+                    moved += 1;
                 },
             }
         }
-        Ok(())
+        Ok(moved)
     }
 
-    pub async fn recover(
+    /// Judges every kept edit again, and says how many were taken or refused. Call it
+    /// when this machine has learnt of new documents, and now and then for its clock.
+    pub async fn recover<E: Into<Refusal>>(
         &self,
-        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
-    ) -> Result<(), String> {
+        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), E> + Send + Sync,
+    ) -> Result<usize, String> {
         let _guard = self.intake.lock().await;
         let processor = OperationProcessor::new(
             self.store.clone(),
@@ -372,7 +386,7 @@ mod tests {
                 if root == SignedBy::Master(persona.master_public_key().to_bytes()) {
                     Ok(())
                 } else {
-                    Err("off roster".into())
+                    Err("off roster".to_string())
                 }
             };
             let first = origin
@@ -439,7 +453,7 @@ mod tests {
             assert!(other.accept(&left, admits).await.is_err());
             assert!(
                 replica
-                    .accept(&first, |_, _| Err("removed".into()))
+                    .accept(&first, |_, _| Err("removed".to_string()))
                     .await
                     .is_err()
             );
@@ -484,7 +498,7 @@ mod tests {
             let mut keys = DataKeyring::new();
             keys.rotate_random().unwrap();
             let sealed = keys.seal_random(b"edit").unwrap();
-            let listed = |by, _: &GroupCiphertext| (by == name).then_some(()).ok_or("off".into());
+            let listed = |by, _: &GroupCiphertext| (by == name).then_some(()).ok_or("off".to_string());
 
             let edit = log
                 .sign_as_machine(&machine, [1; 32], &[], &sealed)
@@ -495,7 +509,7 @@ mod tests {
             let next = log
                 .sign_as_machine(&machine, [1; 32], &[entry(&edit)], &sealed)
                 .unwrap();
-            let dropped = |_, _: &GroupCiphertext| Err("off the list".into());
+            let dropped = |_, _: &GroupCiphertext| Err("off the list".to_string());
             assert!(log.accept(&next, dropped).await.is_err());
 
             let elsewhere = log
