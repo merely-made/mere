@@ -26,10 +26,10 @@ repository = "https://github.com/merely-made/mere"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
-shacl = { git = "https://github.com/mark-ik/rudof", rev = "29ffdf4e", default-features = false, features = ["sparql-constraints"] }
-rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "29ffdf4e", default-features = false }
-rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "29ffdf4e", default-features = false }
-prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "29ffdf4e" }
+shacl = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false, features = ["sparql-constraints"] }
+rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false }
+rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false }
+prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8" }
 
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 

@@ -150,13 +150,16 @@ pub struct Items<'a, T> {
     ended: Option<Ended>,
 }
 
-#[derive(Clone)]
-pub(crate) struct Bounds {
+/// What can end a long run early, for a query or for another reader of a dataset.
+#[derive(Clone, Default)]
+pub struct Bounds {
     pub limits: QueryLimits,
     pub cancellation: Option<CancellationToken>,
 }
 
 impl Bounds {
+    /// It is cancelled when the caller says so and when the time is over, which begins now. As it does not look
+    /// at the clock each time, it can say `false` again after it said `true`.
     pub fn token(&self) -> CancellationToken {
         let caller = self.cancellation.clone();
         let Some(time) = self.limits.time else {
@@ -184,24 +187,29 @@ impl Bounds {
 
     /// What stopped the evaluator, or the error if nothing here did.
     fn end(&self, error: QueryEvaluationError) -> Result<Ended, QueryError> {
-        let caller = self.cancellation.as_ref();
-        let limit = match &error {
-            QueryEvaluationError::Cancelled
-                if caller.is_some_and(CancellationToken::is_cancelled) =>
-            {
-                None
-            },
-            QueryEvaluationError::Cancelled => self.limits.time.map(Limit::Time),
-            QueryEvaluationError::MemoryLimit => self.limits.memory.map(Limit::Memory),
+        let memory = self.limits.memory.map(Limit::Memory);
+        Ok(match &error {
+            QueryEvaluationError::Cancelled => self.stopped(),
+            QueryEvaluationError::MemoryLimit => memory.map_or(Ended::Cancelled, Ended::Limited),
             QueryEvaluationError::Dataset(error) if error.is::<TooManyTerms>() => {
-                self.limits.memory.map(Limit::Memory)
+                memory.map_or(Ended::Cancelled, Ended::Limited)
             },
             _ => return Err(QueryError::Evaluation(error.to_string())),
-        };
-        Ok(limit.map_or(Ended::Cancelled, Ended::Limited))
+        })
     }
 
-    pub fn error(&self, error: QueryEvaluationError) -> QueryError {
+    /// Why the token was cancelled.
+    pub fn stopped(&self) -> Ended {
+        let caller = self.cancellation.as_ref();
+        match self.limits.time {
+            Some(time) if !caller.is_some_and(CancellationToken::is_cancelled) => {
+                Ended::Limited(Limit::Time(time))
+            },
+            _ => Ended::Cancelled,
+        }
+    }
+
+    pub(crate) fn error(&self, error: QueryEvaluationError) -> QueryError {
         match self.end(error) {
             Ok(Ended::Limited(limit)) => QueryError::Limited(limit),
             Ok(_) => QueryError::Cancelled,

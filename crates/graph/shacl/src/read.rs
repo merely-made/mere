@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use mere::dataset::IndexedRead;
 use oxrdf::{BlankNode, Graph, GraphName, Literal, NamedNode, NamedOrBlankNode, Term, Triple};
@@ -10,35 +11,67 @@ use rudof_rdf::rdf_core::query::{
     QueryFunction, QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName,
 };
 use rudof_rdf::rdf_core::{Any, Matcher, NeighsRDF, Rdf};
-use spareval::{InternalQuad, QueryEvaluator, QueryResults, QueryableDataset};
+use spareval::{
+    CancellationToken, InternalQuad, QueryEvaluationError, QueryEvaluator, QueryResults,
+    QueryableDataset,
+};
 use spargebra::{Query, SparqlParser};
 
 use crate::GraphSelector;
+use crate::watch::Watch;
 
+/// What rudof reads for one call. It sees less of the data once the validation is over.
 #[derive(Debug)]
 pub(crate) struct IndexedGraph {
     dataset: IndexedRead,
     graph: Option<GraphName>,
     /// The shapes graph under a name of its own, for the queries of SHACL 1.0.
     shapes: Option<(NamedNode, Arc<Graph>)>,
+    watch: Arc<Watch>,
+    given: Given,
 }
+
+/// The bytes of the triples that rudof got, as it keeps many of them until the call ends.
+#[derive(Debug, Default)]
+struct Given {
+    noted: AtomicUsize,
+    /// Those that the watch does not know about yet.
+    new: AtomicUsize,
+}
+
+const NOTED_AT_ONCE: usize = 1 << 16;
 
 impl IndexedGraph {
     pub(crate) fn new(
         dataset: IndexedRead,
-        selector: GraphSelector,
+        selector: &GraphSelector,
         shapes: Option<Arc<Graph>>,
+        watch: Arc<Watch>,
     ) -> Self {
         let graph = match selector {
             GraphSelector::Default => Some(GraphName::DefaultGraph),
-            GraphSelector::Named(name) => Some(name.into()),
+            GraphSelector::Named(name) => Some(name.clone().into()),
             GraphSelector::Union => None,
         };
         Self {
             dataset,
             graph,
             shapes: shapes.map(|graph| (private_name(), graph)),
+            watch,
+            given: Given::default(),
         }
+    }
+
+    /// Whether to go on.
+    fn note(&self, triple: &Triple) -> bool {
+        let new = self.given.new.fetch_add(size(triple), Relaxed);
+        if new >= NOTED_AT_ONCE {
+            let new = self.given.new.swap(0, Relaxed);
+            self.given.noted.fetch_add(new, Relaxed);
+            self.watch.hold(new);
+            self.watch.look();
+        }
+        !self.watch.over()
     }
 
     fn data_triples<'a>(
@@ -49,9 +82,11 @@ impl IndexedGraph {
     ) -> impl Iterator<Item = Triple> + use<'a> {
         let union = self.graph.is_none();
         let mut seen = HashSet::new();
+        self.watch.look();
         self.dataset
             .quads_matching(subject, predicate, object, self.graph.as_ref())
             .map(Triple::from)
+            .take_while(|triple| self.note(triple))
             .filter(move |triple| !union || seen.insert(triple.clone()))
     }
 
@@ -60,7 +95,12 @@ impl IndexedGraph {
         query: &Query,
         functions: &[(NamedNode, QueryFunction)],
     ) -> Result<QueryResults<'_>, String> {
-        let mut evaluator = QueryEvaluator::new();
+        let watch = self.watch.clone();
+        let over = CancellationToken::with_check(move || watch.look());
+        let mut evaluator = QueryEvaluator::new().with_cancellation_token(over);
+        if let Some(memory) = self.watch.memory() {
+            evaluator = evaluator.with_memory_limit(memory);
+        }
         for (name, function) in functions {
             let function = Arc::clone(function);
             evaluator =
@@ -69,7 +109,14 @@ impl IndexedGraph {
         evaluator
             .prepare(query)
             .execute(self)
-            .map_err(|error| error.to_string())
+            .map_err(|error| self.failure(&error))
+    }
+
+    fn failure(&self, error: &QueryEvaluationError) -> String {
+        if matches!(error, QueryEvaluationError::MemoryLimit) {
+            self.watch.out_of_memory();
+        }
+        error.to_string()
     }
 
     fn select(
@@ -87,7 +134,7 @@ impl IndexedGraph {
             .collect();
         let mut rows = Vec::new();
         for solution in solutions {
-            let solution = solution.map_err(|error| error.to_string())?;
+            let solution = solution.map_err(|error| self.failure(&error))?;
             let values = solution.values().to_vec();
             rows.push(QuerySolution::new(names.clone(), values));
         }
@@ -100,6 +147,26 @@ impl IndexedGraph {
             _ => Err("Expected a SPARQL ASK result".into()),
         }
     }
+}
+
+impl Drop for IndexedGraph {
+    fn drop(&mut self) {
+        self.watch.give_back(*self.given.noted.get_mut());
+    }
+}
+
+fn size(triple: &Triple) -> usize {
+    let term = |term: &Term| match term {
+        Term::NamedNode(node) => node.as_str().len(),
+        Term::BlankNode(node) => node.as_str().len(),
+        Term::Literal(literal) => literal.value().len(),
+        Term::Triple(triple) => size(triple),
+    };
+    let subject = match &triple.subject {
+        NamedOrBlankNode::NamedNode(node) => node.as_str().len(),
+        NamedOrBlankNode::BlankNode(node) => node.as_str().len(),
+    };
+    size_of::<Triple>() + subject + triple.predicate.as_str().len() + term(&triple.object)
 }
 
 fn parse(query: &str) -> Result<Query, String> {

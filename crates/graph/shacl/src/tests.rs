@@ -1,4 +1,4 @@
-use oxrdf::{GraphName, Literal, Quad, Triple};
+use oxrdf::{GraphName, Literal, Quad, Term, Triple};
 
 use super::*;
 
@@ -21,10 +21,15 @@ fn validate_1_0(
 ) -> ValidationReport {
     let options = ValidationOptions {
         edition: Edition::V1_0,
+        as_rdf: true,
         ..ValidationOptions::default()
     };
     let data = IndexedRead::asserted(data.clone(), View::Live);
     validate_with(data, selector, shapes, &options).unwrap()
+}
+
+fn as_rdf(report: &ValidationReport) -> &Dataset {
+    report.dataset.as_ref().expect("the report as RDF")
 }
 
 #[test]
@@ -79,7 +84,12 @@ fn named_live_view_cannot_borrow_required_property_from_other_graphs_or_history(
     "#,
     );
     let selected = GraphSelector::Named(kept.into());
-    let live = validate(dataset.clone(), View::Live, selected.clone(), &shapes).unwrap();
+    let options = ValidationOptions {
+        as_rdf: true,
+        ..ValidationOptions::default()
+    };
+    let read = IndexedRead::asserted(dataset.clone(), View::Live);
+    let live = validate_with(read, selected.clone(), &shapes, &options).unwrap();
     assert!(!live.conforms);
     let [finding] = live.findings.as_slice() else {
         panic!("Expected one finding")
@@ -90,7 +100,7 @@ fn named_live_view_cannot_borrow_required_property_from_other_graphs_or_history(
         Some(&missing)
     );
     assert_eq!(finding.message.as_deref(), Some("Required property"));
-    assert!(live.dataset.iter().any(|quad| quad.predicate.as_str()
+    assert!(as_rdf(&live).iter().any(|quad| quad.predicate.as_str()
         == "http://www.w3.org/ns/shacl#conforms"
         && quad.object == Term::from(Literal::from(false)).as_ref()));
     assert!(
@@ -184,7 +194,7 @@ fn sparql_binds_blank_nodes_and_keeps_shapes_out_of_the_data_union() {
     let report = validate_1_0(&data, GraphSelector::Union, &shapes);
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].focus_node, Term::from(subject));
-    assert!(report.dataset.iter().any(|q| q.predicate.as_str()
+    assert!(as_rdf(&report).iter().any(|q| q.predicate.as_str()
         == "http://www.w3.org/ns/shacl#sourceConstraint"
         && q.object == Term::from(iri("check")).as_ref()));
     assert!(validate_1_0(&data, GraphSelector::Default, &shapes).conforms);
@@ -207,6 +217,7 @@ fn only_disallowed_severities_keep_data_from_conforming() {
     let run = |disallowed: &[&str]| {
         let options = ValidationOptions {
             conformance_disallows: Some(disallowed.iter().map(|name| sh(name)).collect()),
+            as_rdf: true,
             ..ValidationOptions::default()
         };
         let data = IndexedRead::asserted(data.clone(), View::Live);
@@ -218,7 +229,7 @@ fn only_disallowed_severities_keep_data_from_conforming() {
     let relaxed = run(&["Violation"]);
     assert!(relaxed.conforms);
     assert_eq!(relaxed.findings.len(), 2);
-    assert!(relaxed.dataset.iter().any(|quad| {
+    assert!(as_rdf(&relaxed).iter().any(|quad| {
         quad.predicate == sh("conformanceDisallows") && quad.object == (&sh("Violation")).into()
     }));
     assert!(!run(&["Violation", "Debug"]).conforms);
@@ -285,13 +296,13 @@ fn otherwise_equal_findings_keep_each_constraint_and_its_message_language() {
         ex:second sh:select """SELECT $this ("hola"@es AS ?message) WHERE {}""" .
     "#,
     );
-    let report = validate(
-        IndexedDataset::from_quads([]),
-        View::Live,
-        GraphSelector::Union,
-        &shapes,
-    )
-    .unwrap();
+    let data = Arc::new(IndexedDataset::from_quads([]));
+    let options = ValidationOptions {
+        as_rdf: true,
+        ..ValidationOptions::default()
+    };
+    let read = IndexedRead::asserted(data, View::Live);
+    let report = validate_with(read, GraphSelector::Union, &shapes, &options).unwrap();
     let sources: Vec<_> = report
         .findings
         .iter()
@@ -303,8 +314,7 @@ fn otherwise_equal_findings_keep_each_constraint_and_its_message_language() {
     );
     let message = Literal::new_language_tagged_literal("hola", "es").unwrap();
     assert_eq!(
-        report
-            .dataset
+        as_rdf(&report)
             .iter()
             .filter(
                 |q| q.predicate.as_str() == "http://www.w3.org/ns/shacl#resultMessage"
@@ -327,7 +337,7 @@ fn custom_component_round_trips_through_the_compiled_schema() {
         ex:s sh:targetNode "yes", "wrong" ; ex:wanted "yes" .
     "#,
     );
-    let rebuilt: OxigraphInMemory = compile_shapes(&source)
+    let rebuilt: OxigraphInMemory = CompiledShapes::new(&source)
         .unwrap()
         .schema
         .build_graph()

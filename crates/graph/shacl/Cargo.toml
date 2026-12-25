@@ -11,6 +11,7 @@ eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-sig
 mere = { version = "0.1.0", path = "../engine", default-features = false, features = ["query"] }
 oxrdf = { version = "0.3", features = ["rdf-12"] }
 prefixmap.workspace = true
+rayon = "1"
 rudof_iri.workspace = true
 rudof_rdf.workspace = true
 shacl.workspace = true
@@ -20,6 +21,7 @@ spargebra = { version = "0.4.9", features = ["sparql-12"] }
 [dev-dependencies]
 mere-test-suites = { path = "../test-suites" }
 identity.workspace = true
+proptest = { version = "1.11", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

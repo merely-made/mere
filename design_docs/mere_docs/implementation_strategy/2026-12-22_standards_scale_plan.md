@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-24. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, L1 to L6 and L8 are
-done. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, L1 to L6, L8 and L9
+are done. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -221,7 +221,8 @@ calls itself experimental. I found framing in neither.
 
 ### S6. SHACL 1.2
 
-Done, 2026-12-23, at `mark-ik/rudof` `29ffdf4e`. What the fork carries, and why, is in its `UPSTREAM.md`.
+Done, 2026-12-23, and the same at `mark-ik/rudof` `b91bd3a8`, 2026-12-25. What the fork carries, and why, is in its
+`UPSTREAM.md`.
 
 - Every approved Core and SPARQL test passes, and both 1.0 suites give what they gave before.
 - `mere_shacl::validate` reads shapes as SHACL 1.2. `validate_with` takes `ValidationOptions`: the edition, and the
@@ -558,6 +559,34 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   0.10 ms at 100,000. 1,631 edits of 26 kinds gave the same index as a fresh build after each. The first build of
   100,000 pages takes 0.57 s on four cores, and took 1.85 s on one.
 
+### L9. Shapes over a large dataset
+
+L1 to L6 made loading and asking fast. Checking data against shapes was never measured, because W3C's suites have a
+few statements for each test. Seven simple properties over 1 million made-up statements took 14.3 s and 3.3 GB on
+T-PC, and nothing could stop it, which invariant 5 asks for. Rudof makes a term of every value that it looks at, and
+an outcome for every node, right or wrong.
+
+- A quick check goes first. It works with the index's numbers, and makes a term or a text only where a rule needs one.
+  A node that it finds right is done. All others go to Rudof, so every finding in a report is still Rudof's.
+- It has no answer for `sh:closed sh:ByTypes`, `sh:uniqueValuesFor`, node expressions, queries, computed values, and a
+  `sh:deactivated` that isn't constant. Rudof checks every node for those.
+- A shape that refers to itself is settled with lists on the heap, as the least fixpoint. Rudof then asks the quick
+  check whether a nested node conforms, so it never follows a chain through the data. The question is a hook in our
+  fork.
+- Nodes are checked in parts of 1,024 on all cores. The parts have a fixed order, so a report that ends at a limit on
+  findings has the same ones each time.
+- `ValidationOptions` takes a query's limits and token: findings, time and memory. `ValidationReport::ended` says how
+  it ended, and an incomplete report never says that the data conforms. The report as RDF is only made when it is
+  asked for.
+- Done when: the quick check and Rudof alone give the same report over random shapes and data, and only wrong nodes
+  are left to Rudof; circular shapes have the verdicts of their definition over every small graph; W3C's four suites
+  give what they gave; a validation ends within 50 ms of being told to, and says which limit ended it; numbers at 10
+  million statements.
+- State: done, with the numbers in the brief (§1). What took 14.3 s and 3.3 GB takes 0.75 s and 245 MB. Over 10
+  million statements on a laptop with two cores, a rule that the data keeps takes 0.15 to 0.22 s, and the seven
+  properties, with 890,061 findings, 8.9 s and 1.5 GB. A stopped validation ended after 46 ms at most, and after 0.5
+  ms where the data keeps the rules.
+
 ## R1. The repositories agree
 
 - The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
@@ -722,6 +751,22 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
   these refuse 13 of the 289 Core and SPARQL files in W3C's own suite for 1.2. The draft for 1.2 can't be used as it
   is. Its shape for paths refers to itself through a negation, which has no defined result, and it lacks rules that
   the text has and has some that the text lacks. Mere's version follows the text.
+- 2026-12-25, **the report of a shape that refers to itself changed from run to run.** Over three people who know each
+  other in a circle, Rudof's report was empty 145 times in 200, and 55 times it named someone who is right. An outcome
+  that was found while another one was only assumed went into the cache that all shapes share. Fixed in the fork, and
+  compared with the definition over 40,000 random cases. Where `sh:property` alone leads a shape back to itself, how
+  often a finding is repeated can still differ.
+- 2026-12-25, **a triple term has no text.** SHACL 1.2 takes the rules about texts from SPARQL's `STR`, which has no
+  answer for a triple term. One of Rudof's two engines matched a pattern against its Turtle form, and the other passed
+  over it. Fixed in the fork: the term breaks such a rule.
+- 2026-12-25, **a circular shape took 11 GB.** Over 10 million statements, the first quick check gave everything with
+  a reference back to Rudof, which follows each chain and keeps an outcome for each pair. It takes 1.8 GB now, nearly
+  all of it for 1.1 million findings.
+- 2026-12-25, **random cases agree and a part is still wrong.** 600 random cases with circular shapes missed two
+  mistakes that every way to join three or four nodes shows. Taking out each part of the quick check once showed
+  sixteen gaps in the tests. Each has a test now.
+- 2026-12-25, **a stopped check waited for what it had found.** Up to 256 parts were checked before anyone looked at
+  their findings, and putting 130,000 of them together took up to 50 ms. 64 parts at once cost no time and take 20.
 
 ## Questions for Mark
 
@@ -749,6 +794,9 @@ Two and four are built the recommended way while they wait, and can be changed.
 11. Which host asks servers first. S10 has the requests and the grants, and no host carries them out yet. `mere query`
     with a flag for each server (recommended), since a person sees there what they allow. Or Turnstone's saved
     queries, which need a place in the window for it.
+12. What a circle in the data says for a shape that refers to itself: `:Person` knows only a `:Person`, and two people
+    know each other. SHACL leaves it open. Rudof takes both for wrong, because neither is right first, and so does
+    Mere. ShEx defines the opposite. An option for both (recommended), or one of them for good.
 
 ## Progress
 
@@ -774,3 +822,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: S7 done: all 77 tests of RDF's semantics, 1.1 and 1.2.
 - 2026-12-24: S10 done: a query can ask the servers that a person allows, and all 7 federated-query tests pass.
 - 2026-12-24: the shapes of packs are checked by the syntax rules of SHACL 1.2.
+- 2026-12-25: L9 done: 1 million statements are checked in 0.75 s where it took 14.3 s, with limits and a way to stop.

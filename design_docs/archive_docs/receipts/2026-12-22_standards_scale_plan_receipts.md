@@ -445,6 +445,27 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-25: L9
+
+Mere on `b62f85ed2` with L9, Rudof `b91bd3a8`, `data-shapes` `e79670afeeff`. O-PC (Windows x64) and Y-PC with rustc
+1.100.0, T-PC with 1.99.1. Debug builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, O-PC | 657 passed, 0 failed, 26 ignored |
+| `scripts/spec_results.py --check`, O-PC | the counts of all 26 rows as before |
+| W3C's four suites for shapes, O-PC | 98 of 98, 22 verdicts with 15 reports, 162 of 162, 98 verdicts with 87 reports |
+| Random shapes over random data, with the quick check and by Rudof alone, release | 100,000 cases, the same reports |
+| The same with shapes that refer to themselves, Y-PC, release | 30,000 cases, the same reports |
+| What the quick check leaves for Rudof, Y-PC, release | 110,246 of 169,748 nodes, and each is really wrong |
+| Circular shapes against the fixpoint that defines them, release | 9,344 graphs of up to four nodes, and 30,000 random sets of up to 199 graphs with four to nine nodes: the same verdicts |
+| The parts taken out one at a time, 154 of the quick check and 46 of the part for circles | a test notices each, or only time or memory changes |
+| `cargo clippy --all-targets`, the same with `mere/query`, and `cargo check` for `wasm32-unknown-unknown` | no errors |
+
+- 30,000 of the random cases ran over the finished code, on Y-PC. The others ran before its last parts.
+- The first time, 16 parts were taken out without any test that noticed. Each has a test now.
+- The times and the memory are in the indexed dataset brief, §1, from `examples/shacl_scale` on Y-PC.
+
 ## 2026-12-24: the shapes of packs
 
 Mere with S10 and this change, Rudof `29ffdf4e`, `data-shapes` `e79670afeeff`, rustc 1.99.1 on T-PC, a debug build.

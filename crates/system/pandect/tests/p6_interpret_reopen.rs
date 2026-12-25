@@ -9,7 +9,8 @@ use mere::model::Author;
 use mere::profile::load::{Limits, LoadRefusal};
 use mere::rules::{self, LANGUAGE, REVISION};
 use mere_shacl::{
-    GraphSelector, RuleShapeProfile, canonical_shape_nquads, validate, validate_read,
+    GraphSelector, RuleShapeProfile, ValidationOptions, canonical_shape_nquads, validate,
+    validate_read, validate_with,
 };
 use mere_test_surface::Surface;
 use muniment::DirectoryBackend;
@@ -238,7 +239,11 @@ fn interpret(pin: &PinnedView<Surface>, bytes: &[u8]) -> Observed {
     assert_eq!(support.premises, [page_quad("urn:p6:mentions")]);
     assert_eq!(support.method.as_str(), "urn:p6:source-rule");
     let read = IndexedRead::with_derived(data, &key).unwrap();
-    let report = validate_read(read, GraphSelector::Default, shape.graph()).unwrap();
+    let options = ValidationOptions {
+        as_rdf: true,
+        ..ValidationOptions::default()
+    };
+    let report = validate_with(read, GraphSelector::Default, shape.graph(), &options).unwrap();
     assert!(!report.conforms);
     let [finding] = report.findings.as_slice() else {
         panic!("expected one finding: {:?}", report.findings)
@@ -251,7 +256,8 @@ fn interpret(pin: &PinnedView<Surface>, bytes: &[u8]) -> Observed {
         finding.path.as_ref().unwrap().predicate().unwrap().as_str(),
         "urn:p6:title"
     );
-    let quads: Vec<_> = report.dataset.iter().map(|q| q.into_owned()).collect();
+    let dataset = report.dataset.unwrap();
+    let quads: Vec<_> = dataset.iter().map(|q| q.into_owned()).collect();
     Observed {
         selection: loaded.shapes.selection().to_canonical().unwrap(),
         key,

@@ -100,6 +100,8 @@ fn fixture(
     let options = ValidationOptions {
         edition,
         conformance_disallows: (!severities.is_empty()).then_some(severities),
+        as_rdf: true,
+        ..ValidationOptions::default()
     };
     let actual = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let data = IndexedRead::asserted(data, View::Live);
@@ -137,6 +139,7 @@ fn fixture(
     };
     let actual_graph: Graph = actual
         .dataset
+        .ok_or("no report as RDF")?
         .iter()
         .filter(|q| q.graph_name.is_default_graph())
         .map(|q| Triple::new(q.subject, q.predicate, q.object))

@@ -4,7 +4,8 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 
 use oxrdf::vocab::xsd;
 use oxrdf::{
-    BaseDirection, BlankNode, Literal, NamedNode, NamedOrBlankNode, Term, TermRef, Triple,
+    BaseDirection, BlankNode, LiteralRef, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef,
+    Triple,
 };
 use quadstore::{HashIndex, TermId};
 use texts::Texts;
@@ -72,10 +73,23 @@ const KINDS: [Kind; 9] = [
     Kind::Triple,
 ];
 
-impl Kept<'_> {
+impl<'a> Kept<'a> {
     /// The numbers of the terms in a triple.
     pub(crate) fn parts(&self) -> [u32; 3] {
         [0, 5, 10].map(|at| digits(&self.text[at..at + 5]) as u32)
+    }
+
+    pub(crate) fn literal(&self) -> Option<LiteralRef<'a>> {
+        let Self { kind, name, text } = *self;
+        let directed = LiteralRef::new_directional_language_tagged_literal_unchecked;
+        Some(match kind {
+            Kind::Simple => LiteralRef::new_simple_literal(text),
+            Kind::Typed => LiteralRef::new_typed_literal(text, NamedNodeRef::new_unchecked(name)),
+            Kind::Language => LiteralRef::new_language_tagged_literal_unchecked(text, name),
+            Kind::LeftToRight => directed(text, name, BaseDirection::Ltr),
+            Kind::RightToLeft => directed(text, name, BaseDirection::Rtl),
+            Kind::Iri | Kind::Blank | Kind::Numbered | Kind::Triple => return None,
+        })
     }
 }
 
@@ -160,6 +174,23 @@ impl Terms {
         self.find(self.kept.hash(&kept), &kept)
     }
 
+    /// The number of a triple from those of its terms.
+    pub(super) fn lookup_triple(&self, terms: [TermId; 3]) -> Option<TermId> {
+        let mut numbers = String::new();
+        for id in terms {
+            push_digits(&mut numbers, id.as_u32().into(), 5);
+        }
+        let (kind, name, text) = (Kind::Triple, "", numbers.as_str());
+        let kept = Kept { kind, name, text };
+        self.find(self.kept.hash(&kept), &kept)
+    }
+
+    /// Every namespace, datatype and language, without saying which it is.
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        let names = &self.kept.names;
+        (1..=names.len() as u32).filter_map(|id| Some(names.get(TermId::from_u32(id)?)?.1))
+    }
+
     fn find(&self, hash: u64, kept: &Kept<'_>) -> Option<TermId> {
         self.by_hash
             .find(hash, |id| self.kept(id).as_ref() == Some(kept))
@@ -190,16 +221,10 @@ impl Terms {
     pub(crate) fn term(&self, id: TermId) -> Option<Term> {
         let kept = self.kept(id)?;
         let Kept { kind, name, text } = kept;
-        let directed = Literal::new_directional_language_tagged_literal_unchecked;
         Some(match kind {
             Kind::Iri => NamedNode::new_unchecked([name, text].concat()).into(),
             Kind::Blank => BlankNode::new_unchecked(text).into(),
             Kind::Numbered => BlankNode::new_from_unique_id(digits(text)).into(),
-            Kind::Simple => Literal::new_simple_literal(text).into(),
-            Kind::Typed => Literal::new_typed_literal(text, NamedNode::new_unchecked(name)).into(),
-            Kind::Language => Literal::new_language_tagged_literal_unchecked(text, name).into(),
-            Kind::LeftToRight => directed(text, name, BaseDirection::Ltr).into(),
-            Kind::RightToLeft => directed(text, name, BaseDirection::Rtl).into(),
             Kind::Triple => {
                 let [subject, property, object] = kept.parts().map(TermId::from_u32);
                 Term::Triple(Box::new(Triple {
@@ -208,6 +233,7 @@ impl Terms {
                     object: self.term(object?)?,
                 }))
             },
+            _ => kept.literal()?.into_owned().into(),
         })
     }
 }

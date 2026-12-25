@@ -110,7 +110,6 @@ fn malformed_shape_returns_a_meta_report() {
     assert_eq!(set, SHAPES);
     assert!(!report.conforms);
     assert!(!report.findings.is_empty());
-    assert!(!report.dataset.is_empty());
 }
 
 #[test]

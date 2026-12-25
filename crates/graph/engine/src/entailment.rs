@@ -17,7 +17,7 @@ mod vocabulary;
 use std::borrow::Borrow;
 use std::collections::HashSet;
 
-use oxrdf::{GraphName, Literal, LiteralRef, NamedNodeRef, Quad, Term, Triple};
+use oxrdf::{GraphName, Literal, LiteralRef, Quad, Term, Triple};
 use quadstore::{Graphs, Place, TermId};
 use spareval::QueryEvaluationError;
 
@@ -230,10 +230,7 @@ impl<'a> Run<'a> {
         let kept = self.kept(id);
         match kept.kind {
             Kind::Iri | Kind::Blank | Kind::Numbered | Kind::Triple => Reading::Unknown,
-            _ => match without_language(&kept) {
-                Some(literal) => self.datatypes.read(literal),
-                None => self.datatypes.read(&self.literal(id)),
-            },
+            _ => self.datatypes.read(kept.literal().expect("it is one")),
         }
     }
 
@@ -285,12 +282,6 @@ impl<'a> Run<'a> {
 
 /// Any literal but one with a language, which always has a value.
 fn without_language<'a>(kept: &Kept<'a>) -> Option<LiteralRef<'a>> {
-    match kept.kind {
-        Kind::Simple => Some(LiteralRef::new_simple_literal(kept.text)),
-        Kind::Typed => {
-            let datatype = NamedNodeRef::new_unchecked(kept.name);
-            Some(LiteralRef::new_typed_literal(kept.text, datatype))
-        },
-        _ => None,
-    }
+    kept.literal()
+        .filter(|literal| literal.language().is_none())
 }

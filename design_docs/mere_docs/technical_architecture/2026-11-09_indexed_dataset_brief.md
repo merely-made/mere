@@ -260,6 +260,32 @@ Reading an edit takes 0.05 ms for a new statement, 0.07 for a withdrawn one, 0.1
 
 The two hops at 10,000 pages are slower than in a fresh index, because hundreds of scattered edits have split its blocks. Neighbours that are small are merged again, so it goes no further.
 
+### 2026-12-25: shapes over millions of statements (standards and scale plan, L9)
+
+Instrument: `crates/graph/shacl/examples/shacl_scale`, release, over the made-up statements of `scale`. One million have 83,333 people and as many documents. Each row checks one shape for all of the people or all of the documents, and the seven properties are for both. "Before" is Mere `91a43a043`, with every node checked by Rudof, on T-PC with other builds running. "After" is a quick check over the index's numbers that leaves only wrong nodes to Rudof, on the laptop of 2014 (Y-PC, i7-4510U, two cores, 7.8 GB, Linux), nearly quiet. The time to end after a stop is the longest of seven moments.
+
+| | 1 million, before | after | findings | 10 million, after | findings | most memory | ends after a stop |
+|---|---|---|---|---|---|---|---|
+| count of one property | 603 ms | 15.9 ms | 0 | 153 ms | 0 | 389 MB | 0.3 ms |
+| datatype and length | 736 ms | 19.9 ms | 0 | 223 ms | 0 | 389 MB | 0.1 ms |
+| range of a number | 892 ms | 20.0 ms | 0 | 209 ms | 0 | 660 MB | 0.1 ms |
+| pattern | 638 ms | 19.3 ms | 0 | 217 ms | 0 | 550 MB | 0.1 ms |
+| one of 125 numbers | 4.03 s | 16.3 ms | 0 | 179 ms | 0 | 550 MB | 0.1 ms |
+| one of two shapes | 537 ms | 14.4 ms | 0 | 152 ms | 0 | 601 MB | 0.1 ms |
+| class of each value | 2.65 s | 241 ms | 29,367 | 2.55 s | 293,270 | 755 MB | 20 ms |
+| path of two steps | 1.01 s | 63.9 ms | 5,182 | 778 ms | 53,658 | 571 MB | 3.7 ms |
+| a shape for each value | 2.28 s | 128 ms | 13,471 | 1.62 s | 140,837 | 660 MB | 4.7 ms |
+| a query for each node | 1.93 s | 1.34 s | 0 | 14.8 s | 0 | 552 MB | 0.4 ms |
+| a third of the nodes are wrong | 1.89 s | 118 ms | 21,553 | 1.43 s | 216,203 | 720 MB | 6.2 ms |
+| seven properties at once | 14.3 s | 733 ms | 86,782 | 8.86 s | 890,061 | 1,503 MB | 14 ms |
+| a shape that refers to itself | | 762 ms | 108,842 | 8.53 s | 1,085,457 | 1,791 MB | 31 ms |
+| the same over circles | | 167 ms | 5,840 | 2.01 s | 56,354 | 1,362 MB | 17 ms |
+
+- The statements themselves take 46 and 383 MB. A finding takes about 1.3 KB, and Rudof's report as RDF, which is only made when it is asked for, several times that. The seven properties at 1 million took 3,268 MB before, and take 188 MB.
+- At 1 million the longest wait after a stop was 45 ms, with the seven properties, and 38 ms with the shape that refers to itself. The others ended within 4 ms.
+- On T-PC the seven properties take 753 ms and 245 MB, and the shape that refers to itself 572 ms.
+- The first 2 million lines of dblp's dump against `dblp.ttl`, three shapes of ours with 13 properties for its publications, signatures and identifiers: 668 ms, 13,655 findings, 104 MB, and 39 ms after a stop.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::CompiledShapes;
 use eidetic::pack::{BodyValue, Pin, SignerReview, TrustPolicy};
 use mere::dataset::{IndexedDataset, IndexedRead, View};
 use mere::formats::canon::{CanonError, CanonOptions, canonicalize_quads};
@@ -15,10 +14,7 @@ use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_sel
 use mere::rules::shacl::{LowerError, LoweredRules, lower};
 use oxrdf::{Graph, GraphName, NamedNode, NamedNodeRef, Quad, TermRef, Triple};
 
-use crate::{
-    GraphSelector, ValidationError, ValidationOptions, ValidationReport, compile_shapes,
-    validate_compiled,
-};
+use crate::{CompiledShapes, GraphSelector, ValidationError, ValidationOptions, ValidationReport};
 
 const META_SHAPES: &str = include_str!("../assets/shacl12-shacl.ttl");
 const OWL_IMPORTS: NamedNodeRef<'_> =
@@ -313,13 +309,13 @@ fn check_set(
     if !report.conforms {
         return Err(ShapeSetError::MetaReport(Box::new(report)));
     }
-    compile_shapes(&graph).map_err(ShapeSetError::InvalidShape)?;
+    CompiledShapes::new(&graph).map_err(ShapeSetError::InvalidShape)?;
     Ok((graph, rules))
 }
 
 fn meta_shapes() -> Result<CompiledShapes, ValidationError> {
     let shapes = mere::parse_turtle(META_SHAPES, None).map_err(crate::validation_error)?;
-    compile_shapes(&graph_from(&shapes))
+    CompiledShapes::new(&graph_from(&shapes))
 }
 
 /// The warnings are about what the specification only advises against, such as an empty `sh:in`.
@@ -332,7 +328,7 @@ fn check_syntax(
         ..ValidationOptions::default()
     };
     let shapes = IndexedRead::asserted(shapes, View::Live);
-    validate_compiled(shapes, GraphSelector::Default, meta, &options)
+    meta.validate(shapes, GraphSelector::Default, &options)
 }
 
 fn entailed_rules(graph: &Graph) -> Result<Option<LoweredRules>, ShapeSetError> {

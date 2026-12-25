@@ -1,0 +1,32 @@
+PREFIX : <#>
+PREFIX d: <https://dblp.org/rdf/schema#>
+PREFIX datacite: <http://purl.org/spar/datacite/>
+PREFIX literal: <http://purl.org/spar/literal/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+# What dblp's own data looks like, in shapes of ours.
+
+:Publication sh:targetClass d:Publication ;
+  sh:property
+    [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:singleLine true ] ,
+    [ sh:path d:title ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 2 ] ,
+    [ sh:path d:yearOfPublication ; sh:maxCount 1 ; sh:datatype xsd:gYear ] ,
+    [ sh:path d:bibtexType ; sh:minCount 1 ; sh:nodeKind sh:IRI ] ,
+    [ sh:path d:authoredBy ; sh:nodeKind sh:IRI ; sh:pattern "^https://dblp.org/pid/" ] ,
+    [ sh:path datacite:hasIdentifier ; sh:minCount 1 ; sh:node :Identifier ] ,
+    [ sh:path d:hasSignature ; sh:class d:Signature ] ;
+  sh:or ( [ sh:path d:authoredBy ; sh:minCount 1 ] [ sh:path d:editedBy ; sh:minCount 1 ] ) .
+
+:Identifier sh:targetClass datacite:Identifier ;
+  sh:property
+    [ sh:path datacite:usesIdentifierScheme ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ,
+    [ sh:path literal:hasLiteralValue ; sh:minCount 1 ; sh:datatype xsd:string ] ,
+    [ sh:path [ sh:inversePath datacite:hasIdentifier ] ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+:Signature sh:targetClass d:Signature ;
+  sh:property
+    [ sh:path d:signatureOrdinal ; sh:minCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ,
+    [ sh:path d:signaturePublication ; sh:minCount 1 ; sh:maxCount 1 ; sh:class d:Publication ] ,
+    [ sh:path d:signatureCreator ; sh:minCount 1 ; sh:subsetOf ( d:signaturePublication d:createdBy ) ] .

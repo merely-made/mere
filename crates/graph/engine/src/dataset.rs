@@ -5,14 +5,15 @@ use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
 use muniment::journal::Seq;
 use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef};
-pub use quadstore::View;
-use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId};
+pub use quadstore::{Graphs, Quad, TermId, View};
+use quadstore::{QuadIndex, QuadMeta};
 
 mod build;
 #[cfg(feature = "query")]
 mod counts;
 mod derived;
 pub(crate) mod load;
+mod numbers;
 mod promotion;
 mod refresh;
 mod terms;
@@ -22,6 +23,7 @@ pub use derived::{
 #[cfg(feature = "query")]
 pub(crate) use derived::{Earlier, Evidence};
 pub use load::{LoadError, LoadLimits, LoadOptions, Progress};
+pub use numbers::TermParts;
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 pub(crate) use terms::Terms;
@@ -318,7 +320,6 @@ impl IndexedDataset {
     }
 
     /// Counts withdrawn and derived quads too, whatever the view.
-    #[cfg(feature = "query")]
     pub(crate) fn estimate(
         &self,
         subject: Option<TermId>,
