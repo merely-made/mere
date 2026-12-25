@@ -17,6 +17,7 @@ pub mod graph_placement;
 pub mod graph_session;
 pub mod merge_rules;
 pub mod manifest;
+pub mod network_settings;
 pub use eidetic::memory as retention;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod session_graph_store;
@@ -38,6 +39,9 @@ pub use application_settings_store::{
     OmnibarEnter, ReaderColors, ShellbarEdge,
     application_settings_exist, application_settings_path, load_application_settings,
     save_application_settings,
+};
+pub use network_settings::{
+    FixedProxySettings, NetworkSettings, PrivateNameSettings, ProxyChoice, ProxyScriptSettings,
 };
 pub use eidetic::schema_facets::{
     ContentClassCodicil, SchemaFacetValidator, content_class_schema_definition,

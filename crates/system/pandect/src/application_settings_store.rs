@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::network_settings::{NetworkSettings, is_unset};
 use crate::stored_theme::StoredTheme;
 
 fn default_tab_cap() -> usize {
@@ -111,6 +112,8 @@ pub struct ApplicationSettings {
     pub filter_lists: BTreeMap<String, FilterListChoice>,
     #[serde(skip_serializing_if = "left_on")]
     pub filter_lists_update: bool,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub network: NetworkSettings,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -145,6 +148,7 @@ impl Default for ApplicationSettings {
             page_cache_mb: None,
             filter_lists: BTreeMap::new(),
             filter_lists_update: true,
+            network: NetworkSettings::default(),
         }
     }
 }
@@ -281,6 +285,10 @@ mod tests {
                 },
             )]),
             filter_lists_update: false,
+            network: NetworkSettings {
+                offline: true,
+                ..NetworkSettings::default()
+            },
         };
         save_application_settings(&root, &original).unwrap();
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
