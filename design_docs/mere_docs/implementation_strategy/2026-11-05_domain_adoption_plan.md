@@ -1,12 +1,14 @@
 # Domain adoption: every application's data in the reservoir
 
-**Status: in progress, 2026-12-24.** D1 to D12 are ruled. D9 to D12
+**Status: in progress, 2026-12-25.** D1 to D12 are ruled. D9 to D12
 cover project history and private drafts. Their records, capture and
 restore are built, the resident serves them, and the recovery passes
 between two paired replicas. No editor or command uses it yet.
-Woodshed, Hocket, Redshank, Knot and Turnstone now keep their data in the
-reservoir (see Progress for what is untested). Signalman, Isocosm and Gemot
-remain.
+Every application in the table except Ringdown, which has no domain of its
+own, now keeps its data in the reservoir (see Progress for what is untested).
+Left: signing and approving each application's validator, then refusing
+unregistered domains (M2); an interface for project recovery; and a run of the
+applications on two real devices.
 The plan opened on 2026-11-05. The domain
 contract every move depends on was written and M0 closed on 2026-11-06
 ([the domain contract](../technical_architecture/2026-11-06_domain_contract.md));
@@ -251,7 +253,9 @@ not registered, and any other unregistered domain is still served under
 generic graph authority (`Unregistered::ServeGeneric`). Left: flip to
 `Unregistered::Refuse` once the applications register. On 2026-11-30 Mark confirmed
 that existing unregistered routes, including browsing and notes, stay available until
-their validators ship. The three
+their validators ship. On 2026-12-25 every application had a validator, but
+none is signed with the owner's key or approved on a device. Until they are,
+refusing would stop those applications from saving. The three
 `"divination" | "personal-facts"` name checks (projection actions,
 node-targeted writes, notes) were replaced on 2026-11-07 by
 `MereShared::domain_bound`, true for any mere under product authority, with
@@ -500,9 +504,9 @@ neither the sender's source rights nor a route back to private drafts.
 | Ringdown | none of its own | Presets and bindings ride Woodshed's settings | BLE pairing, MIDI ports | Positional bank slots | `ringdown` profile checks | Instrument has no read-back |
 | Knot Editor | `notes`, backed by its operation store (D4) | Sealed document vault, retained captures, clips and relations | Search index, file catalog, `knot-sync.json` writers | Stable ids with revisions | `knot-document` and its operation semantics | Moved 2026-12-23 |
 | Turnstone | `browsing` | Session graphs, trails, recycle bin, retained clips | Cookies (persona custody), windows, workbench, page bytes over budget | UUID sessions | `browsing`, in Turnstone | Moved 2026-12-24; its plan has the open questions |
-| Signalman / Murm | `conversations` (D3) | Every conversation linked to the identity or a derived identity, any transport; contacts | Radio and device journals, station grants, channel keys | Journal-counter ids | `message.rs` read model, maybe | No persistence home yet for `shell/comms`; cross-transport identity linking |
-| Isocosm | `worlds` for personal saves | Mesocosm and Eponym saves; a GM's own secrets | Session network state | Pure `isocosm-core`; revisions unclear | `isocosm-core` | Campaign retirement plan F3 |
-| Gemot | the person's slice only | Roles, standing and membership references | Relay, pool, cache | Operation hashes; deterministic folds | Per-lane `verify` | Moot records are communal |
+| Signalman / Murm | `conversations` (D3) | Every conversation linked to the identity or a derived identity, any transport; contacts | Radio and device journals, station grants, channel keys | Journal-counter ids | `conversation-records`, in Retinue | Moved 2026-12-24; its plan has the open questions |
+| Isocosm | `worlds` for personal saves | Campaigns with their versions. Later: Mesocosm and Eponym saves; a GM's own secrets | Session network state | Pure `isocosm-core`; revisions unclear | `campaign-records`, in Isocosm | Moved 2026-12-25; its plan has the open questions |
+| Gemot | `communities`, the person's slice only | Roles, standing and membership references | Relay, pool, cache | Operation hashes; deterministic folds | `community-records`, in Gemot | The list moved 2026-12-25; roles and standing stay in the moot |
 
 ## Order (proposed)
 
@@ -701,3 +705,29 @@ its data reaches a second device.
 - 2026-12-24: Turnstone's two-device test passes (Turnstone `5fc4dd95`): a
   session edited together and apart ends the same on both. It uses two stores
   and two test vaults on one computer.
+- 2026-12-24: Signalman keeps messages and contacts in `conversations`
+  (Retinue `d7d0d9d98e3`). An account is claimed by two signatures, the
+  station's and the person's, which answers O6 for stations. On 2026-12-25 Mark
+  accepted that a stock Meshtastic or MeshCore radio, which cannot sign, is
+  confirmed by its person alone.
+- 2026-12-25: a save is checked by what it changes, so a history too large for
+  the resident's 16 MB check still saves (Mere `03d24b297`, Graphshell
+  `ca8f3c97`). 20,000 messages save, at 1.9 seconds for one more. Turnstone's
+  sessions, Hocket's projects and Knot's documents still get the whole check.
+  The same landing stores 1,000 short records in 4.8 MB where they took 34 MB.
+  An older Djinn cannot read a store written this way.
+- 2026-12-25: Gemot's list of a person's communities is `communities` (Gemot
+  `d1741b84`), kept by Turnstone and by Isocosm when it hosts. Isocosm's
+  campaigns are `worlds`.
+- 2026-12-25: project recovery ran between two machines, Y-PC (Linux) and
+  iMac-M4 (macOS), both ways. The draft arrived, the chosen files and the
+  unsaved edit were restored, nothing was staged, and two later drafts made
+  apart both survived. Its 30 tests pass on both systems.
+- 2026-12-25: the applications' own two-device tests run both devices on one
+  computer. Signalman's passes on Windows, Isocosm's and Turnstone's on Linux.
+  All three fail on iMac-M4 (macOS), where the second device receives nothing.
+  They find each other over the local network; tests that connect over loopback
+  pass there. The iMac's firewall is a likely cause and has not been confirmed.
+- 2026-12-25: landed as Woodshed `2589b464`, Retinue `85c5f86e078`, Turnstone
+  `847c73e0` and Isocosm `7cb96f9d`. Confirmed stock radios (Signalman) have
+  been tested with written journals, not with a radio.
