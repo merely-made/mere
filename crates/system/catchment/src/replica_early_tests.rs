@@ -16,7 +16,7 @@ fn unknown(_: SignedBy, _: &GroupCiphertext) -> Judged {
 }
 
 fn clock_behind(_: SignedBy, _: &GroupCiphertext) -> Judged {
-    Err(Refusal::NotBegun("tomorrow".into()))
+    Err(Refusal::Later("tomorrow".into()))
 }
 
 fn listed(_: SignedBy, _: &GroupCiphertext) -> Judged {

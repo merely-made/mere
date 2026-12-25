@@ -21,11 +21,13 @@ personal-sync = [
     "dep:thiserror",
     "stickleback/directory",
     "insigne/document",
+    "dep:notochord",
 ]
 
 [dependencies]
 async-trait = "0.1"
 insigne = { workspace = true, features = ["verify"] }
+notochord = { workspace = true, features = ["permits"], optional = true }
 hex = "0.4"
 catchment = { workspace = true, features = ["store"] }
 muniment.workspace = true

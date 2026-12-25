@@ -8,6 +8,7 @@ use p2panda_store::topics::TopicStore;
 use stickleback::MunimentStore;
 
 use super::listed::{check_presentation, personal_graph_device_label, presented};
+use super::permits::{GraphPermits, given};
 use super::{
     PersonalEncryption, PersonalGraphError, PersonalGraphExt, PersonalGraphRecord, from_operation,
 };
@@ -19,6 +20,7 @@ pub struct GraphWriters {
     named: BTreeMap<[u8; 32], BTreeSet<[u8; 32]>>,
     persona_texts: BTreeSet<String>,
     device_texts: BTreeSet<String>,
+    permits: GraphPermits,
 }
 
 impl GraphWriters {
@@ -63,6 +65,12 @@ impl GraphWriters {
         self.listed(author)?.key(Role::Carrier).copied()
     }
 
+    /// The listed machines of one persona, by the keys they write with.
+    pub fn authors_of<'a>(&'a self, master: &'a [u8; 32]) -> impl Iterator<Item = [u8; 32]> + 'a {
+        let authors = self.named.keys().copied();
+        authors.filter(move |author| self.master_of(author) == Some(*master))
+    }
+
     pub fn author_of_carrier(&self, carrier: &[u8; 32]) -> Option<[u8; 32]> {
         let listed = self.documents.carrier(carrier).ok()?;
         if listed.label() != self.label {
@@ -70,6 +78,10 @@ impl GraphWriters {
         }
         let author = *listed.key(Role::Author)?;
         (self.carrier_of(&author) == Some(*carrier)).then_some(author)
+    }
+
+    pub fn permits(&self) -> &GraphPermits {
+        &self.permits
     }
 
     pub fn documents(&self) -> &Directory {
@@ -102,7 +114,7 @@ pub async fn graph_writers<B: Backend + Clone + Send + Sync + 'static>(
 ) -> Result<GraphWriters, PersonalGraphError> {
     let by_author: BTreeMap<VerifyingKey, Vec<u64>> =
         TopicStore::<Topic, VerifyingKey, u64>::resolve(store, &Topic::from(graph)).await?;
-    let mut presentations = Vec::new();
+    let (mut presentations, mut permits) = (Vec::new(), BTreeSet::new());
     for (author, mut logs) in by_author {
         logs.sort_unstable();
         logs.dedup();
@@ -118,6 +130,7 @@ pub async fn graph_writers<B: Backend + Clone + Send + Sync + 'static>(
                 let Ok(record) = from_operation(&operation, None) else {
                     continue;
                 };
+                permits.extend(given(&record).map(<[u8]>::to_vec));
                 if presented(&record).is_some() {
                     presentations.push((operation, record));
                 }
@@ -125,5 +138,7 @@ pub async fn graph_writers<B: Backend + Clone + Send + Sync + 'static>(
         }
     }
     let operations = presentations.iter().map(|(operation, record)| (operation, record));
-    Ok(GraphWriters::from_presentations(graph, operations))
+    let mut writers = GraphWriters::from_presentations(graph, operations);
+    writers.permits = GraphPermits::read(permits);
+    Ok(writers)
 }

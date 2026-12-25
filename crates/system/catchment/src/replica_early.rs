@@ -12,15 +12,16 @@ use super::{DomainLog, DomainOperation, LOG};
 
 const HELD: &str = "mere.early/v1/";
 const UNLISTED: &str = "domain-unlisted";
-const NOT_BEGUN: &str = "domain-not-begun";
+const LATER: &str = "domain-later";
 
 /// Why an edit is not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// No list held here names the writer.
     Unlisted(String),
-    /// The writer's permission hasn't begun by this machine's clock.
-    NotBegun(String),
+    /// The writer is listed, and its permission isn't here, or not in force by this
+    /// machine's clock.
+    Later(String),
     Never(String),
 }
 
@@ -28,7 +29,7 @@ impl Refusal {
     pub(super) fn reject(self) -> Reject {
         match self {
             Self::Unlisted(why) => Reject::new(UNLISTED, why),
-            Self::NotBegun(why) => Reject::new(NOT_BEGUN, why),
+            Self::Later(why) => Reject::new(LATER, why),
             Self::Never(why) => Reject::new("domain-admission", why),
         }
     }
@@ -58,7 +59,7 @@ impl Default for Early {
     }
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
@@ -94,7 +95,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             return Ok(false);
         };
         Ok(match reject.code {
-            NOT_BEGUN => true,
+            LATER => true,
             UNLISTED => self
                 .store
                 .get_latest_entry(&op.header.verifying_key, &LOG)

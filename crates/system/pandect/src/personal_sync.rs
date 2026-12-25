@@ -36,6 +36,8 @@ mod door;
 mod drops;
 #[path = "personal_sync/listed.rs"]
 mod listed;
+#[path = "personal_sync/permits.rs"]
+mod permits;
 #[path = "personal_sync/relation.rs"]
 mod relation;
 #[path = "personal_sync/writers.rs"]
@@ -47,6 +49,7 @@ pub use drops::{LeftOut, WRITER_DROPPED};
 pub use listed::{
     MAX_PRESENTED_TEXT_BYTES, PERSONAL_GRAPH_LABEL_PREFIX, personal_graph_device_label,
 };
+pub use permits::GraphPermits;
 pub use relation::RelationClaim;
 pub use writers::{GraphWriters, graph_writers};
 
@@ -59,6 +62,9 @@ mod listed_tests;
 #[cfg(test)]
 #[path = "personal_sync/drop_tests.rs"]
 mod drop_tests;
+#[cfg(test)]
+#[path = "personal_sync/permit_tests.rs"]
+mod permit_tests;
 #[cfg(test)]
 #[path = "personal_sync/author_tests.rs"]
 mod author_tests;
@@ -195,6 +201,10 @@ pub enum PersonalGraphEvent {
         persona_document: String,
         device_document: String,
     },
+    /// A permission one key gave another over the persona's shared data.
+    GivePermit {
+        permit: Vec<u8>,
+    },
 }
 
 impl PersonalGraphEvent {
@@ -209,7 +219,8 @@ impl PersonalGraphEvent {
     }
 
     pub fn travels_in_clear(&self) -> bool {
-        self.is_key_agreement() || matches!(self, Self::PresentDevice { .. })
+        self.is_key_agreement()
+            || matches!(self, Self::PresentDevice { .. } | Self::GivePermit { .. })
     }
 }
 
@@ -533,7 +544,7 @@ impl OperationPolicy<PersonalGraphExt> for PersonalGraphPolicy {
             if !record.events.iter().any(PersonalGraphEvent::is_key_agreement) {
                 return Err(Reject::new(
                     "sealed-presentation",
-                    "a presentation travels in the clear; a device with no key reads it",
+                    "a presentation or a permission travels in the clear; a device with no key reads it",
                 ));
             }
             return Err(Reject::new(
@@ -624,11 +635,13 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
             persona_document,
             device_document,
         } => listed::validate_presentation(persona_document, device_document),
+        PersonalGraphEvent::GivePermit { permit } => permits::validate(permit),
         _ => Ok(()),
     }
 }
 
 fn one_kind_per_operation(events: &[PersonalGraphEvent]) -> Result<(), Reject> {
+    permits::alone(events)?;
     let key = events
         .iter()
         .filter(|event| event.is_key_agreement())
@@ -1383,7 +1396,8 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
         | PersonalGraphEvent::GroupDispatch { .. }
         | PersonalGraphEvent::AdmitReader { .. }
         | PersonalGraphEvent::RetireReader { .. }
-        | PersonalGraphEvent::PresentDevice { .. } => {},
+        | PersonalGraphEvent::PresentDevice { .. }
+        | PersonalGraphEvent::GivePermit { .. } => {},
         _ => fold.apply(graph, asserter_iri, fallback_id, event)?,
     }
     Ok(())
@@ -1525,6 +1539,9 @@ fn event_target(event: &PersonalGraphEvent) -> String {
         PersonalGraphEvent::PresentDevice {
             device_document, ..
         } => format!("presentation/{}", Hash::digest(device_document.as_bytes())),
+        PersonalGraphEvent::GivePermit { permit } => {
+            format!("permit/{}", Hash::digest(permit))
+        },
     }
 }
 

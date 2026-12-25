@@ -37,6 +37,9 @@ pub struct DomainHeader {
     /// The master's word for the signing key. Absent when a listed machine signed
     /// with its own key, as every new edit does.
     pub writer: Option<DerivedKeyAttestation>,
+    /// The date a listed machine puts on its edit, for its permission's dates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
 }
 
 /// Whose key signed an edit, for the receiver to look up in what it holds.
@@ -46,7 +49,11 @@ pub enum SignedBy {
     Master([u8; 32]),
     /// A machine's own author key, and the device the edit says it came from. Only
     /// a device list can say whose key it is, and whether the two belong together.
-    Machine { key: [u8; 32], device: [u8; 32] },
+    Machine {
+        key: [u8; 32],
+        device: [u8; 32],
+        at_ms: Option<u64>,
+    },
 }
 
 pub type DomainOperation = Operation<DomainHeader>;
@@ -83,6 +90,7 @@ where
             None => SignedBy::Machine {
                 key: signer,
                 device: head.device,
+                at_ms: head.at_ms,
             },
             Some(word) => {
                 let salt = writer_salt(self.topic, head.device);
@@ -353,6 +361,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             topic: self.topic,
             device,
             parents,
+            at_ms: writer.is_none().then(early::now_ms),
             writer,
         };
         let header = sign_elsewhere(builder, extensions, public, sign)
@@ -491,14 +500,18 @@ mod tests {
         pollster::block_on(async {
             let log = DomainLog::new(MereId(uuid::Uuid::from_u128(11)), MemoryBackend::new());
             let machine = identity::Ed25519Keypair::from_seed([9; 32]);
-            let name = SignedBy::Machine {
-                key: machine.public_key().to_bytes(),
-                device: [1; 32],
-            };
+            let name = machine.public_key().to_bytes();
             let mut keys = DataKeyring::new();
             keys.rotate_random().unwrap();
             let sealed = keys.seal_random(b"edit").unwrap();
-            let listed = |by, _: &GroupCiphertext| (by == name).then_some(()).ok_or("off".to_string());
+            let listed = |by, _: &GroupCiphertext| match by {
+                SignedBy::Machine {
+                    key,
+                    device,
+                    at_ms: Some(_),
+                } if (key, device) == (name, [1; 32]) => Ok(()),
+                _ => Err("off".to_string()),
+            };
 
             let edit = log
                 .sign_as_machine(&machine, [1; 32], &[], &sealed)
