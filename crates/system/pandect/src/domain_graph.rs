@@ -92,7 +92,12 @@ impl<G: SessionGraph> DomainGrammar for GraphGrammar<G> {
             },
             _ => return Err("operation does not apply to these graph line revisions".into()),
         };
-        (self.validate)(&state.graph)?;
+        // Every base was accepted before anything was built on it.
+        let from = match event {
+            GraphLineEvent::Resolve { starting, .. } => bases.iter().find(|b| &b.id == starting),
+            _ => bases.first(),
+        };
+        (self.validate)(from.map(|base| &base.state.graph), &state.graph)?;
         Ok(state)
     }
 }
@@ -107,4 +112,73 @@ fn replay<G: SessionGraph>(
         .replay_carried(&mut carry, entries, OnRefusal::Stop)
         .map_err(|e| e.to_string())?;
     Ok(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mere::model::Author;
+    use mere_test_surface::{Surface, Uuid, show_edits};
+    use std::sync::{Arc, Mutex};
+
+    fn shows(graph: &Surface, n: u128) -> bool {
+        graph.iri_of(Uuid::from_u128(n)).is_some()
+    }
+
+    fn showing(ids: &[u128]) -> Surface {
+        let mut graph = Surface::default();
+        for n in ids {
+            graph.show(Uuid::from_u128(*n), &format!("https://{n}.test/"));
+        }
+        graph
+    }
+
+    fn revision(id: u8, line: SessionId, ids: &[u128]) -> Revision<SessionId, GraphLine<Surface>> {
+        let (graph, trashed) = (showing(ids), false);
+        Revision {
+            id: [id; 32],
+            line,
+            bases: Vec::new(),
+            state: GraphLine { graph, trashed },
+        }
+    }
+
+    #[test]
+    fn a_change_is_judged_from_the_revision_it_was_made_on() {
+        let seen: Arc<Mutex<Vec<(Option<Vec<u128>>, Vec<u128>)>>> = Arc::default();
+        let told = seen.clone();
+        let held = |graph: &Surface| -> Vec<u128> { (1..5).filter(|n| shows(graph, *n)).collect() };
+        let grammar = GraphGrammar::<Surface>::new(Arc::new(move |from, graph| {
+            told.lock().unwrap().push((from.map(held), held(graph)));
+            Ok(())
+        }));
+        let (line, other) = (SessionId::new(), SessionId::new());
+        let (one, two) = (revision(1, line, &[1]), revision(2, line, &[1, 2]));
+        let entries = || {
+            let edits = show_edits(Uuid::from_u128(3), "https://3.test/").1;
+            let entries = edits.into_iter().map(|delta| Attributed {
+                author: Author::user(),
+                delta,
+            });
+            entries.collect::<Vec<_>>()
+        };
+        let edit = GraphLineEvent::Edit { entries: entries() };
+        let resolve = GraphLineEvent::Resolve {
+            starting: two.id,
+            entries: entries(),
+        };
+        grammar.apply(&line, &[], &GraphLineEvent::Mint).unwrap();
+        grammar.apply(&line, &[&one], &edit).unwrap();
+        grammar.apply(&line, &[&one, &two], &resolve).unwrap();
+        grammar
+            .apply(&other, &[&two], &GraphLineEvent::Fork)
+            .unwrap();
+        let expected = [
+            (None, vec![]),
+            (Some(vec![1]), vec![1, 3]),
+            (Some(vec![1, 2]), vec![1, 2, 3]),
+            (Some(vec![1, 2]), vec![1, 2]),
+        ];
+        assert_eq!(*seen.lock().unwrap(), expected);
+    }
 }

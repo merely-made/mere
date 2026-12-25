@@ -19,7 +19,9 @@ use crate::graph_placement::{PlacementProfile, SessionPlacement};
 use crate::manifest::{GraphSessionManifest, Lineage, MergedMark, TrashMark};
 use crate::view_state::ViewState;
 
-pub type GraphValidator<G> = Arc<dyn Fn(&G) -> Result<(), String> + Send + Sync>;
+/// Judges a graph. The first is an accepted graph it was made from, when there
+/// is one, so that rules may look only at what differs.
+pub type GraphValidator<G> = Arc<dyn Fn(Option<&G>, &G) -> Result<(), String> + Send + Sync>;
 
 pub type GraphAdmissionValidator<G> =
     Arc<dyn Fn(&G, &G) -> Result<(), String> + Send + Sync>;
@@ -808,7 +810,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     }
 
     pub fn with_validator(mut self, validator: GraphValidator<G>) -> Result<Self, SessionError> {
-        validator(&self.graph).map_err(SessionError::Validation)?;
+        validator(None, &self.graph).map_err(SessionError::Validation)?;
         self.validator = Some(validator);
         Ok(self)
     }
@@ -818,9 +820,9 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         self
     }
 
-    fn validate(&self, graph: &G) -> Result<(), SessionError> {
+    fn validate(&self, from: Option<&G>, graph: &G) -> Result<(), SessionError> {
         if let Some(validator) = &self.validator {
-            validator(graph).map_err(SessionError::Validation)?;
+            validator(from, graph).map_err(SessionError::Validation)?;
         }
         if let Some(validator) = &self.admission_validator {
             validator(&self.graph, graph).map_err(SessionError::Validation)?;
@@ -941,7 +943,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
         let captured = Arc::default();
         record_into(&mut candidate, &captured);
         let result = candidate.write_as(author.clone(), edit)?;
-        self.validate(&candidate)?;
+        self.validate(Some(&self.graph), &candidate)?;
         let recorded = std::mem::take(&mut *captured.lock().expect("candidate recorder buffer"));
         let mut replay = self.graph.clone();
         replay.replay_as(&author, &recorded);
@@ -1026,7 +1028,7 @@ impl<B: Backend, G: SessionGraph> GraphSession<B, G> {
     }
 
     fn pending_with(&self, at: SystemTime, checkpoint: bool) -> Result<Pending<G>, SessionError> {
-        self.validate(&self.graph)?;
+        self.validate(None, &self.graph)?;
         let journal = self.journal.live_cursor();
         let changes = self.changes.next_seq();
         let updated_at = (changes > self.changes_saved).then_some(at);
@@ -1712,7 +1714,7 @@ impl<B: Backend + Clone, G: SessionGraph> MereSessions<B, G> {
         part: G,
         author: Author,
     ) -> Result<GraphSessionManifest, SessionError> {
-        parent.validate(&part)?;
+        parent.validate(None, &part)?;
         let at = parent.journal().live_cursor();
         let mut manifest = GraphSessionManifest::new(SessionId::new(), container);
         manifest.picked_from = Some(crate::manifest::PickedFrom {
@@ -2365,7 +2367,7 @@ mod tests {
             let sessions = Sessions::new_with(store.clone());
             let id = sessions.mint(person(), None).await.unwrap().session_id;
             let shows = |graph: &Surface, wanted: &str| title(graph, 1).as_deref() == Some(wanted);
-            let validator: GraphValidator<Surface> = Arc::new(move |graph| {
+            let validator: GraphValidator<Surface> = Arc::new(move |_, graph| {
                 if shows(graph, "forbidden") {
                     Err("forbidden title".into())
                 } else {
@@ -2427,7 +2429,7 @@ mod tests {
                 .apply(person(), retitle(1, "allowed"))
                 .await
                 .unwrap();
-            let refuse_old: GraphValidator<Surface> = Arc::new(move |graph| {
+            let refuse_old: GraphValidator<Surface> = Arc::new(move |_, graph| {
                 if !shows(graph, "allowed") {
                     Err("old state refused".into())
                 } else {
@@ -2455,7 +2457,7 @@ mod tests {
             session = session.with_validator(validator).unwrap();
             session.undo(person()).await.unwrap().unwrap();
             session = session
-                .with_validator(Arc::new(move |graph| {
+                .with_validator(Arc::new(move |_, graph| {
                     if shows(graph, "allowed") {
                         Err("redo state refused".into())
                     } else {

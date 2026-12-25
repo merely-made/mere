@@ -1,3 +1,4 @@
+pub mod changes;
 pub mod keyed;
 
 use mere::model::{
@@ -7,6 +8,7 @@ use mere::model::{
     RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, ResourceNode,
 };
 use mere::session::SessionGraph;
+use serde::{Deserialize, Serialize};
 
 pub struct HeldResource {
     pub iri: String,
@@ -15,6 +17,7 @@ pub struct HeldResource {
     pub classes: Vec<ClassificationVariant>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeldStatement {
     pub from: String,
     pub to: String,
@@ -44,17 +47,7 @@ impl Held {
                 classes: store.resource_classification_variants(resource.id()),
             })
             .collect();
-        let statements = store
-            .resource_edges()
-            .flat_map(|(from, to, payload)| {
-                payload.held_assertions().map(|statement| HeldStatement {
-                    from: from.canonical_iri().to_owned(),
-                    to: to.canonical_iri().to_owned(),
-                    id: statement.statement_id.clone(),
-                    predicate: statement.predicate.clone(),
-                })
-            })
-            .collect();
+        let statements = held_statements(graph);
         Self {
             resources,
             statements,
@@ -74,6 +67,20 @@ impl Held {
             .iter()
             .filter(move |s| s.from == from && s.predicate == predicate)
     }
+}
+
+fn held_statements<G: SessionGraph>(graph: &G) -> Vec<HeldStatement> {
+    let edges = graph.resources().resource_edges();
+    edges
+        .flat_map(|(from, to, payload)| {
+            payload.held_assertions().map(|statement| HeldStatement {
+                from: from.canonical_iri().to_owned(),
+                to: to.canonical_iri().to_owned(),
+                id: statement.statement_id.clone(),
+                predicate: statement.predicate.clone(),
+            })
+        })
+        .collect()
 }
 
 pub fn class_variant(record: &str, class: &str) -> ClassificationVariant {

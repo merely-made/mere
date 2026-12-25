@@ -152,7 +152,7 @@ fn operation_storage_refusal_and_lost_ack_reconcile() {
             .open_with(session)
             .await
             .unwrap()
-            .with_validator(Arc::new(|graph: &Surface| {
+            .with_validator(Arc::new(|_, graph: &Surface| {
                 if graph.shown(id(79)).is_some() {
                     Err("replayed graph rejected".into())
                 } else {
@@ -220,7 +220,7 @@ fn operation_storage_refusal_and_lost_ack_reconcile() {
 
         writer.set_current_session(43);
         writer.set_checkpoint_interval(37);
-        let validation: GraphValidator<Surface> = Arc::new(|_| Ok(()));
+        let validation: GraphValidator<Surface> = Arc::new(|_, _| Ok(()));
         let admission: GraphAdmissionValidator<Surface> =
             Arc::new(|_, _| Err("new admission refused".into()));
         writer = writer

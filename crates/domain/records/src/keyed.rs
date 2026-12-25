@@ -1,3 +1,4 @@
+use crate::changes::ByRecord;
 use crate::{Held, HeldResource, class_variant, put_record, record_of};
 use mere::model::{Author, GraphScope, NodeProperty, ResourceNode};
 use mere::session::SessionGraph;
@@ -47,7 +48,10 @@ pub struct Vocabulary {
 
 impl Vocabulary {
     pub fn read<G: SessionGraph>(&self, graph: &G) -> Result<Records, String> {
-        let held = Held::of(graph);
+        self.read_held(&Held::of(graph))
+    }
+
+    pub(crate) fn read_held(&self, held: &Held) -> Result<Records, String> {
         let mut records = Records::default();
         for resource in &held.resources {
             match resource.iri.strip_prefix(self.prefix) {
@@ -91,7 +95,7 @@ impl Vocabulary {
         }
     }
 
-    fn iri(&self, key: &str) -> String {
+    pub(crate) fn iri(&self, key: &str) -> String {
         format!("{}{key}", self.prefix)
     }
 
@@ -119,7 +123,7 @@ impl Vocabulary {
         Ok(body)
     }
 
-    fn property(&self, iri: &str, value: String) -> NodeProperty {
+    pub(crate) fn property(&self, iri: &str, value: String) -> NodeProperty {
         NodeProperty {
             statement_id: format!("{iri}#record"),
             predicate: self.body.into(),
@@ -198,6 +202,12 @@ impl Sides<'_> {
 
 pub trait Merging {
     fn validate(&self, records: &Records) -> Result<(), String>;
+
+    /// The same rules, going by record, for a check that sees only what a save
+    /// changes. Without them the whole domain is read for each save.
+    fn by_record(&self) -> Option<&dyn ByRecord> {
+        None
+    }
 
     fn both_changed(&self, _key: &str, _sides: Sides<'_>) -> Option<Option<Value>> {
         None

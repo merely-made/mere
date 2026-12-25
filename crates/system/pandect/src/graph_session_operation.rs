@@ -89,7 +89,7 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> GraphSession<B, G> {
         candidate.ensure_writable()?;
         candidate.prepare_publication()?;
         if let Some(validator) = &self.validator {
-            validator(&candidate.graph).map_err(SessionError::Validation)?;
+            validator(None, &candidate.graph).map_err(SessionError::Validation)?;
         }
         let generation = candidate.published_generation().await?;
         candidate.graph.set_current_session(launch);

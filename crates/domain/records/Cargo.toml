@@ -11,6 +11,8 @@ description = "Immutable resource records and statements that a pure Mere domain
 mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+petgraph = "0.8.3"
+uuid = { workspace = true }
 
 [dev-dependencies]
 mere-test-surface = { path = "../../graph/test-surface" }

@@ -69,7 +69,7 @@ fn a_part_is_picked_off_as_its_own_session_over_any_graph() {
         assert_eq!(opened.graph().shown(left_surface), None);
 
         let parent = parent
-            .with_validator(Arc::new(move |graph: &Surface| {
+            .with_validator(Arc::new(move |_, graph: &Surface| {
                 graph
                     .shown(left_surface)
                     .map(|_| ())
