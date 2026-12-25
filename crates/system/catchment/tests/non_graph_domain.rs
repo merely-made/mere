@@ -175,26 +175,25 @@ fn large_values_reopen_through_bounded_custody_calls() {
         sporran::wallet_store::KeyEpochId(Uuid::nil()),
         b"large value fixture",
     )));
-    let large = vec![123; 140 * 1024];
+    let large = vec![123; 700 * 1024];
     block_on(async {
         let writer = SealedValues::new(raw.clone(), sealer.clone()).with_chunking();
         writer.put("archive", &large).await.unwrap();
         let reader = SealedValues::new(raw.clone(), sealer);
         assert_eq!(reader.get("archive").await.unwrap(), Some(large));
         let original = raw.get("archive").await.unwrap().unwrap();
-        let mut stored: serde_json::Value = serde_json::from_slice(&original).unwrap();
-        let parts = stored["parts"].as_array_mut().unwrap();
+        type Parts = Vec<(Hash, SealedBlobRef, Vec<u8>)>;
+        let mark = b"\0mere.sealed/2\n";
+        let parts: Parts = postcard::from_bytes(original.strip_prefix(mark).unwrap()).unwrap();
         assert!(parts.len() > 2);
-        parts.swap(0, 1);
-        raw.put("archive", &serde_json::to_vec(&stored).unwrap())
-            .await
-            .unwrap();
+        let written = |parts: Parts| postcard::to_extend(&parts, mark.to_vec()).unwrap();
+        assert_eq!(written(parts.clone()), original);
+        let mut swapped = parts.clone();
+        swapped.swap(0, 1);
+        raw.put("archive", &written(swapped)).await.unwrap();
         assert!(reader.get("archive").await.is_err());
-        let mut truncated: serde_json::Value = serde_json::from_slice(&original).unwrap();
-        truncated["parts"].as_array_mut().unwrap().pop();
-        raw.put("archive", &serde_json::to_vec(&truncated).unwrap())
-            .await
-            .unwrap();
+        let truncated = parts[..parts.len() - 1].to_vec();
+        raw.put("archive", &written(truncated)).await.unwrap();
         assert!(reader.get("archive").await.is_err());
     });
 }

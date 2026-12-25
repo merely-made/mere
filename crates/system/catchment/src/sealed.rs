@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use muniment::Backend;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -11,13 +13,35 @@ use muniment::{StoreError, TransactFn, TransactionReader, WriteOp};
 
 const CHUNKED_FORMAT: &str = "mere.custody-chunks/v1";
 const PART_BYTES: usize = 256 * 1024;
-const FRAME_TAG: &[u8] = b"\0mere.part.1";
+const OLD_FRAME_TAG: &[u8] = b"\0mere.part.1";
+const FRAME_TAG: &[u8] = b"\0mere.part.2";
 
 const SEALED_FORMAT: &str = "pandect-retained-value-v1";
+const COMPACT: &[u8] = b"\0mere.sealed/2\n";
 
 pub type SharedSealer = Arc<dyn PayloadSealer + Send + Sync>;
 
+/// A sealed value is `COMPACT` and then its parts in postcard. Values sealed
+/// before that are JSON (`Stored`), with each byte written as a number, and are
+/// still read.
 #[derive(Serialize, Deserialize)]
+pub struct Part {
+    pub hash: Hash,
+    pub seal: SealedBlobRef,
+    pub ciphertext: Vec<u8>,
+}
+
+/// The parts of a value as it is stored, still sealed.
+pub fn parts(bytes: &[u8]) -> Result<Vec<Part>, StoreError> {
+    let sealed = bytes.strip_prefix(COMPACT);
+    let read = sealed.and_then(|parts| postcard::take_from_bytes(parts).ok());
+    match read {
+        Some((parts, [])) => Ok(parts),
+        _ => Err(refusal("value is not sealed")),
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Envelope {
     format: String,
@@ -26,7 +50,7 @@ struct Envelope {
     ciphertext: Vec<u8>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Chunked {
     format: String,
@@ -40,7 +64,7 @@ enum Stored {
     Chunked(Chunked),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Inner {
     key: String,
@@ -70,8 +94,34 @@ struct StoreCodec {
     vault: Option<(Uuid, ValueCodec)>,
 }
 
+/// Whether a key names one line of a `.jsonl` file (see muniment's
+/// `DirectoryBackend`), whose value has to be a line of JSON.
+fn is_line(key: &str) -> bool {
+    key.rsplit_once('/')
+        .is_some_and(|(log, _)| log.ends_with(".jsonl"))
+}
+
 impl StoreCodec {
     fn seal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        let sealed = self.seal_value(key, bytes)?;
+        Ok(match is_line(key) {
+            true => format!("\"{}\"", BASE64.encode(sealed)).into_bytes(),
+            false => sealed,
+        })
+    }
+
+    fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        let line = bytes.strip_prefix(b"\"").filter(|_| is_line(key));
+        match line.and_then(|line| line.strip_suffix(b"\"")) {
+            Some(line) => {
+                let sealed = BASE64.decode(line);
+                self.unseal_value(key, &sealed.map_err(|_| refusal("value is not sealed"))?)
+            },
+            None => self.unseal_value(key, bytes),
+        }
+    }
+
+    fn seal_value(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
         match &self.vault {
             None => self.persona.seal(key, bytes),
             Some((id, vault)) => {
@@ -81,7 +131,7 @@ impl StoreCodec {
         }
     }
 
-    fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+    fn unseal_value(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
         match &self.vault {
             None => self.persona.unseal(key, bytes),
             Some((id, vault)) => {
@@ -130,14 +180,14 @@ impl ValueCodec {
             chunk_large_values: true,
         }
     }
-    fn seal_part(&self, cleartext: &[u8]) -> Result<Envelope, StoreError> {
+
+    fn seal_part(&self, cleartext: &[u8]) -> Result<Part, StoreError> {
         let hash = Hash::of(cleartext);
         let (ciphertext, seal) = self
             .sealer
             .seal(&hash, cleartext)
             .map_err(|error| refusal(&format!("seal value: {error}")))?;
-        Ok(Envelope {
-            format: SEALED_FORMAT.to_owned(),
+        Ok(Part {
             hash,
             seal,
             ciphertext,
@@ -145,57 +195,73 @@ impl ValueCodec {
     }
 
     pub fn seal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
-        let cleartext = serde_json::to_vec(&Inner {
-            key: key.to_owned(),
-            salt: *Uuid::new_v4().as_bytes(),
-            bytes: bytes.to_vec(),
-        })
-        .map_err(|_| refusal("encode sealed value"))?;
-        if !self.chunk_large_values || cleartext.len() <= PART_BYTES {
-            return serde_json::to_vec(&self.seal_part(&cleartext)?)
-                .map_err(|_| refusal("encode sealed envelope"));
-        }
+        let salt = *Uuid::new_v4().as_bytes();
+        let cleartext = postcard::to_allocvec(&(key, salt, bytes))
+            .map_err(|_| refusal("encode sealed value"))?;
+        let most = match self.chunk_large_values {
+            true => PART_BYTES,
+            false => cleartext.len(),
+        };
         let record = Uuid::new_v4();
-        let count = cleartext.len().div_ceil(PART_BYTES);
-        let mut parts = Vec::with_capacity(count);
-        for (i, bytes) in cleartext.chunks(PART_BYTES).enumerate() {
-            let frame = [
-                FRAME_TAG,
-                record.as_bytes(),
-                &(i as u64).to_be_bytes(),
-                &(count as u64).to_be_bytes(),
-                bytes,
-            ]
-            .concat();
-            parts.push(self.seal_part(&frame)?);
-        }
-        serde_json::to_vec(&Chunked {
-            format: CHUNKED_FORMAT.into(),
-            parts,
-        })
-        .map_err(|_| refusal("encode sealed chunks"))
+        let chunks = cleartext.chunks(most);
+        let count = (chunks.len() as u64).to_be_bytes();
+        let parts = chunks.zip(0_u64..).map(|(bytes, at)| {
+            let at = at.to_be_bytes();
+            self.seal_part(&[FRAME_TAG, record.as_bytes(), &at, &count, bytes].concat())
+        });
+        let parts: Vec<Part> = parts.collect::<Result<_, _>>()?;
+        postcard::to_extend(&parts, COMPACT.to_vec()).map_err(|_| refusal("encode sealed parts"))
     }
 
-    fn unseal_part(&self, envelope: Envelope) -> Result<Vec<u8>, StoreError> {
-        if envelope.format != SEALED_FORMAT {
-            return Err(refusal("unsupported sealed value format"));
-        }
+    fn unseal_part(&self, part: Part) -> Result<Vec<u8>, StoreError> {
         let cleartext = self
             .sealer
-            .unseal(&envelope.hash, &envelope.seal, &envelope.ciphertext)
+            .unseal(&part.hash, &part.seal, &part.ciphertext)
             .map_err(|error| refusal(&format!("unseal value: {error}")))?;
-        if Hash::of(&cleartext) != envelope.hash {
+        if Hash::of(&cleartext) != part.hash {
             return Err(refusal("sealed value content hash mismatch"));
         }
         Ok(cleartext)
     }
 
     pub fn unseal(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        if !bytes.starts_with(COMPACT) {
+            return self.unseal_old(key, bytes);
+        }
+        let parts = parts(bytes)?;
+        let most = match parts.len() {
+            1 => usize::MAX,
+            _ => PART_BYTES,
+        };
+        let cleartext = self.join(parts, FRAME_TAG, most)?;
+        let ((held, _, value), rest): ((String, [u8; 16], Vec<u8>), _) =
+            postcard::take_from_bytes(&cleartext).map_err(|_| refusal("decode sealed value"))?;
+        if held != key || !rest.is_empty() {
+            return Err(refusal("sealed value key mismatch"));
+        }
+        Ok(value)
+    }
+
+    fn unseal_old(&self, key: &str, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        let part = |envelope: Envelope| match envelope.format.as_str() {
+            SEALED_FORMAT => Ok(Part {
+                hash: envelope.hash,
+                seal: envelope.seal,
+                ciphertext: envelope.ciphertext,
+            }),
+            _ => Err(refusal("unsupported sealed value format")),
+        };
         let stored: Stored =
             serde_json::from_slice(bytes).map_err(|_| refusal("value is not sealed"))?;
         let cleartext = match stored {
-            Stored::Single(envelope) => self.unseal_part(envelope)?,
-            Stored::Chunked(chunks) => self.unseal_chunks(chunks)?,
+            Stored::Single(envelope) => self.unseal_part(part(envelope)?)?,
+            Stored::Chunked(chunks) => {
+                if chunks.format != CHUNKED_FORMAT || chunks.parts.len() < 2 {
+                    return Err(refusal("invalid sealed chunks"));
+                }
+                let parts = chunks.parts.into_iter().map(part);
+                self.join(parts.collect::<Result<_, _>>()?, OLD_FRAME_TAG, PART_BYTES)?
+            },
         };
         let inner: Inner =
             serde_json::from_slice(&cleartext).map_err(|_| refusal("decode sealed value"))?;
@@ -205,17 +271,14 @@ impl ValueCodec {
         Ok(inner.bytes)
     }
 
-    fn unseal_chunks(&self, chunks: Chunked) -> Result<Vec<u8>, StoreError> {
-        let count = chunks.parts.len();
-        if chunks.format != CHUNKED_FORMAT || count < 2 {
-            return Err(refusal("invalid sealed chunks"));
-        }
+    fn join(&self, parts: Vec<Part>, tag: &[u8], most: usize) -> Result<Vec<u8>, StoreError> {
+        let count = parts.len();
         let mut record = None;
         let mut clear = Vec::new();
-        for (i, part) in chunks.parts.into_iter().enumerate() {
+        for (i, part) in parts.into_iter().enumerate() {
             let frame = self.unseal_part(part)?;
             let (header, payload) = frame
-                .strip_prefix(FRAME_TAG)
+                .strip_prefix(tag)
                 .and_then(|frame| frame.split_at_checked(32))
                 .ok_or_else(|| refusal("invalid sealed chunk frame"))?;
             let id = Uuid::from_slice(&header[..16]).map_err(|_| refusal("invalid chunk id"))?;
@@ -223,8 +286,8 @@ impl ValueCodec {
                 || header[16..24] != (i as u64).to_be_bytes()
                 || header[24..32] != (count as u64).to_be_bytes()
                 || payload.is_empty()
-                || payload.len() > PART_BYTES
-                || (i + 1 < count && payload.len() != PART_BYTES)
+                || payload.len() > most
+                || (i + 1 < count && payload.len() != most)
             {
                 return Err(refusal("sealed chunk does not belong at this position"));
             }

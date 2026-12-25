@@ -20,6 +20,8 @@ store = [
     "dep:eidetic",
     "dep:sporran",
     "dep:dirs",
+    "dep:base64",
+    "dep:postcard",
     "dep:serde_json",
     "uuid/v5",
 ]
@@ -40,6 +42,8 @@ muniment = { workspace = true, optional = true }
 eidetic = { workspace = true, optional = true }
 sporran = { workspace = true, optional = true }
 dirs = { version = "7", optional = true }
+base64 = { version = "0.22", optional = true }
+postcard = { version = "1", default-features = false, features = ["alloc"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -47,6 +51,7 @@ muniment = { workspace = true, features = ["redb", "directory"], optional = true
 
 [dev-dependencies]
 pollster = "1"
+postcard = { version = "1", features = ["alloc"] }
 serde_json = "1"
 tempfile = "3"
 
@@ -59,6 +64,10 @@ required-features = ["store"]
 
 [[test]]
 name = "retained_text"
+required-features = ["store"]
+
+[[test]]
+name = "sealed_values"
 required-features = ["store"]
 
 [lints]
