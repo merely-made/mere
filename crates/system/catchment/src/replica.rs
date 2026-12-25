@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use stickleback::{
     Admission, CausalEntry, CausalLimits, GroupCiphertext, MunimentStore, OperationPolicy,
-    OperationProcessor, Reject, StoreTarget, author_head, observed_frontier, sign_elsewhere,
-    stable_writer_subject, validate_causal_metadata,
+    OperationProcessor, Reject, StoreTarget, WriterKey, author_head, observed_frontier,
+    sign_elsewhere, stable_writer_subject, validate_causal_metadata,
 };
 
 #[path = "replica_signer.rs"]
@@ -31,7 +31,19 @@ pub struct DomainHeader {
     pub topic: [u8; 32],
     pub device: [u8; 32],
     pub parents: Vec<[u8; 32]>,
-    pub writer: DerivedKeyAttestation,
+    /// The master's word for the signing key. Absent when a listed machine signed
+    /// with its own key, as every new edit does.
+    pub writer: Option<DerivedKeyAttestation>,
+}
+
+/// Whose key signed an edit, for the receiver to look up in what it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignedBy {
+    /// A key this master vouched for inside the edit.
+    Master([u8; 32]),
+    /// A machine's own author key, and the device the edit says it came from. Only
+    /// a device list can say whose key it is, and whether the two belong together.
+    Machine { key: [u8; 32], device: [u8; 32] },
 }
 
 pub type DomainOperation = Operation<DomainHeader>;
@@ -52,7 +64,7 @@ struct Policy<F> {
 
 impl<F> OperationPolicy<DomainHeader> for Policy<F>
 where
-    F: Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
+    F: Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
 {
     type LogId = u64;
     fn admit(&self, op: &DomainOperation) -> Result<Admission<u64>, Reject> {
@@ -62,14 +74,21 @@ where
         }
         validate_causal_metadata(op, &head.parents, CausalLimits::default())
             .map_err(|e| Reject::new("domain-causality", e.to_string()))?;
-        let root = stable_writer_subject(
-            *op.header.verifying_key.as_bytes(),
-            Some(&head.writer),
-            &writer_salt(self.topic, head.device),
-        )
-        .map_err(|e| Reject::new(e.code(), e.to_string()))?;
+        let signer = *op.header.verifying_key.as_bytes();
+        let signed_by = match &head.writer {
+            None => SignedBy::Machine {
+                key: signer,
+                device: head.device,
+            },
+            Some(word) => {
+                let salt = writer_salt(self.topic, head.device);
+                stable_writer_subject(signer, Some(word), &salt)
+                    .map(SignedBy::Master)
+                    .map_err(|e| Reject::new(e.code(), e.to_string()))?
+            },
+        };
         let sealed = envelope(op).map_err(|e| Reject::new("domain-envelope", e))?;
-        (self.admits)(root, &sealed).map_err(|e| Reject::new("domain-admission", e))?;
+        (self.admits)(signed_by, &sealed).map_err(|e| Reject::new("domain-admission", e))?;
         Ok(Admission::keep(StoreTarget::new(
             Topic::from(self.topic),
             LOG,
@@ -96,7 +115,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
     pub async fn accept(
         &self,
         op: &DomainOperation,
-        admits: impl Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
+        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
     ) -> Result<bool, String> {
         let _guard = self.intake.lock().await;
         let processor = OperationProcessor::new(
@@ -146,7 +165,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         prefix: &str,
     ) -> Result<(), String>
     where
-        F: Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
+        F: Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
     {
         let backend = self.store.backend();
         let mut slots = backend.list(prefix).await.map_err(|e| e.to_string())?;
@@ -188,7 +207,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
 
     pub async fn recover(
         &self,
-        admits: impl Fn([u8; 32], &GroupCiphertext) -> Result<(), String> + Send + Sync,
+        admits: impl Fn(SignedBy, &GroupCiphertext) -> Result<(), String> + Send + Sync,
     ) -> Result<(), String> {
         let _guard = self.intake.lock().await;
         let processor = OperationProcessor::new(
@@ -271,6 +290,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         Ok(ops)
     }
 
+    /// Signs under the master's word, for a host with no listed key.
     pub fn sign(
         &self,
         identity: &dyn DomainSigner,
@@ -279,11 +299,36 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
         sealed: &GroupCiphertext,
     ) -> Result<DomainOperation, String> {
         let salt = writer_salt(self.topic, device);
-        let writer = identity.attest(&salt)?;
-        let checked = writer.check(&salt).map_err(|e| e.to_string())?;
-        let public = VerifyingKey::from_bytes(checked.derived()).map_err(|e| e.to_string())?;
-        let (seq, back) =
-            author_head(history, *public.as_bytes(), &LOG).map_err(|e| e.to_string())?;
+        let word = identity.attest(&salt)?;
+        let public = *word.check(&salt).map_err(|e| e.to_string())?.derived();
+        self.build(public, device, Some(word), history, sealed, |message| {
+            identity.sign_message(&salt, message)
+        })
+    }
+
+    /// Signs with a machine's own author key.
+    pub fn sign_as_machine(
+        &self,
+        key: &dyn WriterKey,
+        device: [u8; 32],
+        history: &[CausalEntry<u64>],
+        sealed: &GroupCiphertext,
+    ) -> Result<DomainOperation, String> {
+        self.build(key.public_key(), device, None, history, sealed, |message| {
+            key.sign(message).map_err(|e| e.to_string())
+        })
+    }
+
+    fn build(
+        &self,
+        public: [u8; 32],
+        device: [u8; 32],
+        writer: Option<DerivedKeyAttestation>,
+        history: &[CausalEntry<u64>],
+        sealed: &GroupCiphertext,
+        sign: impl Fn(&[u8]) -> Result<[u8; 64], String>,
+    ) -> Result<DomainOperation, String> {
+        let (seq, back) = author_head(history, public, &LOG).map_err(|e| e.to_string())?;
         let parents = observed_frontier(history).map_err(|e| e.to_string())?;
         let bytes = encode_cbor(sealed).map_err(|e| e.to_string())?;
         let builder = Header::builder()
@@ -296,10 +341,8 @@ impl<B: Backend + Clone + Send + Sync + 'static> DomainLog<B> {
             parents,
             writer,
         };
-        let header = sign_elsewhere(builder, extensions, *public.as_bytes(), |message| {
-            identity.sign_message(&salt, message)
-        })
-        .map_err(|refusal| refusal.to_string())?;
+        let header = sign_elsewhere(builder, extensions, public, sign)
+            .map_err(|refusal| refusal.to_string())?;
         Ok(Operation {
             hash: header.hash(),
             header,
@@ -326,7 +369,7 @@ mod tests {
             let mut keys = DataKeyring::new();
             keys.rotate_random().unwrap();
             let admits = |root, _: &GroupCiphertext| {
-                if root == persona.master_public_key().to_bytes() {
+                if root == SignedBy::Master(persona.master_public_key().to_bytes()) {
                     Ok(())
                 } else {
                     Err("off roster".into())
@@ -400,6 +443,85 @@ mod tests {
                     .await
                     .is_err()
             );
+        });
+    }
+
+    /// The header as edits already on disk were written.
+    #[derive(Serialize)]
+    struct OldHeader {
+        topic: [u8; 32],
+        device: [u8; 32],
+        parents: Vec<[u8; 32]>,
+        writer: DerivedKeyAttestation,
+    }
+
+    #[test]
+    fn an_edit_written_before_machines_signed_still_reads_and_hashes_the_same() {
+        let persona = InMemoryProvider::from_seed([7; 32]);
+        let writer = persona.attest_derived_key(b"salt").unwrap();
+        let (topic, device, parents) = ([1; 32], [2; 32], vec![[3; 32]]);
+        let old = encode_cbor(&OldHeader {
+            topic,
+            device,
+            parents: parents.clone(),
+            writer: writer.clone(),
+        })
+        .unwrap();
+        let read: DomainHeader = decode_cbor_strict(old.as_slice()).unwrap();
+        assert_eq!(read.writer, Some(writer));
+        assert_eq!(encode_cbor(&read).unwrap(), old);
+    }
+
+    #[test]
+    fn a_machine_signs_an_edit_as_itself_and_only_its_own_name_reaches_the_receiver() {
+        pollster::block_on(async {
+            let log = DomainLog::new(MereId(uuid::Uuid::from_u128(11)), MemoryBackend::new());
+            let machine = identity::Ed25519Keypair::from_seed([9; 32]);
+            let name = SignedBy::Machine {
+                key: machine.public_key().to_bytes(),
+                device: [1; 32],
+            };
+            let mut keys = DataKeyring::new();
+            keys.rotate_random().unwrap();
+            let sealed = keys.seal_random(b"edit").unwrap();
+            let listed = |by, _: &GroupCiphertext| (by == name).then_some(()).ok_or("off".into());
+
+            let edit = log
+                .sign_as_machine(&machine, [1; 32], &[], &sealed)
+                .unwrap();
+            assert!(edit.header.extensions.writer.is_none());
+            assert!(log.accept(&edit, listed).await.unwrap());
+
+            let next = log
+                .sign_as_machine(&machine, [1; 32], &[entry(&edit)], &sealed)
+                .unwrap();
+            let dropped = |_, _: &GroupCiphertext| Err("off the list".into());
+            assert!(log.accept(&next, dropped).await.is_err());
+
+            let elsewhere = log
+                .sign_as_machine(&machine, [2; 32], &[], &sealed)
+                .unwrap();
+            assert!(log.accept(&elsewhere, listed).await.is_err());
+
+            let stranger = identity::Ed25519Keypair::from_seed([10; 32]);
+            let theirs = log
+                .sign_as_machine(&stranger, [1; 32], &[], &sealed)
+                .unwrap();
+            assert!(log.accept(&theirs, listed).await.is_err());
+
+            let persona = InMemoryProvider::from_seed([7; 32]);
+            let vouched = log.sign(&persona, [2; 32], &[], &sealed).unwrap();
+            let word = encode_cbor(&vouched.header.extensions.writer).unwrap();
+            let sent = vouched.header.encode();
+            let at = sent
+                .windows(word.len())
+                .position(|part| part == word)
+                .unwrap();
+            const NULL: &[u8] = &[0xf6];
+            let stripped = [&sent[..at], NULL, &sent[at + word.len()..]].concat();
+            assert!(Header::<DomainHeader>::decode(&sent).is_ok());
+            let refused = Header::<DomainHeader>::decode(&stripped).unwrap_err();
+            assert!(refused.to_string().contains("signature"), "{refused}");
         });
     }
 }
