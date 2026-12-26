@@ -332,6 +332,34 @@ Instrument: `crates/graph/shex/examples/shex_scale`, release, over the same stat
 - One node with 643,000 values, half of them wrong, took 3.56 s and 1,808 MB before Rudof's results shared their parts, and went on for 2.11 s after a stop. It ends 48 to 71 ms after a stop now, from run to run, while the texts of its values go back to the system. All other rows end within 31 ms.
 - dblp's shapes for SHACL take 541 ms with 89 MB, and 3.9 ms after a stop.
 
+### 2026-12-26: filters that name a value or compare two (standards and scale plan, L10)
+
+`examples/scale` over the made-up statements has five new queries. A query that takes more than 60 s is stopped. Y-PC,
+a laptop of 2014 with two cores (i7-4510U, 7.8 GB), otherwise idle. "Before" is the fork at `1c953bb8`, "after" at
+`c4e61423`. Two runs each, by turns, and the faster of both.
+
+| | 1 million before | after | 10 million before | after |
+|---|---|---|---|---|
+| load | 1.03 s | 1.04 s | 11.0 s | 10.9 s |
+| first 100 rows of everything | 0.07 ms | 0.08 ms | 0.08 ms | 0.08 ms |
+| count everything | 0.30 ms | 0.31 ms | 5.00 ms | 4.40 ms |
+| two hops, count | 41.4 ms | 43.0 ms | 570 ms | 596 ms |
+| join from the rarest pattern, count | 0.21 ms | 0.24 ms | 1.00 ms | 0.77 ms |
+| group, count and average | 34.7 ms | 36.4 ms | 415 ms | 424 ms |
+| filter on a number, count | 12.6 ms | 12.7 ms | 129 ms | 125 ms |
+| filter on a text, count | 16.2 ms | 16.2 ms | 160 ms | 160 ms |
+| filter on a class, count | 21.2 ms | 0.48 ms | 206 ms | 4.30 ms |
+| who has the name of a person | 16.2 ms | 0.09 ms | 162 ms | 0.09 ms |
+| equal names of any two, count | stopped after 60 s | 54.9 ms | stopped after 60 s | 674 ms |
+| equal names of any two in small letters, count | stopped after 60 s | 68.3 ms | stopped after 60 s | 839 ms |
+| equal computed numbers, count | 266 ms | 23.6 ms | 28.4 s | 255 ms |
+| sort, first 100 | 16.4 ms | 15.9 ms | 162 ms | 156 ms |
+| contradictions, as it is | 13.0 ms | 13.9 ms | 121 ms | 129 ms |
+| contradictions, with ranges | 51.0 ms | 52.3 ms | 466 ms | 471 ms |
+
+- The five were filters over all that a pattern matches, or over each pair of rows. They are look-ups and joins by
+  value now, also where a value is computed first.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

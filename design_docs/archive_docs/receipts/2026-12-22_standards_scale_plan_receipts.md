@@ -445,6 +445,28 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L10
+
+Fork `mark-ik/oxigraph` `c4e61423`, Mere on `b700e618d` with L10's new queries in `examples/scale`, rustc 1.100.0. O-PC
+is Windows x64, T-PC and Y-PC are Linux x64. Debug builds unless it says otherwise. "Before" is the fork at `1c953bb8`.
+
+| Check | Result |
+|---|---|
+| Random queries over values that are equal without being the same term, and of the older kinds, Y-PC, release: each planned in seven ways and without a plan, against the program before | 118,000, 175 refused or too long, 0 different |
+| 51,000 of them again with tables and batches of one or two rows | 0 different |
+| The parts taken out one at a time, 78, Y-PC | 48 noticed and 30 not. One of these changed nothing and is gone, the other 29 are noticed by new tests |
+| The fork, T-PC: `cargo check --workspace --all-targets` | no errors |
+| The fork's library crates with all features; `oxsdatatypes`, `spargeo` and `sparql-smith` | 488 and 107 passed, 0 failed |
+| `cargo test -p oxigraph --no-default-features --features rdf-12`; `-p oxigraph-testsuite` | 93 and 41 passed, 0 failed |
+| Upstream's newest own tests (`a0f2b4d1`) | 6 of 9 suites pass, now also the one for reading on after an error. In the other three 114 tests fail, by name the same as before: the words of 8 messages, 105 forms of plans, and the update that upstream made an operation of its own |
+| Random files of TriG and N3 with broken statements, T-PC, release | 620,000, 380,654 of them with errors, 0 read wrong. Before, 7,973 of 20,000 were |
+| Mere, T-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 296 (with `query`) and 724 passed, 0 failed |
+| `scripts/spec_results.py` | all 27 as before |
+
+- Answers differed only where a `LIMIT` cuts through rows that sort alike. Without such queries none did.
+- The tests are `equal_values`, `plans` and `errors` of `spareval`, and `known_values` and `estimates` of `sparopt`.
+- The times are in the indexed dataset brief, §1, from `examples/scale` on Y-PC.
+
 ## 2026-12-25: S12
 
 Fork `mark-ik/oxigraph` `1c953bb8`, Mere on `a16a3c413` with S12, rustc 1.100.0, Linux x86_64 (Y-PC, and T-PC for the

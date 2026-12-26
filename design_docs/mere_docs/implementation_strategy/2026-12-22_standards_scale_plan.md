@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8,
-L9 and R1 are done. L10 is in work. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8
+to L10 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -458,7 +458,8 @@ fork, seven of their nine suites failed.
 - Upstream's newest own tests are the fork's second measure, next to W3C's. They run whenever the fork moves.
 - Done when: upstream's newest tests pass over the fork but for differences with a reason in `UPSTREAM.md`; no count
   of the ledger moves; random queries get the same answers with every kind of plan.
-- State: done.
+- State: done. Two more corrections came with L10: what follows an error in a named graph of Turtle, TriG or N3 stays
+  in this graph, and RDF/XML names no invented namespace for a type such as `1Class`.
 
 ## Scale
 
@@ -653,6 +654,9 @@ were compared row by row, all with all, which never ends with large data.
 - Done when: random queries over values that are equal without being the same term have the answers of the engine
   before; W3C's and upstream's tests and the ledger's counts stay as they are; a test says how many statements such a
   query reads; numbers at 10 million statements.
+- State: done, with the numbers in the brief (§1). Over 10 million statements on a laptop of 2014 a filter on a class
+  takes 4.3 ms instead of 206 ms. All pairs of equal names take 0.67 s, where the query did not end within a minute.
+  Queries that it does not touch take as long as before, within 7 %.
 
 ## R1. The repositories agree
 
@@ -882,6 +886,23 @@ were compared row by row, all with all, which never ends with large data.
 - 2026-12-25, **a page could be kept and not read back.** A text with the datatype `rdf:langString` and no language is
   not a literal. The readers let it pass, and the reader of what Mere had kept refused it. Every reader says the same
   now: RDFa and HTML's JSON-LD take it for plain text, the others refuse it.
+- 2026-12-26, **a filter was only ever a filter.** SPARQL's engine used an index for `?s a :Person`, and not for the
+  same thing written `?s a ?t FILTER(?t = :Person)`. Generated queries, and people who compare two texts, write the
+  second kind. It is a look-up now, and a comparison of two patterns is a join.
+- 2026-12-26, **N3's reader mixed up two statements.** A statement may end after its subject there, as in `{ :a . }`.
+  The reader kept this subject for the statement around it, so `:g :says { :a . } .` gave `:a :says` the formula. Files
+  made at random found it. Upstream's main has the error too, and no suite has such a statement. The fork corrects it
+  (`bcba8a2e`), nothing is filed upstream, and Mere reads no N3.
+- 2026-12-26, **after an error, a graph's statements lost their graph.** The readers of Turtle, TriG and N3 can go on
+  after an error. What followed one inside of a named graph went into the default graph. Of 20,000 random files, 12,186
+  of them with errors, 7,973 were read wrong.
+- 2026-12-26, **30 of 78 parts could be taken out unnoticed.** The random queries had shown no wrong answer, and still
+  no test would have noticed that a look-up reads too much, needs memory that nothing counts, or misses a stop. One
+  part was not needed and is gone. The other 29 have a test each now.
+- 2026-12-26, **the allocator can invent 5 %.** Joins looked 3 to 8 % slower with L10. A longer way through the join's
+  table was a part of it, and is gone. The rest was glibc: after a query it gave memory back to Linux and asked for it
+  again in the next one, 293,000 pages where it had been 204,000 before. With `MALLOC_TRIM_THRESHOLD_` set high, the
+  two programs take the same time, and a join of 120,000 rows takes 8 to 15 % less than without it.
 
 ## Questions for Mark
 
@@ -942,3 +963,5 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-25: L9 done: 1 million statements are checked in 0.75 s where it took 14.3 s, with limits and a way to stop.
 - 2026-12-25: S11 done: data is checked against ShEx schemas, and all 1,917 tests of ShEx's suite pass. R1 done.
 - 2026-12-25: S12 done: 23 corrections of Oxigraph's authors are in the fork, and their newest tests pass over it.
+- 2026-12-26: L10 done: filters that name a value or compare two are look-ups and joins, and take milliseconds where
+  they took a minute or didn't end.

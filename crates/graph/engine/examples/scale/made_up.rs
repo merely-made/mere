@@ -3,9 +3,10 @@
 use std::fmt::Write;
 
 pub const PROLOGUE: &str = "PREFIX e: <https://data.example/terms/> \
-    PREFIX dct: <http://purl.org/dc/terms/> PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
+    PREFIX dct: <http://purl.org/dc/terms/> PREFIX foaf: <http://xmlns.com/foaf/0.1/> \
+    PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
 
-pub const QUERIES: [(&str, &str); 11] = [
+pub const QUERIES: [(&str, &str); 16] = [
     ("count everything", "SELECT (COUNT(*) AS ?n) { ?s ?p ?o }"),
     (
         "count the different authors",
@@ -38,6 +39,26 @@ pub const QUERIES: [(&str, &str); 11] = [
     (
         "filter on a text, count",
         "SELECT (COUNT(*) AS ?n) { ?d dct:title ?t FILTER(CONTAINS(?t, \"river\")) }",
+    ),
+    (
+        "filter on a class, count",
+        "SELECT (COUNT(*) AS ?n) { ?d a ?t FILTER(?t = e:Map) }",
+    ),
+    (
+        "who has the name of a person",
+        "SELECT ?p { { SELECT ?n { ?x foaf:name ?n } LIMIT 1 } ?p foaf:name ?m FILTER(?m = ?n) }",
+    ),
+    (
+        "equal names of any two, count",
+        "SELECT (COUNT(*) AS ?n) { ?a foaf:name ?x . ?b foaf:name ?y FILTER(?x = ?y) }",
+    ),
+    (
+        "equal names of any two in small letters, count",
+        "SELECT (COUNT(*) AS ?n) { ?a foaf:name ?x . ?b foaf:name ?y FILTER(LCASE(?x) = LCASE(?y)) }",
+    ),
+    (
+        "equal computed numbers, count",
+        "SELECT (COUNT(*) AS ?n) { ?p e:award ?w . ?d e:year ?y FILTER(?y - 1900 = xsd:integer(?w)) }",
     ),
     (
         "sort, first 100",

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use mere::ContextCache;
 use mere::dataset::{IndexedDataset, LoadError, LoadOptions, Progress, View};
 use mere::entailment::EntailmentOptions;
-use mere::query::{Answer, CancellationToken, QueryOptions};
+use mere::query::{Answer, CancellationToken, QueryLimits, QueryOptions};
 use oxrdf::{GraphName, Term};
 use oxrdfio::RdfFormat;
 
@@ -157,6 +157,9 @@ fn median<T>(most: usize, mut run: impl FnMut() -> T) -> (T, Duration) {
     }
 }
 
+/// A query that takes longer is stopped.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 /// The number of rows, and the first value of the first row.
 fn ask(data: &IndexedDataset, query: &str, rows: usize, options: QueryOptions) -> (usize, String) {
     let answer = data
@@ -185,14 +188,21 @@ fn queries(table: &mut Table, data: &IndexedDataset, prologue: &str, queries: &[
     let everything = "SELECT * { ?s ?p ?o }";
     let (_, took) = median(9, || ask(data, everything, 100, QueryOptions::default()));
     table.set("first 100 rows of everything", shown(took));
+    let limits = QueryLimits {
+        time: Some(PATIENCE),
+        ..QueryLimits::default()
+    };
+    let options = || QueryOptions {
+        limits,
+        ..QueryOptions::default()
+    };
     for (name, query) in queries {
         let query = format!("{prologue}{query}");
-        let ((rows, first), took) =
-            median(9, || ask(data, &query, usize::MAX, QueryOptions::default()));
-        let result = if rows == 1 {
-            first
-        } else {
-            format!("{rows} rows")
+        let ((rows, first), took) = median(9, || ask(data, &query, usize::MAX, options()));
+        let result = match rows {
+            _ if took >= PATIENCE => "stopped".to_owned(),
+            1 => first,
+            _ => format!("{rows} rows"),
         };
         table.set(name, format!("{} ({result})", shown(took)));
     }
