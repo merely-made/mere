@@ -1,14 +1,16 @@
 //! Loads texts of any length on every core, within limits, and stops when told to.
 //!
 //! The text comes in parts. Each core reads one and numbers its terms by itself. Then one of them gives the terms
-//! the numbers that they get when a single core reads everything. RDF/XML and JSON-LD are read by one core at a time.
+//! the numbers that they get when a single core reads everything. JSON-LD is read by one core at a time.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::io::{self, Read};
 use std::iter::Peekable;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use oxrdf::{GraphName, TermRef, Triple};
+use oxrdfxml::RdfXmlParser;
 use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
 #[cfg(feature = "parallel")]
 use rayon::{iter::ParallelBridge, join, prelude::*};
@@ -158,9 +160,12 @@ impl<R: Read> Read for Watched<'_, R> {
 }
 
 /// What a core makes of a part of the text or of the statements.
+#[derive(Default)]
 struct Part {
     terms: Terms,
     rows: Vec<Quad>,
+    /// The IRIs that `rdf:ID` gives. No two may be the same.
+    ids: HashSet<String>,
     /// Where the text ends, counted from its start.
     end: Place,
 }
@@ -234,6 +239,19 @@ pub(crate) fn load_turtle(
     load_pieces(pieces, watch)
 }
 
+pub(crate) fn load_rdfxml(
+    from: impl Read + Send,
+    base: Option<&str>,
+    watch: &Watch<'_>,
+) -> Result<IndexedDataset, LoadError> {
+    let mut parser = RdfXmlParser::new();
+    if let Some(base) = base {
+        let based = parser.with_base_iri(base);
+        parser = based.map_err(|error| LoadError::Failed(error.to_string()))?;
+    }
+    load_pieces(Pieces::of_elements(from, parser, PART), watch)
+}
+
 fn load_pieces(
     pieces: Pieces<impl Read + Send>,
     watch: &Watch<'_>,
@@ -247,7 +265,8 @@ fn load_pieces(
     let left = loaded.add(&mut pieces, &read, watch)?;
     if !left.is_empty() {
         // What a reader says about a mistake can depend on all that follows. So one core reads on from here
-        loaded.add_statements(one_core(left.into_iter().chain(pieces)), watch)?;
+        let ids = std::mem::take(&mut loaded.ids);
+        loaded.add_statements(one_core(left.into_iter().chain(pieces), ids), watch)?;
     }
     loaded.finished(watch)
 }
@@ -318,6 +337,7 @@ fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
 struct Loaded {
     terms: Terms,
     rows: QuadIndexBuilder,
+    ids: HashSet<String>,
     /// Where the text that is loaded ends.
     end: Place,
 }
@@ -327,6 +347,7 @@ impl Default for Loaded {
         Self {
             terms: Terms::default().for_many(),
             rows: QuadIndexBuilder::default(),
+            ids: HashSet::new(),
             end: Place::default(),
         }
     }
@@ -345,8 +366,7 @@ impl Loaded {
         let read = |mut from| {
             let mut part = Part {
                 terms: empty.clone(),
-                rows: Vec::new(),
-                end: Place::default(),
+                ..Part::default()
             };
             let all = read(&mut from, &mut part);
             (from, part, all)
@@ -382,10 +402,11 @@ impl Loaded {
                 statements += part.rows.len();
                 watch.check(statements, &self.terms)?;
             }
-            if !all || !left.is_empty() {
+            if !all || !left.is_empty() || !self.ids.is_disjoint(&part.ids) {
                 left.push(from);
                 continue;
             }
+            self.ids.extend(part.ids);
             self.end = self.end.then(part.end);
             parts.push((part.rows, self.terms.adopt(&part.terms)));
         }

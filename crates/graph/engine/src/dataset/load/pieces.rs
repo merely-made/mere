@@ -2,28 +2,30 @@
 //!
 //! N-Triples and N-Quads can be cut after each line. In Turtle and TriG a statement ends with a dot that is not in a
 //! string, an IRI, a comment, a name or a number. All that a reader needs to go on from there are the prefixes, the
-//! base and, in TriG, the graph that it is in.
+//! base and, in TriG, the graph that it is in. RDF/XML can be cut after each element that is directly in `rdf:RDF`.
 
+use std::collections::HashSet;
 use std::io::{self, Cursor, Read};
 use std::iter::Peekable;
 use std::sync::Arc;
 
 use memchr::memrchr;
+use oxrdfxml::RdfXmlParser;
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
 use super::failure::{Failure, Place};
 use super::{Part, Watch, in_default_graph};
 
-mod look;
+mod dots;
+mod elements;
 #[cfg(test)]
 pub(super) mod tests;
 
-use look::{Cut, Look};
+use dots::Dots;
+use elements::Elements;
 
 /// What has no end of a statement within so many bytes is not cut any more.
 const LONGEST: usize = if cfg!(test) { 3_000 } else { 1 << 24 };
-/// Each piece gets a copy of all prefixes. After more than these, nothing is cut.
-const PREFIXES: usize = if cfg!(test) { 12 } else { 1 << 13 };
 
 /// A reader with the prefixes and the base of some place in the text.
 #[derive(Clone)]
@@ -32,6 +34,7 @@ enum Reader {
     NQuads,
     Turtle(TurtleParser),
     TriG(TriGParser),
+    RdfXml(RdfXmlParser),
 }
 
 impl Reader {
@@ -60,12 +63,44 @@ impl Reader {
     }
 }
 
+/// Finds where a text can be cut.
+///
+/// Up to the first mistake it sees the tokens that the reader sees. What it says about the rest doesn't matter, because
+/// the piece with the mistake can't be read. But it must not change how that piece begins.
+trait Look {
+    /// Looks at the text up to its end, or to a token that may go on after it. Gives the last place for a cut.
+    fn go_on(&mut self, text: &[u8]) -> Result<Option<Cut>, Unsure>;
+
+    /// What has to be read again before the text after an `inside` cut.
+    fn opening(&self) -> &[u8];
+
+    /// What has to follow the text before the cut.
+    fn closing(&self, cut: Cut) -> &[u8];
+
+    /// What was at `from` is at `to` now.
+    fn moved(&mut self, from: usize, to: usize);
+
+    /// A reader for the text after the cut, if it isn't the same as before.
+    fn reader(&mut self) -> Option<Reader>;
+}
+
+/// The text can't be cut here, or not surely.
+struct Unsure;
+
+#[derive(Clone, Copy)]
+struct Cut {
+    /// Behind the end of a statement.
+    at: usize,
+    /// In a graph, or in `rdf:RDF`.
+    inside: bool,
+}
+
 pub(super) struct Piece {
     reader: Arc<Reader>,
     text: Vec<u8>,
-    /// Before it, the graph that the piece begins in is opened again.
+    /// Before it, what the piece begins in is opened again.
     begin: usize,
-    /// After it, the graph that the piece ends in is closed.
+    /// After it, what the piece ends in is closed.
     end: usize,
     /// Whether it ends where a statement does.
     alone: bool,
@@ -89,15 +124,23 @@ impl Piece {
             Reader::NQuads => part.read(NQuadsParser::new().for_slice(text), watch),
             Reader::Turtle(parser) => triples!(parser),
             Reader::TriG(parser) => part.read(parser.for_slice(text), watch),
+            Reader::RdfXml(parser) => {
+                let mut triples = parser.for_slice(text);
+                let quads = triples.by_ref().map(|triple| triple.map(in_default_graph));
+                let all = part.read(quads, watch);
+                part.ids = triples.into_known_ids();
+                all
+            },
         }
     }
 }
 
 type Statements<'a> = Box<dyn Iterator<Item = Result<oxrdf::Quad, Failure>> + Send + 'a>;
 
-/// One core reads all of these pieces.
+/// One core reads all of these pieces. The text before them has used these `ids`.
 pub(super) fn one_core<'a>(
     mut pieces: impl Iterator<Item = io::Result<Piece>> + Send + 'a,
+    ids: HashSet<String>,
 ) -> Statements<'a> {
     let mut first = match pieces.next() {
         Some(Ok(first)) => first,
@@ -129,6 +172,7 @@ pub(super) fn one_core<'a>(
         Reader::NQuads => read!(NQuadsParser::new(), |quad| quad),
         Reader::Turtle(parser) => read!(parser, in_default_graph),
         Reader::TriG(parser) => read!(parser, |quad| quad),
+        Reader::RdfXml(parser) => read!(parser.with_known_ids(ids), in_default_graph),
     }
 }
 
@@ -167,7 +211,7 @@ pub(super) struct Pieces<R> {
     /// It knows what is said before `text`.
     reader: Arc<Reader>,
     /// Nothing if a statement ends with its line.
-    look: Option<Look>,
+    look: Option<Box<dyn Look + Send>>,
     /// Whether the pieces can still be read alone.
     alone: bool,
 }
@@ -191,10 +235,17 @@ impl<R: Read> Pieces<R> {
         part: usize,
     ) -> Result<Self, oxiri::IriParseError> {
         let reader = Reader::of_statements(graphs, base, std::iter::empty())?;
-        Ok(Self::new(from, reader, Some(Look::new(base)?), part))
+        let look = Box::new(Dots::new(graphs, base)?);
+        Ok(Self::new(from, reader, Some(look), part))
     }
 
-    fn new(from: R, reader: Reader, look: Option<Look>, part: usize) -> Self {
+    /// Pieces of RDF/XML.
+    pub(super) fn of_elements(from: R, parser: RdfXmlParser, part: usize) -> Self {
+        let look = Box::new(Elements::new(parser.clone()));
+        Self::new(from, Reader::RdfXml(parser), Some(look), part)
+    }
+
+    fn new(from: R, reader: Reader, look: Option<Box<dyn Look + Send>>, part: usize) -> Self {
         Self {
             from: Some(from),
             failed: None,
@@ -209,10 +260,7 @@ impl<R: Read> Pieces<R> {
 
     /// The last place where the text can be cut. It was looked at up to `old`.
     fn cut(&mut self, old: usize) -> Option<Cut> {
-        let after = |at| Cut {
-            at,
-            in_graph: false,
-        };
+        let after = |at| Cut { at, inside: false };
         if !self.alone {
             return Some(after(self.text.len()));
         }
@@ -232,7 +280,7 @@ impl<R: Read> Pieces<R> {
     /// The text before the cut.
     fn piece(&mut self, cut: Cut) -> Piece {
         let opening = match &self.look {
-            Some(look) if cut.in_graph => look.opening(),
+            Some(look) if cut.inside => look.opening(),
             _ => b"",
         };
         let begin = opening.len();
@@ -249,16 +297,11 @@ impl<R: Read> Pieces<R> {
             alone: self.alone,
         };
         if let (Some(look), true) = (&mut self.look, self.alone) {
-            // A reader wants to see what follows a token
-            let more: &[u8] = if cut.in_graph { b"}" } else { b"\n" };
-            piece.text.extend_from_slice(more);
+            piece.text.extend_from_slice(look.closing(cut));
             look.moved(cut.at, begin);
-            if let Some((base, prefixes)) = look.news() {
-                let graphs = matches!(*self.reader, Reader::TriG(_));
-                let reader = Reader::of_statements(graphs, base, prefixes);
-                self.reader = Arc::new(reader.expect("these IRIs are read already"));
+            if let Some(reader) = look.reader() {
+                self.reader = Arc::new(reader);
             }
-            self.alone = look.prefixes() <= PREFIXES;
         }
         piece
     }

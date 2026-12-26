@@ -3,6 +3,7 @@
 use std::io;
 
 use memchr::memchr2_iter;
+use oxrdfxml::RdfXmlParseError;
 use oxttl::{TextPosition, TurtleParseError, TurtleSyntaxError};
 
 use super::LoadError;
@@ -127,6 +128,12 @@ impl From<TurtleParseError> for Failure {
             TurtleParseError::Syntax(error) => error.into(),
             TurtleParseError::Io(error) => error.into(),
         }
+    }
+}
+
+impl From<RdfXmlParseError> for Failure {
+    fn from(error: RdfXmlParseError) -> Self {
+        Self::Other(LoadError::Failed(error.to_string()))
     }
 }
 

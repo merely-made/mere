@@ -7,8 +7,9 @@ use crate::dataset::{ReadView, View};
 
 mod made_up;
 
-use made_up::Writer;
 pub(in crate::dataset::load) use made_up::damage;
+
+mod elements;
 
 const BASE: &str = "http://base.example/x/";
 
@@ -62,28 +63,25 @@ fn one_core(text: &[u8], graphs: bool) -> Said {
     })
 }
 
-fn in_pieces(text: &[u8], graphs: bool, part: usize) -> Said {
-    let pieces = Pieces::of_statements(text, graphs, Some(BASE), part).expect("it is an IRI");
+fn statements(text: &[u8], graphs: bool, part: usize) -> Pieces<&[u8]> {
+    Pieces::of_statements(text, graphs, Some(BASE), part).expect("it is an IRI")
+}
+
+fn in_pieces(pieces: Pieces<&[u8]>) -> Said {
     said(load_pieces(pieces, &Watch::new(LoadOptions::default())))
 }
 
 /// The text with a `¦` at each cut, and a `…` for what can't be cut. Each piece of a right text can be read alone.
-fn cut(text: &[u8], graphs: bool, part: usize, right: bool) -> String {
+fn cut(pieces: Pieces<&[u8]>, right: bool) -> String {
     let watch = Watch::new(LoadOptions::default());
     let mut shown = Vec::new();
-    let pieces = Pieces::of_statements(text, graphs, Some(BASE), part);
-    for piece in pieces.expect("it is an IRI") {
+    for piece in pieces {
         let piece = piece.expect("nothing fails here");
         if !piece.alone {
             shown.push("…".to_owned());
             break;
         }
-        let mut read = Part {
-            terms: Terms::default().for_many(),
-            rows: Vec::new(),
-            end: Place::default(),
-        };
-        let read = piece.read(&mut read, &watch);
+        let read = piece.read(&mut Part::default(), &watch);
         let text = String::from_utf8_lossy(&piece.text[piece.begin..piece.end]);
         assert!(read || !right, "it can't be read alone: {text}");
         shown.push(text.into_owned());
@@ -119,13 +117,14 @@ fn a_text_is_cut_wherever_a_statement_surely_ends() {
         ),
     ] {
         let text = shown.replace('¦', "");
-        assert_eq!(cut(text.as_bytes(), graphs, 1, true), shown);
+        assert_eq!(cut(statements(text.as_bytes(), graphs, 1), true), shown);
         for part in 2..text.len() {
-            cut(text.as_bytes(), graphs, part, true);
+            cut(statements(text.as_bytes(), graphs, part), true);
         }
     }
     let long = format!("PREFIX : <x>¦<{}>{{ :a :b :c . }}¦ ", "g".repeat(60));
-    assert_eq!(cut(long.replace('¦', "").as_bytes(), true, 1, true), long);
+    let text = long.replace('¦', "");
+    assert_eq!(cut(statements(text.as_bytes(), true, 1), true), long);
 }
 
 #[test]
@@ -133,15 +132,18 @@ fn some_texts_can_not_be_cut_to_their_end() {
     let long = format!(":a :b '{}' .", "c ".repeat(1_600));
     let long = format!("PREFIX : <x> :a :b :c . {long} :d :e :f . ");
     let shown = "PREFIX : <x>¦ :a :b :c .¦…";
-    assert_eq!(cut(long.as_bytes(), false, 1, true), shown);
+    assert_eq!(cut(statements(long.as_bytes(), false, 1), true), shown);
     let told: Vec<_> = (0..14).map(|at| format!("PREFIX p{at}: <x>")).collect();
     let text = told.join(" ") + " p1:a p1:b p1:c . ";
     let told = told[..13].join("¦ ") + "¦…";
-    assert_eq!(cut(text.as_bytes(), false, 1, true), told);
+    assert_eq!(cut(statements(text.as_bytes(), false, 1), true), told);
     // The next statement may be a directive
     for name in ["5", ":", "a:", "'x'@en"] {
         let text = format!("PREFIX : <x> :a :b :c . :a :b {name}.PREFIX : <x> ");
-        assert_eq!(cut(text.as_bytes(), false, 1, name != "a:"), shown);
+        assert_eq!(
+            cut(statements(text.as_bytes(), false, 1), name != "a:"),
+            shown
+        );
     }
 }
 
@@ -176,7 +178,11 @@ fn a_mistake_is_told_as_one_core_tells_it() {
         let expected = one_core(text.as_bytes(), graphs);
         assert!(expected.is_err(), "{text}");
         for part in 1..=text.len() {
-            assert_eq!(in_pieces(text.as_bytes(), graphs, part), expected, "{text}");
+            assert_eq!(
+                in_pieces(statements(text.as_bytes(), graphs, part)),
+                expected,
+                "{text}"
+            );
         }
     }
 }
@@ -186,38 +192,40 @@ pub(in crate::dataset::load) fn number(name: &str, other: u64) -> u64 {
 }
 
 /// `PROPTEST_CASES` asks for more cases, and `SEED` for other ones.
-#[test]
-fn pieces_say_what_the_whole_text_does() {
+fn compare(
+    made_up: impl Fn(&mut Random) -> Vec<u8>,
+    whole: impl Fn(&[u8]) -> Said,
+    pieces: impl Fn(&[u8], usize) -> Pieces<&[u8]>,
+) {
     let (cases, seed) = (number("PROPTEST_CASES", 300), number("SEED", 21));
     let (mut right, mut wrong, mut cuts) = (0, 0, 0);
     for case in 0..cases {
         let mut random = Random(seed << 32 | case);
-        let graphs = random.below(2) == 0;
-        let mut writer = Writer {
-            random: &mut random,
-            text: String::new(),
-        };
-        writer.write(graphs);
-        let mut text = writer.text.into_bytes();
-        for _ in 0..random.below(3) {
-            damage(&mut random, &mut text);
-        }
-        let expected = one_core(&text, graphs);
+        let text = made_up(&mut random);
+        let expected = whole(&text);
         match expected {
             Ok(_) => right += 1,
             Err(_) => wrong += 1,
         }
         for part in [1, 1 + random.below(60) as usize, 300] {
-            let found = in_pieces(&text, graphs, part);
-            let shown = cut(&text, graphs, part, expected.is_ok());
+            let found = in_pieces(pieces(&text, part));
+            let shown = cut(pieces(&text, part), expected.is_ok());
             cuts += shown.matches('¦').count();
             let text = String::from_utf8_lossy(&text);
-            assert_eq!(
-                found, expected,
-                "case {case}, pieces of {part}, graphs {graphs}:\n{text}"
-            );
+            assert_eq!(found, expected, "case {case}, pieces of {part}:\n{text}");
         }
     }
     println!("{cases} texts, {right} of them right, cut {cuts} times");
     assert!(right > cases / 5 && wrong > cases / 5 && cuts as u64 > cases);
+}
+
+#[test]
+fn pieces_say_what_the_whole_text_does() {
+    for graphs in [false, true] {
+        compare(
+            |random| made_up::text(random, graphs),
+            |text| one_core(text, graphs),
+            |text, part| statements(text, graphs, part),
+        );
+    }
 }

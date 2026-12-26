@@ -1,22 +1,16 @@
-//! Looks for the places between two statements, and finds the end of each token where the reader does.
+//! Turtle and TriG can be cut behind each dot that ends a statement. To find them, each token has to end where the
+//! reader ends it.
 
 use memchr::{memchr, memchr2};
 use oxttl::TriGParser;
 use oxttl::trig::LowLevelTriGParser;
 
+use super::{Cut, Look, Reader, Unsure};
+
 /// A graph with a longer name stays in one piece.
 const NAME: usize = if cfg!(test) { 60 } else { 1 << 10 };
-
-/// A place between two statements.
-#[derive(Clone, Copy)]
-pub(super) struct Cut {
-    pub(super) at: usize,
-    pub(super) in_graph: bool,
-}
-
-/// Only a reader can tell what this text says.
-#[derive(Debug)]
-pub(super) struct Unsure;
+/// Each piece gets a copy of all prefixes. After more than these, nothing is cut.
+const PREFIXES: usize = if cfg!(test) { 12 } else { 1 << 13 };
 
 /// What a directive ends with.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,7 +20,9 @@ enum Ends {
     Text,
 }
 
-pub(super) struct Look {
+pub(super) struct Dots {
+    /// Whether it is TriG.
+    graphs: bool,
     /// Everything before is looked at.
     at: usize,
     /// No statement has begun since the last one ended.
@@ -58,13 +54,14 @@ const MATTERS: [bool; 256] = {
     matters
 };
 
-impl Look {
-    pub(super) fn new(base: Option<&str>) -> Result<Self, oxiri::IriParseError> {
+impl Dots {
+    pub(super) fn new(graphs: bool, base: Option<&str>) -> Result<Self, oxiri::IriParseError> {
         let mut said = TriGParser::new();
         if let Some(base) = base {
             said = said.with_base_iri(base)?;
         }
         Ok(Self {
+            graphs,
             at: 0,
             between: true,
             statement: 0,
@@ -77,38 +74,6 @@ impl Look {
             said: said.low_level(),
             news: false,
         })
-    }
-
-    /// Looks at the text up to its end, or to a token that may go on after it. Gives the last place for a cut.
-    ///
-    /// Up to the first mistake it sees the tokens that the reader sees. What it says about the rest doesn't matter,
-    /// because the piece with the mistake can't be read. But it must not change how that piece begins.
-    pub(super) fn go_on(&mut self, text: &[u8]) -> Result<Option<Cut>, Unsure> {
-        while let Some(result) = self.step(text) {
-            result?;
-        }
-        Ok(self.cut.take())
-    }
-
-    pub(super) fn opening(&self) -> &[u8] {
-        &self.opening
-    }
-
-    /// The base and the prefixes, if there was a directive since the last time.
-    pub(super) fn news(&mut self) -> Option<(Option<&str>, impl Iterator<Item = (&str, &str)>)> {
-        let said = &self.said;
-        std::mem::take(&mut self.news).then(|| (said.base_iri(), said.prefixes()))
-    }
-
-    pub(super) fn prefixes(&self) -> usize {
-        self.said.prefixes().count()
-    }
-
-    /// What was at `from` is at `to` now.
-    pub(super) fn moved(&mut self, from: usize, to: usize) {
-        self.at = self.at - from + to;
-        self.statement = self.statement.saturating_sub(from) + to;
-        self.escaped = self.escaped.saturating_sub(from) + to;
     }
 
     /// Goes past one token that matters. There is nothing to say if its end is not in the text.
@@ -216,9 +181,43 @@ impl Look {
         if !self.in_graph || !self.opening.is_empty() {
             self.cut = Some(Cut {
                 at: self.at,
-                in_graph: self.in_graph,
+                inside: self.in_graph,
             });
         }
+    }
+}
+
+impl Look for Dots {
+    fn go_on(&mut self, text: &[u8]) -> Result<Option<Cut>, Unsure> {
+        if self.said.prefixes().count() > PREFIXES {
+            return Err(Unsure);
+        }
+        while let Some(result) = self.step(text) {
+            result?;
+        }
+        Ok(self.cut.take())
+    }
+
+    fn opening(&self) -> &[u8] {
+        &self.opening
+    }
+
+    /// A reader wants to see what follows a token.
+    fn closing(&self, cut: Cut) -> &[u8] {
+        if cut.inside { b"}" } else { b"\n" }
+    }
+
+    fn moved(&mut self, from: usize, to: usize) {
+        self.at = self.at - from + to;
+        self.statement = self.statement.saturating_sub(from) + to;
+        self.escaped = self.escaped.saturating_sub(from) + to;
+    }
+
+    fn reader(&mut self) -> Option<Reader> {
+        let (base, prefixes) = (self.said.base_iri(), self.said.prefixes());
+        std::mem::take(&mut self.news).then(|| {
+            Reader::of_statements(self.graphs, base, prefixes).expect("these IRIs are read already")
+        })
     }
 }
 

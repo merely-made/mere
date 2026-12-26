@@ -383,6 +383,22 @@ idle. "Before" is Mere `eac499a7e`, over the same fork. Two runs each, by turns,
 - On T-PC (four cores, Ryzen 3 PRO 4450U), with other builds beside it, 4.9 million statements of dblp in Turtle took
   2.02 s instead of 5.65 s, and 10 million made-up ones in TriG 6.54 s instead of 11.4 s.
 
+### 2026-12-26: RDF/XML on all cores (standards and scale plan, L12)
+
+The same data as in L11, written as RDF/XML: 1,957,900 statements of dblp, and made-up ones. Y-PC as above.
+"Before" is Mere `987f9a14c`. Three runs each, by turns, and the fastest.
+
+| | text | before | after | most memory before | after |
+|---|---|---|---|---|---|
+| 1 million | 101 MB | 1.75 s | 1.29 s | 72 MB | 72 MB |
+| dblp | 212 MB | 3.46 s | 2.43 s | 127 MB | 126 MB |
+| 10 million | 1020 MB | 17.8 s | 13.0 s | 608 MB | 607 MB |
+
+- On T-PC, 4.9 million statements of dblp (530 MB) took 2.70 s instead of 7.56 s, 1 million made-up ones 0.59 s instead
+  of 1.49 s, and 10 million 6.21 s instead of 15.0 s.
+- One core looks for the ends of the elements, in about a ninth of the time that parsing takes. More than some ten
+  cores would not make it faster.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

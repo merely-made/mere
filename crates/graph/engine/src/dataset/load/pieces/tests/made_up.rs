@@ -2,14 +2,25 @@
 
 use crate::dataset::terms::tests::Random;
 
-fn one<'a>(random: &mut Random, of: &[&'a str]) -> &'a str {
+pub(super) fn one<'a>(random: &mut Random, of: &[&'a str]) -> &'a str {
     of[random.below(of.len() as u64) as usize]
 }
 
-/// Random texts with all of the syntax, above all with dots at all places.
-pub(super) struct Writer<'r> {
-    pub(super) random: &'r mut Random,
-    pub(super) text: String,
+pub(super) fn text(random: &mut Random, graphs: bool) -> Vec<u8> {
+    let text = String::new();
+    let mut writer = Writer { random, text };
+    writer.write(graphs);
+    let mut text = writer.text.into_bytes();
+    for _ in 0..random.below(3) {
+        damage(random, &mut text);
+    }
+    text
+}
+
+/// Writes all of the syntax, above all dots at all places.
+struct Writer<'r> {
+    random: &'r mut Random,
+    text: String,
 }
 
 const NAMES: [&str; 22] = [
@@ -304,7 +315,7 @@ impl Writer<'_> {
         self.put("}");
     }
 
-    pub(super) fn write(&mut self, graphs: bool) {
+    fn write(&mut self, graphs: bool) {
         for name in ["", "a", "b", "é", "prefix"] {
             if !self.chance(40) {
                 self.text += &format!("@prefix {name}: <http://{name}.example/> .\n");

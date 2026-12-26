@@ -4,7 +4,7 @@ pub use mere_jsonld::ProcessingMode;
 use oxrdfio::RdfFormat;
 
 use crate::acquire::ingest::{ContextCache, IngestError, offline_loader};
-use crate::dataset::load::{Watch, in_default_graph, load_lines, load_statements, load_turtle};
+use crate::dataset::load::{Watch, load_lines, load_rdfxml, load_statements, load_turtle};
 use crate::dataset::{IndexedDataset, LoadError, LoadOptions};
 
 pub fn parse_ntriples(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
@@ -118,10 +118,6 @@ fn failed(error: LoadError) -> IngestError {
     IngestError::Parse(error.to_string())
 }
 
-fn invalid_base(error: impl std::fmt::Display) -> LoadError {
-    LoadError::Failed(error.to_string())
-}
-
 /// Loads a text of any length, on every core with the feature `parallel`.
 ///
 /// A dataset that is there already stays as it is until the caller puts the new one in its place. The threads are
@@ -145,14 +141,7 @@ pub fn load(
         F::NQuads => load_lines(from, true, &watch),
         F::Turtle => load_turtle(from, false, base_iri, &watch),
         F::TriG => load_turtle(from, true, base_iri, &watch),
-        F::RdfXml => {
-            let mut parser = oxrdfxml::RdfXmlParser::new();
-            if let Some(base) = base_iri {
-                parser = parser.with_base_iri(base).map_err(invalid_base)?;
-            }
-            let triples = parser.for_reader(from);
-            load_statements(triples.map(|triple| triple.map(in_default_graph)), &watch)
-        },
+        F::RdfXml => load_rdfxml(from, base_iri, &watch),
         F::JsonLd { .. } => load_jsonld(from, contexts, base_iri, JsonLdOptions::default(), &watch),
         other => Err(LoadError::Failed(format!(
             "unsupported RDF format: {}",

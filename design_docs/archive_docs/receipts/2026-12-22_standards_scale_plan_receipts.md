@@ -445,6 +445,27 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L12
+
+Mere on `987f9a14c` with L12, fork `mark-ik/oxigraph` `94f3f1dc`, rustc 1.100.0. T-PC and Y-PC are Linux x64. Debug
+builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| Random RDF/XML files, T-PC, release: read in pieces of 1 byte, of up to 60 and of 300, against one core. The statements, the numbers of the terms and the first error are compared, and each piece of a right file must be read alone | 400,000 (152,725 of them right), cut 1.8 million times, 0 different |
+| The parts taken out one at a time, 38, Y-PC | all noticed |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 305 (with `query`) and 733 passed, 0 failed |
+| `scripts/spec_results.py` | all 27 as before |
+| The fork's part, T-PC: the library crates with all features, `oxsdatatypes`, `spargeo` and `sparql-smith`; `-p oxigraph` with `rdf-12` alone; `-p oxigraph-testsuite` | 489, 107, 93 and 41 passed, 0 failed |
+| Upstream's newest own tests (`a0f2b4d1`) over the fork | fail in the same 114 names as before |
+
+- The first random files failed within three seconds: each piece begins with the text before the first element, so an
+  `rdf:ID` on the outermost one was counted once for each piece. A file that names its outermost element is read by
+  one core now. After that 400,000 files with the code of that day and the 400,000 above were the same.
+- Of 41 parts taken out at first, 7 went unnoticed. Three weren't needed and are gone, and changed tests notice the
+  others.
+- The tests are in `dataset/load/pieces/tests/elements.rs`. The times are in the indexed dataset brief, §1.
+
 ## 2026-12-26: L11
 
 Mere on `eac499a7e` with L11, fork `mark-ik/oxigraph` `2d861c24`, rustc 1.100.0. T-PC and Y-PC are Linux x64. Debug

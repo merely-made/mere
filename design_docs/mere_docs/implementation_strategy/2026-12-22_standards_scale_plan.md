@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8
-to L11 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L12 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -529,9 +529,9 @@ moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of
   within 50 ms.
 - As built, 2026-12-23: `mere::load` reads from any reader and never holds the whole text. N-Triples and N-Quads
   are cut at line ends, which is exact. `oxttl`'s splitter for Turtle says of itself that it "can fail or return
-  wrong results", so one core parses Turtle and TriG (until L11), RDF/XML and JSON-LD while the others number the terms.
-  An error names the same line and says the same as on one core. The limits are a number of statements and an amount
-  of memory.
+  wrong results", so one core parses Turtle and TriG (until L11), RDF/XML (until L12) and JSON-LD while the others
+  number the terms. An error names the same line and says the same as on one core. The limits are a number of
+  statements and an amount of memory.
 - State: the comparison is a test over made-up data, with parts of 300 bytes. The peak is 1.5 times the dataset, and
   a load stops within 9 ms. Two cores load 0.93 to 1.09 million statements a second. The ThinkPad's four load 1.7
   million a second, and 2.5 million of dblp, and stop within 43 ms at 10 million.
@@ -675,7 +675,26 @@ name, a number, a string, an IRI or a comment.
   stay as they are; numbers at 1 and 10 million statements, and for dblp.
 - State: done, with the numbers in the brief (§1). On a laptop of 2014 with two cores, 10 million statements in Turtle
   load in 10.9 s instead of 15.0 s, and dblp's in 2.02 s instead of 2.77 s. N-Triples and N-Quads take as long as
-  before. RDF/XML and JSON-LD are still read by one core.
+  before.
+
+### L12. RDF/XML on all cores
+
+Large ontologies, UniProt and many libraries give their data as RDF/XML, and one core parsed it.
+
+- Build: such a file is one `rdf:RDF` with an element for each thing. One core looks for the ends of these elements,
+  and the file is cut there. What holds inside of `rdf:RDF`, such as the entities, the prefixes, the base and the
+  language, is said before the first of them, so each piece begins with that text and ends with `</rdf:RDF>`.
+- No two `rdf:ID` of a file may be the same, and UniProt has hundreds of them for each protein. Each piece keeps its
+  own, and they are compared when the pieces are put together. The fork's reader gives them and takes them for that
+  (`2553580a`).
+- As in L11, one core reads on from the first piece that can't be read alone. What can't be cut are a file without
+  `rdf:RDF`, one with more than 64 KB before its first element, and an element longer than 16 MB.
+- Done when: random files, with and without mistakes, give the statements, the numbers of the terms and the first
+  error of one core, for pieces of any size; W3C's suites and the ledger's counts stay as they are; numbers at 1 and
+  10 million statements.
+- State: done, with the numbers in the brief (§1). On a laptop with four cores, 4.9 million statements of dblp load in
+  2.70 s instead of 7.56 s, and on one of 2014 with two, 10 million made-up ones in 13.0 s instead of 17.8 s. JSON-LD
+  is still read by one core.
 
 ## R1. The repositories agree
 
@@ -996,3 +1015,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   they took a minute or didn't end.
 - 2026-12-26: L11 done: Turtle and TriG are read on all cores, dblp in 2.02 s instead of 2.77 s
   on a laptop with two of them.
+- 2026-12-26: L12 done: RDF/XML is read on all cores too, dblp in 2.70 s instead of 7.56 s on a laptop with
+  four of them.
