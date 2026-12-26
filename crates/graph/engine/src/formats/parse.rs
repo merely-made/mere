@@ -3,8 +3,8 @@ use std::io::Read;
 pub use mere_jsonld::ProcessingMode;
 use oxrdfio::RdfFormat;
 
-use crate::acquire::ingest::{ContextCache, IngestError, offline_loader};
-use crate::dataset::load::{Watch, load_lines, load_rdfxml, load_statements, load_turtle};
+use crate::acquire::ingest::{ContextCache, IngestError};
+use crate::dataset::load::{self, Watch, load_lines, load_rdfxml, load_turtle};
 use crate::dataset::{IndexedDataset, LoadError, LoadOptions};
 
 pub fn parse_ntriples(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
@@ -100,10 +100,7 @@ fn load_jsonld(
             .with_base_iri(base)
             .map_err(|error| LoadError::Failed(format!("invalid JSON-LD base IRI: {error}")))?;
     }
-    let quads = parser
-        .for_reader(from)
-        .with_load_document_callback(offline_loader(contexts));
-    load_statements(quads, watch)
+    load::load_jsonld(from, parser, contexts, watch)
 }
 
 pub fn parse(

@@ -2,7 +2,8 @@
 //!
 //! N-Triples and N-Quads can be cut after each line. In Turtle and TriG a statement ends with a dot that is not in a
 //! string, an IRI, a comment, a name or a number. All that a reader needs to go on from there are the prefixes, the
-//! base and, in TriG, the graph that it is in. RDF/XML can be cut after each element that is directly in `rdf:RDF`.
+//! base and, in TriG, the graph that it is in. RDF/XML can be cut after each element that is directly in `rdf:RDF`, and
+//! JSON-LD between the nodes of the list at its top.
 
 use std::collections::HashSet;
 use std::io::{self, Cursor, Read};
@@ -10,19 +11,23 @@ use std::iter::Peekable;
 use std::sync::Arc;
 
 use memchr::memrchr;
+use oxjsonld::JsonLdParser;
 use oxrdfxml::RdfXmlParser;
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
 use super::failure::{Failure, Place};
-use super::{Part, Watch, in_default_graph};
+use super::{Part, Source, Watch, in_default_graph};
+use crate::acquire::ingest::{ContextCache, offline_loader};
 
 mod dots;
 mod elements;
+mod items;
 #[cfg(test)]
 pub(super) mod tests;
 
 use dots::Dots;
 use elements::Elements;
+use items::Items;
 
 /// What has no end of a statement within so many bytes is not cut any more.
 const LONGEST: usize = if cfg!(test) { 3_000 } else { 1 << 24 };
@@ -35,6 +40,7 @@ enum Reader {
     Turtle(TurtleParser),
     TriG(TriGParser),
     RdfXml(RdfXmlParser),
+    JsonLd(JsonLdParser, ContextCache),
 }
 
 impl Reader {
@@ -61,6 +67,11 @@ impl Reader {
             Self::Turtle(told!(TurtleParser::new()))
         })
     }
+
+    /// Where a text ends, as this reader counts.
+    fn end_of(&self, text: &[u8]) -> Place {
+        Place::end_of(text, matches!(self, Self::JsonLd(..)))
+    }
 }
 
 /// Finds where a text can be cut.
@@ -82,6 +93,24 @@ trait Look {
 
     /// A reader for the text after the cut, if it isn't the same as before.
     fn reader(&mut self) -> Option<Reader>;
+
+    /// What the rest of the text is, after an `inside` cut.
+    fn end(&mut self, _text: &[u8]) -> Result<End, Unsure> {
+        Ok(End::Alone)
+    }
+
+    /// Whether the end of the text can change what the pieces before it say, and whether it is likely to.
+    fn waits(&self) -> Option<bool> {
+        None
+    }
+}
+
+enum End {
+    /// It can be read alone.
+    Alone,
+    Cut(Cut),
+    /// All the pieces before it have to be read with these keys.
+    Keys(Vec<u8>),
 }
 
 /// The text can't be cut here, or not surely.
@@ -104,14 +133,47 @@ pub(super) struct Piece {
     end: usize,
     /// Whether it ends where a statement does.
     alone: bool,
+    /// How many more bytes are kept, if it has to be read again when one after it can't be read.
+    again: Option<usize>,
+    /// Whether it is not read before the end of the text is known.
+    waits: bool,
+    /// What it says about all the pieces before it.
+    pub(super) keys: Option<Vec<u8>>,
+    /// Where its text ends, once it was looked at. The keys that it is given later are not counted.
+    place: Option<Place>,
+}
+
+impl Source for io::Result<Piece> {
+    fn read(&mut self, part: &mut Part, watch: &Watch<'_>) -> bool {
+        self.as_mut().is_ok_and(|piece| piece.read(part, watch))
+    }
+
+    fn again(&self) -> Option<usize> {
+        self.as_ref().ok()?.again
+    }
 }
 
 impl Piece {
-    pub(super) fn read(&self, part: &mut Part, watch: &Watch<'_>) -> bool {
-        if !self.alone {
+    /// Puts keys at the start of its object, in place of as many bytes. `begin` and `end` count without them.
+    ///
+    /// Then nothing after it changes what it says.
+    pub(super) fn begin_with(&mut self, keys: &[u8], old: usize) {
+        let start = 1 + self.text.iter().position(|&byte| byte == b'{').unwrap_or(0);
+        self.text.reserve_exact(keys.len());
+        self.text.splice(start..start + old, keys.iter().copied());
+        self.again = None;
+        self.waits = false;
+    }
+
+    fn read(&mut self, part: &mut Part, watch: &Watch<'_>) -> bool {
+        if !self.alone || self.keys.is_some() {
             return false;
         }
-        part.end = Place::end_of(&self.text[self.begin..self.end]);
+        let place = || self.reader.end_of(&self.text[self.begin..self.end]);
+        part.end = *self.place.get_or_insert_with(place);
+        if self.waits {
+            return true;
+        }
         let text = &self.text;
         macro_rules! triples {
             ($parser:expr) => {{
@@ -131,6 +193,11 @@ impl Piece {
                 part.ids = triples.into_known_ids();
                 all
             },
+            Reader::JsonLd(parser, contexts) => {
+                let quads = parser.for_slice(text);
+                let quads = quads.with_load_document_callback(offline_loader(contexts));
+                part.read(quads, watch)
+            },
         }
     }
 }
@@ -141,6 +208,7 @@ type Statements<'a> = Box<dyn Iterator<Item = Result<oxrdf::Quad, Failure>> + Se
 pub(super) fn one_core<'a>(
     mut pieces: impl Iterator<Item = io::Result<Piece>> + Send + 'a,
     ids: HashSet<String>,
+    watch: &'a Watch<'_>,
 ) -> Statements<'a> {
     let mut first = match pieces.next() {
         Some(Ok(first)) => first,
@@ -148,8 +216,9 @@ pub(super) fn one_core<'a>(
         None => return Box::new(std::iter::empty()),
     };
     first.text.truncate(first.end);
-    let begin = Place::end_of(&first.text[..first.begin]);
+    let begin = first.reader.end_of(&first.text[..first.begin]);
     let more = pieces.map(|piece| {
+        watch.go_on()?;
         let mut piece = piece?;
         piece.text.truncate(piece.end);
         piece.text.drain(..piece.begin);
@@ -160,19 +229,31 @@ pub(super) fn one_core<'a>(
         more: more.peekable(),
     };
     macro_rules! read {
-        ($parser:expr, $quad:expr) => {
-            Box::new($parser.for_reader(from).map(move |statement| {
+        ($statements:expr, $quad:expr) => {
+            Box::new($statements.map(move |statement| {
                 let failed = |error| Failure::from(error).moved(|place| place.since(begin));
                 statement.map($quad).map_err(failed)
             }))
         };
     }
     match (*first.reader).clone() {
-        Reader::NTriples => read!(NTriplesParser::new(), in_default_graph),
-        Reader::NQuads => read!(NQuadsParser::new(), |quad| quad),
-        Reader::Turtle(parser) => read!(parser, in_default_graph),
-        Reader::TriG(parser) => read!(parser, |quad| quad),
-        Reader::RdfXml(parser) => read!(parser.with_known_ids(ids), in_default_graph),
+        Reader::NTriples => read!(NTriplesParser::new().for_reader(from), in_default_graph),
+        Reader::NQuads => read!(NQuadsParser::new().for_reader(from), |quad| quad),
+        Reader::Turtle(parser) => read!(parser.for_reader(from), in_default_graph),
+        Reader::TriG(parser) => read!(parser.for_reader(from), |quad| quad),
+        Reader::RdfXml(parser) => {
+            read!(
+                parser.with_known_ids(ids).for_reader(from),
+                in_default_graph
+            )
+        },
+        Reader::JsonLd(parser, contexts) => {
+            let quads = parser.for_reader(from);
+            read!(
+                quads.with_load_document_callback(offline_loader(contexts)),
+                |quad| quad
+            )
+        },
     }
 }
 
@@ -245,6 +326,17 @@ impl<R: Read> Pieces<R> {
         Self::new(from, Reader::RdfXml(parser), Some(look), part)
     }
 
+    /// Pieces of JSON-LD. The parser must take the keys of an object in any order, so not the streaming profile.
+    pub(super) fn of_items(
+        from: R,
+        parser: JsonLdParser,
+        contexts: ContextCache,
+        part: usize,
+    ) -> Self {
+        let look = Box::new(Items::default());
+        Self::new(from, Reader::JsonLd(parser, contexts), Some(look), part)
+    }
+
     fn new(from: R, reader: Reader, look: Option<Box<dyn Look + Send>>, part: usize) -> Self {
         Self {
             from: Some(from),
@@ -295,8 +387,15 @@ impl<R: Read> Pieces<R> {
             begin: std::mem::replace(&mut self.begin, begin),
             end: cut.at,
             alone: self.alone,
+            again: None,
+            waits: false,
+            keys: None,
+            place: None,
         };
         if let (Some(look), true) = (&mut self.look, self.alone) {
+            if let Some(waits) = look.waits() {
+                (piece.again, piece.waits) = (Some(cut.at), waits);
+            }
             piece.text.extend_from_slice(look.closing(cut));
             look.moved(cut.at, begin);
             if let Some(reader) = look.reader() {
@@ -305,21 +404,41 @@ impl<R: Read> Pieces<R> {
         }
         piece
     }
+
+    /// The rest of the text.
+    fn last(&mut self) -> Piece {
+        let mut keys = None;
+        if let (Some(look), true) = (&mut self.look, self.alone && self.begin > 0) {
+            match look.end(&self.text) {
+                Ok(End::Alone) => {},
+                Ok(End::Cut(cut)) => return self.piece(cut),
+                Ok(End::Keys(told)) => keys = Some(told),
+                Err(Unsure) => self.alone = false,
+            }
+        }
+        let text = std::mem::take(&mut self.text);
+        Piece {
+            reader: self.reader.clone(),
+            begin: self.begin,
+            end: text.len(),
+            text,
+            alone: self.alone,
+            again: None,
+            waits: false,
+            keys,
+            place: None,
+        }
+    }
 }
 
 impl<R: Read> Iterator for Pieces<R> {
     type Item = io::Result<Piece>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        loop {
+        while let Some(from) = &mut self.from {
             let old = self.text.len();
-            let Some(from) = &mut self.from else {
-                return self.failed.take().map(Err);
-            };
             let read = from.take(self.part as u64).read_to_end(&mut self.text);
-            if let Ok(read) = read
-                && read == self.part
-            {
+            if read.as_ref().is_ok_and(|&read| read == self.part) {
                 if let Some(cut) = self.cut(old) {
                     return Some(Ok(self.piece(cut)));
                 }
@@ -327,16 +446,12 @@ impl<R: Read> Iterator for Pieces<R> {
             }
             self.from = None;
             self.failed = read.err();
-            if !self.text.is_empty() {
-                let text = std::mem::take(&mut self.text);
-                return Some(Ok(Piece {
-                    reader: self.reader.clone(),
-                    begin: self.begin,
-                    end: text.len(),
-                    text,
-                    alone: self.alone,
-                }));
-            }
+            // Also if there is nothing, because that is a mistake in JSON-LD
+            return Some(Ok(self.last()));
         }
+        if self.text.is_empty() {
+            return self.failed.take().map(Err);
+        }
+        Some(Ok(self.last()))
     }
 }

@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use oxrdfio::RdfFormat;
+use oxrdfio::{JsonLdProfileSet, RdfFormat};
 use oxttl::{NQuadsParser, NTriplesParser};
 use quadstore::Graphs;
 
@@ -36,6 +36,17 @@ fn text(quads: &[oxrdf::Quad]) -> String {
         writeln!(text, "{quad} .{more}").expect("a string takes everything");
     }
     text
+}
+
+const JSON_LD: RdfFormat = RdfFormat::JsonLd {
+    profile: JsonLdProfileSet::empty(),
+};
+
+/// So many nodes in JSON-LD, with a statement for each.
+fn nodes(count: usize) -> String {
+    let node = |at| format!(r#"{{"@id": "http://e/{at}", "http://e/p": "{at:90}"}}"#);
+    let nodes: Vec<String> = (0..count).map(node).collect();
+    nodes.join(", ")
 }
 
 fn from_bytes(
@@ -178,10 +189,24 @@ fn a_load_ends_wherever_it_is_told_to() {
     let parts: Vec<String> = parts.collect();
     // From something as long as this on, only one core reads.
     let long = format!("# {}\n", "c ".repeat(1_600));
+    let nodes = nodes(quads.len());
     for (format, text) in [
         (RdfFormat::NQuads, text(&quads)),
         (RdfFormat::TriG, parts.concat()),
         (RdfFormat::TriG, parts.join(&long)),
+        (JSON_LD, format!("[{nodes}]")),
+        (
+            JSON_LD,
+            format!(r#"{{"@context": {{}}, "@graph": [{nodes}]}}"#),
+        ),
+        (
+            JSON_LD,
+            format!(r#"{{"@graph": [{nodes}], "@id": "http://e/g"}}"#),
+        ),
+        (
+            JSON_LD,
+            format!(r#"{{"@graph": [{nodes}], "it says nothing": 5}}"#),
+        ),
     ] {
         let asked = AtomicUsize::new(0);
         let count = || {
@@ -233,22 +258,37 @@ fn a_load_over_a_limit_is_refused_and_says_which() {
 
 #[test]
 fn progress_counts_up_to_the_end() {
-    let text = text(&quads(&mut Random(15), 500));
-    let told = Mutex::new(Vec::new());
-    let options = LoadOptions {
-        progress: Some(&|progress| told.lock().expect("no panic").push(progress)),
-        ..LoadOptions::default()
-    };
-    from_bytes(RdfFormat::NQuads, &text, options).expect("it is valid");
-    let mut told = told.into_inner().expect("no panic");
-    assert_eq!(told.pop(), Some(Progress::Sorting { statements: 500 }));
-    let reading = |progress: &Progress| match *progress {
-        Progress::Reading { bytes, statements } => (bytes, statements),
-        Progress::Sorting { .. } => panic!("it comes once"),
-    };
-    assert!(told.len() > 3);
-    assert!(told.is_sorted_by_key(reading));
-    assert_eq!(told.last().map(reading), Some((text.len() as u64, 500)));
+    let nodes = nodes(500);
+    for (format, text) in [
+        (RdfFormat::NQuads, text(&quads(&mut Random(15), 500))),
+        (JSON_LD, format!("[{nodes}]")),
+        // Nothing is read twice, not even here
+        (
+            JSON_LD,
+            format!(r#"{{"@context": {{}}, "@graph": [{nodes}]}}"#),
+        ),
+        (
+            JSON_LD,
+            format!(r#"{{"@graph": [{nodes}], "@context": {{}}}}"#),
+        ),
+        (JSON_LD, format!(r#"{{"@graph": [{nodes}]}}"#)),
+    ] {
+        let told = Mutex::new(Vec::new());
+        let options = LoadOptions {
+            progress: Some(&|progress| told.lock().expect("no panic").push(progress)),
+            ..LoadOptions::default()
+        };
+        from_bytes(format, &text, options).expect("it is valid");
+        let mut told = told.into_inner().expect("no panic");
+        assert_eq!(told.pop(), Some(Progress::Sorting { statements: 500 }));
+        let reading = |progress: &Progress| match *progress {
+            Progress::Reading { bytes, statements } => (bytes, statements),
+            Progress::Sorting { .. } => panic!("it comes once"),
+        };
+        assert!(told.len() > 3);
+        assert!(told.is_sorted_by_key(reading));
+        assert_eq!(told.last().map(reading), Some((text.len() as u64, 500)));
+    }
 }
 
 #[test]
@@ -273,5 +313,22 @@ fn a_reader_that_fails_fails_the_load() {
             let error = load(format, from, None, ContextCache::new(), options).unwrap_err();
             assert!(error.to_string().starts_with(reason), "{error}");
         }
+    }
+    // Or when everything is said
+    let nodes = nodes(9);
+    for text in [
+        format!("[{nodes}]"),
+        format!(r#"{{"@graph": [{nodes}]}}"#),
+        format!(r#"{{"@graph": [{nodes}], "@id": "http://e/g"}}"#),
+    ] {
+        let from = text.as_bytes().chain(Broken);
+        let error = load(
+            JSON_LD,
+            from,
+            None,
+            ContextCache::new(),
+            LoadOptions::default(),
+        );
+        assert_eq!(error.unwrap_err().to_string(), "the disk is gone");
     }
 }

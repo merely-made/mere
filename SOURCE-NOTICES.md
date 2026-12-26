@@ -71,9 +71,12 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/src/dataset/load/pieces.rs`
 - `crates/graph/engine/src/dataset/load/pieces/dots.rs`
 - `crates/graph/engine/src/dataset/load/pieces/elements.rs`
+- `crates/graph/engine/src/dataset/load/pieces/items.rs`
 - `crates/graph/engine/src/dataset/load/pieces/tests.rs`
 - `crates/graph/engine/src/dataset/load/pieces/tests/elements.rs`
 - `crates/graph/engine/src/dataset/load/pieces/tests/elements/made_up.rs`
+- `crates/graph/engine/src/dataset/load/pieces/tests/items.rs`
+- `crates/graph/engine/src/dataset/load/pieces/tests/items/made_up.rs`
 - `crates/graph/engine/src/dataset/load/pieces/tests/made_up.rs`
 - `crates/graph/engine/src/dataset/load/tests.rs`
 - `crates/graph/engine/src/dataset/numbers.rs`

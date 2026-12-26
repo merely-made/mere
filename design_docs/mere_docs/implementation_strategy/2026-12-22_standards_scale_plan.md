@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S15, L1 to L6, L8
-to L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L17 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -731,7 +731,7 @@ Large ontologies, UniProt and many libraries give their data as RDF/XML, and one
   10 million statements.
 - State: done, with the numbers in the brief (§1). On a laptop with four cores, 4.9 million statements of dblp load in
   2.70 s instead of 7.56 s, and on one of 2014 with two, 10 million made-up ones in 13.0 s instead of 17.8 s. JSON-LD
-  is still read by one core.
+  follows in L17.
 
 ### L13. Rules over large data
 
@@ -808,6 +808,27 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
   of 167 KB with JSON-LD, RDFa and 200 things in microdata takes 5.5 ms instead of 17.5 ms.
 - `mere-jsonld` still processes contexts for each call, about 6.5 ms for schema.org's. It expands, compacts and frames
   what a person exports, and nothing calls it for each page. Its own limit is `Limits::context_terms`.
+
+### L17. JSON-LD on all cores
+
+One core parsed JSON-LD, in 3.2 s for each million statements where TriG takes 1.0 s. And a file that is one object
+with a `@graph`, as most programs write it, was kept in memory until its end, 0.6 GB for each million. Ten million
+didn't fit into the memory of a laptop with 8 GB.
+
+- Build: the file is cut between the items of the list that it is, or that its `@graph` has. The context and the `@id`
+  before the list are said again before each piece.
+- They can also stand behind the list, where Apache Jena writes the context. The pieces are read with these keys then.
+  What has no context before its list waits for the end of the file, because one could come there.
+- As in L11, one core reads on from the first piece that can't be read alone. What can't be cut are a file with other
+  keys beside its `@graph`, one with more than 64 KB before or behind the list, and an item longer than 16 MB.
+- The text of an object is kept until its end, since what stands there can change what all of it says. It counts as
+  memory for `LoadLimits`.
+- Done when: random files, with and without mistakes, give the statements, the numbers of the terms and the first
+  error of one core, for pieces of any size; stops, limits and progress work as before; W3C's suites and the ledger's
+  counts stay as they are; numbers at 1 and 10 million statements and for dblp, for a list, and for an object with its
+  context before and behind.
+- State: done, with the numbers in the brief (§1). On a laptop of 2014 with two cores, dblp loads in 3.8 s instead of
+  6.2 s as a list. As an object it takes 4.8 s instead of 8.1 s, and 0.3 GB instead of 1.1 GB.
 
 ## R1. The repositories agree
 
@@ -1101,6 +1122,18 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
   stops a poisoned dataset of 100 statements. An ontology with 2,000 classes, each a kind of one thing and a part of
   another, takes 6,000 calls in 0.06 s, because the ends of its lists all look the same. It is refused. With 50,000
   such classes it would take 150,000 calls and 1.7 s. dblp takes none. Question 14 asks about it.
+- 2026-12-26, **a build of everything hides a missing feature.** The hooks, clippy and the tests build the whole
+  workspace, and there some crate always asks for `query`. L15 had made the engine need it, which nobody saw until
+  Woodshed, which takes `mere` without it, could not build. It took half an hour. Each crate is checked by itself now,
+  and `mere` with each set of its features. A hook would find it before the push, and that would be Eidetic's `house`.
+- 2026-12-26, **eight checks of the loader did nothing.** A mistake in the text before the items is a mistake in each
+  piece, so nothing has to look for it there. The tests noticed this when each part of the code was taken out once.
+- 2026-12-26, **a mistake can be told by chance.** If a term definition of a context has two mistakes, Oxigraph's
+  reader names the one that its hash map gives first, which differs from run to run. One of a million random files had
+  such a context. The comparison accepts what one core says at times.
+- 2026-12-26, **a broken file with many items was told wrongly.** When the keys behind the items make the second
+  reading fail, the pieces that no core had taken yet were lost. The reader then named the second mistake of the file
+  as the first. That needs more pieces than all cores take in two rounds, so the tests showed it only on one core.
 
 ## Questions for Mark
 
@@ -1179,3 +1212,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   instead of 68 s, with the same facts and proofs.
 - 2026-12-26: L14 and L15 done: the canonical form of dblp takes 1.2 s instead of 8.1 s and a quarter of the memory, and
   all cores write a dataset. Both give the same texts as before.
+- 2026-12-26: L17 done: JSON-LD is read on all cores too, dblp in 4.8 s instead of 8.1 s and with a quarter of the
+  memory.

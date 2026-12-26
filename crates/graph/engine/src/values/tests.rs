@@ -3,7 +3,8 @@ mod agreement;
 use oxrdf::{BaseDirection, Literal, NamedNode};
 
 use super::Datatype::*;
-use super::{Datatype, Datatypes, Reading, Value, samples};
+use super::samples::samples;
+use super::{Datatype, Datatypes, Reading, Value};
 
 fn read(datatype: Datatype, text: &str) -> Reading {
     Datatypes::ALL.read(&Literal::new_typed_literal(text, datatype.iri()))

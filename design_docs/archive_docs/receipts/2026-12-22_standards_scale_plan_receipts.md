@@ -445,6 +445,26 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L17
+
+Mere on `f87123a11` with L17, Eidetic `e9ecb37f`, fork `mark-ik/oxigraph` `79284b73`, rustc 1.100.0. T-PC and Y-PC are
+Linux x64. Debug builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| Random JSON-LD texts, with and without mistakes, in pieces of any size and as a whole (`pieces/tests/items.rs`), release: 100,000 for each of the seeds 31 to 40 on T-PC, and for the seeds 41 and 42 on Y-PC, without `parallel` and with it | the same statements, numbers of the terms and first errors |
+| The same for Turtle and TriG and for RDF/XML, seeds 41 and 42, Y-PC | the same |
+| The parts taken out one at a time: 45, T-PC | all noticed |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 348 (with `query`) and 785 passed, 0 failed |
+| Mere's own tests on one core, without `query` and with it | 178 and 348 passed, 0 failed |
+| Each library crate by itself, `mere` with nine sets of its features, also on wasm32 | no error |
+| `scripts/spec_results.py` | all 28 as before |
+
+- The whole gate ran before the last correction, of the pieces that were lost when the keys behind the items were
+  wrong. Before it, one random text failed on one core. The checks by crate and by feature, the random texts of the
+  seeds 41 and 42, and all tests of `mere` and `pandect` ran after it.
+- The times are in the indexed dataset brief, §1.
+
 ## 2026-12-26: L14 and L15
 
 Mere on `10936877d` with L14 and L15, Eidetic `e9ecb37f`, fork `mark-ik/oxigraph` `79284b73`, rustc 1.100.0. T-PC and

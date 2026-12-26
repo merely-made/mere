@@ -10,6 +10,7 @@ mod made_up;
 pub(in crate::dataset::load) use made_up::damage;
 
 mod elements;
+mod items;
 
 const BASE: &str = "http://base.example/x/";
 
@@ -74,19 +75,34 @@ fn in_pieces(pieces: Pieces<&[u8]>) -> Said {
 /// The text with a `¦` at each cut, and a `…` for what can't be cut. Each piece of a right text can be read alone.
 fn cut(pieces: Pieces<&[u8]>, right: bool) -> String {
     let watch = Watch::new(LoadOptions::default());
+    let mut pieces: Vec<_> = pieces.map(|it| it.expect("nothing fails here")).collect();
+    let last = pieces.last_mut();
+    let keys = last.and_then(|last| last.keys.take().map(|keys| (keys, last.begin)));
+    let to_their_end = pieces.iter().all(|piece| piece.alone);
     let mut shown = Vec::new();
-    for piece in pieces {
-        let piece = piece.expect("nothing fails here");
+    for (left, mut piece) in (0..pieces.len()).rev().zip(pieces) {
         if !piece.alone {
             shown.push("…".to_owned());
             break;
         }
+        let text = String::from_utf8_lossy(&piece.text[piece.begin..piece.end]).into_owned();
+        // The last one says them itself
+        if let (Some((keys, _)), 1..) = (&keys, left) {
+            piece.begin_with(keys, 0);
+        }
         let read = piece.read(&mut Part::default(), &watch);
-        let text = String::from_utf8_lossy(&piece.text[piece.begin..piece.end]);
-        assert!(read || !right, "it can't be read alone: {text}");
-        shown.push(text.into_owned());
+        let sure = piece.again.is_none() || to_their_end;
+        assert!(read || !right || !sure, "it can't be read alone: {text}");
+        shown.push(text);
     }
     shown.join("¦")
+}
+
+/// Whether one core has to read some of it.
+fn needs_one_core(pieces: Pieces<&[u8]>) -> bool {
+    let watch = Watch::new(LoadOptions::default());
+    let left = Loaded::default().add_pieces(&mut pieces.peekable(), &watch);
+    !left.expect("there are no limits").is_empty()
 }
 
 #[test]
@@ -211,8 +227,18 @@ fn compare(
             let found = in_pieces(pieces(&text, part));
             let shown = cut(pieces(&text, part), expected.is_ok());
             cuts += shown.matches('¦').count();
+            // Of two mistakes in one term definition the reader names one by chance.
+            let by_chance = || found.is_err() && (0..100).any(|_| whole(&text) == found);
+            let same = found == expected || expected.is_err() && by_chance();
             let text = String::from_utf8_lossy(&text);
-            assert_eq!(found, expected, "case {case}, pieces of {part}:\n{text}");
+            assert!(
+                same,
+                "case {case}, pieces of {part}:\n{text}\n{found:?}\n{expected:?}"
+            );
+            if expected.is_ok() && !shown.contains('…') {
+                let one_core = needs_one_core(pieces(text.as_bytes(), part));
+                assert!(!one_core, "case {case}, pieces of {part}:\n{text}");
+            }
         }
     }
     println!("{cases} texts, {right} of them right, cut {cuts} times");

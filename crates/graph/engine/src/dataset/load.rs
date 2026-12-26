@@ -1,7 +1,8 @@
 //! Loads texts of any length on every core, within limits, and stops when told to.
 //!
 //! The text comes in parts. Each core reads one and numbers its terms by itself. Then one of them gives the terms
-//! the numbers that they get when a single core reads everything. JSON-LD is read by one core at a time.
+//! the numbers that they get when a single core reads everything. What can't be cut, such as JSON-LD without a list of
+//! nodes at its top, is read by one core.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -9,6 +10,7 @@ use std::io::{self, Read};
 use std::iter::Peekable;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
+use oxjsonld::JsonLdParser;
 use oxrdf::{GraphName, TermRef, Triple};
 use oxrdfxml::RdfXmlParser;
 use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
@@ -16,6 +18,7 @@ use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
 use rayon::{iter::ParallelBridge, join, prelude::*};
 
 use super::{IndexedDataset, Terms, renumbered};
+use crate::acquire::ingest::ContextCache;
 
 mod failure;
 mod pieces;
@@ -117,9 +120,18 @@ impl<'a> Watch<'a> {
         self.stopped.load(Relaxed)
     }
 
-    fn check(&self, statements: usize, terms: &Terms) -> Result<(), LoadError> {
+    /// An error if it was told to stop.
+    fn go_on(&self) -> io::Result<()> {
+        if self.stopped() {
+            return Err(io::Error::other("the loading was cancelled"));
+        }
+        Ok(())
+    }
+
+    /// The text that may have to be read again has so many bytes.
+    fn check(&self, statements: usize, terms: &Terms, again: usize) -> Result<(), LoadError> {
         let limits = self.options.limits;
-        let memory = || terms.memory_bytes() + statements * ROW;
+        let memory = || terms.memory_bytes() + statements * ROW + again;
         if self.stopped() {
             return Err(LoadError::Cancelled);
         } else if limits.statements.is_some_and(|most| statements > most) {
@@ -150,9 +162,7 @@ pub(crate) struct Watched<'a, R> {
 
 impl<R: Read> Read for Watched<'_, R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if self.watch.stopped() {
-            return Err(io::Error::other("the loading was cancelled"));
-        }
+        self.watch.go_on()?;
         let count = self.from.read(buffer)?;
         self.watch.bytes.fetch_add(count as u64, Relaxed);
         Ok(count)
@@ -214,6 +224,17 @@ impl Part {
     }
 }
 
+/// What a core makes a part of.
+trait Source: Send {
+    /// Whether all of its statements are read. If not, the part has the ones before the first mistake.
+    fn read(&mut self, part: &mut Part, watch: &Watch<'_>) -> bool;
+
+    /// How many more bytes are kept, if it has to be read again when something after it can't be read.
+    fn again(&self) -> Option<usize> {
+        None
+    }
+}
+
 pub(crate) fn in_default_graph(triple: Triple) -> oxrdf::Quad {
     triple.in_graph(GraphName::DefaultGraph)
 }
@@ -252,27 +273,35 @@ pub(crate) fn load_rdfxml(
     load_pieces(Pieces::of_elements(from, parser, PART), watch)
 }
 
+/// Loads JSON-LD, with the contexts that it can name.
+pub(crate) fn load_jsonld(
+    from: impl Read + Send,
+    parser: JsonLdParser,
+    contexts: ContextCache,
+    watch: &Watch<'_>,
+) -> Result<IndexedDataset, LoadError> {
+    load_pieces(Pieces::of_items(from, parser, contexts, PART), watch)
+}
+
 fn load_pieces(
     pieces: Pieces<impl Read + Send>,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
     let mut loaded = Loaded::default();
     let mut pieces = pieces.peekable();
-    let read = |piece: &mut io::Result<Piece>, part: &mut Part| match piece {
-        Ok(piece) => piece.read(part, watch),
-        Err(_) => false,
-    };
-    let left = loaded.add(&mut pieces, &read, watch)?;
+    let left = loaded.add_pieces(&mut pieces, watch)?;
     if !left.is_empty() {
         // What a reader says about a mistake can depend on all that follows. So one core reads on from here
         let ids = std::mem::take(&mut loaded.ids);
-        loaded.add_statements(one_core(left.into_iter().chain(pieces), ids), watch)?;
+        let pieces = left.into_iter().chain(pieces);
+        loaded.add_statements(one_core(pieces, ids, watch), watch)?;
     }
     loaded.finished(watch)
 }
 
 /// Loads what a parser gives. One core at a time runs it, and the others number the terms.
-pub(crate) fn load_statements<E: fmt::Display>(
+#[cfg(test)]
+fn load_statements<E: fmt::Display>(
     statements: impl Iterator<Item = Result<oxrdf::Quad, E>> + Send,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
@@ -288,6 +317,13 @@ struct Batches<I>(I);
 struct Batch {
     quads: Vec<oxrdf::Quad>,
     failure: Option<Failure>,
+}
+
+impl Source for Batch {
+    fn read(&mut self, part: &mut Part, watch: &Watch<'_>) -> bool {
+        let quads = std::mem::take(&mut self.quads).into_iter();
+        part.read(quads.map(Ok::<_, Failure>), watch) && self.failure.is_none()
+    }
 }
 
 impl<I: Iterator<Item = Result<oxrdf::Quad, Failure>>> Iterator for Batches<I> {
@@ -340,6 +376,8 @@ struct Loaded {
     ids: HashSet<String>,
     /// Where the text that is loaded ends.
     end: Place,
+    /// The bytes that are kept, because they may have to be read again.
+    again: usize,
 }
 
 impl Default for Loaded {
@@ -349,49 +387,85 @@ impl Default for Loaded {
             rows: QuadIndexBuilder::default(),
             ids: HashSet::new(),
             end: Place::default(),
+            again: 0,
         }
     }
 }
 
 impl Loaded {
+    /// Adds all that can be read alone. Gives back the first piece that can't, and those that were taken after it.
+    fn add_pieces(
+        &mut self,
+        pieces: &mut Peekable<impl Iterator<Item = io::Result<Piece>> + Send>,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<io::Result<Piece>>, LoadError> {
+        let mut left = self.add(pieces, watch)?;
+        let last = left.last_mut().and_then(|last| last.as_mut().ok());
+        let Some(keys) = last.and_then(|last| last.keys.take()) else {
+            return Ok(left);
+        };
+        // The end of the text says something about all of it. If the reader had failed there, that would be the last.
+        let last = left.pop();
+        for piece in left.iter_mut().flatten() {
+            piece.begin_with(&keys, 0);
+        }
+        let mut again = left.into_iter().peekable();
+        let mut left = self.add(&mut again, watch)?;
+        if !left.is_empty() {
+            left.extend(again);
+            for piece in left.iter_mut().flatten() {
+                piece.begin_with(b"", keys.len());
+            }
+            left.extend(last);
+        }
+        Ok(left)
+    }
+
     /// Adds what the cores read, in order. Gives back the first part that can't be read, and those that were taken
-    /// after it.
-    fn add<P: Send>(
+    /// after it. If the ones before it have to be read again, they are there too, and nothing is loaded.
+    fn add<P: Source>(
         &mut self,
         parts: &mut Peekable<impl Iterator<Item = P> + Send>,
-        read: &(impl Fn(&mut P, &mut Part) -> bool + Sync),
         watch: &Watch<'_>,
     ) -> Result<Vec<P>, LoadError> {
         let empty = self.terms.for_many();
-        let read = |mut from| {
+        let mut kept = Vec::new();
+        let read = |mut from: P| {
             let mut part = Part {
                 terms: empty.clone(),
                 ..Part::default()
             };
-            let all = read(&mut from, &mut part);
+            let all = from.read(&mut part, watch);
             (from, part, all)
         };
         let mut round = next_round(parts, &read);
         while !round.is_empty() {
-            let add = || self.add_round(round, watch);
+            let add = || self.add_round(round, &mut kept, watch);
             let (next, left) = if parts.peek().is_some() {
                 join(|| next_round(parts, &read), add)
             } else {
                 (Vec::new(), add())
             };
-            let mut left = left?;
+            let left = left?;
             if !left.is_empty() {
-                left.extend(next.into_iter().map(|(from, ..)| from));
-                return Ok(left);
+                if !kept.is_empty() {
+                    let again = self.again;
+                    *self = Self::default();
+                    self.again = again;
+                }
+                kept.extend(left);
+                kept.extend(next.into_iter().map(|(from, ..)| from));
+                return Ok(kept);
             }
             round = next;
         }
         Ok(Vec::new())
     }
 
-    fn add_round<P>(
+    fn add_round<P: Source>(
         &mut self,
         round: Vec<(P, Part, bool)>,
+        kept: &mut Vec<P>,
         watch: &Watch<'_>,
     ) -> Result<Vec<P>, LoadError> {
         let mut statements = self.rows.len();
@@ -400,7 +474,7 @@ impl Loaded {
         for (from, part, all) in round {
             if left.is_empty() {
                 statements += part.rows.len();
-                watch.check(statements, &self.terms)?;
+                watch.check(statements, &self.terms, self.again)?;
             }
             if !all || !left.is_empty() || !self.ids.is_disjoint(&part.ids) {
                 left.push(from);
@@ -409,6 +483,10 @@ impl Loaded {
             self.ids.extend(part.ids);
             self.end = self.end.then(part.end);
             parts.push((part.rows, self.terms.adopt(&part.terms)));
+            if let Some(more) = from.again() {
+                self.again += more;
+                kept.push(from);
+            }
         }
         let renumber = |(rows, ids): &mut (Vec<Quad>, Vec<TermId>)| {
             for row in rows {
@@ -433,11 +511,7 @@ impl Loaded {
         statements: impl Iterator<Item = Result<oxrdf::Quad, Failure>> + Send,
         watch: &Watch<'_>,
     ) -> Result<(), LoadError> {
-        let read = |batch: &mut Batch, part: &mut Part| {
-            let quads = std::mem::take(&mut batch.quads).into_iter();
-            part.read(quads.map(Ok::<_, Failure>), watch) && batch.failure.is_none()
-        };
-        let left = self.add(&mut Batches(statements).peekable(), &read, watch)?;
+        let left = self.add(&mut Batches(statements).peekable(), watch)?;
         match left.into_iter().find_map(|batch| batch.failure) {
             Some(failure) => Err(failure.moved(|place| self.end.then(place)).into()),
             None => Ok(()),

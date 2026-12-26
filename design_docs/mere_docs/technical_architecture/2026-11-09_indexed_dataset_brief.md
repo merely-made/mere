@@ -453,6 +453,28 @@ the dataset in it.
 - JSON-LD in the expanded form is made in memory by one core as before, 2.2 s and some 1.2 GB for each million
   statements.
 
+### 2026-12-26: JSON-LD on all cores (standards and scale plan, L17)
+
+The data of L14, written as a list of nodes, as an object with a context and a `@graph`, and as one with its context
+behind the `@graph`, as Apache Jena writes it. Y-PC as above. "Before" is Mere `10936877d`. Three runs each, by turns,
+and the best of them. Ten million were loaded once, as a list twice.
+
+| | text | before | after | most memory before | after |
+|---|---|---|---|---|---|
+| 1 million, a list | 88 MB | 3.24 s | 2.04 s | 71 MB | 70 MB |
+| the context first | 88 MB | 4.24 s | 2.51 s | 589 MB | 146 MB |
+| the context last | 88 MB | 4.23 s | 2.53 s | 589 MB | 106 MB |
+| dblp, a list | 181 MB | 6.24 s | 3.84 s | 113 MB | 114 MB |
+| the context first | 181 MB | 8.05 s | 4.81 s | 1128 MB | 274 MB |
+| the context last | 181 MB | 8.15 s | 4.86 s | 1128 MB | 197 MB |
+| 10 million, a list | 885 MB | 33.3 s | 21.7 s | 592 MB | 590 MB |
+| the context first | 885 MB | not tried | 28.7 s | | 1437 MB |
+| the context last | 885 MB | not tried | 29.6 s | | 894 MB |
+
+- Before, 10 million as an object would have needed some 6 GB.
+- With the context first, the text is kept until the end, because an `@id` there would name the graph of all of it.
+  With the context last, each piece is dropped once it is loaded.
+
 ### 2026-12-26: Rules over large data (standards and scale plan, L13)
 
 The packs for RDFS and OWL 2 RL over the data of L11 and L12, on Y-PC as above. The time goes from the loaded dataset
