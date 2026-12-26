@@ -414,6 +414,28 @@ runs each by turns, and the fastest.
 - The first page still takes the time that each took before.
 - Where a page adds terms of its own to those of schema.org, the 3,000 are copied, which takes about 0.7 ms.
 
+### 2026-12-26: Rules over large data (standards and scale plan, L13)
+
+The packs for RDFS and OWL 2 RL over the data of L11 and L12, on Y-PC as above. The time goes from the loaded dataset
+until the conclusions are in it, and the memory is the most of the whole program. "Before" is Mere `6649f5de2`.
+
+| | statements | new ones | before | after | most memory before | after |
+|---|---|---|---|---|---|---|
+| RDFS, made-up | 999,969 | 163,792 | 7.13 s | 0.76 s | 966 MB | 196 MB |
+| OWL 2 RL, made-up | 999,969 | 48 | 3.22 s | 0.37 s | 692 MB | 174 MB |
+| RDFS, dblp | 1,957,900 | 364,430 | 14.0 s | 1.32 s | 1,913 MB | 376 MB |
+| OWL 2 RL, dblp | 1,957,900 | 3,334,251 | 23.8 s | 3.27 s | 3,121 MB | 723 MB |
+| RDFS, made-up | 9,999,924 | 1,608,849 | not tried | 8.92 s | | 1,569 MB |
+| OWL 2 RL, made-up | 9,999,924 | 48 | not tried | 4.21 s | | 1,432 MB |
+
+- On T-PC, for 4.9 million statements of dblp, RDFS took 1.94 s and 768 MB instead of 73.5 s and 4,578 MB, and OWL
+  4.90 s and 1,599 MB instead of 68.2 s and 7,175 MB. The 10 million made-up statements took 4.68 s and 3.02 s.
+- A run takes 84 to 111 bytes for each statement that there is at its end, and keeps 74 to 81. The dataset's own
+  statements and terms are not in that.
+- The first edit after a run takes longer, 0.06 s for 1 million statements and 0.55 s for 10 million, because the lists
+  that only edits look into are made then. The next ones take less than a millisecond.
+- The times of edits are in the rule evaluator plan's Findings, beside those of differential-dataflow.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

@@ -175,7 +175,7 @@ impl Terms {
     }
 
     /// The number of a triple from those of its terms.
-    pub(super) fn lookup_triple(&self, terms: [TermId; 3]) -> Option<TermId> {
+    pub(crate) fn lookup_triple(&self, terms: [TermId; 3]) -> Option<TermId> {
         let mut numbers = String::new();
         for id in terms {
             push_digits(&mut numbers, id.as_u32().into(), 5);

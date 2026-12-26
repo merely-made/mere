@@ -1,10 +1,12 @@
 use oxrdf::{GraphName, Quad};
 
 use super::closure::Closure;
-use super::plan::Input;
+use super::plan::{Input, Plan};
+use super::solve::SHARES;
 use super::store::{Premise, RowId, Store};
 use super::terms::{Id, IdMap, IdSet};
 use super::{EvalOptions, RuleEvalError, RuleReplayContext, collect_blanks};
+use crate::cores;
 use crate::rules::WORKING;
 
 /// A rule by its number, and the rows it matched.
@@ -33,12 +35,10 @@ pub(super) struct Edit {
 }
 
 impl Edit {
-    pub fn touch(&mut self, store: &Store, triple: [Id; 3]) {
-        self.touched.entry(triple).or_insert_with(|| {
-            store
-                .row(&triple)
-                .is_some_and(|row| store.proof(row).is_some())
-        });
+    /// `row` is what a statement has, if it has one.
+    pub fn touch(&mut self, store: &Store, triple: [Id; 3], row: Option<RowId>) {
+        let is_proven = || row.is_some_and(|row| store.is_proven(row));
+        self.touched.entry(triple).or_insert_with(is_proven);
     }
 
     fn affects(&self, input: &Input) -> bool {
@@ -67,55 +67,62 @@ impl Closure {
         options: &EvalOptions,
         context: Option<&RuleReplayContext>,
     ) -> Result<(Self, Changes), RuleEvalError> {
-        self.store.track_readers();
-        let mut edit = Edit {
+        let mut plans = self.rules.iter().filter_map(|rule| rule.plan.as_ref());
+        self.store.track_readers(plans.any(Plan::reads_any));
+        self.edit = Some(Edit {
             from: self.store.end(),
             ..Edit::default()
-        };
-        let clock = self.clock(context)?;
-        let seed = |clock: &Option<(uuid::Uuid, oxrdf::Literal, _)>| {
-            clock.as_ref().map(|(seed, now, _)| (*seed, now.clone()))
-        };
-        edit.clock = seed(&clock) != seed(&self.generated.replay);
-        self.generated.replay = clock;
-        self.edit = Some(edit);
-
+        });
         for quad in removed {
             self.release(quad);
         }
         for quad in added {
             self.admit(quad);
         }
+        // After the new statements, whose blank nodes a rule must not make again.
+        let clock = self.clock(context)?;
+        let seed = |clock: &Option<(uuid::Uuid, oxrdf::Literal, _)>| {
+            clock.as_ref().map(|(seed, now, _)| (*seed, now.clone()))
+        };
+        let has_moved = seed(&clock) != seed(&self.generated.replay);
+        self.edit.as_mut().expect("an edit in progress").clock = has_moved;
+        self.generated.replay = clock;
         self.settle(options)?;
 
         let edit = self.edit.take().expect("an edit in progress");
+        let touched: Vec<_> = edit.touched.into_iter().collect();
         let mut changes = Changes::default();
-        for (triple, before) in edit.touched {
-            let after = self
-                .store
-                .row(&triple)
-                .is_some_and(|row| self.store.proof(row).is_some());
-            if before == after || self.is_working_statement(triple) {
+        for part in cores::each(self.pieces(&touched), |touched| self.changes(touched)) {
+            changes.added.extend(part.added);
+            changes.removed.extend(part.removed);
+        }
+        self.pack();
+        Ok((self, changes))
+    }
+
+    /// Statements for one core each.
+    fn pieces<'s, T>(&self, statements: &'s [T]) -> Vec<&'s [T]> {
+        let size = (self.piece / 16).max(statements.len() / (cores::count() * SHARES));
+        statements.chunks(size.max(1)).collect()
+    }
+
+    fn changes(&self, touched: &[([Id; 3], bool)]) -> Changes {
+        let mut changes = Changes::default();
+        for &(triple, before) in touched {
+            let row = self.store.row(&triple);
+            let after = row.is_some_and(|row| self.store.is_proven(row));
+            if before == after || self.terms.is_working(triple[1]) {
                 continue;
             }
-            let quad = self
-                .terms
-                .triple(triple)
-                .expect("rows hold statements")
-                .in_graph(self.scope.target.clone());
+            let triple = self.terms.triple(triple).expect("rows hold statements");
+            let quad = triple.in_graph(self.scope.target.clone());
             if after {
                 changes.added.push(quad);
             } else {
                 changes.removed.push(quad);
             }
         }
-        self.pack();
-        Ok((self, changes))
-    }
-
-    fn is_working_statement(&self, triple: [Id; 3]) -> bool {
-        matches!(self.terms.term(triple[1]), oxrdf::Term::NamedNode(name)
-            if name.as_str().starts_with(WORKING))
+        changes
     }
 
     fn in_scope(&self, quad: &Quad) -> bool {
@@ -127,7 +134,10 @@ impl Closure {
         if !self.in_scope(quad) {
             return;
         }
-        let Some(triple) = self.terms.get_statement(quad) else {
+        let (Some(triple), Some(graph)) = (
+            self.terms.get_statement(quad),
+            self.terms.get_graph(&quad.graph_name),
+        ) else {
             return;
         };
         let Some(row) = self.store.row(&triple) else {
@@ -137,15 +147,15 @@ impl Closure {
             return;
         }
         if let Some(homes) = self.homes.get_mut(&row) {
-            homes.retain(|home| *home != quad.graph_name);
+            homes.retain(|home| *home != graph);
             if !homes.is_empty() {
-                if *homes == [self.scope.target.clone()] {
+                if *homes == [self.target] {
                     self.homes.remove(&row);
                 }
                 return;
             }
             self.homes.remove(&row);
-        } else if quad.graph_name != self.scope.target {
+        } else if graph != self.target {
             return;
         }
         let edit = self.edit.as_mut().expect("an edit in progress");
@@ -157,28 +167,28 @@ impl Closure {
         if !self.in_scope(quad) {
             return;
         }
-        let reserved = &mut self.generated.reserved;
-        collect_blanks(&quad.subject.clone().into(), reserved);
-        collect_blanks(&quad.object, reserved);
-        if let GraphName::BlankNode(name) = &quad.graph_name {
-            reserved.insert(name.clone());
+        if self.generated.blanks {
+            let reserved = &mut self.generated.reserved;
+            collect_blanks(&quad.subject.clone().into(), reserved);
+            collect_blanks(&quad.object, reserved);
+            if let GraphName::BlankNode(name) = &quad.graph_name {
+                reserved.insert(name.clone());
+            }
         }
         let triple = [
-            self.terms.intern(&quad.subject.clone().into()),
-            self.terms.intern(&quad.predicate.clone().into()),
+            self.terms.intern(&quad.subject),
+            self.terms.intern(&quad.predicate),
             self.terms.intern(&quad.object),
         ];
+        let graph = self.terms.intern_graph(&quad.graph_name);
         let known = self.store.row(&triple);
         if let Some(row) = known
             && self.store.is_held(row)
         {
-            let homes = self
-                .homes
-                .entry(row)
-                .or_insert_with(|| vec![self.scope.target.clone()]);
-            if !homes.contains(&quad.graph_name) {
-                homes.push(quad.graph_name.clone());
-            } else if homes.len() == 1 && homes[0] == self.scope.target {
+            let homes = self.homes.entry(row).or_insert_with(|| vec![self.target]);
+            if !homes.contains(&graph) {
+                homes.push(graph);
+            } else if *homes == [self.target] {
                 self.homes.remove(&row);
             }
             return;
@@ -186,13 +196,13 @@ impl Closure {
         let edit = self.edit.as_mut().expect("an edit in progress");
         edit.changed.insert(triple[1]);
         edit.held.insert(triple[1]);
-        edit.touch(&self.store, triple);
+        edit.touch(&self.store, triple, known);
         let row = match known {
             Some(row) => self.store.hold_derived(row),
             None => self.store.hold(triple),
         };
-        if quad.graph_name != self.scope.target {
-            self.homes.insert(row, vec![quad.graph_name.clone()]);
+        if graph != self.target {
+            self.homes.insert(row, vec![graph]);
         }
     }
 
@@ -203,11 +213,11 @@ impl Closure {
         let mut waiting = vec![row];
         let mut readers = Vec::new();
         while let Some(row) = waiting.pop() {
-            let triple = self.store.triple(row);
-            if self.store.row(&triple) != Some(row) {
+            if !self.store.is_alive(row) {
                 continue;
             }
-            edit.touch(&self.store, triple);
+            let triple = self.store.triple(row);
+            edit.touch(&self.store, triple, Some(row));
             edit.changed.insert(triple[1]);
             edit.unproven.push((triple, 0));
             self.store.readers(row, &mut readers);
@@ -215,7 +225,7 @@ impl Closure {
             for &reader in &readers {
                 if self.store.is_held(reader) {
                     let triple = self.store.triple(reader);
-                    edit.touch(&self.store, triple);
+                    edit.touch(&self.store, triple, Some(reader));
                     edit.unproven.push((triple, 0));
                     self.store.forget_proof(reader);
                 } else {
@@ -243,17 +253,20 @@ impl Closure {
 
         let edit = self.edit.as_mut().expect("an edit in progress");
         let mut unproven = std::mem::take(&mut edit.unproven);
-        unproven.retain(|(triple, _)| {
-            let row = self.store.row(triple);
-            row.is_none_or(|row| self.store.proof(row).is_none())
-        });
+        let is_unproven = |store: &Store, triple: &[Id; 3]| {
+            let row = store.row(triple);
+            row.is_none_or(|row| !store.is_proven(row))
+        };
+        unproven.retain(|(triple, _)| is_unproven(&self.store, triple));
         // One found through another that is found here turns up when the rules run on from those.
-        let found = self.other_uses(&unproven, stratum)?;
-        for ((triple, from), found) in unproven.iter_mut().zip(found) {
+        let found = cores::each(self.pieces(&unproven), |unproven| {
+            self.other_uses(unproven, stratum)
+        });
+        let found = found.into_iter().collect::<Result<Vec<_>, _>>()?;
+        for ((triple, from), found) in unproven.iter_mut().zip(found.into_iter().flatten()) {
             match found {
                 Some((rule, premises)) => {
-                    let row = self.store.row(triple);
-                    if row.is_none_or(|row| self.store.proof(row).is_none()) {
+                    if is_unproven(&self.store, triple) {
                         self.add(*triple, rule, &premises);
                     }
                     *from = usize::MAX;
@@ -300,7 +313,8 @@ impl Closure {
             if rule.stratum > last || rule.seen.is_none() {
                 continue;
             }
-            for mut backward in self.backwards(index) {
+            let wanted = |id: Option<Id>| id.is_none_or(|id| by_predicate.contains_key(&id));
+            for mut backward in self.backwards(index, wanted) {
                 let concluded: &mut dyn Iterator<Item = usize> = match backward.predicate() {
                     Some(id) => &mut by_predicate.get(&id).into_iter().flatten().copied(),
                     None => &mut (0..unproven.len()),
@@ -340,7 +354,7 @@ impl Closure {
             if self.store.is_held(row) {
                 let triple = self.store.triple(row);
                 let edit = self.edit.as_mut().expect("an edit in progress");
-                edit.touch(&self.store, triple);
+                edit.touch(&self.store, triple, Some(row));
                 edit.unproven.push((triple, 0));
                 self.store.forget_proof(row);
             } else {

@@ -7,10 +7,10 @@ use quadstore::TermId;
 
 use super::{Terms, digits, push_digits, split};
 
-pub(in crate::dataset) struct Random(pub(in crate::dataset) u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    pub(in crate::dataset) fn below(&mut self, most: u64) -> u64 {
+    pub(crate) fn below(&mut self, most: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -35,7 +35,7 @@ impl Random {
         NamedNode::new(format!("{base}{folder}/{local}")).expect("a valid IRI")
     }
 
-    pub(in crate::dataset) fn quad(&mut self) -> Quad {
+    pub(crate) fn quad(&mut self) -> Quad {
         Quad {
             subject: match self.below(9) {
                 0 => BlankNode::new_unchecked(format!("b{}", self.below(50))).into(),

@@ -92,9 +92,8 @@ mod tests {
     use std::collections::HashSet;
 
     use oxrdf::{BaseDirection, BlankNode, Literal, NamedNode, Triple, vocab::xsd};
-    use quadstore::View;
 
-    use super::super::IndexedDataset;
+    use super::super::{IndexedDataset, View};
     use super::*;
 
     fn iri(local: &str) -> NamedNode {

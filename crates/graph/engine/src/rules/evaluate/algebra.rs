@@ -87,8 +87,8 @@ impl<'a> Context<'a> {
                 .into_iter()
                 .filter_map(|(from, to, premises)| {
                     let mut bindings = seed.clone();
-                    (match_term(subject, self.terms.term(from), &mut bindings)
-                        && match_term(object, self.terms.term(to), &mut bindings))
+                    (match_term(subject, &self.terms.term(from), &mut bindings)
+                        && match_term(object, &self.terms.term(to), &mut bindings))
                     .then_some(Solution::new(bindings, premises))
                 })
                 .collect(),
@@ -224,7 +224,7 @@ impl<'a> Context<'a> {
                 for row in self.store.matching(ids, &reach) {
                     let triple = self.store.triple(row).map(|id| self.terms.term(id));
                     let mut bindings = solution.bindings.clone();
-                    if match_triple(pattern, triple, &mut bindings) {
+                    if match_triple(pattern, triple.each_ref(), &mut bindings) {
                         let mut premises = solution.premises.clone();
                         premises.push(Premise::new(row, ground));
                         joined.push(Solution {

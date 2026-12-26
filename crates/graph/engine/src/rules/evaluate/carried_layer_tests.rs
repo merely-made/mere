@@ -1,25 +1,34 @@
 //! A dataset that follows a changing graph carries its derived layer, and ends up where a new
 //! dataset would.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use muniment::journal::Seq;
 use proptest::prelude::*;
 use spareval::CancellationToken;
 
 use super::super::admit;
-use super::{EvalOptions, RuleEvalError, RuleGraphScope, materialize_with_options};
+use super::{
+    EvalOptions, RuleEvalError, RuleGraphScope, materialize_scoped, materialize_with_options,
+};
 use crate::ResourceGraph;
 use crate::dataset::{IndexedDataset, View};
 use crate::model::{
-    EdgePayload, PersistedResourceRecord, ResourceNode, ResourceStore, SemanticStatementSpec,
+    AssertionWithdrawal, EdgePayload, PersistedResourceRecord, ResourceNode, ResourceStore,
+    SemanticStatementSpec,
 };
+use crate::projection::history_graph;
 
 const RULES: &str = "PREFIX : <urn:t:>
+    PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
     RULE :far { ?x :to ?z } WHERE { ?x :to ?y . ?y :to ?z }
     RULE :back { ?y :from ?x } WHERE { ?x :to ?y }
-    RULE :lone { ?x :lone true } WHERE { ?x :to ?y NOT { ?y :to ?x } }";
+    RULE :lone { ?x :lone true } WHERE { ?x :to ?y NOT { ?y :to ?x } }
+    RULE :said { ?x :said ?y } WHERE { ?r rdf:reifies <<( ?x :to ?y )>> }";
 const NODES: usize = 4;
+
+/// From where to where, and whether it is still held or withdrawn.
+type Links = BTreeMap<(usize, usize), bool>;
 
 struct Recorded {
     store: ResourceStore,
@@ -46,16 +55,22 @@ impl Recorded {
         &self.store
     }
 
-    fn write(&mut self, links: &BTreeSet<(usize, usize)>) {
+    fn write(&mut self, links: &Links) {
         for from in 0..NODES {
             for to in 0..NODES {
                 let mut edges = Vec::new();
-                if links.contains(&(from, to)) {
+                if let Some(held) = links.get(&(from, to)) {
                     let mut edge = EdgePayload::new();
-                    edge.assert_semantic_statement(SemanticStatementSpec {
+                    let statement = edge.assert_semantic_statement(SemanticStatementSpec {
                         predicate: "urn:t:to".into(),
                         ..Default::default()
                     });
+                    let id = statement.statement_id.clone();
+                    let withdrawal = AssertionWithdrawal {
+                        at_ms: Some(1),
+                        by: None,
+                    };
+                    assert!(*held || edge.withdraw_semantic_statement(&id, withdrawal));
                     edges.push(edge);
                 }
                 let (from, to) = (self.nodes[from].id(), self.nodes[to].id());
@@ -66,8 +81,9 @@ impl Recorded {
     }
 }
 
-fn links() -> impl Strategy<Value = BTreeSet<(usize, usize)>> {
-    prop::collection::btree_set((0..NODES, 0..NODES), 0..7)
+fn links() -> impl Strategy<Value = Links> {
+    let held = prop::bool::weighted(0.8);
+    prop::collection::btree_map((0..NODES, 0..NODES), held, 0..7)
 }
 
 #[test]
@@ -76,10 +92,10 @@ fn an_edit_that_is_stopped_halfway_is_done_from_the_start() {
     let key = |cursor| RuleGraphScope::default().key(&rules, cursor);
     let options = EvalOptions::default();
     let mut recorded = Recorded::new();
-    recorded.write(&BTreeSet::from([(0, 1), (1, 2)]));
+    recorded.write(&Links::from([((0, 1), true), ((1, 2), true)]));
     let mut data = IndexedDataset::for_graph_at(recorded.graph(), Seq(0));
     materialize_with_options(&mut data, key(Seq(0)), &rules, &options).unwrap();
-    recorded.write(&BTreeSet::from([(1, 2), (2, 3)]));
+    recorded.write(&Links::from([((1, 2), true), ((2, 3), true)]));
     data.refresh_at(recorded.graph(), Seq(1), &[]);
 
     let stop = CancellationToken::new();
@@ -115,8 +131,13 @@ proptest! {
         let mut recorded = Recorded::new();
         recorded.write(&steps[0]);
         let mut data = IndexedDataset::for_graph_at(recorded.graph(), Seq(0));
-        let key = |cursor| RuleGraphScope::default().key(&rules, cursor);
-        materialize_with_options(&mut data, key(Seq(0)), &rules, &options).unwrap();
+        // What is withdrawn stands in the graph of the past, and no rule may read it.
+        let scope = RuleGraphScope {
+            schema: vec![history_graph()],
+            ..RuleGraphScope::default()
+        };
+        let key = |cursor| scope.key(&rules, cursor);
+        materialize_scoped(&mut data, key(Seq(0)), &rules, &scope, &options).unwrap();
         for (step, links) in steps.iter().enumerate().skip(1) {
             let cursor = Seq(step as u64);
             recorded.write(links);
@@ -126,9 +147,9 @@ proptest! {
             if step % 3 == 2 && step + 1 < steps.len() {
                 continue;
             }
-            materialize_with_options(&mut data, key(cursor), &rules, &options).unwrap();
+            materialize_scoped(&mut data, key(cursor), &rules, &scope, &options).unwrap();
             let mut fresh = IndexedDataset::for_graph_at(recorded.graph(), cursor);
-            materialize_with_options(&mut fresh, key(cursor), &rules, &options).unwrap();
+            materialize_scoped(&mut fresh, key(cursor), &rules, &scope, &options).unwrap();
 
             let quads = |data: &IndexedDataset| -> BTreeSet<String> {
                 let view = data.derived_view(&key(cursor)).unwrap();

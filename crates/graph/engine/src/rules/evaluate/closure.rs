@@ -1,25 +1,28 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use oxiri::Iri;
-use oxrdf::{BlankNode, GraphName, Literal, NamedNode, Quad, Term, Triple};
+use oxrdf::{BlankNode, Literal, NamedNode, Quad, Triple};
 use spareval::CancellationToken;
 use spargebra::algebra::GraphPattern;
 use spargebra::term::TriplePattern;
 
 use super::carry::Edit;
+use super::found::{Found, Places, Source, count_new};
+use super::index::NONE;
+use super::memo::Memo;
 use super::plan::{self, Compiler, Input, Plan};
 use super::replay::{self, Site};
-use super::solve::{Memo, Solver};
+use super::solve::{PIECE, Solver};
 use super::store::{Premise, RowId, Store};
-use super::terms::{Id, IdMap, Terms, UNBOUND};
+use super::terms::{Id, IdMap, IdSet, Terms};
 use super::{
-    Bindings, EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, algebra,
-    collect_blanks, fresh_blank, hex, instantiate, scope_data,
+    Bindings, EvalOptions, RuleEvalError, RuleGraphScope, RuleReplayContext, algebra, fresh_blank,
+    held, hex, instantiate, scope_data,
 };
-use crate::dataset::{DerivedFact, DerivedSupport, IndexedDataset, View};
-use crate::rules::{ValidatedRule, ValidatedRuleSet, WORKING};
+use crate::cores;
+use crate::dataset::{self, DerivedFact, DerivedSupport, IndexedDataset};
+use crate::rules::{ValidatedRule, ValidatedRuleSet};
 
 /// Everything a rule set derives from one held graph, with one kept proof for each fact.
 ///
@@ -28,7 +31,7 @@ use crate::rules::{ValidatedRule, ValidatedRuleSet, WORKING};
 pub struct Closure {
     pub(super) terms: Terms,
     pub(super) store: Store,
-    pub(super) memo: RefCell<Memo>,
+    pub(super) memo: Memo,
     pub(super) rules: Vec<Rule>,
     /// Every use of a rule that runs whole. Those are not worked out again on request.
     pub(super) recorded: IdMap<[Id; 3], Vec<(usize, Box<[Premise]>)>>,
@@ -37,8 +40,11 @@ pub struct Closure {
     pub(super) edit: Option<Edit>,
     methods: Vec<NamedNode>,
     pub(super) scope: RuleGraphScope,
+    pub(super) target: Id,
     /// The graphs that hold a row, for rows held anywhere but in the target graph alone.
-    pub(super) homes: IdMap<RowId, Vec<GraphName>>,
+    pub(super) homes: IdMap<RowId, Vec<Id>>,
+    /// So many rows are worth another core.
+    pub(super) piece: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -61,6 +67,8 @@ pub(super) struct Rule {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Generated {
     digest: String,
+    /// Whether there can be new blank nodes. Only then those of the data are `reserved`.
+    pub blanks: bool,
     pub reserved: HashSet<BlankNode>,
     pub replay: Option<(uuid::Uuid, Literal, Arc<HashSet<BlankNode>>)>,
 }
@@ -73,15 +81,25 @@ impl Closure {
         options: &EvalOptions,
         context: Option<&RuleReplayContext>,
     ) -> Result<Self, RuleEvalError> {
+        Self::run_in_pieces(dataset, set, scope, options, context, PIECE)
+    }
+
+    pub(super) fn run_in_pieces(
+        dataset: &IndexedDataset,
+        set: &ValidatedRuleSet,
+        scope: &RuleGraphScope,
+        options: &EvalOptions,
+        context: Option<&RuleReplayContext>,
+        piece: usize,
+    ) -> Result<Self, RuleEvalError> {
         let digest = hex(&set.digest().0.to_multihash_bytes());
-        let mut reserved = HashSet::new();
-        for quad in dataset.quads(View::History) {
-            collect_blanks(&quad.subject.into(), &mut reserved);
-            collect_blanks(&quad.object, &mut reserved);
-            if let GraphName::BlankNode(name) = quad.graph_name {
-                reserved.insert(name);
-            }
-        }
+        let mut terms = Terms::of(&dataset.terms);
+        let blanks = set.makes_blanks();
+        let reserved = if blanks {
+            held::blanks(dataset, &terms)
+        } else {
+            HashSet::new()
+        };
         let methods = std::iter::once(None)
             .chain(set.rules().iter().map(ValidatedRule::name))
             .enumerate()
@@ -91,23 +109,27 @@ impl Closure {
                 })
             })
             .collect();
+        let target = terms.intern_graph(&scope.target);
         let mut closure = Self {
-            terms: Terms::default(),
+            terms,
             store: Store::default(),
-            memo: RefCell::default(),
+            memo: Memo::default(),
             rules: Vec::new(),
             recorded: IdMap::default(),
             generated: Generated {
                 digest,
+                blanks,
                 reserved,
                 replay: None,
             },
             edit: None,
             methods,
             scope: scope.clone(),
+            target,
             homes: IdMap::default(),
+            piece,
         };
-        closure.hold(dataset, scope);
+        closure.hold(dataset);
         closure.compile(set);
         closure.state(set.data());
         closure.generated.replay = closure.clock(context)?;
@@ -123,36 +145,26 @@ impl Closure {
         Ok(clock.map(|(seed, now)| (seed, now, Arc::new(self.generated.reserved.clone()))))
     }
 
-    fn hold(&mut self, dataset: &IndexedDataset, scope: &RuleGraphScope) {
-        let graphs: HashSet<_> = std::iter::once(&scope.target)
-            .chain(&scope.schema)
-            .collect();
-        let mut held: Vec<_> = graphs
-            .into_iter()
-            .flat_map(|graph| dataset.quads_matching(View::Live, None, None, None, Some(graph)))
-            .filter(|quad| !quad.predicate.as_str().starts_with(WORKING))
-            .collect();
-        held.sort_by_cached_key(ToString::to_string);
-        for quad in held {
-            let triple = [
-                self.terms.intern(&quad.subject.into()),
-                self.terms.intern(&quad.predicate.into()),
-                self.terms.intern(&quad.object),
-            ];
-            let known = self.store.row(&triple);
-            let row = self.store.hold(triple);
-            if known.is_some() || quad.graph_name != self.scope.target {
-                self.homes
-                    .entry(row)
-                    .or_insert_with(|| {
-                        known
-                            .map(|_| self.scope.target.clone())
-                            .into_iter()
-                            .collect()
-                    })
-                    .push(quad.graph_name);
+    fn hold(&mut self, dataset: &IndexedDataset) {
+        let schema = self.scope.schema.iter();
+        let schema = schema.filter_map(|graph| self.terms.get_graph(graph));
+        let graphs: IdSet<_> = schema.chain([self.target]).collect();
+        let statements = held::statements(dataset, &mut self.terms, graphs);
+        let (mut last, mut next) = (None, 0);
+        // The same statement in several graphs comes several times in a row.
+        self.store.fill(statements.into_iter().filter_map(|row| {
+            let [subject, predicate, object, graph] = row;
+            let triple = [subject, predicate, object];
+            let known = last.replace(triple) == Some(triple);
+            next += RowId::from(!known);
+            if known || graph != self.target {
+                let homes = self.homes.entry(next - 1);
+                let homes =
+                    homes.or_insert_with(|| known.then_some(self.target).into_iter().collect());
+                homes.push(graph);
             }
-        }
+            (!known).then_some(triple)
+        }));
     }
 
     fn compile(&mut self, set: &ValidatedRuleSet) {
@@ -178,6 +190,7 @@ impl Closure {
                 seen: None,
             });
         }
+        self.memo = Memo::new(tests);
     }
 
     /// Adds the statements the rule set itself makes, as uses of rule 0 without premises.
@@ -201,10 +214,9 @@ impl Closure {
 
     /// Adds a proof of a statement that has none. Whether the statement itself is new.
     pub(super) fn add(&mut self, triple: [Id; 3], rule: usize, premises: &[Premise]) -> bool {
-        let working = matches!(self.terms.term(triple[1]), Term::NamedNode(name)
-            if name.as_str().starts_with(WORKING));
+        let working = self.terms.is_working(triple[1]);
         if let Some(edit) = &mut self.edit {
-            edit.touch(&self.store, triple);
+            edit.touch(&self.store, triple, self.store.row(&triple));
         }
         self.store.derive(triple, working, rule, premises)
     }
@@ -291,42 +303,54 @@ impl Closure {
     ) -> Result<bool, RuleEvalError> {
         let rule = &self.rules[index];
         let plan = rule.plan.as_ref().expect("a planned rule");
+        if seen.is_some_and(|seen| !plan.reads_since(&self.store, seen)) {
+            return Ok(false);
+        }
         let solver = Solver {
             store: &self.store,
             terms: &self.terms,
             memo: &self.memo,
             base: rule.base.as_ref(),
             cancellation: options.cancellation.as_ref(),
+            piece: self.piece,
         };
-        let max = options.max_statements.unwrap_or(usize::MAX);
-        let mut found = Vec::new();
-        let mut fresh = HashSet::new();
-        let mut size = end as usize;
-        let mut emit = |row: &[Id], premises: &[Premise]| {
-            let heads = plan.head.iter();
-            for triple in heads.filter_map(|head| plan::head(head, &self.terms, row)) {
-                let known = self.store.row(&triple);
-                let proven = known.is_some_and(|row| self.store.proof(row).is_some());
-                if !proven && fresh.insert(triple) {
-                    size += usize::from(known.is_none());
-                    found.push((triple, Box::<[Premise]>::from(premises)));
+        let free = options.max_statements.unwrap_or(usize::MAX);
+        let free = free.saturating_sub(end as usize);
+        let run = |shared| {
+            let places = &Places::new(free);
+            let mut found = Found::new(Source {
+                plan,
+                store: &self.store,
+                terms: &self.terms,
+                places,
+                shared,
+            });
+            let outcome = match seen {
+                Some(seen) => solver.since(&plan.steps, plan.slots, seen..end, &mut found),
+                None => solver.all(&plan.steps, plan.slots, end, &mut found),
+            };
+            (found.finish(), outcome, places.was_missing())
+        };
+        let (mut found, mut outcome, missing) = run(cores::count() > 1);
+        // Several cores can find the same and so run out of places too early.
+        let several = missing && found.len() > 1;
+        if several && !matches!(outcome, Err(RuleEvalError::Cancelled)) {
+            let sure = outcome.is_ok() && count_new(&found, &self.store) > free;
+            if !sure {
+                (found, outcome, _) = run(false);
+            }
+        }
+        // If there are too many, `settle` says so once these are added.
+        outcome?;
+        if let Some(edit) = &mut self.edit {
+            for found in &found {
+                for (&triple, &row) in found.triples.iter().zip(&found.rows) {
+                    edit.touch(&self.store, triple, (row != NONE).then_some(row));
                 }
             }
-            // If there are too many, `settle` says so once these are added.
-            size <= max
-        };
-        let mut row = vec![UNBOUND; plan.slots];
-        match seen {
-            Some(seen) => solver.since(&plan.steps, &mut row, seen..end, &mut emit)?,
-            None => {
-                solver.all(&plan.steps, &mut row, end, &mut emit)?;
-            },
         }
-        let mut changed = false;
-        for (triple, premises) in found {
-            changed |= self.add(triple, index + 1, &premises);
-        }
-        Ok(changed)
+        let working = |triple: [Id; 3]| self.terms.is_working(triple[1]);
+        Ok(self.store.derive_all(index + 1, &found, working))
     }
 
     fn run_whole(&mut self, index: usize) -> Result<bool, RuleEvalError> {
@@ -381,6 +405,26 @@ impl Closure {
         self.derived().map(|row| self.quad(row))
     }
 
+    /// The derived statements that the target graph does not hold, by the numbers of the dataset. `terms` are what
+    /// the run began with.
+    pub(super) fn layer<'a>(
+        &'a self,
+        terms: &'a mut dataset::Terms,
+    ) -> impl Iterator<Item = dataset::Quad> + 'a {
+        let mut number = self.terms.numbers_in(terms);
+        let graph = number(self.target);
+        let rows = self.derived().filter(|&row| !self.is_given(row));
+        rows.map(move |row| {
+            let [subject, predicate, object] = self.store.triple(row).map(&mut number);
+            dataset::Quad {
+                subject,
+                predicate,
+                object,
+                graph,
+            }
+        })
+    }
+
     /// Every derived statement with the held premises of its kept proof.
     pub fn facts(&self) -> impl Iterator<Item = DerivedFact> + '_ {
         let mut walk = Walk::default();
@@ -403,7 +447,13 @@ impl Closure {
                 .terms
                 .get_statement(quad)
                 .and_then(|triple| self.store.row(&triple))
-                .is_some_and(|row| self.store.is_held(row))
+                .is_some_and(|row| self.is_given(row))
+    }
+
+    /// Whether the target graph itself holds a row.
+    fn is_given(&self, row: RowId) -> bool {
+        let homes = self.homes.get(&row);
+        self.store.is_held(row) && homes.is_none_or(|homes| homes.contains(&self.target))
     }
 
     pub(super) fn derived_row(&self, quad: &Quad) -> Option<RowId> {
@@ -468,11 +518,9 @@ impl Closure {
             method: self.methods[rule].clone(),
             premises: premises
                 .map(|(row, home)| {
-                    let graph = self
-                        .homes
-                        .get(&row)
-                        .map_or(&self.scope.target, |homes| &homes[home]);
-                    self.triple(row).in_graph(graph.clone())
+                    let homes = self.homes.get(&row);
+                    let graph = homes.map_or(self.target, |homes| homes[home]);
+                    self.triple(row).in_graph(self.terms.graph(graph))
                 })
                 .collect(),
         }
@@ -508,3 +556,7 @@ impl Walk {
         new
     }
 }
+
+#[cfg(test)]
+#[path = "closure_tests.rs"]
+mod tests;

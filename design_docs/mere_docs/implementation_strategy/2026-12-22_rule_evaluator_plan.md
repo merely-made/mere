@@ -12,12 +12,21 @@ library by just implementing some of the obvious and clear methodologies that th
 
 ## What runs today
 
-`crates/graph/engine/src/rules/evaluate/`, behind the same `materialize*` and `evaluate*` calls.
+`crates/graph/engine/src/rules/evaluate/`, behind the same `materialize*` and `evaluate*` calls. A full run
+works on all cores since 2026-12-26 ([standards and scale plan](2026-12-22_standards_scale_plan.md), L13).
 
-- `terms.rs` gives each term a number, and `store.rs` keeps statements as rows of three numbers, chained by
-  predicate, subject and object. Rows are numbered in the order they were found.
+- `terms.rs`: a term has the number that the dataset gave it, and one that the rules make gets the next.
+- `held.rs` reads the held statements and puts them in the order of their texts. This order decides which proof
+  is found first, so it must not depend on the numbers.
+- `store.rs` keeps statements as rows of three numbers, in the order they were found, each with its proof.
+  `index.rs` finds a row by its statement, its predicate, its subject or its object. The lists for the last two
+  are made when a rule first asks for them.
 - `plan.rs` compiles a rule into steps; `solve.rs` joins them in the cheapest order. After its first run a
-  rule joins only against rows newer than the ones it has seen.
+  rule joins only against rows newer than the ones it has seen. `memo.rs` keeps what a test such as
+  `isIRI(?x)` said about a term.
+- A step with many rows is cut into pieces for all cores. `found.rs` puts what they find together in the order
+  in which one core finds it, so a fact's proof does not depend on the number of cores. The cores share the
+  limit on statements, and it is as exact as with one.
 - A derived row keeps one proof: its rule and immediate premises. The premises come before it in number,
   so proofs never run in a circle. `closure.rs` walks them back to held statements when asked.
 - `routes.rs` finds the other minimal routes of one fact on request (`DerivedView::routes`, `Closure::routes`)
@@ -28,6 +37,8 @@ library by just implementing some of the obvious and clear methodologies that th
   inputs change. The result comes with the facts that came and went.
 - A dataset refreshed with `refresh_at` keeps the closure and the held changes, and the next `materialize*`
   with the same rules carries them forward. `refresh` without a cursor starts over.
+- In the dataset, a derived fact that nobody holds is a row of its own kind in the quad index (D275). An edit
+  changes only the rows of facts that came and went.
 - Numbered terms and withdrawn rows' terms are kept until the next full run.
 
 The evaluator of 2026-12-22 is kept as the reference in `crates/graph/engine/tests/rule_reference/`, for
@@ -150,6 +161,27 @@ proof used it, unless another proof is found that does not rest on what was with
 
   In the other two runs `hasPart` was about level once and slower than the library once (565 against 308 ms),
   and the property under the root was 1.3 and 3.1 times slower.
+
+- 2026-12-26, third timing, with rules on all cores (standards and scale plan, L13). The same test on Y-PC, a laptop
+  with two cores that did nothing else, three rounds by turns, medians. "Before" is Mere `6649f5de2`. Withdraw / add.
+
+  | | Before | Now | differential-dataflow |
+  | --- | --- | --- | --- |
+  | Full run | 795 ms | 224 ms | 1,198 ms |
+  | Type | 0.018 / 0.019 ms | 0.018 / 0.018 ms | 1.1 / 1.1 ms |
+  | Property | 0.033 / 0.022 ms | 0.038 / 0.022 ms | 1.0 / 1.0 ms |
+  | `partOf` (transitive) | 0.015 / 0.023 ms | 0.014 / 0.021 ms | 1.2 / 1.2 ms |
+  | `subClassOf` | 0.13 / 0.14 ms | 0.16 / 0.14 ms | 2.1 / 2.0 ms |
+  | Class under the root | 0.32 / 10.0 ms | 0.29 / 5.2 ms | 47 / 51 ms |
+  | Domain | 6.9 / 8.8 ms | 4.4 / 4.6 ms | 28 / 25 ms |
+  | Property under the root | 60 / 41 ms | 35 / 20 ms | 64 / 61 ms |
+  | `partOf` is transitive | 69 / 108 ms | 42 / 55 ms | 181 / 152 ms |
+  | `hasPart` inverse of `partOf` | 85 / 106 ms | 49 / 46 ms | 149 / 141 ms |
+
+  So the gap that D3 accepts is not there on this machine: withdrawing the property under the root takes 35 ms, and
+  the library takes 64. With the whole RDFS pack over 96,102 statements a full run takes 190 ms instead of 840, one link
+  0.020 / 0.035 ms instead of 0.015 / 0.031, and a class with 20,044 facts 23 / 35 ms instead of 31 / 88. With OWL 2 RL
+  these are 140 ms instead of 563, 0.047 / 0.18 ms instead of 0.086 / 0.23, and 44 / 36 ms instead of 82 / 91.
 
 - 2026-12-23, `purrdf` 5.1.2 (`rust-v5.1.2`, `0192b0254`), built with our evaluator into one program at
   `Code/testing/mere/rule-comparison`. Neither engine is changed. **The machine was not quiet:** CPU load was 76 to 100%

@@ -806,6 +806,11 @@ shape violation, reopen the same revision with the same results.
   rows. Mere `7cba32092` exercised overlap, independent proof withdrawal, rejected stale
   evaluations, a two-hop SPARQL query and asserted journal export/reopen. A reopened pin
   requires fresh materialization for its cursor and rule digest. [Storage and reopen tests](../../../support/receipts/p6-derived-facts-production-20261130.md)
+- 2026-12-26, D275 as it is stored now ([standards and scale plan](2026-12-22_standards_scale_plan.md) L13): a
+  derived quad that nobody holds is a row of its own state in the index (`quadstore` 0.3.0), and asserted reads pass
+  over such rows by the block. A quad that is held and derived has the held row alone. The evaluator's proof says
+  that it is derived too, so when the last holder withdraws it, the derived row takes its place. Until then a second
+  table said which rows were asserted, and each asserted read looked every row up in it.
 - Pack-rule evaluation, 2026-12-01. A local lens can select SPARQL 1.2 RL rule sets and shapes in
   one resolution. The evaluator records the supporting assertions and rule for each derived quad.
   The pinned draft suite passed all [292 admission cases](../../../support/receipts/sparql-rl-admission-20261201.md)

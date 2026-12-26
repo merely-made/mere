@@ -1,51 +1,113 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ops::Range;
 
 use oxiri::Iri;
-use oxrdf::Term;
 use spareval::CancellationToken;
 
+use super::memo::Memo;
 use super::plan::{Arg, Check, Pattern, Step, Test, Value, unify, value};
-use super::store::{Known, Premise, Reach, RowId, Store};
+use super::store::{Known, Premise, Reach, RowId, Rows, Store};
 use super::terms::{Id, Terms, UNBOUND};
 use super::{Bindings, RuleEvalError, algebra};
-
-/// Answers of tests that had to be evaluated as SPARQL expressions, by test and input terms.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Memo(HashMap<(usize, Box<[Id]>), bool>);
-
-const MEMO_LIMIT: usize = 1 << 16;
+use crate::cores;
+use crate::dataset::{Kept, Kind};
 
 #[derive(Clone, Copy)]
 pub(super) struct Solver<'a> {
     pub store: &'a Store,
     pub terms: &'a Terms,
-    pub memo: &'a RefCell<Memo>,
+    pub memo: &'a Memo,
     pub base: Option<&'a Iri<String>>,
     pub cancellation: Option<&'a CancellationToken>,
+    /// So many rows are worth another core.
+    pub piece: usize,
 }
 
+pub(super) const PIECE: usize = 1 << 12;
+/// How many pieces there are at most for each core. They do not all take equally long.
+pub(super) const SHARES: usize = 8;
+/// After how many rows it asks whether to stop.
+const OFTEN: usize = 16;
+
 pub(super) enum Op<'p> {
-    Match(&'p Pattern, Range<RowId>),
+    Match(Match<'p>),
     Test(&'p Test),
     Absent(Vec<Op<'p>>),
 }
 
-/// Called with each solution's slots and the rows it matched. Returns whether to go on.
-type Emit<'e> = dyn FnMut(&[Id], &[Premise]) -> bool + 'e;
+pub(super) struct Match<'p> {
+    pattern: &'p Pattern,
+    reach: Reach,
+    /// The slots that this step fills.
+    fills: Vec<usize>,
+    /// Whether no step after it reads rows.
+    last: bool,
+}
+
+/// Whether to go on.
+pub(super) type Outcome = Result<bool, RuleEvalError>;
+
+/// Takes the solutions of a rule body.
+pub(super) trait Sink: Sized {
+    /// The slots of a solution and the rows it matched. Returns whether to go on.
+    fn take(&mut self, slots: &[Id], premises: &[Premise]) -> bool;
+
+    /// Whether `share` has a use for more than one core.
+    fn shares(&self) -> bool {
+        false
+    }
+
+    /// Has pieces of the work done. Their solutions follow each other as the pieces do.
+    fn share<P: Send>(
+        &mut self,
+        pieces: Vec<P>,
+        solve: impl Fn(P, &mut Self) -> Outcome + Sync,
+    ) -> Outcome {
+        for piece in pieces {
+            if !solve(piece, self)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// Stops at the first solution.
+struct First;
+
+impl Sink for First {
+    fn take(&mut self, _: &[Id], _: &[Premise]) -> bool {
+        false
+    }
+}
+
+/// How far one core is.
+#[derive(Clone, Debug)]
+pub(super) struct State {
+    pub slots: Vec<Id>,
+    premises: Vec<Premise>,
+    /// How many rows it has looked at.
+    looked: usize,
+    /// How many rows of a step it looks at by itself.
+    alone: usize,
+}
+
+impl State {
+    pub fn new(slots: usize, solver: &Solver<'_>) -> Self {
+        Self {
+            slots: vec![UNBOUND; slots],
+            premises: Vec::new(),
+            looked: 0,
+            alone: solver.piece.saturating_mul(2),
+        }
+    }
+}
 
 impl<'a> Solver<'a> {
     /// Every solution over the rows before `end`.
-    pub fn all(
-        &self,
-        steps: &[Step],
-        row: &mut [Id],
-        end: RowId,
-        emit: &mut Emit<'_>,
-    ) -> Result<bool, RuleEvalError> {
-        let ops = self.order(steps, row, None, end);
-        self.solve(&ops, row, &mut Vec::new(), emit)
+    pub fn all(&self, steps: &[Step], slots: usize, end: RowId, sink: &mut impl Sink) -> Outcome {
+        let mut state = State::new(slots, self);
+        let ops = self.order(steps, &state.slots, None, end);
+        self.solve(&ops, &mut state, sink)
     }
 
     /// Every solution that uses a row in `since`, each once: the pattern at one position takes the
@@ -53,25 +115,22 @@ impl<'a> Solver<'a> {
     pub fn since(
         &self,
         steps: &[Step],
-        row: &mut [Id],
+        slots: usize,
         since: Range<RowId>,
-        emit: &mut Emit<'_>,
-    ) -> Result<(), RuleEvalError> {
+        sink: &mut impl Sink,
+    ) -> Outcome {
+        let mut state = State::new(slots, self);
         for (index, step) in steps.iter().enumerate() {
             let Step::Match(pattern) = step else { continue };
-            let predicate = match pattern.args[1] {
-                Arg::Is(id) => Some(id),
-                _ => None,
-            };
-            if !self.store.has_since(predicate, since.start)
-                || pattern.ground && !self.store.held_since(since.start)
-            {
+            if !pattern.reads_since(self.store, since.start) {
                 continue;
             }
-            let ops = self.order(steps, row, Some((index, since.start)), since.end);
-            self.solve(&ops, row, &mut Vec::new(), emit)?;
+            let ops = self.order(steps, &state.slots, Some((index, since.start)), since.end);
+            if !self.solve(&ops, &mut state, sink)? {
+                return Ok(false);
+            }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Takes the pattern expected to match fewest rows next, and each test as soon as the names it
@@ -79,58 +138,57 @@ impl<'a> Solver<'a> {
     pub fn order<'p>(
         &self,
         steps: &'p [Step],
-        row: &[Id],
+        slots: &[Id],
         new: Option<(usize, RowId)>,
         end: RowId,
     ) -> Vec<Op<'p>> {
-        let mut bound: Vec<bool> = row.iter().map(|&id| id != UNBOUND).collect();
+        let mut bound: Vec<bool> = slots.iter().map(|&id| id != UNBOUND).collect();
         let mut waiting: Vec<_> = steps.iter().enumerate().collect();
         let mut ops = Vec::with_capacity(steps.len());
         loop {
-            let matches_left = waiting
-                .iter()
-                .any(|(_, step)| matches!(step, Step::Match(_)));
+            let is_match = |(_, step): &(usize, &Step)| matches!(step, Step::Match(_));
+            let left = waiting.iter().filter(|step| is_match(step)).count();
             waiting.retain(|(_, step)| {
-                let ready = |mut slots: std::slice::Iter<'_, usize>| slots.all(|&slot| bound[slot]);
+                let mut needs = Vec::new();
                 match step {
-                    Step::Match(_) => true,
-                    Step::Test(test) => {
-                        let ready = test.needs.iter().all(|(_, slot)| bound[*slot]);
-                        if ready || !matches_left {
-                            ops.push(Op::Test(test));
-                        }
-                        !(ready || !matches_left)
-                    },
-                    Step::Absent { steps, needs } => {
-                        let ready = ready(needs.iter());
-                        if ready || !matches_left {
-                            let row: Vec<_> = bound
-                                .iter()
-                                .map(|&bound| if bound { 0 } else { UNBOUND })
-                                .collect();
-                            ops.push(Op::Absent(self.order(steps, &row, None, end)));
-                        }
-                        !(ready || !matches_left)
-                    },
+                    Step::Match(_) => return true,
+                    Step::Test(_) | Step::Absent { .. } => step.slots(&mut needs),
                 }
+                if left > 0 && !needs.iter().all(|&slot| bound[slot]) {
+                    return true;
+                }
+                ops.push(match step {
+                    Step::Match(_) => unreachable!(),
+                    Step::Test(test) => Op::Test(test),
+                    Step::Absent { steps, .. } => {
+                        let known = |&bound: &bool| if bound { 0 } else { UNBOUND };
+                        let slots: Vec<_> = bound.iter().map(known).collect();
+                        Op::Absent(self.order(steps, &slots, None, end))
+                    },
+                });
+                false
             });
-            let next = waiting
-                .iter()
-                .enumerate()
-                .filter_map(|(at, (index, step))| {
-                    let Step::Match(pattern) = step else {
-                        return None;
-                    };
-                    let from = match new {
-                        Some((new, start)) if new == *index => start,
-                        _ => 0,
-                    };
-                    let known = pattern.args.each_ref().map(|arg| self.known(arg, &bound));
-                    Some((at, self.store.estimate(known, from)))
-                })
-                .min_by(|(_, left), (_, right)| left.total_cmp(right));
-            let Some((at, _)) = next else { return ops };
-            let (index, step) = waiting.remove(at);
+            let from = |index: usize| match new {
+                Some((new, start)) if new == index => start,
+                _ => 0,
+            };
+            let next = match left {
+                0 => break,
+                1 => waiting.iter().position(is_match),
+                _ => {
+                    let matches = waiting.iter().enumerate();
+                    let estimates = matches.filter_map(|(at, &(index, step))| {
+                        let Step::Match(pattern) = step else {
+                            return None;
+                        };
+                        let known = pattern.args.each_ref().map(|arg| known(arg, &bound));
+                        Some((at, self.store.index().estimate(known, from(index))))
+                    });
+                    let fewest = estimates.min_by(|(_, left), (_, right)| left.total_cmp(right));
+                    fewest.map(|(at, _)| at)
+                },
+            };
+            let (index, step) = waiting.remove(next.expect("one is left"));
             let Step::Match(pattern) = step else {
                 unreachable!()
             };
@@ -139,136 +197,194 @@ impl<'a> Solver<'a> {
                 Some((new, start)) if index < new => 0..start,
                 _ => 0..end,
             };
-            let mut slots = Vec::new();
-            step.slots(&mut slots);
-            for slot in slots {
-                bound[slot] = true;
+            let mut fills = Vec::new();
+            step.slots(&mut fills);
+            fills.retain(|&slot| !std::mem::replace(&mut bound[slot], true));
+            ops.push(Op::Match(Match {
+                pattern,
+                reach: Reach {
+                    rows,
+                    ground: pattern.ground,
+                    working: pattern.working,
+                },
+                fills,
+                last: false,
+            }));
+        }
+        for op in ops.iter_mut().rev() {
+            match op {
+                Op::Test(_) => {},
+                Op::Absent(_) => break,
+                Op::Match(step) => {
+                    step.last = true;
+                    break;
+                },
             }
-            ops.push(Op::Match(pattern, rows));
         }
+        ops
     }
 
-    fn known(&self, arg: &Arg, bound: &[bool]) -> Known {
-        match arg {
-            Arg::Is(id) => Known::Is(*id),
-            Arg::Slot(slot) if bound[*slot] => Known::Later,
-            Arg::Slot(_) => Known::Open,
-            Arg::Quoted(parts) => {
-                if parts
-                    .iter()
-                    .all(|part| self.known(part, bound) != Known::Open)
-                {
-                    Known::Later
-                } else {
-                    Known::Open
-                }
-            },
-        }
-    }
-
-    pub fn solve(
-        &self,
-        ops: &[Op<'_>],
-        row: &mut [Id],
-        premises: &mut Vec<Premise>,
-        emit: &mut Emit<'_>,
-    ) -> Result<bool, RuleEvalError> {
+    pub fn solve(&self, ops: &[Op<'_>], state: &mut State, sink: &mut impl Sink) -> Outcome {
         let Some((op, rest)) = ops.split_first() else {
-            return Ok(emit(row, premises));
+            return Ok(sink.take(&state.slots, &state.premises));
         };
         match op {
             Op::Test(test) => {
-                if self.test(test, row)? {
-                    return self.solve(rest, row, premises, emit);
+                if self.test(test, &state.slots)? {
+                    return self.solve(rest, state, sink);
                 }
             },
             Op::Absent(inner) => {
-                if self.solve(inner, row, &mut Vec::new(), &mut |_, _| false)? {
-                    return self.solve(rest, row, premises, emit);
+                let premises = std::mem::take(&mut state.premises);
+                let absent = self.solve(inner, state, &mut First)?;
+                state.premises = premises;
+                if absent {
+                    return self.solve(rest, state, sink);
                 }
             },
-            Op::Match(pattern, rows) => {
-                let mut ids = [None; 3];
-                for (id, arg) in ids.iter_mut().zip(&pattern.args) {
-                    match value(arg, self.terms, row) {
-                        Value::Is(found) => *id = Some(found),
+            Op::Match(step) => {
+                let mut terms = [None; 3];
+                for (term, arg) in terms.iter_mut().zip(&step.pattern.args) {
+                    match value(arg, self.terms, &state.slots) {
+                        Value::Is(found) => *term = Some(found),
                         Value::Open => {},
                         Value::Unknown => return Ok(true),
                     }
                 }
-                let reach = Reach {
-                    rows: rows.clone(),
-                    ground: pattern.ground,
-                    working: pattern.working,
-                };
-                let mut filled = Vec::new();
-                for found in self.store.matching(ids, &reach) {
-                    if self
-                        .cancellation
-                        .is_some_and(CancellationToken::is_cancelled)
-                    {
-                        return Err(RuleEvalError::Cancelled);
-                    }
-                    let triple = self.store.triple(found);
-                    let mut go_on = true;
-                    if unify(&pattern.args, triple, self.terms, row, &mut filled) {
-                        premises.push(Premise::new(found, pattern.ground));
-                        go_on = self.solve(rest, row, premises, emit)?;
-                        premises.pop();
-                    }
-                    for slot in filled.drain(..) {
-                        row[slot] = UNBOUND;
-                    }
-                    if !go_on {
-                        return Ok(false);
-                    }
+                let rows = self.store.index().having(terms, &step.reach.rows);
+                if rows.len() >= state.alone && sink.shares() {
+                    return self.share((step, rest), rows, 1.0, state, sink);
                 }
+                return self.each((step, rest), rows, state, sink);
             },
         }
         Ok(true)
     }
 
-    fn test(&self, test: &Test, row: &[Id]) -> Result<bool, RuleEvalError> {
-        let expression = match &test.check {
-            Check::Same(left, right, expected) => {
-                let (Value::Is(left), Value::Is(right)) =
-                    (value(left, self.terms, row), value(right, self.terms, row))
-                else {
-                    return Ok(false);
-                };
-                return Ok((left == right) == *expected);
-            },
-            Check::Matches(slot, regex, expression) => {
-                if row[*slot] != UNBOUND
-                    && let Term::NamedNode(name) = self.terms.term(row[*slot])
-                {
-                    return Ok(regex.is_match(name.as_str()));
-                }
-                expression
-            },
-            Check::Holds(expression) => expression,
-        };
-        let key = (
-            test.id,
-            test.needs.iter().map(|(_, slot)| row[*slot]).collect(),
-        );
-        if let Some(&known) = self.memo.borrow().0.get(&key) {
-            return Ok(known);
-        }
-        let mut bindings = Bindings::default();
-        for (name, slot) in &test.needs {
-            if row[*slot] != UNBOUND {
-                bindings
-                    .variables
-                    .insert(name.clone(), self.terms.term(row[*slot]).clone());
+    fn each(
+        &self,
+        (step, rest): (&Match<'_>, &[Op<'_>]),
+        mut rows: Rows<'_>,
+        state: &mut State,
+        sink: &mut impl Sink,
+    ) -> Outcome {
+        let (all, before) = (rows.len(), state.looked);
+        while let Some(row) = rows.next() {
+            if row >= step.reach.rows.end {
+                break;
+            }
+            if state.looked.is_multiple_of(OFTEN)
+                && let Some(cancellation) = self.cancellation
+                && cancellation.is_cancelled()
+            {
+                return Err(RuleEvalError::Cancelled);
+            }
+            state.looked += 1;
+            if !self.store.index().is_in(&step.reach, row) {
+                continue;
+            }
+            let mut go_on = true;
+            let triple = self.store.triple(row);
+            if unify(&step.pattern.args, triple, self.terms, &mut state.slots) {
+                state.premises.push(Premise::new(row, step.pattern.ground));
+                go_on = self.solve(rest, state, sink)?;
+                state.premises.pop();
+            }
+            for &slot in &step.fills {
+                state.slots[slot] = UNBOUND;
+            }
+            if !go_on {
+                return Ok(false);
+            }
+            let looked = state.looked - before;
+            if !step.last && looked >= state.alone && rows.len() > 1 && sink.shares() {
+                let each = looked as f64 / (all - rows.len()) as f64;
+                return self.share((step, rest), rows, each, state, sink);
             }
         }
-        let holds = algebra::holds(expression, &bindings, self.base)?;
-        let mut memo = self.memo.borrow_mut();
-        if memo.0.len() >= MEMO_LIMIT {
-            memo.0.clear();
+        Ok(true)
+    }
+
+    /// Lets other cores help with `rows`, where each has led to about so many others.
+    fn share(
+        &self,
+        step: (&Match<'_>, &[Op<'_>]),
+        rows: Rows<'_>,
+        each: f64,
+        state: &State,
+        sink: &mut impl Sink,
+    ) -> Outcome {
+        let size = (self.piece as f64 / each) as usize;
+        let size = size.max(rows.len() / (cores::count() * SHARES)).max(1);
+        let alone = state.alone.max((size as f64 * each * 4.0) as usize);
+        let mut list = Vec::new();
+        sink.share(rows.cut(size, &mut list), |rows, sink| {
+            let mut state = State {
+                looked: 0,
+                alone,
+                ..state.clone()
+            };
+            self.each(step, rows, &mut state, sink)
+        })
+    }
+
+    fn test(&self, test: &Test, slots: &[Id]) -> Outcome {
+        match &test.check {
+            Check::Same(left, right, expected) => {
+                let (Value::Is(left), Value::Is(right)) = (
+                    value(left, self.terms, slots),
+                    value(right, self.terms, slots),
+                ) else {
+                    return Ok(false);
+                };
+                Ok((left == right) == *expected)
+            },
+            Check::Holds(expression) | Check::Matches(.., expression) => {
+                let answer = || {
+                    if let Check::Matches(slot, regex, _) = &test.check
+                        && slots[*slot] != UNBOUND
+                    {
+                        let Kept { kind, name, text } = self.terms.kept(slots[*slot]);
+                        if kind == Kind::Iri {
+                            return Ok(regex.is_match(&[name, text].concat()));
+                        }
+                    }
+                    let mut bindings = Bindings::default();
+                    for (name, slot) in &test.needs {
+                        if slots[*slot] != UNBOUND {
+                            let term = self.terms.term(slots[*slot]);
+                            bindings.variables.insert(name.clone(), term);
+                        }
+                    }
+                    algebra::holds(expression, &bindings, self.base)
+                };
+                match test.needs.as_slice() {
+                    [(_, slot)] if slots[*slot] != UNBOUND => {
+                        self.memo
+                            .one(test.id, slots[*slot], self.terms.len(), answer)
+                    },
+                    needs => {
+                        let terms = needs.iter().map(|(_, slot)| slots[*slot]);
+                        self.memo.more(test.id, terms.collect(), answer)
+                    },
+                }
+            },
         }
-        memo.0.insert(key, holds);
-        Ok(holds)
+    }
+}
+
+fn known(arg: &Arg, bound: &[bool]) -> Known {
+    match arg {
+        Arg::Is(id) => Known::Is(*id),
+        Arg::Slot(slot) if bound[*slot] => Known::Later,
+        Arg::Slot(_) => Known::Open,
+        Arg::Quoted(parts) => {
+            let open = |part| known(part, bound) == Known::Open;
+            if parts.iter().any(open) {
+                Known::Open
+            } else {
+                Known::Later
+            }
+        },
     }
 }

@@ -61,10 +61,8 @@ pub fn one_index(held: &[Quad], history: &[Quad], derived: &HashSet<Quad>) -> Qu
 }
 
 pub fn one_asserted(store: &QuadIndex, pattern: Pattern, view: View) -> impl Iterator<Item = Quad> {
-    let admitted = match view {
-        View::Live => ASSERTED,
-        View::History => ASSERTED | HISTORY,
-    };
+    let withdrawn = if view == View::History { HISTORY } else { 0 };
+    let admitted = ASSERTED | withdrawn;
     pattern
         .rows(store, view)
         .filter_map(move |(quad, meta)| (flags(&meta) & admitted != 0).then_some(quad))

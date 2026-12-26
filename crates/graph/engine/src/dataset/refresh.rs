@@ -1,15 +1,12 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem::size_of;
 
-use super::{
-    Contribution, IndexedDataset, Parts, ReadView, Row,
-    derived::{BoundRevision, held_assertion},
-    meta, subject_term,
-};
+use super::derived::BoundRevision;
+use super::{Contribution, IndexedDataset, Parts, ReadView, Row, View, meta, subject_term};
 use crate::RdfSource;
 use crate::projection::ProjectionSource;
 use muniment::journal::Seq;
-use quadstore::{Graphs, View};
+use quadstore::{Graphs, QuadMeta};
 
 /// A term stays when its last statement goes. An index that has more terms than this, and twice as many as at
 /// first, is built anew.
@@ -143,30 +140,22 @@ impl IndexedDataset {
             }
             let before = match parts.shared.get(&row) {
                 Some(&count) => i64::from(count),
-                None if row.1 => {
-                    i64::from(held_assertion(&self.index, self.derived.as_ref(), &row.0))
-                },
                 None => i64::from(self.index.contains(&row.0, &meta(row.1))),
             };
             let after = before + change;
             (after >= 0).then_some(())?;
-            if row.1
-                && (before > 0) != (after > 0)
-                && let Some(layer) = &mut self.derived
-            {
-                layer.note(row.0, after > 0);
-            }
-            if !(row.1
-                && self
-                    .derived
-                    .as_mut()
-                    .is_some_and(|layer| layer.set_asserted(&row.0, after > 0)))
-            {
-                match (before, after) {
-                    (0, 1..) => asserted.push((row.0, meta(row.1))),
-                    (1.., 0) => removed.push((row.0, meta(row.1))),
-                    _ => {},
+            if (before > 0) != (after > 0) {
+                if row.1
+                    && let Some(layer) = &mut self.derived
+                {
+                    layer.note(row.0, after > 0);
                 }
+                let rows = if after > 0 {
+                    &mut asserted
+                } else {
+                    &mut removed
+                };
+                rows.push((row.0, meta(row.1)));
             }
             if after >= 2 {
                 parts
@@ -216,10 +205,8 @@ impl IndexedDataset {
     fn quad_set(&self, view: View) -> HashSet<(oxrdf::Quad, bool)> {
         self.pattern(None, None, None, Graphs::All, ReadView::Asserted(view))
             .map(|quad| {
-                (
-                    self.externalize_quad(&quad),
-                    held_assertion(&self.index, self.derived.as_ref(), &quad),
-                )
+                let held = self.index.contains(&quad, &QuadMeta::HELD);
+                (self.externalize_quad(&quad), held)
             })
             .collect()
     }

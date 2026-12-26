@@ -7,10 +7,10 @@ use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId, View};
 use spareval::{ExpressionTerm, InternalQuad, QuadsEstimate, QueryableDataset};
 
 use super::indexed::{ExtraTerms, estimated, graphs, internal};
-use crate::dataset::{IndexedDataset, ReadView, external_quad, internal_quad};
+use crate::dataset::{self, IndexedDataset, ReadView, external_quad, internal_quad};
 use crate::session::ChangeSet;
 
-const LIVE: ReadView = ReadView::Asserted(View::Live);
+const LIVE: ReadView = ReadView::Asserted(dataset::View::Live);
 
 #[derive(Clone, Debug)]
 pub(super) struct WorkingCopy {

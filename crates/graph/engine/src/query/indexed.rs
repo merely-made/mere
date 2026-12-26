@@ -1,9 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
-use crate::dataset::{self, DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms};
+use crate::dataset::{self, DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms, View};
 use oxrdf::{NamedNodeRef, Term, TermRef};
-use quadstore::{Estimate, Graphs, Place, Quad, TermId, Terms as InPlace, View};
+use quadstore::{Estimate, Graphs, Place, Quad, TermId, Terms as InPlace};
 use spareval::{
     ExpressionTerm, InternalQuad, QuadPlace, QuadsEstimate, QueryableDataset, TermsEstimate,
 };
@@ -226,7 +226,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
             object.copied(),
             graphs(graph_name),
             self.view,
-        )?;
+        );
         Some(Ok(quads as u64))
     }
 

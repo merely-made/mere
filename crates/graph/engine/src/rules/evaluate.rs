@@ -3,8 +3,14 @@ mod algebra;
 mod carried_layer_tests;
 mod carry;
 mod closure;
+mod found;
 mod group;
+mod held;
+mod index;
+mod memo;
 mod path;
+#[cfg(test)]
+mod pieces_tests;
 mod plan;
 mod replay;
 mod routes;
@@ -17,15 +23,15 @@ mod working;
 use std::any::Any;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Quad, Term, Triple, Variable};
 use spareval::CancellationToken;
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
-use super::ValidatedRuleSet;
+use super::{ValidatedRule, ValidatedRuleSet};
 use crate::dataset::{
-    DerivedError, DerivedFact, DerivedKey, DerivedSupport, Earlier, Evidence, IndexedDataset,
+    self, DerivedError, DerivedFact, DerivedKey, DerivedSupport, Earlier, Evidence, IndexedDataset,
     Routes,
 };
 pub use carry::Changes;
@@ -78,7 +84,7 @@ impl std::error::Error for RuleEvalError {}
 #[derive(Clone)]
 pub struct EvalOptions {
     pub max_passes_per_stratum: usize,
-    /// How many statements there may be, held and derived. Each takes about 150 bytes. In a closure that has seen
+    /// How many statements there may be, held and derived. Each takes up to 150 bytes. In a closure that has seen
     /// edits, statements that are gone may still count.
     pub max_statements: Option<usize>,
     /// A rule with `NOT`, a group or a new blank node is not stopped halfway.
@@ -165,58 +171,62 @@ fn materialize_inner(
     let derivation = dataset
         .begin_derivation(key)
         .map_err(RuleEvalError::Dataset)?;
-    if let Some(earlier) = dataset.take_earlier(&key)
-        && let Some((closure, changes)) = carry(earlier, options, context)
+    let earlier = dataset.take_earlier(&key);
+    if let Some(Earlier {
+        evidence,
+        removed,
+        added,
+    }) = earlier
+        && let Some(kept) = Kept::of(evidence)
+        && let Ok((closure, changes)) = kept.0.apply(&removed, &added, options, context)
     {
-        let evidence = Arc::new(Kept(Mutex::new(closure)));
+        let evidence = Arc::new(Kept(closure));
         return dataset
-            .carry_derived(derivation, changes.removed, changes.added, evidence)
+            .carry_derived(
+                derivation,
+                evidence,
+                &removed,
+                &changes.removed,
+                &changes.added,
+            )
             .map_err(RuleEvalError::Dataset);
     }
     let closure = Closure::run(dataset, rules, scope, options, context)?;
-    let quads: Vec<_> = closure.quads().collect();
     dataset
-        .replace_derived_with(derivation, quads, Arc::new(Kept(Mutex::new(closure))))
+        .replace_derived_with(derivation, Arc::new(Kept(closure)))
         .map_err(RuleEvalError::Dataset)
 }
 
-/// Applies an edit to an earlier closure. `None` when that fails, and a full run is needed.
-fn carry(
-    earlier: Earlier,
-    options: &EvalOptions,
-    context: Option<&RuleReplayContext>,
-) -> Option<(Closure, Changes)> {
-    let kept: Arc<dyn Any + Send + Sync> = earlier.evidence;
-    let kept = kept.downcast::<Kept>().ok()?;
-    // Another copy of the dataset may still be reading it.
-    let closure = Arc::try_unwrap(kept).map_or_else(
-        |shared| shared.closure().clone(),
-        |own| own.0.into_inner().unwrap_or_else(PoisonError::into_inner),
-    );
-    closure
-        .apply(&earlier.removed, &earlier.added, options, context)
-        .ok()
-}
-
-/// A closure behind a lock, since working out routes remembers the answers of tests.
-#[derive(Debug)]
-struct Kept(Mutex<Closure>);
+#[derive(Clone, Debug)]
+struct Kept(Closure);
 
 impl Kept {
-    fn closure(&self) -> std::sync::MutexGuard<'_, Closure> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Copies it if another copy of the dataset still reads it.
+    fn of(evidence: Arc<dyn Evidence>) -> Option<Self> {
+        let evidence: Arc<dyn Any + Send + Sync> = evidence;
+        evidence.downcast().ok().map(Arc::unwrap_or_clone)
     }
 }
 
 impl Evidence for Kept {
+    fn quads<'a>(
+        &'a self,
+        terms: &'a mut dataset::Terms,
+    ) -> Box<dyn Iterator<Item = dataset::Quad> + 'a> {
+        Box::new(self.0.layer(terms))
+    }
+
+    fn derives(&self, quad: &Quad) -> bool {
+        self.0.derived_row(quad).is_some()
+    }
+
     fn kept(&self, quad: &Quad) -> Option<DerivedSupport> {
-        self.closure().kept(quad)
+        self.0.kept(quad)
     }
 
     fn routes(&self, quad: &Quad, limit: usize) -> Result<Routes, String> {
-        self.closure()
-            .routes(quad, limit)
-            .map_err(|error| error.to_string())
+        let routes = self.0.routes(quad, limit);
+        routes.map_err(|error| error.to_string())
     }
 }
 
@@ -259,6 +269,18 @@ impl ValidatedRuleSet {
         self.rules()
             .iter()
             .any(|rule| replay::requires_replay(rule.body()))
+    }
+
+    /// Whether the rules or their data can bring new blank nodes.
+    fn makes_blanks(&self) -> bool {
+        let mut stated = HashSet::new();
+        for triple in self.data() {
+            collect_blanks(&triple.clone().into(), &mut stated);
+        }
+        let mut heads = self.rules().iter().flat_map(ValidatedRule::head);
+        !stated.is_empty()
+            || heads.any(super::validate::allocates_blank)
+            || self.requires_replay_context()
     }
 }
 

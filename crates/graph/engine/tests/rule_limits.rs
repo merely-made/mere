@@ -95,10 +95,10 @@ fn a_run_ends_at_its_limit() {
     }
 }
 
-/// Here one pass over 2,000 links would lead to 4 million statements.
+/// Here one pass over 9,900 links would lead to 98 million statements, and there is room for 100.
 #[test]
 fn one_pass_does_not_go_far_over_the_limit() {
-    let data = chain(2_000);
+    let data = chain(9_900);
     let count = Arc::new(AtomicUsize::new(0));
     let asked = Arc::clone(&count);
     let options = EvalOptions {
@@ -118,7 +118,24 @@ fn one_pass_does_not_go_far_over_the_limit() {
         matches!(answer, Err(RuleEvalError::StatementLimit { max: 10_000 })),
         "{answer:?}"
     );
-    assert!(count.load(Ordering::Relaxed) < 10_100, "{count:?}");
+    assert!(count.load(Ordering::Relaxed) < 100, "{count:?}");
+}
+
+/// Here 90,000 pairs are looked at and none is right.
+#[test]
+fn a_search_that_finds_nothing_asks_often_whether_to_stop() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&count);
+    let options = EvalOptions {
+        cancellation: Some(CancellationToken::with_check(move || {
+            asked.fetch_add(1, Ordering::Relaxed);
+            false
+        })),
+        ..EvalOptions::default()
+    };
+    let rule = r#"RULE { ?x :with ?y } WHERE { ?x :to ?a . ?y :to ?b FILTER(STR(?a) = CONCAT(STR(?b), "x")) }"#;
+    assert_eq!(run(&chain(300), rule, &options).unwrap(), BTreeSet::new());
+    assert!(count.load(Ordering::Relaxed) > 90_000 / 32, "{count:?}");
 }
 
 /// Stopped at each question, it always says so and asks nothing more.

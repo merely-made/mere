@@ -1,5 +1,6 @@
 use super::*;
 use crate::ResourceGraph;
+use crate::dataset::{DerivedFact, DerivedKey, DerivedSupport};
 use crate::model::{
     AssertionWithdrawal, EdgePayload, NodeProperty, PersistedResourceFacet,
     PersistedResourceRecord, RESOURCE_PROPERTIES, ResourceNode, ResourceStore,
@@ -141,6 +142,36 @@ fn an_index_full_of_old_terms_is_built_anew() {
     }
     assert!((1..6).contains(&rebuilt), "{rebuilt} times");
     dataset.verify_against_fresh(&*store).unwrap();
+}
+
+#[test]
+fn a_derived_layer_goes_with_its_rows() {
+    let mut store = ResourceStore::new();
+    put(&mut store, 0, 0..2);
+    let key = DerivedKey {
+        rule_digest: eidetic::schema::Hash::of(b"rules"),
+        cursor: Seq(1),
+    };
+    let mut dataset = IndexedDataset::for_graph_at(&*store, key.cursor);
+    let premise = dataset.quads(View::Live).next().unwrap();
+    let predicate = oxrdf::NamedNode::new_unchecked("https://v.test/derived");
+    let fact = DerivedFact {
+        quad: oxrdf::Quad {
+            predicate: predicate.clone(),
+            ..premise.clone()
+        },
+        support: DerivedSupport {
+            method: predicate,
+            premises: vec![premise],
+        },
+    };
+    let rows = |dataset: &IndexedDataset| dataset.index.count(None, None, None, Graphs::All);
+    let held = rows(&dataset);
+    let derivation = dataset.begin_derivation(key).unwrap();
+    dataset.replace_derived(derivation, [fact]).unwrap();
+    assert_eq!(rows(&dataset), held + 1);
+    assert_eq!(dataset.refresh(&*store, &[]), Refresh::Current);
+    assert_eq!(rows(&dataset), held);
 }
 
 #[test]

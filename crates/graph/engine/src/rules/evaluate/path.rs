@@ -16,7 +16,7 @@ pub(super) fn path_edges(
 ) -> Result<PathEdges, RuleEvalError> {
     Ok(match path {
         PropertyPathExpression::NamedNode(predicate) => {
-            let Some(predicate) = context.terms.get(&predicate.clone().into()) else {
+            let Some(predicate) = context.terms.get(predicate) else {
                 return Ok(Vec::new());
             };
             let reach = Reach {

@@ -5,7 +5,7 @@ use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
 use muniment::journal::Seq;
 use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef};
-pub use quadstore::{Graphs, Quad, TermId, View};
+pub use quadstore::{Graphs, Quad, TermId};
 use quadstore::{QuadIndex, QuadMeta};
 
 mod build;
@@ -27,6 +27,8 @@ pub use numbers::TermParts;
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 pub(crate) use terms::Terms;
+#[cfg(all(test, feature = "query"))]
+pub(crate) use terms::tests::Random;
 #[cfg(feature = "query")]
 pub(crate) use terms::{Kept, Kind};
 
@@ -49,17 +51,28 @@ pub struct IndexedDataset {
     declared_empty: Vec<TermId>,
 }
 
+/// Which of the asserted statements a reader sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum View {
+    /// Those that are held.
+    Live,
+    /// Those that are held, and those that were withdrawn.
+    History,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ReadView {
     Asserted(View),
+    /// What is held, and what the rules derived from it. It needs the key of the rules.
     Combined,
 }
 
 impl ReadView {
-    fn index_view(self) -> View {
+    fn index_view(self) -> quadstore::View {
         match self {
-            Self::Asserted(view) => view,
-            Self::Combined => View::Live,
+            Self::Asserted(View::Live) => quadstore::View::Live,
+            Self::Asserted(View::History) => quadstore::View::History,
+            Self::Combined => quadstore::View::Combined,
         }
     }
 }
@@ -301,22 +314,9 @@ impl IndexedDataset {
         graphs: Graphs,
         view: ReadView,
     ) -> impl Iterator<Item = Quad> {
-        self.index
-            .pattern(subject, predicate, object, graphs, view.index_view())
-            .filter_map(move |(quad, meta)| {
-                let visible = match view {
-                    ReadView::Combined => true,
-                    ReadView::Asserted(view) => {
-                        !meta.held
-                            || self.derived.as_ref().is_none_or(|layer| {
-                                layer.asserted(&quad).unwrap_or(true)
-                                    || (view == View::History
-                                        && self.index.contains(&quad, &WITHDRAWN))
-                            })
-                    },
-                };
-                visible.then_some(quad)
-            })
+        let view = view.index_view();
+        let rows = self.index.pattern(subject, predicate, object, graphs, view);
+        rows.map(|(quad, _)| quad)
     }
 
     /// Counts withdrawn and derived quads too, whatever the view.
@@ -341,25 +341,12 @@ impl IndexedDataset {
     pub(crate) fn graph_names(&self, view: ReadView) -> impl Iterator<Item = TermId> {
         self.index
             .graph_names(view.index_view())
-            .filter(move |&graph| self.graph_has_visible_quad(graph, view))
             .chain(self.declared_empty.iter().copied())
     }
 
     #[cfg(feature = "query")]
     pub(crate) fn contains_graph(&self, graph: TermId, view: ReadView) -> bool {
-        self.declared_empty.contains(&graph)
-            || self.index.contains_graph(graph, view.index_view())
-                && self.graph_has_visible_quad(graph, view)
-    }
-
-    #[cfg(feature = "query")]
-    fn graph_has_visible_quad(&self, graph: TermId, view: ReadView) -> bool {
-        self.derived.is_none()
-            || matches!(view, ReadView::Combined)
-            || self
-                .pattern(None, None, None, Graphs::One(graph), view)
-                .next()
-                .is_some()
+        self.declared_empty.contains(&graph) || self.index.contains_graph(graph, view.index_view())
     }
 
     #[cfg(feature = "query")]

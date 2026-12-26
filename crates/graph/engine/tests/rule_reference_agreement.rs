@@ -113,23 +113,31 @@ fn stands(fact: &DerivedFact, routes: &BTreeSet<Proof>) -> Result<(), String> {
     }
 }
 
-/// Toggles statements a few at a time, and compares each result with a fresh run.
+/// Toggles statements a few at a time, and compares each result with a fresh run. With a named target graph some of
+/// them are in the other graphs of the scope, and some outside of it.
 fn edits_agree(
     start: &[(u8, u8, u8)],
     steps: &[Vec<(u8, u8, u8)>],
     names: &[&str],
     links: &[&str],
     rules: &ValidatedRuleSet,
+    scope: &RuleGraphScope,
 ) -> Result<(), String> {
+    let mut graphs = vec![scope.target.clone()];
+    if scope.target != GraphName::DefaultGraph {
+        graphs.extend(scope.schema.iter().cloned());
+        graphs.push(GraphName::DefaultGraph);
+    }
     let quads = |rows: &[(u8, u8, u8)]| {
         rows.iter()
             .map(|row| {
                 let parsed = graph(&[*row], names, links);
-                parsed.quads(View::Live).next().unwrap()
+                let mut quad = parsed.quads(View::Live).next().unwrap();
+                quad.graph_name = graphs[usize::from(row.0 / 40) % graphs.len()].clone();
+                quad
             })
             .collect::<HashSet<_>>()
     };
-    let scope = RuleGraphScope::default();
     let options = EvalOptions::default();
     let context = |step: usize| RuleReplayContext::V1 {
         unix_seconds: 1_790_000_000,
@@ -139,7 +147,7 @@ fn edits_agree(
     };
     let run = |held: &HashSet<Quad>, step| {
         let data = IndexedDataset::from_quads(held.iter().cloned().map(|quad| (quad, true)));
-        Closure::run(&data, rules, &scope, &options, Some(&context(step)))
+        Closure::run(&data, rules, scope, &options, Some(&context(step)))
             .map_err(|error| error.to_string())
     };
     let mut held = quads(start);
@@ -180,8 +188,9 @@ fn edits_agree(
         if expected != carried {
             return Err(format!("{told}: the reported changes are not the changes"));
         }
+        let given = |quad: &Quad| quad.graph_name == scope.target && held.contains(quad);
         let mut all = held.iter().chain(&carried);
-        if let Some(quad) = all.find(|quad| closure.holds(quad) != held.contains(quad)) {
+        if let Some(quad) = all.find(|quad| closure.holds(quad) != given(quad)) {
             return Err(format!("{told}: given or derived: {quad}"));
         }
         // The RDFS pack derives hundreds of facts from nothing. All are compared above; the routes of
@@ -371,13 +380,13 @@ proptest! {
 
     #[test]
     fn edits_to_the_rdfs_pack_agree(start in rows(7), steps in steps()) {
-        edits_agree(&start, &steps, &RDFS_THINGS, &RDFS_LINKS, &rdfs())
+        edits_agree(&start, &steps, &RDFS_THINGS, &RDFS_LINKS, &rdfs(), &RuleGraphScope::default())
             .map_err(TestCaseError::fail)?;
     }
 
     #[test]
     fn edits_to_the_owl_pack_agree(start in rows(8), steps in steps()) {
-        edits_agree(&start, &steps, &OWL_THINGS, &OWL_LINKS, &owl())
+        edits_agree(&start, &steps, &OWL_THINGS, &OWL_LINKS, &owl(), &RuleGraphScope::default())
             .map_err(TestCaseError::fail)?;
     }
 }
@@ -389,7 +398,26 @@ proptest! {
     fn edits_to_every_construct_agree(start in rows(10), steps in steps()) {
         for source in [CONSTRUCTS, COUNTS, VOLATILE] {
             let rules = admit(source, None).unwrap();
-            edits_agree(&start, &steps, &THINGS, &LINKS, &rules).map_err(TestCaseError::fail)?;
+            edits_agree(&start, &steps, &THINGS, &LINKS, &rules, &RuleGraphScope::default())
+                .map_err(TestCaseError::fail)?;
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 12, failure_persistence: None, ..ProptestConfig::default() })]
+
+    #[test]
+    fn edits_to_several_graphs_agree(start in rows(14), steps in steps()) {
+        let named = |name| GraphName::NamedNode(NamedNode::new(name).unwrap());
+        let scope = RuleGraphScope {
+            target: named("urn:t:target"),
+            schema: vec![named("urn:t:schema"), named("urn:t:more")],
+        };
+        for source in [CONSTRUCTS, COUNTS, VOLATILE] {
+            let rules = admit(source, None).unwrap();
+            edits_agree(&start, &steps, &THINGS, &LINKS, &rules, &scope)
+                .map_err(TestCaseError::fail)?;
         }
     }
 }

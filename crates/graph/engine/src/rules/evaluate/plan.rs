@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
-use oxrdf::{Term, Variable};
+use oxrdf::Variable;
 use spargebra::algebra::{Expression, Function, GraphPattern, PropertyPathExpression};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 
+use super::store::{RowId, Store};
 use super::terms::{Id, Terms, UNBOUND};
 use crate::rules::BASE_GRAPH;
 
@@ -13,6 +14,27 @@ pub(super) struct Plan {
     pub steps: Vec<Step>,
     pub slots: usize,
     pub head: Vec<[Arg; 3]>,
+}
+
+impl Plan {
+    /// Whether it reads statements whatever their predicate is.
+    pub fn reads_any(&self) -> bool {
+        self.patterns()
+            .any(|pattern| predicate(&pattern.args).is_none())
+    }
+
+    /// Whether rows from `from` on could match a pattern of it.
+    pub fn reads_since(&self, store: &Store, from: RowId) -> bool {
+        self.patterns()
+            .any(|pattern| pattern.reads_since(store, from))
+    }
+
+    fn patterns(&self) -> impl Iterator<Item = &Pattern> {
+        self.steps.iter().filter_map(|step| match step {
+            Step::Match(pattern) => Some(pattern),
+            Step::Test(_) | Step::Absent { .. } => None,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +54,21 @@ pub(super) struct Pattern {
     pub ground: bool,
     /// Whether the text names the predicate, so that working statements are visible.
     pub working: bool,
+}
+
+impl Pattern {
+    pub fn reads_since(&self, store: &Store, from: RowId) -> bool {
+        store.index().has_since(predicate(&self.args), from)
+            && (!self.ground || store.held_since(from))
+    }
+}
+
+/// The predicate, when there is only one.
+pub(super) fn predicate(args: &[Arg; 3]) -> Option<Id> {
+    match args[1] {
+        Arg::Is(predicate) => Some(predicate),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -219,12 +256,12 @@ impl<'a> Compiler<'a> {
                 } else {
                     Check::Holds(expression.clone())
                 };
-                *self.tests += 1;
                 steps.push(Step::Test(Test {
                     id: *self.tests,
                     needs,
                     check,
                 }));
+                *self.tests += 1;
             },
         }
         Some(())
@@ -238,7 +275,7 @@ impl<'a> Compiler<'a> {
             Expression::Variable(name) => scope
                 .get(&Name::Variable(name.as_str().to_owned()))
                 .map(|&slot| Arg::Slot(slot)),
-            Expression::NamedNode(name) => Some(Arg::Is(self.terms.intern(&name.clone().into()))),
+            Expression::NamedNode(name) => Some(Arg::Is(self.terms.intern(name))),
             _ => None,
         };
         Some((arg(left)?, arg(right)?))
@@ -254,7 +291,7 @@ impl<'a> Compiler<'a> {
     ) -> Option<()> {
         match path {
             PropertyPathExpression::NamedNode(name) => {
-                let predicate = Arg::Is(self.terms.intern(&name.clone().into()));
+                let predicate = Arg::Is(self.terms.intern(name));
                 steps.push(Step::Match(Pattern {
                     args: [from, predicate, to],
                     ground,
@@ -289,7 +326,7 @@ impl<'a> Compiler<'a> {
     fn triple(&mut self, triple: &TriplePattern, names: &mut Scope) -> [Arg; 3] {
         let subject = self.term(&triple.subject, names);
         let predicate = match &triple.predicate {
-            NamedNodePattern::NamedNode(name) => Arg::Is(self.terms.intern(&name.clone().into())),
+            NamedNodePattern::NamedNode(name) => Arg::Is(self.terms.intern(name)),
             NamedNodePattern::Variable(name) => {
                 self.named(Name::Variable(name.as_str().to_owned()), names)
             },
@@ -299,10 +336,8 @@ impl<'a> Compiler<'a> {
 
     fn term(&mut self, term: &TermPattern, names: &mut Scope) -> Arg {
         match term {
-            TermPattern::NamedNode(name) => Arg::Is(self.terms.intern(&name.clone().into())),
-            TermPattern::Literal(literal) => {
-                Arg::Is(self.terms.intern(&Term::from(literal.clone())))
-            },
+            TermPattern::NamedNode(name) => Arg::Is(self.terms.intern(name)),
+            TermPattern::Literal(literal) => Arg::Is(self.terms.intern(literal)),
             TermPattern::Variable(name) => {
                 self.named(Name::Variable(name.as_str().to_owned()), names)
             },
@@ -404,7 +439,7 @@ fn read(
         GraphPattern::Bgp { patterns } if closed => {
             inputs.extend(patterns.iter().map(|triple| Input {
                 predicate: match &triple.predicate {
-                    NamedNodePattern::NamedNode(name) => Some(terms.intern(&name.clone().into())),
+                    NamedNodePattern::NamedNode(name) => Some(terms.intern(name)),
                     NamedNodePattern::Variable(_) => None,
                 },
                 ground,
@@ -449,7 +484,7 @@ fn read_path(
 ) {
     match path {
         PropertyPathExpression::NamedNode(name) => inputs.push(Input {
-            predicate: Some(terms.intern(&name.clone().into())),
+            predicate: Some(terms.intern(name)),
             ground,
         }),
         PropertyPathExpression::Reverse(inner) => read_path(inner, ground, terms, inputs),
@@ -461,25 +496,18 @@ fn read_path(
     }
 }
 
-/// The slots `triple` fills when `args` is matched against it, or `None` when it does not match.
-pub(super) fn unify(
-    args: &[Arg; 3],
-    triple: [Id; 3],
-    terms: &Terms,
-    row: &mut [Id],
-    filled: &mut Vec<usize>,
-) -> bool {
+/// Whether `triple` matches `args`. Fills the open slots, some of them also when it does not.
+pub(super) fn unify(args: &[Arg; 3], triple: [Id; 3], terms: &Terms, row: &mut [Id]) -> bool {
     args.iter().zip(triple).all(|(arg, id)| match arg {
         Arg::Is(expected) => *expected == id,
         Arg::Slot(slot) if row[*slot] == UNBOUND => {
             row[*slot] = id;
-            filled.push(*slot);
             true
         },
         Arg::Slot(slot) => row[*slot] == id,
         Arg::Quoted(parts) => terms
             .parts(id)
-            .is_some_and(|triple| unify(parts, triple, terms, row, filled)),
+            .is_some_and(|triple| unify(parts, triple, terms, row)),
     })
 }
 

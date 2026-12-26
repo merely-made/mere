@@ -6,9 +6,9 @@ use std::sync::Arc;
 use eidetic::schema::Hash;
 use muniment::journal::Seq;
 use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
-use quadstore::{Quad, QuadIndex, QuadMeta};
+use quadstore::{Quad, QuadMeta};
 
-use super::{IndexedDataset, ReadView, intern, internal_quad};
+use super::{IndexedDataset, ReadView, Terms, intern, internal_quad};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DerivedKey {
@@ -57,8 +57,13 @@ pub struct Routes {
     pub complete: bool,
 }
 
-/// Where a layer finds the premises of its facts when it does not store them.
+/// What the rules worked out from a dataset. Its layer asks it for the premises of a fact.
 pub(crate) trait Evidence: Any + fmt::Debug + Send + Sync {
+    /// The derived quads that are not held too. `terms` are those of the dataset, still as they were, and get the
+    /// new ones.
+    fn quads<'a>(&'a self, terms: &'a mut Terms) -> Box<dyn Iterator<Item = Quad> + 'a>;
+    /// Whether a quad is derived, held or not.
+    fn derives(&self, quad: &oxrdf::Quad) -> bool;
     fn kept(&self, quad: &oxrdf::Quad) -> Option<DerivedSupport>;
     fn routes(&self, quad: &oxrdf::Quad, limit: usize) -> Result<Routes, String>;
 }
@@ -88,10 +93,12 @@ impl fmt::Display for DerivedError {
 
 impl std::error::Error for DerivedError {}
 
+/// The rules' part of the dataset. The index has the derived quads that are not held too.
 #[derive(Clone, Debug)]
 pub(super) struct Materialization {
     derivation: Derivation,
-    entries: HashMap<Quad, Membership>,
+    /// All derived quads with their proofs, unless there is `evidence`.
+    given: HashMap<Quad, HashSet<StoredSupport>>,
     evidence: Option<Arc<dyn Evidence>>,
     /// Held statements that came (`true`) or went since the layer was laid down.
     since: HashMap<Quad, bool>,
@@ -105,12 +112,6 @@ pub(crate) struct Earlier {
     pub added: Vec<oxrdf::Quad>,
 }
 
-#[derive(Clone, Debug)]
-struct Membership {
-    asserted: bool,
-    supports: HashSet<StoredSupport>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct StoredSupport {
     method: NamedNode,
@@ -118,34 +119,12 @@ struct StoredSupport {
 }
 
 impl Materialization {
-    pub(super) fn asserted(&self, quad: &Quad) -> Option<bool> {
-        self.entries.get(quad).map(|entry| entry.asserted)
-    }
-
-    pub(super) fn set_asserted(&mut self, quad: &Quad, asserted: bool) -> bool {
-        let Some(entry) = self.entries.get_mut(quad) else {
-            return false;
-        };
-        entry.asserted = asserted;
-        true
-    }
-
     /// Remembers that a held statement came or went, for a later run to carry forward.
     pub(super) fn note(&mut self, quad: Quad, held: bool) {
         if self.evidence.is_some() {
             self.since.insert(quad, held);
         }
     }
-}
-
-pub(super) fn held_assertion(
-    index: &QuadIndex,
-    layer: Option<&Materialization>,
-    quad: &Quad,
-) -> bool {
-    layer
-        .and_then(|layer| layer.asserted(quad))
-        .unwrap_or_else(|| index.contains(quad, &QuadMeta::HELD))
 }
 
 impl IndexedDataset {
@@ -174,7 +153,7 @@ impl IndexedDataset {
                     .into_iter()
                     .map(|premise| {
                         self.lookup_quad(&premise)
-                            .filter(|ids| held_assertion(&self.index, self.derived.as_ref(), ids))
+                            .filter(|ids| self.index.contains(ids, &QuadMeta::HELD))
                             .ok_or_else(|| DerivedError::MissingPremise(Box::new(premise)))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -190,41 +169,38 @@ impl IndexedDataset {
             })
             .collect::<Result<_, DerivedError>>()?;
 
-        let mut entries = HashMap::<Quad, Membership>::new();
+        let mut given = HashMap::<Quad, HashSet<StoredSupport>>::new();
         for (quad, support) in prepared {
             let quad = intern(&mut self.terms, &quad);
-            let entry = entries.entry(quad).or_insert_with(|| Membership {
-                asserted: held_assertion(&self.index, self.derived.as_ref(), &quad),
-                supports: HashSet::new(),
-            });
-            entry.supports.insert(support);
+            given.entry(quad).or_default().insert(support);
         }
-        self.lay(derivation, entries, None);
+        self.index.clear_derived();
+        self.index.derive(given.keys().copied(), []);
+        self.derived = Some(Materialization {
+            derivation,
+            given,
+            evidence: None,
+            since: HashMap::new(),
+        });
         Ok(())
     }
 
-    /// Lays down facts whose premises `evidence` answers for. It was worked out from this dataset, so
-    /// its premises are held here.
+    /// Lays down what was worked out from this dataset, as it is.
     #[cfg(feature = "query")]
     pub(crate) fn replace_derived_with(
         &mut self,
         derivation: Derivation,
-        quads: impl IntoIterator<Item = oxrdf::Quad>,
         evidence: Arc<dyn Evidence>,
     ) -> Result<(), DerivedError> {
         self.check_revision(&derivation)?;
-        let entries = quads
-            .into_iter()
-            .map(|quad| {
-                let quad = intern(&mut self.terms, &quad);
-                let membership = Membership {
-                    asserted: held_assertion(&self.index, self.derived.as_ref(), &quad),
-                    supports: HashSet::new(),
-                };
-                (quad, membership)
-            })
-            .collect();
-        self.lay(derivation, entries, Some(evidence));
+        self.index.clear_derived();
+        self.index.derive(evidence.quads(&mut self.terms), []);
+        self.derived = Some(Materialization {
+            derivation,
+            given: HashMap::new(),
+            evidence: Some(evidence),
+            since: HashMap::new(),
+        });
         Ok(())
     }
 
@@ -254,45 +230,27 @@ impl IndexedDataset {
         })
     }
 
-    /// Moves the layer that [`Self::take_earlier`] read to the current revision.
+    /// Moves the layer that [`Self::take_earlier`] read to the current revision. `removed` and `added` say what is
+    /// derived no more or anew, held or not. What is `gone` was held, and can still be derived.
     #[cfg(feature = "query")]
     pub(crate) fn carry_derived(
         &mut self,
         derivation: Derivation,
-        removed: Vec<oxrdf::Quad>,
-        added: Vec<oxrdf::Quad>,
         evidence: Arc<dyn Evidence>,
+        gone: &[oxrdf::Quad],
+        removed: &[oxrdf::Quad],
+        added: &[oxrdf::Quad],
     ) -> Result<(), DerivedError> {
         self.check_revision(&derivation)?;
-        let mut layer = self.derived.take().ok_or(DerivedError::Unavailable)?;
-        let (mut came, mut went) = (Vec::new(), Vec::new());
-        for quad in removed {
-            let quad = intern(&mut self.terms, &quad);
-            if layer
-                .entries
-                .remove(&quad)
-                .is_some_and(|entry| !entry.asserted)
-            {
-                went.push((quad, QuadMeta::HELD));
-            }
-        }
-        for quad in added {
-            let quad = intern(&mut self.terms, &quad);
-            let asserted = self.index.contains(&quad, &QuadMeta::HELD);
-            if !asserted {
-                came.push((quad, QuadMeta::HELD));
-            }
-            let supports = HashSet::new();
-            layer
-                .entries
-                .insert(quad, Membership { asserted, supports });
-        }
-        self.index.apply(came, [], went);
-        self.derived = Some(Materialization {
-            derivation,
-            evidence: Some(evidence),
-            ..layer
-        });
+        let gone = gone.iter().filter(|quad| evidence.derives(quad));
+        let added = added.iter().chain(gone);
+        let added: Vec<_> = added.map(|quad| intern(&mut self.terms, quad)).collect();
+        let removed = removed.iter().filter_map(|quad| self.lookup_quad(quad));
+        let removed: Vec<_> = removed.collect();
+        let layer = self.derived.as_mut().ok_or(DerivedError::Unavailable)?;
+        self.index.derive(added, removed);
+        layer.derivation = derivation;
+        layer.evidence = Some(evidence);
         Ok(())
     }
 
@@ -301,21 +259,6 @@ impl IndexedDataset {
             Some(bound) if Arc::ptr_eq(&bound.identity, &derivation.revision) => Ok(()),
             _ => Err(DerivedError::StaleRevision),
         }
-    }
-
-    fn lay(
-        &mut self,
-        derivation: Derivation,
-        entries: HashMap<Quad, Membership>,
-        evidence: Option<Arc<dyn Evidence>>,
-    ) {
-        self.update_derived_rows(&entries);
-        self.derived = Some(Materialization {
-            derivation,
-            entries,
-            evidence,
-            since: HashMap::new(),
-        });
     }
 
     pub fn derived_view(&self, key: &DerivedKey) -> Result<DerivedView<'_>, DerivedError> {
@@ -335,30 +278,8 @@ impl IndexedDataset {
     }
 
     pub(super) fn clear_derived(&mut self) {
-        if self.derived.is_some() {
-            self.update_derived_rows(&HashMap::new());
-            self.derived = None;
-        }
-    }
-
-    fn update_derived_rows(&mut self, entries: &HashMap<Quad, Membership>) {
-        let previous = self.derived.as_ref();
-        let added: Vec<_> = entries
-            .iter()
-            .filter(|(quad, entry)| {
-                !entry.asserted && previous.is_none_or(|old| !old.entries.contains_key(quad))
-            })
-            .map(|(&quad, _)| (quad, QuadMeta::HELD))
-            .collect();
-        let removed: Vec<_> = previous
-            .into_iter()
-            .flat_map(|old| &old.entries)
-            .filter(|(quad, entry)| !entry.asserted && !entries.contains_key(quad))
-            .map(|(&quad, _)| (quad, QuadMeta::HELD))
-            .collect();
-        if !added.is_empty() || !removed.is_empty() {
-            self.index.apply(added, [], removed);
-        }
+        self.index.clear_derived();
+        self.derived = None;
     }
 
     fn lookup_quad(&self, quad: &oxrdf::Quad) -> Option<Quad> {
@@ -396,9 +317,9 @@ impl<'a> DerivedView<'a> {
         }
         self.dataset
             .lookup_quad(quad)
-            .and_then(|quad| self.layer.entries.get(&quad))
+            .and_then(|quad| self.layer.given.get(&quad))
             .into_iter()
-            .flat_map(|entry| &entry.supports)
+            .flatten()
             .map(|support| DerivedSupport {
                 method: support.method.clone(),
                 premises: support

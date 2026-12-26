@@ -445,6 +445,35 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L13
+
+Mere on `5437cf1cd` with L13, Eidetic on `82378fd30` with quadstore 0.3.0, fork `mark-ik/oxigraph` `79284b73`, rustc
+1.100.0. T-PC and Y-PC are Linux x64. Debug builds unless it says otherwise. "Before" is Mere `6649f5de2`.
+
+| Check | Result |
+|---|---|
+| All derived quads with their rules and the held premises of their proofs, before and after, release: RDFS and OWL 2 RL over dblp (T-PC, 4,911,798 statements; Y-PC, 1,957,900) and over 999,969 made-up statements (both) | the same digests, over 17.9 million derived quads with 34.9 million premises on T-PC |
+| The slow evaluator of 2026-12-22 against this one, for random graphs, with one edit after the other, also in several graphs (`rule_reference_agreement`) | 11 tests passed |
+| One core against many, with pieces of 1 to 30 rows, limits and edits (`pieces_tests.rs`) | the same facts, in the same order |
+| The parts taken out one at a time: 160 of Mere, 109 of the quadstore, T-PC and Y-PC | all noticed that can change an answer. Nineteen of Mere's went unnoticed at first and have tests now. Ten of its others and twelve of the quadstore's change only the work or the space |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 336 (with `query`) and 766 passed, 0 failed |
+| Mere's own tests without `parallel` | 240 passed, 0 failed |
+| `scripts/spec_results.py` | all 28 as before |
+| The quadstore, with `parallel` and without | 34 and 34 passed, 0 failed |
+| Those who use it in Eidetic, `periplus` and `chartulary` | 88 passed, 0 failed |
+| `quads_apply` with 0.2.0 and 0.3.0, Y-PC, release, four runs by turns | the same times, but for the count of one predicate's quads (22 and 25 µs) |
+
+- The digests, 64 bits over the texts of all derived quads with their proofs, in order: made-up statements RDFS
+  `28f5e1f86a5b4902`, OWL `2a347a556ed6048c`; dblp on T-PC RDFS `3d0ca5bc4ce3d9c9`, OWL `ff7686d961d14537`; dblp on Y-PC
+  RDFS `84d45dacf961a9f9`, OWL `81ea68c37310e373`.
+- Three things were wrong in between. After a withdrawal the rows of facts that were gone stayed in the evaluator's
+  look-up table, and each made later edits a little slower. And a search on one core that finds nothing has to ask now
+  and then whether it should stop, which no test looked at. In an edit, `BNODE()` could give a new node the name of one
+  that the same edit brings. Mere had that before too.
+- The tests are beside the code, in `rules/evaluate/*_tests.rs`, and in `tests/{derived_facts,rule_limits,
+  rule_reference_agreement,rdfs_pack,owl2rl_pack}.rs`.
+- The times are in the indexed dataset brief, §1, and those of edits in the rule evaluator plan.
+
 ## 2026-12-26: S13, S14 and S15
 
 Mere on `6649f5de2` with L16 and these, fork `mark-ik/oxigraph` `79284b73`, rudof fork `b34cde49`, rustc 1.100.0, Y-PC

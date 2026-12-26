@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use oxrdf::vocab::{rdf, rdfs};
 use oxrdf::{BlankNode, NamedNode, TermRef, Triple, Variable};
-use quadstore::{Quad, TermId, View};
+use quadstore::{Quad, TermId};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::Query;
 use spargebra::algebra::GraphPattern;
@@ -12,7 +12,7 @@ use spargebra::term::{TermPattern, TriplePattern};
 use super::names::{Names, PARTS};
 use super::vocabulary::rules;
 use super::{Regime, Run};
-use crate::dataset::{IndexedDataset, ReadView};
+use crate::dataset::{IndexedDataset, ReadView, View};
 use crate::query::QueryError;
 use crate::values::Reading;
 

@@ -5,7 +5,7 @@ use oxrdf::Quad;
 use super::RuleEvalError;
 use super::closure::{Closure, Walk};
 use super::plan;
-use super::solve::{Op, Solver};
+use super::solve::{Op, PIECE, Sink, Solver, State};
 use super::store::{Premise, RowId};
 use super::terms::{Id, UNBOUND};
 use crate::dataset::{DerivedSupport, Routes};
@@ -199,7 +199,8 @@ impl Closure {
         triple: [Id; 3],
         found: &mut dyn FnMut(&[Premise]) -> bool,
     ) -> Result<(), RuleEvalError> {
-        for mut backward in self.backwards(index) {
+        let wanted = |predicate: Option<Id>| predicate.is_none_or(|id| id == triple[1]);
+        for mut backward in self.backwards(index, wanted) {
             if !backward.each(triple, found)? {
                 break;
             }
@@ -207,8 +208,13 @@ impl Closure {
         Ok(())
     }
 
-    /// One rule ready to be matched from each of its conclusions, or nothing when it runs whole.
-    pub(super) fn backwards(&self, index: usize) -> impl Iterator<Item = Backward<'_>> {
+    /// One rule ready to be matched from each of its conclusions, or nothing when it runs whole. `wanted` is asked
+    /// about their predicates, or `None` when it can be any.
+    pub(super) fn backwards(
+        &self,
+        index: usize,
+        wanted: impl Fn(Option<Id>) -> bool,
+    ) -> Vec<Backward<'_>> {
         let rule = &self.rules[index];
         let solver = Solver {
             store: &self.store,
@@ -216,13 +222,17 @@ impl Closure {
             memo: &self.memo,
             base: rule.base.as_ref(),
             cancellation: None,
+            piece: PIECE,
         };
-        let heads = rule.plan.iter();
-        heads.flat_map(move |plan| {
-            plan.head
+        let mut backwards = Vec::new();
+        if let Some(plan) = &rule.plan {
+            let heads = plan
+                .head
                 .iter()
-                .map(move |head| Backward::new(solver, plan, head))
-        })
+                .filter(|head| wanted(plan::predicate(head)));
+            backwards.extend(heads.map(|head| Backward::new(solver, plan, head)));
+        }
+        backwards
     }
 }
 
@@ -232,30 +242,35 @@ pub(super) struct Backward<'a> {
     solver: Solver<'a>,
     head: &'a [plan::Arg; 3],
     ops: Vec<Op<'a>>,
-    slots: Vec<Id>,
+    state: State,
+}
+
+struct Each<'f>(&'f mut dyn FnMut(&[Premise]) -> bool);
+
+impl Sink for Each<'_> {
+    fn take(&mut self, _: &[Id], premises: &[Premise]) -> bool {
+        (self.0)(premises)
+    }
 }
 
 impl<'a> Backward<'a> {
     fn new(solver: Solver<'a>, plan: &'a plan::Plan, head: &'a [plan::Arg; 3]) -> Self {
-        let mut slots = vec![UNBOUND; plan.slots];
+        let mut state = State::new(plan.slots, &solver);
         let mut bound = Vec::new();
         head.iter().for_each(|arg| arg.slots(&mut bound));
-        bound.into_iter().for_each(|slot| slots[slot] = 0);
-        let ops = solver.order(&plan.steps, &slots, None, solver.store.end());
+        bound.into_iter().for_each(|slot| state.slots[slot] = 0);
+        let ops = solver.order(&plan.steps, &state.slots, None, solver.store.end());
         Self {
             solver,
             head,
             ops,
-            slots,
+            state,
         }
     }
 
     /// The predicate of every conclusion, when the head names one.
     pub fn predicate(&self) -> Option<Id> {
-        match self.head[1] {
-            plan::Arg::Is(predicate) => Some(predicate),
-            _ => None,
-        }
+        plan::predicate(self.head)
     }
 
     /// Calls `found` with the premises of each use that concludes `triple`, until it returns `false`.
@@ -264,15 +279,13 @@ impl<'a> Backward<'a> {
         triple: [Id; 3],
         found: &mut dyn FnMut(&[Premise]) -> bool,
     ) -> Result<bool, RuleEvalError> {
-        self.slots.fill(UNBOUND);
-        let (slots, terms) = (&mut self.slots, self.solver.terms);
-        if !plan::unify(self.head, triple, terms, slots, &mut Vec::new()) {
+        let slots = &mut self.state.slots;
+        slots.fill(UNBOUND);
+        if !plan::unify(self.head, triple, self.solver.terms, slots) {
             return Ok(true);
         }
         self.solver
-            .solve(&self.ops, slots, &mut Vec::new(), &mut |_, rows| {
-                found(rows)
-            })
+            .solve(&self.ops, &mut self.state, &mut Each(found))
     }
 }
 

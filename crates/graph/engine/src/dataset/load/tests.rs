@@ -4,13 +4,13 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use oxrdfio::RdfFormat;
 use oxttl::{NQuadsParser, NTriplesParser};
-use quadstore::{Graphs, View};
+use quadstore::Graphs;
 
 use super::pieces::tests::{damage, number, said};
 use super::*;
 use crate::acquire::ingest::ContextCache;
-use crate::dataset::ReadView;
 use crate::dataset::terms::tests::Random;
+use crate::dataset::{ReadView, View};
 use crate::formats::parse::load;
 
 fn quads(random: &mut Random, count: usize) -> Vec<oxrdf::Quad> {

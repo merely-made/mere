@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S15, L1 to L6, L8
-to L12, L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L13, L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -733,6 +733,29 @@ Large ontologies, UniProt and many libraries give their data as RDF/XML, and one
   2.70 s instead of 7.56 s, and on one of 2014 with two, 10 million made-up ones in 13.0 s instead of 17.8 s. JSON-LD
   is still read by one core.
 
+### L13. Rules over large data
+
+With 1 million statements, the rules of RDFS and OWL 2 RL took longer than anything else that Mere does. For 4.9
+million statements of dblp RDFS took 73 s and 4.6 GB until its conclusions were in the dataset, and OWL 68 s and
+7.2 GB.
+
+- Build: the evaluator uses the numbers that the dataset has for its terms, where it made a text of each before. It
+  reads texts for one thing: the order of the held statements, which decides the proof that is found first.
+- A rule runs on all cores. The rows of one of its patterns are cut into pieces, and what these find is put together
+  in the order in which one core finds it. So each fact keeps the proof that it had before (evaluator plan, D1).
+- A derived quad that nobody holds is a row of its own state in the dataset's index (D275). Many are added in one pass
+  on all cores. What people hold is read and counted without a look at each derived row.
+- An edit goes through the rules as before, and changes only the rows of the facts that came and went. All cores look
+  for the facts that have lost their proof and have no other one, and a row that was withdrawn is not found again.
+- Done when: the derived quads, their proofs and their routes are those of the evaluator before, for random graphs and
+  for dblp; one core and many give the same facts in the same order, for pieces of any size, with limits and after
+  edits; W3C's suites and the ledger's counts stay as they are; an edit takes as long as before; numbers at 1, 5 and
+  10 million statements.
+- State: done, with the numbers in the brief (§1). On a laptop with four cores RDFS over dblp takes 1.9 s and 0.8 GB,
+  with its conclusions in the dataset, and OWL 4.9 s and 1.6 GB. Over 10 million made-up statements, which had not
+  been tried, RDFS takes 4.7 s and OWL 3.0 s. An edit that many facts rest on takes about half as long as before. One of
+  the smallest takes 20 µs where it took 15.
+
 ### L16. Vocabularies that many pages share
 
 Most pages describe themselves in JSON-LD, with a line that names `https://schema.org`. The context there has 3,000
@@ -1009,7 +1032,6 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
 - 2026-12-26, **`:.` ends a name.** In `:a :b :.base<c>` the dot ends the statement and `base` is a directive, although
   `:a.base` is one name. The loader missed this directive, in 2 of 200,000 random files. The tests write such places 14
   times as often now.
-
 - 2026-12-26, **a page's vocabulary took 65 times as long as the page.** The measurements so far were of large files,
   where one context is processed once. With many small documents nearly all of the time went into it. The cache kept
   the bytes of a context, and not what the reader made of them.
@@ -1030,6 +1052,16 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
 - 2026-12-26, **the harness for SPARQL looked away in two places.** It compared the rows of a sorted answer in any
   order, and when a query loads two files it merged blank nodes that have the same label in both. All suites pass with
   both corrected, so no count changes.
+- 2026-12-26, **nobody had measured the rules.** `examples/scale` has none, and the evaluator's own plan stopped at
+  100,000 statements, where a run took a second or two. With a million they were the slowest part of everything.
+- 2026-12-26, **a fact's proof depends on how the rules are planned.** A fact keeps the first proof that is found. So
+  the order of the held statements, the order of the joins, and the numbers from which that is chosen decide which
+  premises a person is shown. The new evaluator keeps all three, and 18 million facts over four large runs have the
+  same proofs as before.
+- 2026-12-26, **`Closure::holds` called a statement given that only a schema graph holds.** It asked whether any graph
+  of the scope holds it. The answer is about the target graph now, as its description says.
+- 2026-12-26, **a rule's new blank node could be one of the data.** An edit chose the names for `BNODE()` before it
+  added its own statements, and one of these could bring the same name. They are added first now.
 
 ## Questions for Mark
 
@@ -1100,3 +1132,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   13 ms.
 - 2026-12-26: S13, S14 and S15 done: 484 tests of SPARQL 1.0, 284 of SHACL's node expressions and 18 of what a server
   says about JSON-LD run for the first time, and all pass.
+- 2026-12-26: L13 done: RDFS over dblp takes 1.9 s with its conclusions in the dataset instead of 73 s, and OWL 4.9 s
+  instead of 68 s, with the same facts and proofs.

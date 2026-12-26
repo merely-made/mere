@@ -88,14 +88,10 @@ fn without_index(quads: &Dataset, query: &str) -> Vec<String> {
     sorted(rows.map(|row| row.unwrap().values().to_vec()))
 }
 
-fn compare<'a>(
-    read: impl Fn() -> IndexedRead<'a>,
-    quads: impl Iterator<Item = Quad>,
-    index_counts: bool,
-) {
+fn compare<'a>(read: impl Fn() -> IndexedRead<'a>, quads: impl Iterator<Item = Quad>) {
     let quads: Dataset = quads.collect();
     let all = read().count_internal_quads(None, None, None, Some(None));
-    assert_eq!(all.is_some(), index_counts);
+    assert!(all.is_some());
     for query in QUERIES {
         let query = format!("PREFIX : <http://e/> {query}");
         let answering = read().query(&query, QueryOptions::default()).unwrap();
@@ -113,10 +109,13 @@ fn counts_from_the_index_change_no_answer() {
     let data = IndexedDataset::from_quads(rows());
     let (combined, key) = derived();
     for view in [View::Live, View::History] {
-        compare(|| data.read(view), data.quads(view), true);
+        compare(|| data.read(view), data.quads(view));
         // The index has the derived quads too.
-        compare(|| combined.read(view), combined.quads(view), false);
+        compare(|| combined.read(view), combined.quads(view));
+        assert!(combined.quads(view).eq(data.quads(view)));
     }
     let layer = || combined.derived_view(&key).unwrap();
-    compare(|| layer().read(), layer().quads(), true);
+    compare(|| layer().read(), layer().quads());
+    let derived = layer().quads().count() - data.quads(View::Live).count();
+    assert!((1..200).contains(&derived));
 }
