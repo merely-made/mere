@@ -1,6 +1,6 @@
 # Application experience: link-first sharing and the browser companion
 
-**Status:** 2026-12-24. P0, S1 and B1 have partial implementation. The browser
+**Status:** 2026-12-25. P0, S1 and B1 have partial implementation. The browser
 half of [B2](#browser-companion) runs in headed Chrome and Firefox. So does
 [B3](#b3-smolweb-retrieval-and-search-through-replaceable-gateways), against a
 local gateway and site, and through Djinn on the same computer or a friend's. A fresh extension
@@ -11,8 +11,9 @@ a live graph work in Turnstone. Headed Chrome and Firefox runs cover
 bounded capture, restart, writer handover and read-only follower paths. S1's
 reference copy and open path has a headless Chromium run. N2's local Woodshed
 fixture passed on macOS desktop and in Chrome. Android, iOS and offline reopen on a
-phone moved to the [phone hosts plan](2026-12-25_phone_hosts_plan.md) on 2026-12-25. Live peer
-access and the full browser release profile remain open. See [Progress and evidence](#progress-and-evidence)
+phone moved to the [phone hosts plan](2026-12-25_phone_hosts_plan.md) on 2026-12-25. N2's live
+peer access passes in both browsers against a tune on another computer. Q1's speed
+targets are met in Chrome and still open in Firefox. See [Progress and evidence](#progress-and-evidence)
 for the scope of each run.
 
 On 2026-11-18, the [native B2 slice](#native-turnstone) reached a local
@@ -680,6 +681,13 @@ and source/bundle identities; denial, provider failure, restart and offline
 reopen are exercised; any reduced supported workload is explicit in the
 release profile rather than hidden by a headline 60 fps claim.
 
+**Progress, 2026-12-25.** The full stress fixture meets all four speed targets in
+Chrome on the Windows laptop. Firefox misses them so far, and has had no run on a
+quiet machine since it went back to WebGPU. Its canvas showed black areas because
+it puts a canvas on screen before the GPU has finished drawing it. The extension
+now draws each frame aside in Firefox and copies it across when it is done.
+Typing speed is unmeasured. See the [speed receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-25--speed-and-black-areas).
+
 ### N1. Optional native providers and later application profiles
 
 **Needs:** the corresponding local action/reader contracts; does not block
@@ -717,6 +725,10 @@ same computer, over its existing native messaging connection.
   and a `share_page` line in the settings makes copied links point there.
 - With Djinn stopped, a locked vault, or a link for someone else, the extension
   says which. Pages already kept do not need it.
+- The panel for these pages says whether Djinn is running, which computer it is
+  on, and whether pages are read through it (2026-12-25). Djinn sends the name the
+  person gave the computer, or else the computer's own; an older Djinn sends none.
+  A page's details say what read it.
 
 **Holding from the extension (2026-12-23).** **Keep on my other computers**, in a
 clip's details, leaves a copy with the person's paired computers through Djinn.
@@ -776,6 +788,15 @@ window on Intel macOS and in headed Chrome on the same Mac. Both hosts used the
 same signed Woodshed guest, wrote the same chart revision, and restored focus
 to the originating passage link. Turnstone integration is a separate run. See the
 [N2 desktop and web receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-11-10--n2-woodshed-on-desktop-and-web).
+
+**Gate 2 passes in the browser extension (2026-12-25).** Chrome and Firefox on one
+computer opened a tune owned by another over WebRTC on a home network, and changed
+it. An ask that came too late, one after the permission was withdrawn, and a
+disconnection all left the owner's tune as it was, and the page said why. The owner
+was the test host `c4_webrtc_host`, and the offer reached it through an SSH tunnel.
+No run has used Turnstone's native window, a relay, or two separate networks. A
+Windows computer with its usual firewall was not reached as the owner. See the
+[live tune receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-12-25--a-tune-owned-by-another-computer).
 
 The full live-editor handoff follows the portable-view gate. Qualify each
 platform's editor mount and return behavior separately.

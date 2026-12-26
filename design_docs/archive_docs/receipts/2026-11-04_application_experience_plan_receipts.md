@@ -393,3 +393,59 @@ with two pages ran on the same laptop.
 - **Not run:** a public Reticulum network, and stock NomadNet.
 
 Results are under `Code/testing/turnstone/2026-12-24-checks/`.
+
+## 2026-12-25 — Speed and black areas
+
+Release extension build on the Windows laptop (Ryzen 9 7940HS, Radeon 780M). The
+load was the plan's: 10,000 visits, 500 pages, 1,000 pairs, live capture, page
+reading, panning, dragging and opening. All 500 pages were drawn.
+
+| Run | 95 in 100 frames | 99 in 100 | Refreshes missed | Input shown, p95 | Result |
+| --- | --- | --- | --- | --- | --- |
+| Target, at 60 Hz | 1.1 refreshes | 2 | under 1% | 50 ms | |
+| Chrome 159, no builds (`full-chromium-224151`) | 0.83 | 1.10 | 0.36% | 30 ms | pass |
+
+- **Firefox 162, WebGL2:** fails on this laptop, on X-PC and on Y-PC
+  (`firefox-X-PC`, `firefox-Y-PC`). WebGL2 was about eleven times slower than WebGPU
+  in both browsers.
+- **Firefox 162, WebGPU, while builds ran:** two runs failed, with 23% and 8.5% of
+  refreshes missed. Neither settles it, because the laptop was busy.
+- **Y-PC, WebGPU:** the run did not finish on its 2013 Intel graphics.
+- **Black areas in Firefox:** six of 24 idle pictures before the fix (18 to 98%
+  black), none of 24 after it (`idle-check-*`).
+
+Results are under `Code/testing/turnstone/2026-12-24-checks/` and `2026-12-25-checks/`.
+
+## 2026-12-25 — Which Djinn the extension uses
+
+Headed Chrome and Firefox, release extension build, test Djinn built from the commit
+that became Graphshell `25260bb73`. The whole check for this computer passed
+(`device-chromium-212447`, `device-firefox-213004`), with three new steps: the panel
+says Djinn is not running, then that it is running on the named computer and reads
+nothing yet, then that it reads pages.
+
+## 2026-12-25 — A tune owned by another computer
+
+Turnstone `78ee6167`, Graphshell `06f5a618c`. Chrome 159 and Firefox 162 ran on the
+Windows laptop. The owner, `c4_webrtc_host --endpoint woodshed-tune`, ran on Y-PC
+(Fedora). The carrier was a WebRTC data channel over UDP between two addresses on the
+same home network. The offer and answer went through an SSH tunnel.
+
+- **Four runs passed**, one of each kind in each browser:
+  - writing notation (`chromium-owner-Y-PC-write-tune-221754`,
+    `firefox-owner-Y-PC-write-tune-222212`);
+  - the owner writing first, then an ask for the old revision
+    (`chromium-owner-Y-PC-late-tune-222009`, `firefox-owner-Y-PC-late-tune-222110`).
+- Every run also disconnected, reconnected at the same revision, and had an ask
+  refused after the owner withdrew permission. The owner's tune kept its revision
+  and fingerprint each time, and the page said "Stale" or "session authority was
+  revoked".
+- **Found on the way:** the page could go on showing the old tune after a late ask,
+  when news of the change arrived while it waited for the answer. Graphshell
+  `06f5a618c` follows that news once the answer is in.
+- **Did not connect:** Firefox on Y-PC to an owner on the Windows laptop. The laptop's
+  firewall refuses incoming connections by default and has no rule for the test host.
+  That is the likely cause, not a confirmed one.
+- The two earlier Firefox runs with no result had not waited for the owner to start.
+
+Results are under `Code/testing/turnstone/2026-12-25-live-tune/`.
