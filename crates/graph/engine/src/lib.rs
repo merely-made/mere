@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub mod checkpoint;
-#[cfg(feature = "query")]
+// The writers need a part of it, the rules all of it.
+#[cfg_attr(not(feature = "query"), allow(dead_code))]
 mod cores;
 pub mod reifier;
 mod resource_metadata;

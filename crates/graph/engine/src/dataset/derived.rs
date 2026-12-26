@@ -58,6 +58,7 @@ pub struct Routes {
 }
 
 /// What the rules worked out from a dataset. Its layer asks it for the premises of a fact.
+#[cfg_attr(not(feature = "query"), allow(dead_code))]
 pub(crate) trait Evidence: Any + fmt::Debug + Send + Sync {
     /// The derived quads that are not held too. `terms` are those of the dataset, still as they were, and get the
     /// new ones.

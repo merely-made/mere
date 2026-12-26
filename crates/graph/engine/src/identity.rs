@@ -40,6 +40,7 @@ impl VerificationRelationship {
         }
     }
 
+    #[cfg_attr(not(feature = "data-integrity"), allow(dead_code))]
     pub(super) fn named(property: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
