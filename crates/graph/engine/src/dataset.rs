@@ -27,7 +27,7 @@ pub use numbers::TermParts;
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 pub(crate) use terms::Terms;
-#[cfg(all(test, feature = "query"))]
+#[cfg(test)]
 pub(crate) use terms::tests::Random;
 #[cfg(feature = "query")]
 pub(crate) use terms::{Kept, Kind};
@@ -172,7 +172,7 @@ pub(crate) fn external_quad(quad: &Quad, term: impl Fn(TermId) -> Term) -> oxrdf
     )
 }
 
-fn intern(terms: &mut Terms, quad: &oxrdf::Quad) -> Quad {
+pub(crate) fn intern(terms: &mut Terms, quad: &oxrdf::Quad) -> Quad {
     internal_quad(quad, |term| Some(terms.intern(term))).expect("every term gets a number")
 }
 
@@ -362,7 +362,7 @@ impl IndexedDataset {
         .is_some()
     }
 
-    fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
+    pub(crate) fn externalize_quad(&self, quad: &Quad) -> oxrdf::Quad {
         external_quad(quad, |id| {
             self.terms.term(id).expect("a row has the numbers of terms")
         })

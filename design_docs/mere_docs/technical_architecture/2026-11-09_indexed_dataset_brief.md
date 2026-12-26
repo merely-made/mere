@@ -414,6 +414,45 @@ runs each by turns, and the fastest.
 - The first page still takes the time that each took before.
 - Where a page adds terms of its own to those of schema.org, the 3,000 are copied, which takes about 0.7 ms.
 
+### 2026-12-26: the canonical form (standards and scale plan, L14)
+
+`mere::canonicalize` over loaded data, on Y-PC as above. "Before" is Mere `10936877d`. Each run is a program of its own.
+Three runs by turns, two of 10 million, and the best. The memory is the most that the whole program needed, with
+the dataset in it.
+
+| | the text before | after | most memory before | after | its digest, piece by piece |
+|---|---|---|---|---|---|
+| 1 million, a text of 121 MB | 2.95 s | 0.33 s | 826 MB | 219 MB | 0.24 s, 101 MB |
+| dblp, 227 MB | 8.08 s | 1.20 s | 1632 MB | 397 MB | 0.89 s, 167 MB |
+| 10 million, 1226 MB | not tried | 4.03 s | | 1962 MB | 2.78 s, 846 MB |
+
+- The made-up data have no blank nodes. dblp has 173,101, for the signatures of authors and for identifiers.
+- Before, 10 million would have needed some 8 GB.
+- Small documents, with statements of dblp:
+
+| statements | 3 | 10 | 30 | 100 | 1,000 | 10,000 |
+|---|---|---|---|---|---|---|
+| before | 16 µs | 43 µs | 87 µs | 0.26 ms | 2.28 ms | 23.1 ms |
+| after | 7 µs | 18 µs | 38 µs | 0.10 ms | 0.84 ms | 8.1 ms |
+
+- W3C's poisoned dataset, test 074, is refused after 0.11 s instead of 0.29 s.
+
+### 2026-12-26: writing a dataset (standards and scale plan, L15)
+
+`write_dataset` into a writer that only counts the bytes, over the same data and in the same way as in L14.
+
+| | dblp | before | after | 10 million | before | after |
+|---|---|---|---|---|---|---|
+| N-Quads | 258 MB | 0.71 s | 0.49 s | 1225 MB | 5.07 s | 3.62 s |
+| TriG | 146 MB | 0.74 s | 0.49 s | 682 MB | 5.13 s | 3.61 s |
+| Turtle | 146 MB | 0.76 s | 0.50 s | 677 MB | 5.16 s | 3.56 s |
+| RDF/XML | 212 MB | 1.61 s | 1.00 s | 1001 MB | 8.64 s | 6.19 s |
+| JSON-LD, streamed | 181 MB | 1.57 s | 1.18 s | 891 MB | 8.33 s | 6.94 s |
+
+- Y-PC has two cores. A writer needs at most 20 MB beside the dataset.
+- JSON-LD in the expanded form is made in memory by one core as before, 2.2 s and some 1.2 GB for each million
+  statements.
+
 ### 2026-12-26: Rules over large data (standards and scale plan, L13)
 
 The packs for RDFS and OWL 2 RL over the data of L11 and L12, on Y-PC as above. The time goes from the loaded dataset

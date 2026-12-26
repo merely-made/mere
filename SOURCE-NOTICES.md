@@ -97,6 +97,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/src/formats/jsonld.rs`
 - `crates/graph/engine/src/formats/parse.rs`
 - `crates/graph/engine/src/formats/serialize.rs`
+- `crates/graph/engine/src/formats/serialize_tests.rs`
 - `crates/graph/engine/src/lib.rs`
 - `crates/graph/engine/src/model.rs`
 - `crates/graph/engine/src/model/assertion_handles.rs`
@@ -547,7 +548,12 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ```
 
 - `crates/graph/rdfc/src/algorithm/tests.rs`
-- `crates/graph/rdfc/src/intern.rs`
+- `crates/graph/rdfc/src/cores.rs`
+- `crates/graph/rdfc/src/lines.rs`
+- `crates/graph/rdfc/src/lines_tests.rs`
+- `crates/graph/rdfc/src/numbers.rs`
+- `crates/graph/rdfc/src/tests.rs`
+- `crates/graph/rdfc/src/texts.rs`
 
 ## Notice 4
 

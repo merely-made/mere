@@ -52,9 +52,10 @@ pub use acquire::ingest::{
     from_quads_envelope, is_bundled_context, referenced_context_urls,
 };
 pub use formats::canon::{
-    CanonError, CanonHash, CanonOptions, Canonical, DEFAULT_MAX_HNDQ_CALLS,
-    DEFAULT_MAX_PERMUTATIONS, SortedNQuadsError, canonical_nquads, canonical_ntriples,
-    canonicalize, canonicalize_quads, sorted_nquads,
+    CanonError, CanonHash, CanonOptions, Canonical, CanonicalLines, CanonicalRows,
+    DEFAULT_MAX_HNDQ_CALLS, DEFAULT_MAX_PERMUTATIONS, SortedNQuadsError, canonical_lines,
+    canonical_nquads, canonical_ntriples, canonical_rows, canonicalize, canonicalize_quads,
+    sorted_lines, sorted_nquads,
 };
 pub use formats::parse::{
     JsonLdOptions, ProcessingMode, TextDirection, load, parse_jsonld, parse_nquads, parse_ntriples,

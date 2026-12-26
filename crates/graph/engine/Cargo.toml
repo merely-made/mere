@@ -18,7 +18,7 @@ path = "src/lib.rs"
 default = ["bundled-contexts", "parallel"]
 bundled-contexts = []
 # Loads and sorts on every core. Where there are no threads, one core does it all.
-parallel = ["dep:rayon", "quadstore/parallel"]
+parallel = ["dep:rayon", "mere-rdfc/parallel", "quadstore/parallel"]
 query = ["dep:foldhash", "dep:hashbrown", "dep:regex", "dep:sparesults", "dep:spareval", "dep:spargebra", "oxjsonld/rdf-12"]
 identity = ["dep:insigne"]
 data-integrity = ["identity", "dep:bs58", "dep:ed25519-dalek", "dep:p256", "dep:serde_json_canonicalizer", "dep:sha2"]

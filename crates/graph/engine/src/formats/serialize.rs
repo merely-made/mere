@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::io::{self, Write};
 
 use oxrdf::Quad;
@@ -5,9 +6,13 @@ use oxrdfio::{JsonLdProfile, RdfFormat, RdfSerializer, WriterQuadSerializer};
 use oxttl::{NQuadsParser, NQuadsSerializer, TriGParser, TriGSerializer};
 
 use crate::acquire::ingest::{GraphContribution, ImportEnvelope, IngestError, from_quads_envelope};
-use crate::dataset::{IndexedDataset, View};
+use crate::cores;
+use crate::dataset::{self, Graphs, IndexedDataset, ReadView, View};
 use crate::profile::vocab::is_vocabulary_quad;
 use crate::{RdfSource, dataset_quads, dataset_quads_with_history, vocabulary_alignment_quads};
+
+/// The statements that one core writes before it takes more.
+const PIECE: usize = if cfg!(test) { 3 } else { 1 << 12 };
 
 /// Writes statements one at a time in an RDF format.
 pub struct QuadWriter<W: Write>(Writing<W>);
@@ -22,13 +27,9 @@ impl<W: Write> QuadWriter<W> {
     /// JSON-LD is written in the expanded form, or statement by statement if the format asks for
     /// the streaming profile.
     pub fn new(format: RdfFormat, writer: W) -> Self {
-        Self(match format {
-            RdfFormat::JsonLd { profile } if !profile.contains(JsonLdProfile::Streaming) => {
-                Writing::JsonLd(writer, Vec::new())
-            },
-            format => {
-                Writing::AsTheyCome(RdfSerializer::from_format(format).for_writer(writer))
-            },
+        Self(match is_known_at_the_end(format) {
+            true => Writing::JsonLd(writer, Vec::new()),
+            false => Writing::AsTheyCome(RdfSerializer::from_format(format).for_writer(writer)),
         })
     }
 
@@ -56,18 +57,101 @@ impl<W: Write> QuadWriter<W> {
     }
 }
 
-/// Writes the statements of a dataset, without Mere's own vocabulary.
+fn is_known_at_the_end(format: RdfFormat) -> bool {
+    matches!(format, RdfFormat::JsonLd { profile } if !profile.contains(JsonLdProfile::Streaming))
+}
+
+/// Writes the statements of a dataset, without Mere's own vocabulary. It is what a [`QuadWriter`] writes.
 pub fn write_dataset<W: Write>(
     dataset: &IndexedDataset,
     view: View,
     format: RdfFormat,
-    writer: W,
+    mut writer: W,
 ) -> io::Result<W> {
-    let mut writer = QuadWriter::new(format, writer);
-    for quad in dataset.quads(view) {
-        writer.write(quad)?;
+    if is_known_at_the_end(format) {
+        let mut writer = QuadWriter::new(format, writer);
+        for quad in dataset.quads(view) {
+            writer.write(quad)?;
+        }
+        return writer.finish();
     }
-    writer.finish()
+    let mut rows = dataset.pattern(None, None, None, Graphs::All, ReadView::Asserted(view));
+    let mut before = None;
+    loop {
+        let now: Vec<_> = rows.by_ref().take(PIECE * 4 * cores::count()).collect();
+        let mut pieces = Vec::new();
+        for rows in now.chunks(PIECE) {
+            pieces.push(Piece { before, rows });
+            before = Some(what_counts_after(before, rows));
+        }
+        let is_end = pieces.is_empty();
+        if is_end {
+            pieces.push(Piece { before, rows: &[] });
+        }
+        for text in cores::each(pieces, |piece| piece.text(dataset, format)) {
+            writer.write_all(&text?)?;
+        }
+        if is_end {
+            return Ok(writer);
+        }
+    }
+}
+
+/// Statements one after another, which one core writes. One without statements is the end of the text.
+struct Piece<'a> {
+    before: Option<[dataset::Quad; 2]>,
+    rows: &'a [dataset::Quad],
+}
+
+/// All that a writer remembers of the statements that it has written: the first one after the last change of the
+/// subject or the graph, and the last one.
+fn what_counts_after(
+    before: Option<[dataset::Quad; 2]>,
+    rows: &[dataset::Quad],
+) -> [dataset::Quad; 2] {
+    let last = rows[rows.len() - 1];
+    let is_other = |row: &dataset::Quad| (row.graph, row.subject) != (last.graph, last.subject);
+    let first = match (rows.iter().rposition(is_other), before) {
+        (Some(other), _) => rows[other + 1],
+        (None, Some([first, _])) if !is_other(&first) => first,
+        (None, _) => rows[0],
+    };
+    [first, last]
+}
+
+impl Piece<'_> {
+    fn text(self, dataset: &IndexedDataset, format: RdfFormat) -> io::Result<Vec<u8>> {
+        let text = RefCell::default();
+        let mut writer = RdfSerializer::from_format(format).for_writer(Text(&text));
+        if let Some([first, last]) = &self.before {
+            writer.serialize_quad(&dataset.externalize_quad(first))?;
+            if last != first {
+                writer.serialize_quad(&dataset.externalize_quad(last))?;
+            }
+            // That is in the piece before.
+            text.borrow_mut().clear();
+        }
+        for row in self.rows {
+            writer.serialize_quad(&dataset.externalize_quad(row))?;
+        }
+        if self.rows.is_empty() {
+            writer.finish()?;
+        }
+        Ok(text.take())
+    }
+}
+
+struct Text<'a>(&'a RefCell<Vec<u8>>);
+
+impl Write for Text<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 pub fn to_nquads<S: RdfSource + ?Sized>(graph: &S) -> String {
@@ -134,3 +218,7 @@ pub fn from_trig_envelope(text: &str, namespace: &str) -> Result<ImportEnvelope,
     }
     from_quads_envelope(quads, namespace)
 }
+
+#[cfg(all(test, feature = "query"))]
+#[path = "serialize_tests.rs"]
+mod tests;

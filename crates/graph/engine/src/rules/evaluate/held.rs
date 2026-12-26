@@ -2,18 +2,13 @@
 
 use std::collections::HashSet;
 
+use mere_rdfc::Texts;
 use oxrdf::BlankNode;
 
 use super::collect_blanks;
 use super::terms::{DEFAULT_GRAPH, Id, Terms};
 use crate::cores;
 use crate::dataset::{Graphs, IndexedDataset, ReadView, TermId, View};
-
-/// The terms whose texts one core writes before it takes more.
-const PIECE: usize = if cfg!(test) { 3 } else { 1 << 10 };
-/// Fewer texts than this are compared as a whole, and so are those that are the same for longer than this.
-const FEW: usize = if cfg!(test) { 3 } else { 1 << 5 };
-const LONG: usize = if cfg!(test) { 16 } else { 1 << 8 };
 
 /// The statements of these graphs in the order of their texts, each with its graph. The order decides which proof
 /// is found first, and must not depend on the numbers.
@@ -40,10 +35,11 @@ pub(super) fn statements(
             terms.read(graph.as_u32(), &mut |id| used.push(id));
         }
     }
-    let by_text = by_text(terms, &used);
+    let by_text = Texts::of(&used, |id, text| terms.write(id, text)).order();
+    let id_at = |at: u32| used[at as usize];
     let mut ranks = vec![0; terms.len() + 1];
-    for (rank, &id) in (1..).zip(&by_text) {
-        ranks[id as usize] = rank;
+    for (rank, &at) in (1..).zip(&by_text) {
+        ranks[id_at(at) as usize] = rank;
     }
     // A text that another one begins with comes before it, and so does its statement, because what follows in the
     // other one comes after a space. The default graph has no text and comes first.
@@ -52,65 +48,10 @@ pub(super) fn statements(
     cores::sort_by_key(&mut rows, |row| *row);
     let id = |rank: u32| match rank {
         0 => DEFAULT_GRAPH,
-        rank => by_text[rank as usize - 1],
+        rank => id_at(by_text[rank as usize - 1]),
     };
     rows.iter_mut().for_each(|row| *row = row.map(id));
     rows
-}
-
-struct Entry<'a> {
-    /// The part of the text that is compared next. It is here because reading a text takes much longer.
-    next: u64,
-    text: &'a [u8],
-    id: Id,
-}
-
-fn by_text(terms: &Terms, ids: &[Id]) -> Vec<Id> {
-    let pieces = cores::each(ids.chunks(PIECE).collect(), |ids: &[Id]| {
-        let mut texts = String::new();
-        let end = |&id: &Id| {
-            terms.write(id, &mut texts);
-            texts.len()
-        };
-        let ends: Vec<_> = ids.iter().map(end).collect();
-        (texts, ends)
-    });
-    let mut entries = Vec::with_capacity(ids.len());
-    for (ids, (texts, ends)) in ids.chunks(PIECE).zip(&pieces) {
-        let mut start = 0;
-        for (&id, &end) in ids.iter().zip(ends) {
-            let text = &texts.as_bytes()[start..end];
-            entries.push(Entry { next: 0, text, id });
-            start = end;
-        }
-    }
-    sort(&mut entries, 0);
-    entries.iter().map(|entry| entry.id).collect()
-}
-
-/// Sorts texts that have the same first `depth` bytes.
-fn sort(entries: &mut [Entry<'_>], depth: usize) {
-    if entries.len() < FEW || depth >= LONG {
-        return entries.sort_unstable_by(|a, b| a.text.cmp(b.text));
-    }
-    cores::each(entries.chunks_mut(PIECE).collect(), |entries| {
-        for entry in entries {
-            entry.next = eight(entry.text, depth);
-        }
-    });
-    cores::sort_by_key(entries, |entry| entry.next);
-    let same = entries.chunk_by_mut(|a, b| a.next == b.next);
-    let same = same.filter(|entries| entries.len() > 1).collect();
-    cores::each(same, |entries| sort(entries, depth + 8));
-}
-
-/// The eight bytes from `depth` on, with zeros after the end.
-fn eight(text: &[u8], depth: usize) -> u64 {
-    let rest = text.get(depth..).unwrap_or_default();
-    let mut bytes = [0; 8];
-    let count = rest.len().min(8);
-    bytes[..count].copy_from_slice(&rest[..count]);
-    u64::from_be_bytes(bytes)
 }
 
 /// Every blank node that a statement of the dataset mentions, also one that is gone.

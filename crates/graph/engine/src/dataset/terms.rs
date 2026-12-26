@@ -2,6 +2,7 @@
 
 use std::hash::{BuildHasher, Hasher, RandomState};
 
+use mere_rdfc::{write_canonical_iri, write_canonical_term};
 use oxrdf::vocab::xsd;
 use oxrdf::{
     BaseDirection, BlankNode, LiteralRef, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef,
@@ -268,6 +269,25 @@ impl AllKept {
         hasher.write(kept.name.as_bytes());
         hasher.write(kept.text.as_bytes());
         hasher.finish()
+    }
+}
+
+impl mere_rdfc::Terms for Terms {
+    fn count(&self) -> usize {
+        self.len()
+    }
+
+    fn write(&self, number: u32, text: &mut String) {
+        let id = TermId::from_u32(number).expect("numbers begin at 1");
+        let kept = self.kept(id).expect("it has a number");
+        match kept.literal() {
+            Some(literal) => write_canonical_term(literal.into(), text),
+            None if kept.kind == Kind::Iri => write_canonical_iri([kept.name, kept.text], text),
+            None => {
+                let term = self.term(id).expect("it has a number");
+                write_canonical_term(term.as_ref(), text);
+            },
+        }
     }
 }
 

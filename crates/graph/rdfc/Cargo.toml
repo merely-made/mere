@@ -14,9 +14,17 @@ categories = ["data-structures"]
 [lib]
 path = "src/lib.rs"
 
+[features]
+# Works on all cores.
+parallel = ["dep:rayon"]
+
 [dependencies]
 oxrdf = { version = "0.3", features = ["rdf-12"] }
+rayon = { version = "1", optional = true }
 sha2 = "0.11"
+
+[dev-dependencies]
+oxrdf = { version = "0.3", features = ["rdfc-10"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }

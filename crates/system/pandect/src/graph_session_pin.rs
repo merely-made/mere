@@ -3,7 +3,7 @@ use super::*;
 #[path = "graph_session/rule_replay.rs"]
 mod rule_replay;
 use mere::dataset::IndexedDataset;
-use mere::formats::canon::{SortedNQuadsError, sorted_nquads};
+use mere::formats::canon::{SortedNQuadsError, sorted_lines};
 use mere::projection::RdfSource;
 use std::sync::OnceLock;
 
@@ -45,18 +45,15 @@ fn resource_quads<G: RdfSource>(graph: &G) -> impl Iterator<Item = oxrdf::Quad> 
         .chain(resources.withdrawn_reifier_quads())
 }
 
-fn digest_nquads(domain: &str, nquads: &str) -> String {
-    let mut hasher = blake3::Hasher::new_derive_key(domain);
-    hasher.update(nquads.as_bytes());
-    hasher.finalize().to_hex().to_string()
-}
-
 fn resource_digest_of<G: RdfSource>(graph: &G) -> Result<ResourceDigest, SortedNQuadsError> {
-    let nquads = sorted_nquads(resource_quads(graph))?;
+    let mut hasher = blake3::Hasher::new_derive_key(RESOURCE_DIGEST_DOMAIN);
+    sorted_lines(resource_quads(graph))?.write(|lines| {
+        hasher.update(lines.as_bytes());
+    });
     Ok(ResourceDigest {
         algorithm: RESOURCE_DIGEST_ALGORITHM,
         version: RESOURCE_DIGEST_VERSION,
-        digest: digest_nquads(RESOURCE_DIGEST_DOMAIN, &nquads),
+        digest: hasher.finalize().to_hex().to_string(),
     })
 }
 

@@ -1,11 +1,17 @@
 mod algorithm;
-mod intern;
+mod cores;
 mod line;
+mod lines;
+mod numbers;
+mod texts;
 
 use std::collections::BTreeMap;
 
-pub use line::write_canonical_quad;
+pub use line::{write_canonical_iri, write_canonical_quad, write_canonical_term};
+pub use lines::Lines;
+pub use numbers::Terms;
 use oxrdf::Quad;
+pub use texts::Texts;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HashAlgorithm {
@@ -69,5 +75,54 @@ pub struct Canonicalized {
 }
 
 pub fn canonicalize(quads: &[Quad], options: &Options) -> Result<Canonicalized, Error> {
-    algorithm::canonicalize(quads, options)
+    let mut terms = numbers::Numbers::default();
+    let rows = terms.rows(quads);
+    canonicalize_rows(&terms, rows, options).map(Canonicalized::from)
 }
+
+/// The canonical form of a dataset whose terms have numbers.
+#[derive(Debug)]
+pub struct CanonicalRows {
+    pub lines: Lines,
+    /// The place of the text of each blank node, and the number in its canonical label.
+    issued: Vec<(u32, u32)>,
+    pub hndq_calls: usize,
+    pub permutations: usize,
+}
+
+impl CanonicalRows {
+    /// The label of each blank node, and its canonical one.
+    pub fn issued(&self) -> impl Iterator<Item = (&str, String)> {
+        self.issued.iter().map(|&(at, number)| {
+            let label = self.lines.text_at(at);
+            (&label["_:".len()..], format!("c14n{number}"))
+        })
+    }
+}
+
+impl From<CanonicalRows> for Canonicalized {
+    fn from(canonical: CanonicalRows) -> Self {
+        Self {
+            nquads: canonical.lines.text(),
+            issued: canonical
+                .issued()
+                .map(|(label, canonical)| (label.to_owned(), canonical))
+                .collect(),
+            hndq_calls: canonical.hndq_calls,
+            permutations: canonical.permutations,
+        }
+    }
+}
+
+/// Each row comes once. It has the numbers of a subject, a predicate, an object and a graph, and 0 is the default
+/// graph.
+pub fn canonicalize_rows(
+    terms: &impl Terms,
+    rows: Vec<[u32; 4]>,
+    options: &Options,
+) -> Result<CanonicalRows, Error> {
+    algorithm::canonicalize_rows(terms, rows, options)
+}
+
+#[cfg(test)]
+mod tests;

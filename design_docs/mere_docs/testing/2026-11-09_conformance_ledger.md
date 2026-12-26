@@ -220,3 +220,8 @@ random datasets (default, named and blank-node graphs, literals, repeated mentio
 agree except where an implementation is not invariant under relabelling its input (both are, in a few of 20,000, since RDFC-1.0
 leaves tie order open), and where both are invariant they agree on all 20,000.
 
+Since 2026-12-26 it works with numbers in place of texts, and on all cores but for Hash N-Degree Quads (standards and scale
+plan, L14). The table interner is gone. The code before was the arbiter: 100,000 random datasets gave the same text, labels,
+counts of calls and permutations, and refusals. 42,517 of them needed Hash N-Degree Quads, 7,087 more than 20 permutations, and
+4,240 were refused. Blank nodes that nothing tells apart get their labels in the order of the input, as before.
+

@@ -1,50 +1,38 @@
 use std::fmt::Write;
 
-use oxrdf::{GraphNameRef, LiteralRef, NamedOrBlankNodeRef, QuadRef, TermRef};
+use oxrdf::{GraphNameRef, LiteralRef, QuadRef, TermRef};
 
 pub fn write_canonical_quad(quad: QuadRef<'_>, out: &mut String) {
-    subject(quad.subject, out);
-    out.push(' ');
-    iri(quad.predicate.as_str(), out);
-    out.push(' ');
-    term(quad.object, out);
-    match quad.graph_name {
-        GraphNameRef::DefaultGraph => {},
-        GraphNameRef::NamedNode(node) => {
-            out.push(' ');
-            iri(node.as_str(), out);
-        },
-        GraphNameRef::BlankNode(node) => {
-            out.push_str(" _:");
-            out.push_str(node.as_str());
-        },
+    let graph = match quad.graph_name {
+        GraphNameRef::DefaultGraph => None,
+        GraphNameRef::NamedNode(node) => Some(node.into()),
+        GraphNameRef::BlankNode(node) => Some(node.into()),
+    };
+    let triple = [quad.subject.into(), quad.predicate.into(), quad.object];
+    for term in triple.into_iter().chain(graph) {
+        write_canonical_term(term, out);
+        out.push(' ');
     }
-    out.push_str(" .\n");
+    out.push_str(".\n");
 }
 
-fn subject(node: NamedOrBlankNodeRef<'_>, out: &mut String) {
-    match node {
-        NamedOrBlankNodeRef::NamedNode(node) => iri(node.as_str(), out),
-        NamedOrBlankNodeRef::BlankNode(node) => {
+/// Writes a term as it stands in a canonical line. A blank node keeps its label.
+pub fn write_canonical_term(term: TermRef<'_>, out: &mut String) {
+    match term {
+        TermRef::NamedNode(node) => write_canonical_iri([node.as_str()], out),
+        TermRef::BlankNode(node) => {
             out.push_str("_:");
             out.push_str(node.as_str());
         },
-    }
-}
-
-fn term(term: TermRef<'_>, out: &mut String) {
-    match term {
-        TermRef::NamedNode(node) => subject(node.into(), out),
-        TermRef::BlankNode(node) => subject(node.into(), out),
         TermRef::Literal(value) => literal(value, out),
         TermRef::Triple(triple) => {
             out.push_str("<<( ");
-            subject(triple.subject.as_ref(), out);
-            out.push(' ');
-            iri(triple.predicate.as_str(), out);
-            out.push(' ');
-            self::term(triple.object.as_ref(), out);
-            out.push_str(" )>>");
+            let (subject, predicate) = (triple.subject.as_ref(), triple.predicate.as_ref());
+            for term in [subject.into(), predicate.into(), triple.object.as_ref()] {
+                write_canonical_term(term, out);
+                out.push(' ');
+            }
+            out.push_str(")>>");
         },
     }
 }
@@ -73,13 +61,14 @@ fn literal(value: LiteralRef<'_>, out: &mut String) {
         }
     } else if value.datatype() != oxrdf::vocab::xsd::STRING {
         out.push_str("^^");
-        iri(value.datatype().as_str(), out);
+        write_canonical_iri([value.datatype().as_str()], out);
     }
 }
 
-fn iri(iri: &str, out: &mut String) {
+/// Writes an IRI, which is given in parts, with its brackets.
+pub fn write_canonical_iri<'a>(parts: impl IntoIterator<Item = &'a str>, out: &mut String) {
     out.push('<');
-    for c in iri.chars() {
+    for c in parts.into_iter().flat_map(str::chars) {
         match c {
             '\0'..=' ' | '<' | '>' | '"' | '{' | '}' | '|' | '^' | '`' | '\\' => escaped(c, out),
             _ => out.push(c),

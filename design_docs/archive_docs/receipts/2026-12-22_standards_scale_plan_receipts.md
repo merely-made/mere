@@ -445,6 +445,31 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L14 and L15
+
+Mere on `10936877d` with L14 and L15, Eidetic `e9ecb37f`, fork `mark-ik/oxigraph` `79284b73`, rustc 1.100.0. T-PC and
+Y-PC are Linux x64. Debug builds unless it says otherwise. "Before" is Mere `10936877d`.
+
+| Check | Result |
+|---|---|
+| `mere-rdfc` before and after over 100,000 random datasets of few statements and many blank nodes, T-PC, release | the same text, names and refusals: 4,240 are refused, 42,517 need Hash N-Degree Quads, 7,087 of them more than 20 permutations |
+| All texts of 992,764 made-up statements and of 1,957,900 of dblp before and after, Y-PC, release | the same hashes |
+| One core against many: the lines of random terms (`lines_tests.rs`), and random datasets in all eight formats (`serialize_tests.rs`) | the same |
+| The parts taken out one at a time: 78 of `mere-rdfc` on T-PC, 29 of the writers and of what `mere` has of the canonical form on Y-PC | all noticed that can change an answer. One of the 78 and four of the 29 change only the work, and three of the 29 went unnoticed at first and have tests now |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 339 (with `query`) and 776 passed, 0 failed |
+| Mere's own tests without `parallel` | 389 passed, 0 failed |
+| `mere-rdfc` alone, without `parallel` and with it | 17 and 17 passed, 0 failed |
+| `scripts/spec_results.py` | all 28 as before, RDFC-1.0 with 86 of 86 |
+
+- The hashes, 64 bits over each text: made-up statements canonical `9e7121e5bf7484e2`, N-Quads `1f52f7382db64414`,
+  TriG `48682962c2b84edc`, streamed JSON-LD `24e797c8a56954da`; dblp canonical `e55efae1ffbbfc47`, N-Quads
+  `e41a7c5ee801b433`, TriG and Turtle `4d1953b962bcd563`, streamed JSON-LD `efa57c1d82b26b9c`, RDF/XML
+  `ffd0aa88dca93458`. The canonical lines taken piece by piece have the hash of the whole text.
+- W3C's poisoned graph `test074` is refused with the same error as before, after 0.11 s instead of 0.29 s.
+- The random datasets leave out names that no reader accepts, such as `urn:a b>`: `oxrdf` hashes them without the
+  escapes of the canonical form.
+- The times are in the indexed dataset brief, §1.
+
 ## 2026-12-26: L13
 
 Mere on `5437cf1cd` with L13, Eidetic on `82378fd30` with quadstore 0.3.0, fork `mark-ik/oxigraph` `79284b73`, rustc

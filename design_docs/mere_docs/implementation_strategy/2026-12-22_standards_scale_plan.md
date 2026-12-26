@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S15, L1 to L6, L8
-to L13, L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -756,6 +756,38 @@ million statements of dblp RDFS took 73 s and 4.6 GB until its conclusions were 
   been tried, RDFS takes 4.7 s and OWL 3.0 s. An edit that many facts rest on takes about half as long as before. One of
   the smallest takes 20 µs where it took 15.
 
+### L14. The canonical form of large data
+
+The digest of a page's statements and every signature rest on the canonical form of RDFC-1.0. Two million statements
+of dblp took 8.1 s and 1.6 GB, and ten million don't fit into the memory of a laptop with 8 GB.
+
+- Build: `mere-rdfc` works with numbers where it had texts. All cores write each term once and sort these texts, and
+  the place of a term in this order is its code. A statement is a row of four codes, and the rows sort as their lines
+  would.
+- Hash First Degree Quads runs on all cores. Hash N-Degree Quads, which only blank nodes with equal first hashes need,
+  goes on one core as the standard describes it, with the limits that it had (declared lens, D8 and D11).
+- The lines can be taken piece by piece, so a digest doesn't need the whole text in memory. A graph's resource digest
+  is made that way, and says what it said before (engine split, D194).
+- Done when: random datasets, also with blank nodes that only Hash N-Degree Quads can tell apart, give the text, the
+  labels, the counts and the refusals of the code before; W3C's 86 tests pass; the resource digest stays; numbers for
+  small documents and at 1, 2 and 10 million statements.
+- State: done, with the numbers in the brief (§1). On a laptop of 2014 with two cores dblp takes 1.2 s and 0.4 GB, and
+  the digest of ten million made-up statements 2.8 s and 0.85 GB. A document of ten statements takes 18 µs instead of
+  43 µs.
+
+### L15. A dataset is written on all cores
+
+One core wrote a dataset. Ten million statements took 5 s in N-Quads, TriG or Turtle, and 9 s in RDF/XML.
+
+- Build: each core writes 4,096 statements at a time. A writer remembers the graph and the subject that it is in, and
+  what it has said about that subject. So it is first given the statement with which this subject began, and the last
+  one before its own. What it writes for these two is thrown away.
+- JSON-LD in the expanded form is still written by one core, because its lists and graphs are only known at the end.
+- Done when: random datasets give the text of one core in every format, for pieces of any size; a writer that fails
+  ends the work; numbers.
+- State: done, with the numbers in the brief (§1). On two cores ten million statements take 3.6 s in N-Quads, TriG and
+  Turtle, and 6.2 s in RDF/XML.
+
 ### L16. Vocabularies that many pages share
 
 Most pages describe themselves in JSON-LD, with a line that names `https://schema.org`. The context there has 3,000
@@ -1062,6 +1094,13 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
   of the scope holds it. The answer is about the target graph now, as its description says.
 - 2026-12-26, **a rule's new blank node could be one of the data.** An edit chose the names for `BNODE()` before it
   added its own statements, and one of these could bring the same name. They are added first now.
+- 2026-12-26, **a canonical text had one line twice.** The canonical form writes a language in small letters. Two
+  literals whose languages differed only in capitals gave the same line, and both were written. RDFC-1.0 is about a
+  set of statements, so the line comes once now.
+- 2026-12-26, **the canonical form refuses what is only large.** Its limit is 4,000 calls to Hash N-Degree Quads, which
+  stops a poisoned dataset of 100 statements. An ontology with 2,000 classes, each a kind of one thing and a part of
+  another, takes 6,000 calls in 0.06 s, because the ends of its lists all look the same. It is refused. With 50,000
+  such classes it would take 150,000 calls and 1.7 s. dblp takes none. Question 14 asks about it.
 
 ## Questions for Mark
 
@@ -1094,6 +1133,10 @@ Two and four are built the recommended way while they wait, and can be changed.
     Mere. ShEx defines the opposite. An option for both (recommended), or one of them for good.
 13. Which host checks data against ShEx first. No host uses `mere-shex` yet. Turnstone's kept validations
     (recommended), which keep SHACL shapes for a page already, or a command in `mere-cli` for both languages.
+14. Whether the limits of the canonical form grow with the data. They are 4,000 calls and 100,000 permutations for a
+    dataset of any size (declared lens, D8 and D11), so an ontology with 2,000 defined classes can't be signed or
+    compared. Four of each more for every blank node (recommended) would let it through, and still refuse W3C's poisoned
+    dataset with its 10 blank nodes. Or they stay as they are.
 
 ## Progress
 
@@ -1134,3 +1177,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   says about JSON-LD run for the first time, and all pass.
 - 2026-12-26: L13 done: RDFS over dblp takes 1.9 s with its conclusions in the dataset instead of 73 s, and OWL 4.9 s
   instead of 68 s, with the same facts and proofs.
+- 2026-12-26: L14 and L15 done: the canonical form of dblp takes 1.2 s instead of 8.1 s and a quarter of the memory, and
+  all cores write a dataset. Both give the same texts as before.

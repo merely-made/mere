@@ -1,10 +1,17 @@
 use super::*;
 use crate::test_surface::{Delta, Surface, show_edits};
 use mere::dataset::View;
+use mere::formats::canon::sorted_nquads;
 use muniment::MemoryBackend;
 use std::collections::BTreeSet;
 
 type Session = GraphSession<MemoryBackend, Surface>;
+
+fn digest_nquads(domain: &str, nquads: &str) -> String {
+    let mut hasher = blake3::Hasher::new_derive_key(domain);
+    hasher.update(nquads.as_bytes());
+    hasher.finalize().to_hex().to_string()
+}
 
 fn person() -> Author {
     Author::person("persona-a").via("turnstone")

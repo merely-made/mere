@@ -1,6 +1,9 @@
-use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term};
+use std::collections::HashMap;
+
+use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
 
 use super::*;
+use crate::canonicalize;
 
 fn quad(s: &BlankNode, p: &str, o: &BlankNode, g: Option<&BlankNode>) -> Quad {
     Quad::new(
@@ -74,10 +77,80 @@ fn long_tied_list_trips_the_budget_not_memory() {
     ));
 }
 
+/// Two hubs with two leaves each. The leaves have their labels when their turn comes.
+#[test]
+fn each_call_and_permutation_counts() {
+    let node = |name: &str, at: u32| BlankNode::new_unchecked(format!("{name}{at}"));
+    let leaves = 0..4;
+    let quads: Vec<_> = leaves
+        .map(|leaf| quad(&node("h", leaf / 2), "urn:p", &node("l", leaf), None))
+        .collect();
+    let with = |max_hndq_calls: usize, max_permutations: usize| {
+        let options = Options {
+            max_hndq_calls: Some(max_hndq_calls),
+            max_permutations: Some(max_permutations),
+            ..Options::default()
+        };
+        canonicalize(&quads, &options)
+    };
+    let found = with(10, 12).unwrap();
+    assert_eq!((found.hndq_calls, found.permutations), (10, 12));
+    assert_eq!(with(9, 12), Err(Error::HndqCallLimitExceeded(9)));
+    assert_eq!(with(10, 11), Err(Error::PermutationLimitExceeded(11)));
+}
+
+#[test]
+fn nodes_that_are_the_same_get_their_labels_as_they_come() {
+    let [a, b, c] = ["a", "b", "c"].map(BlankNode::new_unchecked);
+    let quads = [&b, &c, &a].map(|node| {
+        let name = NamedNode::new_unchecked("urn:x");
+        Quad::new(node.clone(), name.clone(), name, GraphName::DefaultGraph)
+    });
+    let out = canonicalize(&quads, &Options::default()).unwrap();
+    let issued = [("a", "c14n2"), ("b", "c14n0"), ("c", "c14n1")];
+    assert_eq!(
+        out.issued,
+        issued
+            .map(|(from, to)| (from.to_owned(), to.to_owned()))
+            .into()
+    );
+}
+
+/// The hash of a related node (RDFC-1.0, 4.7.3) has the predicate as it is, and the one of first degree has it as it
+/// is written. The order of these hashes is the one of the labels.
+#[test]
+fn a_predicate_is_hashed_without_its_escapes() {
+    let hash = |text: &str| -> String {
+        let bytes = Sha256::digest(text);
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    };
+    let mut quads = Vec::new();
+    for hub in ["a", "b"] {
+        for leaf in 10..16 {
+            let [hub, node] =
+                [hub.to_owned(), format!("{hub}{leaf}")].map(BlankNode::new_unchecked);
+            quads.push(quad(&hub, &format!("urn:{leaf} >"), &node, None));
+        }
+    }
+    let out = canonicalize(&quads, &Options::default()).unwrap();
+    let from: HashMap<_, _> = out.issued.iter().map(|(from, to)| (to, from)).collect();
+    let from: Vec<_> = (0..7).map(|at| &**from[&format!("c14n{at}")]).collect();
+    // The hash of the hubs comes before those of the leaves.
+    let mut wanted: Vec<_> = (10..16).collect();
+    wanted.sort_by_cached_key(|leaf| {
+        let first = hash(&format!("_:z <urn:{leaf}\\u0020\\u003E> _:a .\n"));
+        hash(&format!("o<urn:{leaf} >>{first}"))
+    });
+    let wanted = wanted.iter().map(|leaf| format!("a{leaf}"));
+    let wanted: Vec<_> = ["a".to_owned()].into_iter().chain(wanted).collect();
+    assert_eq!(from, wanted);
+}
+
+/// The IRI, which is not a valid one, comes before the triple term.
 #[test]
 fn triple_terms_are_refused() {
     use oxrdf::Triple;
-    let n = NamedNode::new_unchecked("urn:x");
+    let n = NamedNode::new_unchecked("1");
     let t = Triple::new(n.clone(), n.clone(), n.clone());
     let q = Quad::new(n.clone(), n, Term::from(t), GraphName::DefaultGraph);
     assert_eq!(
@@ -88,12 +161,5 @@ fn triple_terms_are_refused() {
 
 #[test]
 fn permutations_are_lazy_and_distinct() {
-    let items: Vec<InternedBlankNode> = {
-        let mut i = Interner::default();
-        ["a", "b", "b"]
-            .iter()
-            .map(|l| i.blank(BlankNodeRef::new_unchecked(l)))
-            .collect()
-    };
-    assert_eq!(Permutations::new(items).count(), 3);
+    assert_eq!(Permutations::new(vec![2, 1, 2]).count(), 3);
 }

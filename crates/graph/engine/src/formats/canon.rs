@@ -1,10 +1,11 @@
 use oxrdf::{GraphName, NamedOrBlankNode, Quad, Term, Triple};
 
-use crate::dataset::{IndexedDataset, View};
+use crate::dataset::{self, Graphs, IndexedDataset, ReadView, Terms, View};
 
 pub use mere_rdfc::{
-    Canonicalized as Canonical, DEFAULT_MAX_HNDQ_CALLS, DEFAULT_MAX_PERMUTATIONS,
-    Error as CanonError, HashAlgorithm as CanonHash, Options as CanonOptions, write_canonical_quad,
+    CanonicalRows, Canonicalized as Canonical, DEFAULT_MAX_HNDQ_CALLS, DEFAULT_MAX_PERMUTATIONS,
+    Error as CanonError, HashAlgorithm as CanonHash, Lines as CanonicalLines,
+    Options as CanonOptions, write_canonical_quad,
 };
 
 pub fn canonicalize(
@@ -12,8 +13,29 @@ pub fn canonicalize(
     view: View,
     options: &CanonOptions,
 ) -> Result<Canonical, CanonError> {
-    let quads: Vec<Quad> = dataset.quads(view).collect();
-    canonicalize_quads(&quads, options)
+    canonical_rows(dataset, view, options).map(Canonical::from)
+}
+
+/// The canonical form without its text, which it can write piece by piece.
+pub fn canonical_rows(
+    dataset: &IndexedDataset,
+    view: View,
+    options: &CanonOptions,
+) -> Result<CanonicalRows, CanonError> {
+    let quads = dataset.pattern(None, None, None, Graphs::All, ReadView::Asserted(view));
+    mere_rdfc::canonicalize_rows(&dataset.terms, quads.map(row).collect(), options)
+}
+
+fn row(quad: dataset::Quad) -> [u32; 4] {
+    let graph = Some(quad.graph).filter(|graph| !graph.is_default_graph());
+    let [subject, predicate, object] =
+        [quad.subject, quad.predicate, quad.object].map(|id| id.as_u32());
+    [
+        subject,
+        predicate,
+        object,
+        graph.map_or(0, |graph| graph.as_u32()),
+    ]
 }
 
 pub fn canonicalize_quads(quads: &[Quad], options: &CanonOptions) -> Result<Canonical, CanonError> {
@@ -36,17 +58,16 @@ impl std::fmt::Display for SortedNQuadsError {
 impl std::error::Error for SortedNQuadsError {}
 
 pub fn canonical_nquads(quads: impl IntoIterator<Item = Quad>) -> String {
-    let mut lines: Vec<String> = quads
-        .into_iter()
-        .map(|quad| {
-            let mut line = String::new();
-            write_canonical_quad(quad.as_ref(), &mut line);
-            line
-        })
-        .collect();
-    lines.sort_unstable();
-    lines.dedup();
-    lines.concat()
+    canonical_lines(quads).text()
+}
+
+/// The canonical lines of quads, in their order and each once. Blank nodes keep their labels.
+pub fn canonical_lines(quads: impl IntoIterator<Item = Quad>) -> CanonicalLines {
+    let mut terms = Terms::default();
+    let quads = quads.into_iter();
+    let rows = quads.map(|quad| row(dataset::intern(&mut terms, &quad)));
+    let rows = rows.collect();
+    CanonicalLines::of(&terms, rows)
 }
 
 pub fn canonical_ntriples(triples: impl IntoIterator<Item = Triple>) -> String {
@@ -58,8 +79,15 @@ pub fn canonical_ntriples(triples: impl IntoIterator<Item = Triple>) -> String {
 }
 
 pub fn sorted_nquads(quads: impl IntoIterator<Item = Quad>) -> Result<String, SortedNQuadsError> {
+    sorted_lines(quads).map(|lines| lines.text())
+}
+
+/// [`sorted_nquads`] without its text, which it can write piece by piece.
+pub fn sorted_lines(
+    quads: impl IntoIterator<Item = Quad>,
+) -> Result<CanonicalLines, SortedNQuadsError> {
     let mut blank = None;
-    let text = canonical_nquads(quads.into_iter().take_while(|quad| {
+    let lines = canonical_lines(quads.into_iter().take_while(|quad| {
         if quad_has_blank(quad) {
             blank = Some(format!("{quad} ."));
         }
@@ -67,7 +95,7 @@ pub fn sorted_nquads(quads: impl IntoIterator<Item = Quad>) -> Result<String, So
     }));
     match blank {
         Some(quad) => Err(SortedNQuadsError::BlankNode { quad }),
-        None => Ok(text),
+        None => Ok(lines),
     }
 }
 
@@ -90,9 +118,10 @@ fn term_has_blank(term: &Term) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use oxrdf::{GraphName, NamedNode, Term, Triple};
+    use oxrdf::{GraphName, Literal, NamedNode, Term, Triple};
 
     use super::*;
+    use crate::dataset::Random;
 
     #[test]
     fn a_dataset_is_canonicalized_with_its_issued_map() {
@@ -131,6 +160,52 @@ mod tests {
             canonicalize_quads(&[quad], &CanonOptions::default()),
             Err(CanonError::TripleTerm)
         );
+    }
+
+    #[test]
+    fn a_dataset_is_written_as_its_quads_are() {
+        for seed in 1..=200 {
+            let mut random = Random(0x9E37_79B9_7F4A_7C15 ^ seed);
+            let mut quads: Vec<_> = (0..seed % 90).map(|_| random.quad()).collect();
+            if let Some(quad) = quads.last_mut() {
+                let text = "\0\u{1}\u{8}\t\n\u{b}\u{c}\r\u{1f}\"\\\u{7f}\u{80}\u{fffe}\u{ffff}";
+                quad.object = Literal::new_language_tagged_literal_unchecked(text, "De-AT").into();
+            }
+            let mut lines: Vec<_> = quads
+                .iter()
+                .map(|quad| {
+                    let mut line = String::new();
+                    write_canonical_quad(quad.as_ref(), &mut line);
+                    line
+                })
+                .collect();
+            lines.sort_unstable();
+            lines.dedup();
+            assert_eq!(canonical_nquads(quads.clone()), lines.concat());
+
+            // Most of them have a triple term, which RDFC-1.0 refuses.
+            if seed % 9 > 0 {
+                quads.retain(|quad| !matches!(quad.object, Term::Triple(_)));
+            }
+            let view = [View::Live, View::History][seed as usize % 2];
+            let held = |at: usize| view == View::Live || at % 3 > 0;
+            let all = quads.iter().cloned().enumerate();
+            let mut all: Vec<_> = all.map(|(at, quad)| (quad, held(at))).collect();
+            if view == View::Live {
+                all.push((random.quad(), false));
+            }
+            let dataset = IndexedDataset::from_quads(all);
+            let options = CanonOptions::default();
+            let found = canonicalize(&dataset, view, &options);
+            assert_eq!(found, canonicalize_quads(&quads, &options), "seed {seed}");
+            let rows = canonical_rows(&dataset, view, &options);
+            let text = rows.map(|rows| {
+                let mut text = String::new();
+                rows.lines.write(|lines| text.push_str(lines));
+                text
+            });
+            assert_eq!(text, found.map(|found| found.nquads), "seed {seed}");
+        }
     }
 
     fn iri(s: &str) -> NamedNode {
@@ -271,6 +346,13 @@ mod tests {
         for case in cases {
             let mut quads = plain_quads();
             quads.push(case.clone());
+            let later = BlankNode::new_unchecked("later");
+            quads.push(Quad::new(
+                later,
+                p.clone(),
+                s.clone(),
+                GraphName::DefaultGraph,
+            ));
             assert_eq!(
                 sorted_nquads(quads),
                 Err(SortedNQuadsError::BlankNode {
