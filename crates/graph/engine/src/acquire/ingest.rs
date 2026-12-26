@@ -1,9 +1,11 @@
 use crate::model::{AssertionBasis, AssertionWithdrawal, GraphScope, NodeProperty};
 use crate::reifier::statement_id_from_reifier;
 use crate::{SCHEMA_KEYWORDS, SCHEMA_NAME};
-use oxjsonld::{JsonLdParser, JsonLdRemoteDocument};
+use oxjsonld::{JsonLdContextCache, JsonLdParser, JsonLdRemoteDocument};
 use oxrdf::{NamedOrBlankNode, Quad, Term};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const XSD_STRING: &str = "http://www.w3.org/2001/XMLSchema#string";
@@ -236,12 +238,12 @@ pub fn from_jsonld_envelope_with_contexts_and_base_iri(
     base_iri: Option<&str>,
 ) -> Result<ImportEnvelope, IngestError> {
     let namespace = doc_namespace(bytes);
-    let parser = match base_iri {
-        Some(base_iri) => JsonLdParser::new()
+    let mut parser = contexts.parser();
+    if let Some(base_iri) = base_iri {
+        parser = parser
             .with_base_iri(base_iri)
-            .map_err(|error| IngestError::Parse(format!("invalid JSON-LD base IRI: {error}")))?,
-        None => JsonLdParser::new(),
-    };
+            .map_err(|error| IngestError::Parse(format!("invalid JSON-LD base IRI: {error}")))?;
+    }
     let quads = parser
         .for_slice(bytes)
         .with_load_document_callback(offline_loader(contexts));
@@ -413,7 +415,10 @@ fn parse_withdrawal_activity_id(activity: &str) -> Option<String> {
 
 #[derive(Clone, Default)]
 pub struct ContextCache {
-    documents: std::sync::Arc<std::collections::HashMap<String, contexts::Held>>,
+    documents: Arc<HashMap<String, Arc<contexts::Held>>>,
+    /// What the parser has made of them
+    processed: JsonLdContextCache,
+    budget: Option<Arc<AtomicUsize>>,
 }
 
 const MERE_CONTEXT_URL: &str = "https://mere.computer/ns/context";

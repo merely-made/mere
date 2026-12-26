@@ -66,6 +66,7 @@ impl Processor<'_> {
             Some(false) => return Err(invalid(ErrorCode::CyclicIriMapping, term)),
             None => {},
         }
+        self.spend(1 + definer.context.shared_terms() / 16)?;
         if term.is_empty() {
             return Err(invalid(ErrorCode::InvalidTermDefinition, "an empty term"));
         }

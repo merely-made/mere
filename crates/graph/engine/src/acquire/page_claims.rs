@@ -1,4 +1,6 @@
 use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use oxrdf::{BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term};
 
@@ -11,6 +13,8 @@ use crate::formats::canon::{CanonOptions, canonicalize_quads};
 use crate::formats::parse::{JsonLdOptions, parse_jsonld};
 
 pub const MAX_JSON_LD_BLOCK_BYTES: usize = 64 * 1024;
+/// What a term that a context defines takes from [`Limits::work`].
+const TERM: usize = 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PageClaims {
@@ -33,7 +37,7 @@ pub struct Limits {
     /// The bytes of the terms in the statements.
     pub text: usize,
     /// The bytes to go through besides, for example to resolve addresses. A small page can ask for
-    /// much of that without stating anything.
+    /// much of that without stating anything. A term that a JSON-LD context defines counts as 1 KB.
     pub work: usize,
 }
 
@@ -190,22 +194,29 @@ pub fn interpret_within<'a>(
     blocks: impl IntoIterator<Item = (u64, &'a str)>,
     limits: Limits,
 ) -> PageClaims {
+    let refused = |order| PageClaims {
+        blocks: Vec::new(),
+        diagnostics: vec![PageClaimDiagnostic::in_script(order, limits.exceeded())],
+    };
     let mut left = limits;
+    let terms = Arc::new(AtomicUsize::new(limits.work / TERM));
+    let contexts = contexts.within(&terms);
     let mut result = PageClaims::default();
     let mut seen = HashSet::new();
     let mut shared = HashSet::new();
     for (order, block) in blocks {
-        match parse_block(contexts, base_iri, block) {
+        let quads = parse_block(&contexts, base_iri, block);
+        if terms.load(Relaxed) == 0 {
+            return refused(order);
+        }
+        match quads {
             Ok(quads) => {
                 let text = quads.iter().map(text_of).sum();
                 let (Some(statements), Some(text)) = (
                     left.statements.checked_sub(quads.len()),
                     left.text.checked_sub(text),
                 ) else {
-                    return PageClaims {
-                        blocks: Vec::new(),
-                        diagnostics: vec![PageClaimDiagnostic::in_script(order, limits.exceeded())],
-                    };
+                    return refused(order);
                 };
                 left = Limits {
                     statements,
@@ -381,6 +392,31 @@ mod tests {
         assert!(targets.iter().all(Term::is_blank_node));
         assert_eq!(targets[0], targets[1]);
     }
+
+    #[cfg(feature = "bundled-contexts")]
+    #[test]
+    fn contexts_can_only_ask_for_so_much() {
+        let read = |context: &str, count: usize| {
+            let block = format!(r#"{{"@context":{context},"@id":"http://e/s","name":"a"}}"#);
+            let limits = Limits {
+                work: 8_000 * TERM,
+                ..Limits::default()
+            };
+            let blocks = (0..).zip(vec![block.as_str(); count]);
+            interpret_within(&ContextCache::full(), "http://e/", blocks, limits)
+        };
+        // Its 2,900 terms are defined once, for all pages
+        let page = read(r#""https://schema.org""#, 500);
+        assert_eq!((page.blocks.len(), page.diagnostics.len()), (500, 0));
+        // And here each time, because of what stands before
+        let context = r#"[{"a":"http://e/a"},"https://schema.org"]"#;
+        assert_eq!(read(context, 2).blocks.len(), 2);
+        let page = read(context, 3);
+        assert_eq!(page.blocks, []);
+        let refused = PageClaimDiagnostic::in_script(2, Limits::default().exceeded());
+        assert_eq!(page.diagnostics, [refused]);
+    }
+
     #[test]
     fn shared_graph_names_and_references_join_but_anonymous_nodes_stay_local() {
         let a = r#"{"@id":"_:river","@graph":[{"@id":"urn:survey:map",

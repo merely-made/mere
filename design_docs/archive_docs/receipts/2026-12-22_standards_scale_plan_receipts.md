@@ -445,6 +445,26 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L16
+
+Mere on `6649f5de2` with L16 and S13 to S15, fork `mark-ik/oxigraph` `79284b73`, rustc 1.100.0. T-PC and Y-PC are
+Linux x64. Debug builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| Random documents over six random remote contexts that name each other, twelve to a store, Y-PC, release: against the reader before, which got the same limits and the correction of the crash. The statements and the errors are compared | 8,588,321, 0 different. In 51,679 more both readers stop at a limit |
+| The parts of the shared store taken out one at a time, 28, Y-PC, and those of the limits, 14, T-PC | all noticed, five of them by tests that were written after a first run |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 312 (with `query`) and 742 passed, 0 failed |
+| `scripts/spec_results.py`: W3C's JSON-LD suite runs with one store for all of its cases | the 27 standards of before as before or, with S13 and S15, higher |
+| The fork, T-PC: its library crates with all features; `oxsdatatypes`, `spargeo` and `sparql-smith`; `oxigraph`; W3C's and Oxigraph's own suites | 504, 107, 93 and 41 passed, 0 failed |
+| Upstream's newest own tests (`a0f2b4d1`) over the fork | fail in the same 114 names as before |
+
+- About half of the documents have an error somewhere, most often a term that is protected or an IRI that can't be
+  resolved. Errors that come up together are compared without their order, because terms are looked at in none.
+- The random documents found the two faults that the plan names. For the second, one of 2.9 million used up 12 GB.
+- The tests are in the fork, in `lib/oxjsonld/tests/{context_cache,options}.rs` and `src/context_work.rs`, and in Mere
+  beside the code and in `crates/graph/jsonld/tests/limits.rs`. The times are in the indexed dataset brief, §1.
+
 ## 2026-12-26: L12
 
 Mere on `987f9a14c` with L12, fork `mark-ik/oxigraph` `94f3f1dc`, rustc 1.100.0. T-PC and Y-PC are Linux x64. Debug

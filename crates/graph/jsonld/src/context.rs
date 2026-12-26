@@ -177,6 +177,15 @@ impl Context {
         self.terms.values().any(|definition| definition.protected)
     }
 
+    /// How many the next change copies.
+    fn shared_terms(&self) -> usize {
+        if Arc::strong_count(&self.terms) == 1 {
+            0
+        } else {
+            self.terms.len()
+        }
+    }
+
     fn insert(&mut self, term: &str, definition: Arc<Definition>) {
         Arc::make_mut(&mut self.terms).insert(term.to_owned(), definition);
     }

@@ -30,6 +30,8 @@ pub(crate) struct Processor<'a> {
     remembered: HashMap<(u64, Local, Step), Remembered>,
     last_id: u64,
     depth: usize,
+    /// What is left of [`Limits::context_terms`](crate::Limits) for the current context.
+    terms_left: usize,
 }
 
 impl<'a> Processor<'a> {
@@ -41,6 +43,7 @@ impl<'a> Processor<'a> {
             remembered: HashMap::new(),
             last_id: 0,
             depth: 0,
+            terms_left: options.limits.context_terms,
         }
     }
 
@@ -72,6 +75,18 @@ impl<'a> Processor<'a> {
         let result = step(self);
         self.depth -= 1;
         result
+    }
+
+    pub(crate) fn spend(&mut self, terms: usize) -> Result<(), Error> {
+        let Some(left) = self.terms_left.checked_sub(terms) else {
+            let limit = self.options.limits.context_terms;
+            return Err(invalid(
+                ErrorCode::ContextOverflow,
+                format!("a context defines more than {limit} terms"),
+            ));
+        };
+        self.terms_left = left;
+        Ok(())
     }
 
     pub(crate) fn load(&mut self, url: &str) -> Result<RemoteDocument, Error> {
@@ -107,6 +122,7 @@ impl<'a> Processor<'a> {
         {
             return Ok(Arc::clone(&held.result));
         }
+        self.terms_left = self.options.limits.context_terms;
         let result = Arc::new(self.process(active, local, base, &[], step)?);
         self.remember(key, Some(local.clone()), base.cloned(), &result);
         Ok(result)
@@ -122,6 +138,7 @@ impl<'a> Processor<'a> {
         if let Some(held) = self.remembered.get(&key) {
             return Ok(Arc::clone(&held.result));
         }
+        self.terms_left = self.options.limits.context_terms;
         let context = self.process(active, &scope.context, scope.base.as_ref(), &[], step)?;
         let result = Arc::new(context);
         self.remember(key, None, None, &result);

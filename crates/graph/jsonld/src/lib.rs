@@ -38,6 +38,9 @@ pub enum RdfDirection {
 pub struct Limits {
     pub remote_contexts: usize,
     pub depth: usize,
+    /// The terms that one use of a context may define. A small one can ask for any number, because
+    /// contexts name and import each other.
+    pub context_terms: usize,
     /// The nodes and values that a framed document may show, with one more for every 64 bytes of
     /// text. A small document can ask for a huge one: `@always` repeats a node wherever it is named.
     pub framed_size: usize,
@@ -48,6 +51,7 @@ impl Default for Limits {
         Self {
             remote_contexts: 32,
             depth: 128,
+            context_terms: 1 << 20,
             framed_size: 1 << 20,
         }
     }

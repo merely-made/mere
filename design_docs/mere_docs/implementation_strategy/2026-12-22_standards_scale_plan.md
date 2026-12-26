@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8
-to L12 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L12, L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -696,6 +696,27 @@ Large ontologies, UniProt and many libraries give their data as RDF/XML, and one
   2.70 s instead of 7.56 s, and on one of 2014 with two, 10 million made-up ones in 13.0 s instead of 17.8 s. JSON-LD
   is still read by one core.
 
+### L16. Vocabularies that many pages share
+
+Most pages describe themselves in JSON-LD, with a line that names `https://schema.org`. The context there has 3,000
+terms. Mere brings the file, and still processed all of it anew for each such script of each page. That took 13 ms
+on a laptop of 2014, and the few lines of the page 0.2 ms.
+
+- Build: the fork's reader can keep the remote contexts that it has loaded and processed, for all parsers that share
+  the store. It keeps what they make out of an empty context, and only if nothing else is in it: a context of the page
+  itself, one with an error, or an IRI that was resolved against the page's address.
+- `ContextCache::full()` and `::minimal()` share one store in the whole process, so what reads pages today gets this
+  without a change. A cache that is given another document begins a new store.
+- One context can ask for the definitions of 2^20 terms, and then it is an error. For all contexts of a page together
+  there are 2^18, as a part of `page_claims::Limits::work`. The page gets the message that it takes too long to read.
+- Done when: random documents, over remote contexts that name each other, protect terms and have scoped ones, give the
+  statements and the errors of the reader before; W3C's suites and the ledger's counts stay as they are; numbers for
+  pages as browsers meet them.
+- State: done, with the numbers in the brief (§1). The JSON-LD of a news article takes 0.20 ms instead of 13 ms. A page
+  of 167 KB with JSON-LD, RDFa and 200 things in microdata takes 5.5 ms instead of 17.5 ms.
+- `mere-jsonld` still processes contexts for each call, about 6.5 ms for schema.org's. It expands, compacts and frames
+  what a person exports, and nothing calls it for each page. Its own limit is `Limits::context_terms`.
+
 ## R1. The repositories agree
 
 - The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
@@ -952,6 +973,20 @@ Large ontologies, UniProt and many libraries give their data as RDF/XML, and one
   `:a.base` is one name. The loader missed this directive, in 2 of 200,000 random files. The tests write such places 14
   times as often now.
 
+- 2026-12-26, **a page's vocabulary took 65 times as long as the page.** The measurements so far were of large files,
+  where one context is processed once. With many small documents nearly all of the time went into it. The cache kept
+  the bytes of a context, and not what the reader made of them.
+- 2026-12-26, **a context could end the process.** When a remote context names one that can't be loaded, the reader
+  forgot to take it off its stack, and the check of this stack failed. Upstream's main has the error too, and W3C's
+  suites have no such context. Mere loads only the contexts that it was given, so a page could not do it, but a kept
+  context that names another one could. The fork corrects it, and nothing is filed upstream.
+- 2026-12-26, **a context of 200 bytes could take all memory.** One of 2.9 million random documents did. A context that
+  belongs to a term may import a file, and it is checked when the term is defined. W3C's algorithm limits how deep
+  contexts name each other, but it doesn't count imports. When two terms of a file import that same file, it is read
+  2^64 times. The reader before did the same. Long lists of contexts that name each other were nearly as bad, and a
+  page of 64 KB can name `https://schema.org` 2,900 times after a term of its own, at 13 ms each time. Now each context
+  has a limit for its work, and the pages that Mere reads have one for all of theirs. That page ends after 0.54 s.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1017,3 +1052,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   on a laptop with two of them.
 - 2026-12-26: L12 done: RDF/XML is read on all cores too, dblp in 2.70 s instead of 7.56 s on a laptop with
   four of them.
+- 2026-12-26: L16 done: contexts are processed once for all pages, and the JSON-LD of a page takes 0.2 ms instead of
+  13 ms.

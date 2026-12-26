@@ -204,6 +204,67 @@ fn contexts_that_name_each_other_stop_at_the_limit() {
     assert_eq!(error.code(), Some(ErrorCode::ContextOverflow));
 }
 
+fn names(at: usize) -> String {
+    format!("http://e/context/{at}")
+}
+
+/// Two terms, each with a context of its own.
+fn twice(context: &Value) -> Value {
+    let term = json!({ "@id": "http://e/p", "@context": context });
+    json!({ "@context": { "a": term, "b": term } })
+}
+
+#[test]
+fn a_small_context_cannot_ask_for_endless_work() {
+    let options = Options {
+        limits: Limits {
+            context_terms: 10_000,
+            ..Limits::default()
+        },
+        ..Options::default()
+    };
+    let document = json!({ "@context": names(0), "@id": "http://e/a" });
+    let read = |contexts: Vec<Value>| {
+        let contexts = contexts.into_iter().map(Arc::new).enumerate();
+        let contexts: HashMap<String, Arc<Value>> =
+            contexts.map(|(at, context)| (names(at), context)).collect();
+        expand(&document, &options, &contexts).map_err(|error| error.to_string())
+    };
+    let itself = twice(&json!({ "@import": names(0) }));
+    let error = read(vec![itself]).unwrap_err();
+    assert_eq!(error, "the document nests more than 128 levels");
+    // Each names the next one twice, and so the last one is processed 2^count times
+    let doubling = |count: usize| {
+        let steps = (1..=count).map(|at| twice(&json!(names(at))));
+        steps.chain([json!({ "@context": {} })]).collect()
+    };
+    assert!(read(doubling(8)).is_ok());
+    let error = read(doubling(30)).unwrap_err();
+    assert!(error.contains("context overflow: a context defines more than 10000 terms"));
+}
+
+#[test]
+fn each_use_of_a_context_has_the_limit_for_itself() {
+    let document = |terms: usize| {
+        let context: Map<String, Value> = (0..terms)
+            .map(|at| (format!("t{at}"), format!("http://e/{at}").into()))
+            .collect();
+        let node = |at| json!({ "@context": [context, { "p": format!("http://e/p{at}") }] });
+        (0..20).map(node).collect::<Value>()
+    };
+    let options = Options {
+        limits: Limits {
+            context_terms: 23,
+            ..Limits::default()
+        },
+        ..Options::default()
+    };
+    // Two contexts, twenty terms and one more
+    assert!(expand(&document(20), &options, &no_contexts).is_ok());
+    let error = expand(&document(21), &options, &no_contexts).unwrap_err();
+    assert_eq!(error.code(), Some(ErrorCode::ContextOverflow));
+}
+
 #[test]
 fn a_context_that_is_not_supplied_is_named() {
     let document = json!({ "@context": "http://e/context", "@id": "http://e/a" });

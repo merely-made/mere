@@ -57,6 +57,7 @@ impl Processor<'_> {
             result.previous = Some(Arc::clone(active));
         }
         for context in as_slice(local) {
+            self.spend(1)?;
             match context {
                 Value::Null => result = self.nullify(&result, step)?,
                 Value::String(reference) => {

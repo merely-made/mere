@@ -1,11 +1,10 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::{LazyLock, OnceLock};
 
 use mere_jsonld::{ContextError, ContextSource, RemoteDocument};
 use serde_json::Value;
 
 use super::*;
 
-#[derive(Clone)]
 pub(super) struct Held {
     bytes: Vec<u8>,
     parsed: OnceLock<Result<Arc<Value>, String>>,
@@ -32,37 +31,61 @@ impl ContextCache {
     }
 
     pub fn minimal() -> Self {
-        Self::new().with(MERE_CONTEXT_URL, MERE_MINIMAL_CONTEXT)
+        static MINIMAL: LazyLock<ContextCache> =
+            LazyLock::new(|| ContextCache::new().with(MERE_CONTEXT_URL, MERE_MINIMAL_CONTEXT));
+        MINIMAL.clone()
     }
 
+    /// The contexts that come with Mere. All callers share one, so each context is read once.
     pub fn full() -> Self {
-        #[allow(unused_mut)]
-        let mut cache = Self::minimal();
-        #[cfg(feature = "bundled-contexts")]
-        {
-            cache = cache
-                .register(SCHEMA_ORG_URLS, SCHEMA_ORG_CONTEXT)
-                .register(ACTIVITYSTREAMS_URLS, ACTIVITYSTREAMS_CONTEXT)
-                .register(DUBLIN_CORE_URLS, DUBLIN_CORE_CONTEXT);
-        }
-        cache
+        static FULL: LazyLock<ContextCache> = LazyLock::new(|| {
+            #[allow(unused_mut)]
+            let mut cache = ContextCache::minimal();
+            #[cfg(feature = "bundled-contexts")]
+            {
+                cache.hold(SCHEMA_ORG_URLS, SCHEMA_ORG_CONTEXT.into());
+                cache.hold(ACTIVITYSTREAMS_URLS, ACTIVITYSTREAMS_CONTEXT.into());
+                cache.hold(DUBLIN_CORE_URLS, DUBLIN_CORE_CONTEXT.into());
+            }
+            cache
+        });
+        FULL.clone()
     }
 
-    #[cfg(feature = "bundled-contexts")]
-    pub(super) fn register(mut self, urls: &[&str], document: &'static [u8]) -> Self {
-        for url in urls {
-            self = self.with(*url, document);
-        }
-        self
-    }
-
+    /// Adds a context. What this cache shares with its clones is read again, so keep the result for several documents.
     pub fn with(mut self, url: impl Into<String>, document: impl Into<Vec<u8>>) -> Self {
-        let held = Held {
-            bytes: document.into(),
-            parsed: OnceLock::new(),
-        };
-        Arc::make_mut(&mut self.documents).insert(url.into(), held);
+        self.hold(&[url.into() as String], document.into());
         self
+    }
+
+    fn hold(&mut self, urls: &[impl AsRef<str>], bytes: Vec<u8>) {
+        let held = Arc::new(Held {
+            bytes,
+            parsed: OnceLock::new(),
+        });
+        let urls = urls
+            .iter()
+            .map(|url| (url.as_ref().to_owned(), held.clone()));
+        Arc::make_mut(&mut self.documents).extend(urls);
+        // Another document could have had one of these addresses
+        self.processed = Default::default();
+    }
+
+    /// The same contexts for documents that together may only ask for so many definitions of terms.
+    pub(crate) fn within(&self, budget: &Arc<AtomicUsize>) -> Self {
+        Self {
+            budget: Some(Arc::clone(budget)),
+            ..self.clone()
+        }
+    }
+
+    /// A parser that asks [`offline_loader`] for each of these contexts once.
+    pub(crate) fn parser(&self) -> JsonLdParser {
+        let parser = JsonLdParser::new().with_context_cache(self.processed.clone());
+        match &self.budget {
+            Some(budget) => parser.with_context_budget(Arc::clone(budget)),
+            None => parser,
+        }
     }
 
     pub fn revision(&self) -> eidetic::Hash {
@@ -93,5 +116,52 @@ pub fn is_bundled_context(url: &str) -> bool {
     {
         let _ = url;
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dataset::View;
+    use crate::formats::parse::parse_jsonld;
+
+    #[cfg(feature = "bundled-contexts")]
+    const PAGE: &[u8] = br#"{"@context": "https://schema.org", "name": "a"}"#;
+
+    fn predicates(contexts: ContextCache, document: &[u8]) -> Vec<String> {
+        let dataset = parse_jsonld(document, contexts, None, Default::default()).unwrap();
+        let quads = dataset.quads(View::Live);
+        quads.map(|quad| quad.predicate.into_string()).collect()
+    }
+
+    #[cfg(feature = "bundled-contexts")]
+    #[test]
+    fn every_caller_shares_what_has_been_read() {
+        assert_eq!(
+            predicates(ContextCache::full(), PAGE),
+            ["http://schema.org/name"]
+        );
+        let again = ContextCache::full()
+            .parser()
+            .for_slice(PAGE)
+            .with_load_document_callback(|url, _| Err(format!("{url} is asked for again").into()));
+        assert_eq!(again.map(|quad| quad.unwrap()).count(), 1);
+    }
+
+    #[test]
+    fn another_document_at_an_address_counts() {
+        let document = br#"{"@context": "http://c/", "a": "o"}"#;
+        let with = |to: &str| {
+            let context = format!(r#"{{"@context": {{"a": "{to}"}}}}"#);
+            ContextCache::minimal().with("http://c/", context)
+        };
+        let one = with("http://v/1");
+        assert_eq!(predicates(one.clone(), document), ["http://v/1"]);
+        let other = one
+            .clone()
+            .with("http://c/", br#"{"@context": {"a": "http://v/2"}}"#);
+        assert_eq!(predicates(other, document), ["http://v/2"]);
+        assert_eq!(predicates(one, document), ["http://v/1"]);
+        assert_eq!(predicates(with("http://v/3"), document), ["http://v/3"]);
     }
 }

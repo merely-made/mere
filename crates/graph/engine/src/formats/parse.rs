@@ -80,7 +80,8 @@ fn load_jsonld(
     options: JsonLdOptions,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
-    let mut parser = oxjsonld::JsonLdParser::new()
+    let mut parser = contexts
+        .parser()
         .with_processing_mode(match options.processing_mode {
             ProcessingMode::JsonLd1_0 => oxjsonld::JsonLdProcessingMode::JsonLd1_0,
             ProcessingMode::JsonLd1_1 => oxjsonld::JsonLdProcessingMode::JsonLd1_1,

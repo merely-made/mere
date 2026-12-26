@@ -399,6 +399,21 @@ The same data as in L11, written as RDF/XML: 1,957,900 statements of dblp, and m
 - One core looks for the ends of the elements, in about a ninth of the time that parsing takes. More than some ten
   cores would not make it faster.
 
+### 2026-12-26: the JSON-LD of web pages (standards and scale plan, L16)
+
+What `mere::acquire` takes for one page that a host has parsed already, on Y-PC as above. Each page asks for
+`ContextCache::full()` anew, as Turnstone and Graphshell do. "Before" is Mere `6649f5de2`. The mean of 100 pages, three
+runs each by turns, and the fastest.
+
+| | before | after |
+|---|---|---|
+| the JSON-LD of a news article (17 statements) | 13.2 ms | 0.20 ms |
+| that of a shop's page (36 statements) | 12.1 ms | 0.39 ms |
+| a page of 167 KB: JSON-LD, RDFa, and 200 things in microdata (1,638 statements) | 17.5 ms | 5.5 ms |
+
+- The first page still takes the time that each took before.
+- Where a page adds terms of its own to those of schema.org, the 3,000 are copied, which takes about 0.7 ms.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.
