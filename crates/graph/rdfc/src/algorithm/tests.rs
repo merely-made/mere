@@ -18,6 +18,24 @@ fn self_mention_counts_once() {
     assert_eq!(out.nquads, "_:c14n0 <urn:p> _:c14n0 .\n");
 }
 
+/// A test of Oxigraph's: `_:c` is related to `_:a` twice in the same way.
+#[test]
+fn repeated_relations_count_each_time() {
+    let [a, b, c] = ["a", "b", "c"].map(BlankNode::new_unchecked);
+    let quads = [
+        quad(&a, "urn:p", &a, Some(&b)),
+        quad(&b, "urn:p", &a, Some(&c)),
+        quad(&c, "urn:p", &a, Some(&a)),
+    ];
+    let out = canonicalize(&quads, &Options::default()).unwrap();
+    assert_eq!(
+        out.nquads,
+        "_:c14n0 <urn:p> _:c14n0 _:c14n2 .\n\
+         _:c14n1 <urn:p> _:c14n0 _:c14n0 .\n\
+         _:c14n2 <urn:p> _:c14n0 _:c14n1 .\n"
+    );
+}
+
 #[test]
 fn twelve_cycle_issues_in_order() {
     let nodes: Vec<BlankNode> = (0..12)

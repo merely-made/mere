@@ -69,6 +69,23 @@ fn each_operation_sees_the_ones_before_it() {
 }
 
 #[test]
+fn a_prologue_can_stand_before_each_operation() {
+    let write =
+        "INSERT { ?s :p ?o } WHERE { ?s ?p ?name BIND(IRI(STRAFTER(STR(?name), 'e/')) AS ?o) }";
+    let set = changes(
+        &[quad("s", "name", "o", "")],
+        &format!(
+            "PREFIX : <http://e/one/> {write} ;
+             DELETE DATA {{ <s> <name> <o> }} ;
+             BASE <http://e/two/> PREFIX : <x/> DELETE {{ ?s ?p ?o }} INSERT {{ ?s :p ?new }}
+             WHERE {{ ?s ?p ?o BIND(IRI('new') AS ?new) }} ;"
+        ),
+    );
+    assert_eq!(set.withdrawn, [quad("s", "name", "o", "")]);
+    assert_eq!(set.asserted, [quad("s", "two/x/p", "two/new", "")]);
+}
+
+#[test]
 fn changes_that_cancel_out_are_not_reported() {
     let held = [quad("a", "p", "b", "g")];
     for update in [

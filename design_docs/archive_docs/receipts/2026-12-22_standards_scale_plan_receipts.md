@@ -445,6 +445,24 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-25: S12
+
+Fork `mark-ik/oxigraph` `1c953bb8`, Mere on `a16a3c413` with S12, rustc 1.100.0, Linux x86_64 (Y-PC, and T-PC for the
+third row). Debug builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| Upstream's newest own tests (`a0f2b4d1`) over the fork before, `3dee8937` | 7 of 9 suites fail |
+| The same over `1c953bb8` | 5 pass. The other four fail only in what is known: the words of 8 messages, how reading goes on after an error inside a graph of TriG and a formula of N3, 99 forms of plans, and one update that upstream made an operation of its own |
+| The fork: `cargo check --workspace --all-targets` | no errors |
+| The fork's library crates with all features | 465 and 107 tests pass |
+| `cargo test -p oxigraph --no-default-features --features rdf-12`; `-p oxigraph-testsuite` | 93 and 41 pass |
+| 36,000 random queries, release, each planned in five ways and without a plan | 35,923 the same, 77 refused or too long, 0 different |
+| Mere: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | no errors, 0 failed |
+| `scripts/spec_results.py` | the counts of all 27 rows as before |
+
+- Mere without its own part, `a16a3c413`, over the new fork: no errors, 0 failed, the same 27 counts.
+
 ## 2026-12-25: S11
 
 Mere on `5845ae245` with S11, Rudof `b34cde49`, `shexTest` `1d0111787140`, `data-shapes` `e79670afeeff`, rustc

@@ -179,6 +179,35 @@ fn a_vocabulary_adds_the_wider_properties_and_types() {
 }
 
 #[test]
+fn a_language_string_without_a_language_does_no_harm() {
+    let language_string = "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString";
+    let claims = claims(&format!(
+        r#"<!DOCTYPE html>
+        <script type="application/ld+json">
+            {{"@id": "", "https://a.test/#right": "text", "https://a.test/#wrong":
+                {{"@value": "text", "@type": "{language_string}"}}}}
+        </script>
+        <p property="https://a.test/#rdfa" datatype="{language_string}">text</p>"#
+    ));
+    let source = NamedNode::new_unchecked("urn:capture:1");
+    let kept = KeptPageClaims::new(source.clone(), &claims);
+    let restored = KeptPageClaims::from_facet(source, &kept.facet_value()).unwrap();
+    assert_eq!(restored, kept);
+    let blocks = claims.blocks.iter().flat_map(|block| &block.quads);
+    let found: Vec<_> = blocks
+        .map(|quad| (quad.predicate.as_str(), quad.object.clone()))
+        .collect();
+    let text = Term::from(Literal::new_simple_literal("text"));
+    assert_eq!(
+        found,
+        [
+            ("https://a.test/#right", text.clone()),
+            ("https://a.test/#rdfa", text)
+        ]
+    );
+}
+
+#[test]
 fn claims_kept_before_there_were_syntaxes_are_json_ld() {
     let stored = serde_json::json!({
         "blocks": [{"order": 3, "nquads": "<https://a.test/> <https://b.test/> \"c\" .\n"}],

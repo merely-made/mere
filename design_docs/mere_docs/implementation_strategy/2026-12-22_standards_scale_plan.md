@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, S11, L1 to L6, L8, L9
-and R1 are done. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8,
+L9 and R1 are done. L10 is in work. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -442,6 +442,24 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
 - State: done, with the numbers in the brief (§1). All 1,309 tests of validation pass with the schemas as ShExC and as
   ShExJ, all 484 schemas are read, and all 124 wrong or forbidden ones are refused. No host uses it yet (question 13).
 
+### S12. What Oxigraph's authors have corrected since
+
+The fork stays on Oxigraph's 0.5 line, and upstream's corrections since April go to 0.6 (engine split D162). W3C's
+suites show none of this: all of them pass with and without these corrections. Upstream's own newest tests do. Over the
+fork, seven of their nine suites failed.
+
+- 23 corrections are in the fork, each with a row in its `UPSTREAM.md`: ten for RDF/XML, four for JSON-LD, two for `IN`
+  with an empty list, and one each for SPARQL's results as XML, doubles without a digit before the exponent, a duration
+  plus a date, blank nodes that several threads read, a prologue between two updates, the canonical form of blank
+  nodes, and texts of a language that name none. The file also says what was left out, and why.
+- In Mere, each operation of an update has its own `BASE`. The value of a property of a node that has the datatype
+  `rdf:langString`, but no language, becomes plain text.
+- `mere-rdfc` had the canonical form right already. It has the test of upstream now.
+- Upstream's newest own tests are the fork's second measure, next to W3C's. They run whenever the fork moves.
+- Done when: upstream's newest tests pass over the fork but for differences with a reason in `UPSTREAM.md`; no count
+  of the ledger moves; random queries get the same answers with every kind of plan.
+- State: done.
+
 ## Scale
 
 ### L1. Measure
@@ -618,6 +636,23 @@ an outcome for every node, right or wrong.
   properties, with 890,061 findings, 8.9 s and 1.5 GB. A stopped validation ended after 46 ms at most, and after 0.5 ms
   where the data keeps the rules. S11 took the seven properties to 6.4 s and 1.1 GB, and the longest wait to 31 ms.
   Only one node with 321,000 wrong values takes longer, 48 to 71 ms.
+
+### L10. Filters that name a value or compare two
+
+`?s a ?type FILTER(?type = :Person)` read the type of everything. Two patterns that only `FILTER(?a = ?b)` connects
+were compared row by row, all with all, which never ends with large data.
+
+- A filter on a pattern can say which value one of its variables has: a constant, one of several with `IN`, or
+  something computed from what is already known. Only the statements with this value are read then.
+- For `=` that is not one term. `1`, `01`, `1.0` and `1e0` are equal, and so are two texts of the same moment. Where
+  several terms can be equal to a value, a hash of the value finds them, and the filter itself still decides.
+- Two patterns that a comparison connects are joined by the values it compares, also when these are computed, like
+  `LCASE(?a) = LCASE(?b)`. The planner takes this for a connection like a shared variable, with its cost from the
+  index's counts.
+- The same holds in `OPTIONAL`, `EXISTS`, `MINUS` and `UNION`, and limits and stops hold in all of them.
+- Done when: random queries over values that are equal without being the same term have the answers of the engine
+  before; W3C's and upstream's tests and the ledger's counts stay as they are; a test says how many statements such a
+  query reads; numbers at 10 million statements.
 
 ## R1. The repositories agree
 
@@ -839,6 +874,14 @@ an outcome for every node, right or wrong.
 - 2026-12-25, **a new blank node had the name of another one.** Rudof's graph in memory counted its new blank nodes,
   and number 10 was `_:a`. So a report as RDF, and what RDFa and microdata give, could take a blank node of the data
   for one of its own. They have random names in the fork now.
+- 2026-12-25, **W3C's suites don't show what upstream corrects.** All of them passed over the fork, and seven of the
+  nine suites of upstream's newest own tests failed. The errors were in answers too: `IN ()` with an error on its left
+  side, the canonical form of two graphs with blank nodes that are related twice, whole numbers in JSON-LD.
+- 2026-12-25, **an update could not have a second prologue.** SPARQL allows `PREFIX` and `BASE` after each `;`. The
+  parser refused them, and no test of W3C has one.
+- 2026-12-25, **a page could be kept and not read back.** A text with the datatype `rdf:langString` and no language is
+  not a literal. The readers let it pass, and the reader of what Mere had kept refused it. Every reader says the same
+  now: RDFa and HTML's JSON-LD take it for plain text, the others refuse it.
 
 ## Questions for Mark
 
@@ -898,3 +941,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: the shapes of packs are checked by the syntax rules of SHACL 1.2.
 - 2026-12-25: L9 done: 1 million statements are checked in 0.75 s where it took 14.3 s, with limits and a way to stop.
 - 2026-12-25: S11 done: data is checked against ShEx schemas, and all 1,917 tests of ShEx's suite pass. R1 done.
+- 2026-12-25: S12 done: 23 corrections of Oxigraph's authors are in the fork, and their newest tests pass over it.

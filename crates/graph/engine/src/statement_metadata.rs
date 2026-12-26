@@ -298,8 +298,9 @@ pub fn property_literal(property: &NodeProperty) -> Literal {
     if let Some(datatype) = property.datatype.as_deref()
         && datatype != XSD_STRING
         && let Ok(datatype) = NamedNode::new(datatype)
+        && let Ok(literal) = Literal::try_new_typed_literal(property.value.clone(), datatype)
     {
-        return Literal::new_typed_literal(property.value.clone(), datatype);
+        return literal;
     }
     Literal::new_simple_literal(property.value.clone())
 }

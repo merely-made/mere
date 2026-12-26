@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::iter::Zip;
 use std::sync::Arc;
+use std::vec::IntoIter;
 
 use oxiri::Iri;
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Quad, Term, Triple};
@@ -89,10 +91,12 @@ pub fn sparql_update_on(
     if let Some(token) = &options.cancellation {
         evaluator = evaluator.with_cancellation_token(token.clone());
     }
+    // A BASE can stand before each operation
+    let bases = (0..update.operations.len()).map(|i| update.operation_base_iri(i).cloned());
+    let bases: Vec<_> = bases.collect();
     Run {
         working: WorkingCopy::new(dataset.into()),
-        operations: update.operations.into_iter(),
-        base_iri: update.base_iri,
+        operations: update.operations.into_iter().zip(bases),
         evaluator,
         options,
     }
@@ -143,8 +147,7 @@ impl PausedUpdate {
 
 struct Run {
     working: WorkingCopy,
-    operations: std::vec::IntoIter<GraphUpdateOperation>,
-    base_iri: Option<Iri<String>>,
+    operations: Zip<IntoIter<GraphUpdateOperation>, IntoIter<Option<Iri<String>>>>,
     evaluator: QueryEvaluator,
     options: UpdateOptions,
 }
@@ -152,8 +155,8 @@ struct Run {
 impl Run {
     fn advance(mut self) -> Result<UpdateStep, UpdateError> {
         self.check(self.working.changed())?;
-        while let Some(operation) = self.operations.next() {
-            if let Some(request) = self.perform(operation)? {
+        while let Some((operation, base_iri)) = self.operations.next() {
+            if let Some(request) = self.perform(operation, base_iri)? {
                 let paused = PausedUpdate { run: self, request };
                 return Ok(UpdateStep::Needs(Box::new(paused)));
             }
@@ -180,6 +183,7 @@ impl Run {
     fn perform(
         &mut self,
         operation: GraphUpdateOperation,
+        base_iri: Option<Iri<String>>,
     ) -> Result<Option<LoadRequest>, UpdateError> {
         match operation {
             GraphUpdateOperation::InsertData { data } => {
@@ -210,7 +214,7 @@ impl Run {
                 insert,
                 using,
                 pattern,
-            } => self.modify(delete, insert, using, &pattern)?,
+            } => self.modify(delete, insert, base_iri, using, &pattern)?,
             GraphUpdateOperation::Load {
                 silent,
                 source,
@@ -248,6 +252,7 @@ impl Run {
         &mut self,
         delete: Vec<GroundQuadPattern>,
         insert: Vec<QuadPattern>,
+        base_iri: Option<Iri<String>>,
         using: Option<QueryDataset>,
         pattern: &GraphPattern,
     ) -> Result<(), UpdateError> {
@@ -255,7 +260,7 @@ impl Run {
         let deletes = !delete.is_empty();
         let changes = self
             .evaluator
-            .prepare_delete_insert(delete, insert, self.base_iri.clone(), using, pattern)
+            .prepare_delete_insert(delete, insert, base_iri, using, pattern)
             .execute(WorkingRead(&self.working))?;
         for change in changes {
             match change? {
