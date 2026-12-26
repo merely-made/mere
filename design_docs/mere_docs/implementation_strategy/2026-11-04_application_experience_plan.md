@@ -10,9 +10,9 @@ folders in Turnstone, in the extension and in a plain page.
 a live graph work in Turnstone. Headed Chrome and Firefox runs cover
 bounded capture, restart, writer handover and read-only follower paths. S1's
 reference copy and open path has a headless Chromium run. N2's local Woodshed
-fixture passed on macOS desktop and in Chrome. Android and iOS remain open in the
-four-host gate. Live peer access, offline reopen and the full browser release
-profile also remain open. See [Progress and evidence](#progress-and-evidence)
+fixture passed on macOS desktop and in Chrome. Android, iOS and offline reopen on a
+phone moved to the [phone hosts plan](2026-12-25_phone_hosts_plan.md) on 2026-12-25. Live peer
+access and the full browser release profile remain open. See [Progress and evidence](#progress-and-evidence)
 for the scope of each run.
 
 On 2026-11-18, the [native B2 slice](#native-turnstone) reached a local
@@ -757,30 +757,24 @@ Use one fixture: open a Woodshed tune from a passage, show its chart revision
 and provenance, invoke one permitted action, and return to the passage. Record
 the following gates independently:
 
-1. **Four-host Woodshed proof.** Desktop, web, Android and iOS render the same
-   provider's tune and offer the same permitted action. Verify the resource
-   identity, revision and source, the action's result, and the restored reading
-   position. On both phones, exercise touch, accessible labels and actions,
-   and suspend/resume on a device. Record the actual host and platform for each
-   result.
+1. **The same tune on each host.** Desktop and web render the same provider's
+   tune and offer the same permitted action. Verify the resource identity,
+   revision and source, the action's result, and the restored reading position.
+   Record the actual host and platform for each result. Android and iOS are
+   [phone hosts P5](2026-12-25_phone_hosts_plan.md#p5-the-four-host-tune-n2-gate-1).
 2. **Live peer access.** Run the interaction over an admitted connection to a
    peer that owns the tune. Exercise disconnect and re-admission, then verify
    that stale or revoked intents leave owner state intact and get a clear
    response. Reuse the [browser carrier plan](2026-10-28_browser_carrier_plan.md)
    for WebRTC and record the actual carrier and reachability path for each
-   live run.
-3. **Offline reopen.** Receive an admitted local replica, disconnect, and
-   cold-reopen the tune directly in Woodshed on a named phone with Turnstone
-   and a separate Graphshell app absent. Make one permitted local edit and
-   reconcile it on reconnect. Qualify against
-   [domain adoption](2026-11-05_domain_adoption_plan.md) and Woodshed's W4/W6
-   in `woodshed/design_docs/2026-11-05_woodshed_mere_plan.md`.
+   live run. Phones repeat it in [phone hosts P7](2026-12-25_phone_hosts_plan.md#p7-a-peers-tune-on-a-phone-n2-gate-2).
+3. **Offline reopen.** Moved whole to
+   [phone hosts P6](2026-12-25_phone_hosts_plan.md#p6-the-persons-music-offline-n2-gate-3).
 
-**Four-host progress.** The local fixture passed in the Graphshell Blocks
+**Progress on gate 1.** The local fixture passed in the Graphshell Blocks
 window on Intel macOS and in headed Chrome on the same Mac. Both hosts used the
 same signed Woodshed guest, wrote the same chart revision, and restored focus
-to the originating passage link. Android and iOS device runs are pending.
-Turnstone integration is a separate run. See the
+to the originating passage link. Turnstone integration is a separate run. See the
 [N2 desktop and web receipt](../../archive_docs/receipts/2026-11-04_application_experience_plan_receipts.md#2026-11-10--n2-woodshed-on-desktop-and-web).
 
 The full live-editor handoff follows the portable-view gate. Qualify each
