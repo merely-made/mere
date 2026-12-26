@@ -11,6 +11,8 @@ use crate::formats::jsonld::{Error, ErrorCode};
 pub enum Scripts<'a> {
     #[default]
     First,
+    /// The first one with this profile, or else the first one.
+    Profile(&'a str),
     /// All of them, in one array.
     All,
     /// The one that the fragment of the page's address names.
@@ -38,11 +40,20 @@ pub fn json_ld_document<M: Markup>(
     };
     let page = Page::new(markup, address, None).map_err(failed)?;
     let mut found = json_ld_scripts(&page);
+    let none = || failed("the page has no JSON-LD script".to_owned());
     let document = match scripts {
         Scripts::First => {
-            let (order, text) = found
-                .next()
-                .ok_or_else(|| failed("the page has no JSON-LD script".to_owned()))?;
+            let (order, text) = found.next().ok_or_else(none)?;
+            parsed(order, text)?
+        },
+        Scripts::Profile(profile) => {
+            let found: Vec<_> = found.collect();
+            let has_it = |(order, _): &&(u64, &str)| {
+                let media_type = page.attribute(*order as usize, "type");
+                media_type.is_some_and(|media_type| has_profile(media_type, profile))
+            };
+            let named = found.iter().find(has_it).or(found.first());
+            let &(order, text) = named.ok_or_else(none)?;
             parsed(order, text)?
         },
         Scripts::Fragment(fragment) => {
@@ -91,6 +102,14 @@ pub(super) fn json_ld_scripts<'p, M: Markup>(
         .map(|place| (place as u64, page.text(place)))
 }
 
+fn has_profile(media_type: &str, profile: &str) -> bool {
+    media_type.split(';').skip(1).any(|parameter| {
+        let (name, value) = parameter.split_once('=').unwrap_or_default();
+        let mut profiles = value.trim().trim_matches('"').split_ascii_whitespace();
+        name.trim().eq_ignore_ascii_case("profile") && profiles.any(|one| one == profile)
+    })
+}
+
 fn parsed(order: u64, text: &str) -> Result<Value, Error> {
     serde_json::from_str(text).map_err(|error| Error::Invalid {
         code: ErrorCode::InvalidScriptElement,
@@ -122,7 +141,22 @@ fn decoded(fragment: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::decoded;
+    use super::{decoded, has_profile};
+
+    #[test]
+    fn a_media_type_can_have_several_profiles() {
+        let one = "application/ld+json;profile=http://a/b";
+        let two = r#"application/ld+json; charset=utf-8; Profile="http://c/ http://a/b""#;
+        for (media_type, yes) in [
+            (one, true),
+            (two, true),
+            ("application/ld+json", false),
+            ("application/ld+json;profile=http://a/bc", false),
+            ("application/ld+json;profiles=http://a/b", false),
+        ] {
+            assert_eq!(has_profile(media_type, "http://a/b"), yes, "{media_type}");
+        }
+    }
 
     #[test]
     fn fragments_are_decoded_as_in_html() {

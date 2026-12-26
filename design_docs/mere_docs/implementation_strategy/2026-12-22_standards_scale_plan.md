@@ -1,7 +1,7 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8
+**Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S15, L1 to L6, L8
 to L12, L16 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
@@ -200,7 +200,7 @@ calls itself experimental. I found framing in neither.
 - 2026-12-23: JSON-LD in HTML passes its 50 tests at the engine. `acquire::markup::json_ld_document` takes the page
   tree that S8 defines, the page's address and which scripts are wanted (the first, all, or the one a fragment
   names), and gives the JSON and its base. The remote-document tests stay the host's, because the engine opens no
-  connection.
+  connection. (Since 2026-12-26 the rule in them is the engine's, S15.)
 - 2026-12-24: framing passes the 90 tests of `json-ld-framing` that are for JSON-LD 1.1; 2 are for 1.0 only.
   `frame(document, frame, framing, options, contexts)` reads the frame as a tree of patterns first, and refuses a
   bad one before it looks at a node. The keywords in a frame win over the flags of the call, which are `Framing`.
@@ -460,6 +460,43 @@ fork, seven of their nine suites failed.
   of the ledger moves; random queries get the same answers with every kind of plan.
 - State: done. Two more corrections came with L10: what follows an error in a named graph of Turtle, TriG or N3 stays
   in this graph, and RDF/XML names no invented namespace for a type such as `1Class`.
+
+### S13. SPARQL 1.0's tests
+
+Mere claimed SPARQL by the suites of 1.1 and 1.2. The suite of 2008 has what these two leave out, because it was
+settled then: sorting, `DISTINCT` and `REDUCED`, `OPTIONAL` inside of `OPTIONAL`, `FROM` and `FROM NAMED`, and
+comparisons of values whose datatype nobody knows.
+
+- Build: the harness runs `sparql/sparql10`, 285 tests with answers at three layers and 199 of the syntax. It compares
+  rows in their order where the query sorts them, takes what `REDUCED` leaves open from the manifest, and gives each
+  file that it loads blank nodes of its own.
+- Done when: the suite has its rows in the ledger, with every miss named.
+- State: done, and there is no miss. One test of the syntax needed a correction in the fork.
+
+### S14. SHACL's node expressions
+
+SHACL 1.2 computes nodes with expressions, in `sh:expression`, `sh:nodeByExpression` and other places. Rudof evaluates
+them over Mere's index, so shapes could use them, and no row said how well it does.
+
+- Build: the runner of SHACL's suites also runs `tests/node-expr`. Eight of its tests validate data, and 276 evaluate
+  an expression by itself. There the runner asks Rudof over Mere's index and compares the nodes with their order.
+- Done when: the suite has its row in the ledger and in the public list, with every miss named.
+- State: done, 284 of 284.
+
+### S15. What a server says about JSON-LD
+
+18 of W3C's JSON-LD tests are about the answer of a server: its media type, its redirects, and `Link` headers that name
+a context or another form of the document. They had no count, as the engine opens no connection. What an answer
+means is the same for every host, though, and a host that gets it wrong reads a document without its context.
+
+- Build: `json_ld_source` in `mere::acquire::negotiate::json_ld`. The host gives the status, the address after all
+  redirects, the media type and the `Link` headers. It learns that the body is the document and where its context is,
+  that the body is a page with the document in a script, that the document is at another address, or that there is
+  none. `JSON_LD_ACCEPT` and `CONTEXT_ACCEPT` are what to ask a server for.
+- A page can stand for a context too. `Scripts::Profile` finds the script that says it is one.
+- The host still sends each request, and asks its person before it goes to another address (invariant 4).
+- Done when: the 18 tests pass, with the suite's files in place of the server.
+- State: done, 18 of 18. No host loads contexts or JSON-LD documents over the network yet.
 
 ## Scale
 
@@ -986,6 +1023,13 @@ on a laptop of 2014, and the few lines of the page 0.2 ms.
   2^64 times. The reader before did the same. Long lists of contexts that name each other were nearly as bad, and a
   page of 64 KB can name `https://schema.org` 2,900 times after a term of its own, at 13 ms each time. Now each context
   has a limit for its work, and the pages that Mere reads have one for all of theirs. That page ends after 0.54 s.
+- 2026-12-26, **a filter without spaces could be read in two ways.** In `FILTER(?a<?b&&?c>?d)` the text from "<" to ">"
+  is an IRI, because SPARQL takes the longest token, so the query is wrong and test `syn-bad-26` wants it refused. The
+  parser read two comparisons. The fork follows the standard now, and Oxigraph's own list of tests that fail for a
+  known reason is one shorter. A query like that has to be written with a space after "<".
+- 2026-12-26, **the harness for SPARQL looked away in two places.** It compared the rows of a sorted answer in any
+  order, and when a query loads two files it merged blank nodes that have the same label in both. All suites pass with
+  both corrected, so no count changes.
 
 ## Questions for Mark
 
@@ -1054,3 +1098,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   four of them.
 - 2026-12-26: L16 done: contexts are processed once for all pages, and the JSON-LD of a page takes 0.2 ms instead of
   13 ms.
+- 2026-12-26: S13, S14 and S15 done: 484 tests of SPARQL 1.0, 284 of SHACL's node expressions and 18 of what a server
+  says about JSON-LD run for the first time, and all pass.

@@ -46,6 +46,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/src/acquire/markup/statements.rs`
 - `crates/graph/engine/src/acquire/markup/tree.rs`
 - `crates/graph/engine/src/acquire/negotiate.rs`
+- `crates/graph/engine/src/acquire/negotiate/json_ld.rs`
 - `crates/graph/engine/src/acquire/negotiate/link.rs`
 - `crates/graph/engine/src/acquire/page_claims.rs`
 - `crates/graph/engine/src/acquire/page_claims/kept.rs`
@@ -217,6 +218,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/tests/w3c_conformance/entailment.rs`
 - `crates/graph/engine/tests/w3c_conformance/jsonld.rs`
 - `crates/graph/engine/tests/w3c_conformance/jsonld_api.rs`
+- `crates/graph/engine/tests/w3c_conformance/judge.rs`
 - `crates/graph/engine/tests/w3c_conformance/main.rs`
 - `crates/graph/engine/tests/w3c_conformance/manifest.rs`
 - `crates/graph/engine/tests/w3c_conformance/rdf.rs`
@@ -226,6 +228,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/engine/tests/w3c_conformance/remote/graph_store.rs`
 - `crates/graph/engine/tests/w3c_conformance/remote/protocol.rs`
 - `crates/graph/engine/tests/w3c_conformance/remote/store.rs`
+- `crates/graph/engine/tests/w3c_conformance/remote_doc.rs`
 - `crates/graph/engine/tests/w3c_conformance/report.rs`
 - `crates/graph/engine/tests/w3c_conformance/sparql.rs`
 - `crates/graph/engine/tests/w3c_conformance/update.rs`
@@ -500,6 +503,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/ontology/src/tests.rs`
 - `crates/graph/ontology/tests/saved_view.rs`
 - `crates/graph/shacl/examples/shacl_core_suite/main.rs`
+- `crates/graph/shacl/examples/shacl_core_suite/node_expr.rs`
 - `crates/graph/shacl/examples/shacl_core_suite/report.rs`
 - `crates/system/pandect/examples/checkpoint_browser.py`
 - `crates/system/pandect/examples/checkpoint_receiver.rs`

@@ -8,11 +8,11 @@ use mere_shacl::{Edition, GraphSelector, ValidationOptions, validate_with};
 use oxrdf::vocab::rdf;
 use oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
 
+mod node_expr;
 mod report;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const CORE: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/core/";
-const SPARQL: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/sparql/";
+const TESTS: &str = "https://w3c.github.io/data-shapes/data-shapes-test-suite/tests/";
 const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const SHT: &str = "http://www.w3.org/ns/shacl-test#";
 const SH: &str = "http://www.w3.org/ns/shacl#";
@@ -54,19 +54,15 @@ fn graph(data: &IndexedDataset) -> Graph {
     data.quads(View::Live).map(Triple::from).collect()
 }
 
-fn entries(graph: &Graph, mut list: Term) -> Result<Vec<NamedOrBlankNode>> {
+fn list(graph: &Graph, mut list: Term) -> Result<Vec<Term>> {
     let mut visited = HashSet::new();
     let mut entries = Vec::new();
     while list != Term::from(rdf::NIL) {
         let cell = NamedOrBlankNode::try_from(list)?;
         if !visited.insert(cell.clone()) {
-            return Err("cyclic mf:entries list".into());
+            return Err("a list that has no end".into());
         }
-        entries.push(NamedOrBlankNode::try_from(one(
-            graph,
-            &cell,
-            &rdf::FIRST.into_owned(),
-        )?)?);
+        entries.push(one(graph, &cell, &rdf::FIRST.into_owned())?);
         list = one(graph, &cell, &rdf::REST.into_owned())?;
     }
     Ok(entries)
@@ -162,13 +158,19 @@ fn run(root: &Path, base: &str, edition: Edition, supplemental: Option<&str>) ->
         if !seen.insert(url.clone()) {
             continue;
         }
-        let manifest = graph(&read(root, base, &url)?);
+        let file = read(root, base, &url)?;
+        let manifest = graph(&file);
         let subject = NamedOrBlankNode::from(url.clone());
         for next in objects(&manifest, &subject, &iri(MF, "include")) {
             pending.insert(NamedNode::try_from(next)?);
         }
-        for list in objects(&manifest, &subject, &iri(MF, "entries")) {
-            for case in entries(&manifest, list)? {
+        for entries in objects(&manifest, &subject, &iri(MF, "entries")) {
+            for case in list(&manifest, entries)? {
+                let case = NamedOrBlankNode::try_from(case)?;
+                let is = |class: &str| {
+                    manifest
+                        .contains(Triple::new(case.clone(), rdf::TYPE, iri(SHT, class)).as_ref())
+                };
                 case_count += 1;
                 let rel = url.as_str().strip_prefix(base).unwrap();
                 let family = rel.split('/').next().unwrap();
@@ -177,9 +179,13 @@ fn run(root: &Path, base: &str, edition: Edition, supplemental: Option<&str>) ->
                         != [Term::from(iri(SHT, "approved"))]
                 {
                     ("skip", "skip", "fixture is not approved".into())
-                } else if !manifest
-                    .contains(Triple::new(case.clone(), rdf::TYPE, iri(SHT, "Validate")).as_ref())
-                {
+                } else if is("EvalNodeExpr") {
+                    match node_expr::compare(file.clone(), &manifest, &case) {
+                        Ok(None) => ("pass", "skip", String::new()),
+                        Ok(Some(difference)) => ("fail", "skip", difference),
+                        Err(error) => ("error", "skip", error.to_string()),
+                    }
+                } else if !is("Validate") {
                     ("skip", "skip", "fixture is not sht:Validate".into())
                 } else {
                     match fixture(root, base, edition, &manifest, &case) {
@@ -208,12 +214,11 @@ fn run(root: &Path, base: &str, edition: Edition, supplemental: Option<&str>) ->
 
 fn main() -> Result<()> {
     const USAGE: &str =
-        "expected [--edition 1.0] [--sparql] suite-folder [--supplement relative-file]";
-    let (mut base, mut edition, mut supplemental, mut root) = (CORE, Edition::V1_2, None, None);
+        "expected [--edition 1.0] [--supplement relative-file] .../tests/{core,sparql,node-expr}";
+    let (mut edition, mut supplemental, mut root) = (Edition::V1_2, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--sparql" => base = SPARQL,
             "--edition" => edition = args.next().ok_or(USAGE)?.parse()?,
             "--supplement" => supplemental = Some(args.next().ok_or(USAGE)?),
             _ if root.is_none() => root = Some(arg),
@@ -221,5 +226,10 @@ fn main() -> Result<()> {
         }
     }
     let root = Path::new(&root.ok_or(USAGE)?).canonicalize()?;
-    run(&root, base, edition, supplemental.as_deref())
+    let family = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(USAGE)?;
+    let base = format!("{TESTS}{family}/");
+    run(&root, &base, edition, supplemental.as_deref())
 }

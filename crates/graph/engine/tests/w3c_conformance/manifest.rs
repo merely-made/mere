@@ -25,6 +25,9 @@ pub(crate) struct Entry {
     pub(crate) action: Option<PathBuf>,
     pub(crate) result: Option<PathBuf>,
     pub(crate) rejected: bool,
+    /// Whether an answer may leave out rows that are there more than once.
+    #[cfg_attr(not(feature = "query"), allow(dead_code))]
+    pub(crate) reduced: bool,
     pub(crate) manifest: PathBuf,
     pub(crate) parts: HashMap<String, Vec<PathBuf>>,
     pub(crate) before: Store,
@@ -156,6 +159,9 @@ pub(crate) fn walk(manifest: &Path, out: &mut Vec<Entry>) -> Result<(), String> 
                     .objects(&key, &format!("{RDFT}approval"))
                     .iter()
                     .any(|t| matches!(t, Term::NamedNode(n) if local(n.as_str()) == "Rejected"));
+                let reduced = !index
+                    .objects(&key, &format!("{MF}resultCardinality"))
+                    .is_empty();
                 let mut parts: HashMap<String, Vec<PathBuf>> = HashMap::new();
                 if let Some(a) = index.objects(&key, &format!("{MF}action")).first() {
                     for (p, o) in index.by_subject.get(&a.to_string()).into_iter().flatten() {
@@ -173,6 +179,7 @@ pub(crate) fn walk(manifest: &Path, out: &mut Vec<Entry>) -> Result<(), String> 
                     action,
                     result,
                     rejected,
+                    reduced,
                     manifest: manifest.to_path_buf(),
                 });
             }

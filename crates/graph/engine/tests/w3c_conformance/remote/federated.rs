@@ -9,10 +9,11 @@ use oxrdf::{Dataset, Term, Variable};
 use sparesults::QueryResultsFormat;
 
 use super::grant;
+use crate::judge::{Got, Rows, Table, judge, outcome};
 use crate::manifest::{Entry, Index, MF, QT, iri_path, local, rel, test_base, walk};
 use crate::rdfs::PIN;
 use crate::report::{Outcome, Report};
-use crate::sparql::{Got, Table, held, judge, load_engine, outcome};
+use crate::sparql::{held, load_engine};
 use crate::stand_in::{World, carried_out};
 
 const FOLDER: &str = "sparql/sparql11/service";
@@ -95,7 +96,8 @@ fn run(
             .collect(),
         rows: rows.rows,
     });
-    judge(root, entry.result.as_deref().unwrap(), &got)
+    let expected = entry.result.as_deref().unwrap();
+    judge(root, expected, &got, Rows::AnyOrder)
 }
 
 #[test]

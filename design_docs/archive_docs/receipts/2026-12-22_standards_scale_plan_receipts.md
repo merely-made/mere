@@ -445,6 +445,26 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: S13, S14 and S15
+
+Mere on `6649f5de2` with L16 and these, fork `mark-ik/oxigraph` `79284b73`, rudof fork `b34cde49`, rustc 1.100.0, Y-PC
+(Linux x64), debug builds. The suites are `rdf-tests` `3cbb83bd6d32`, `data-shapes` `e79670afeeff` and `json-ld-api`
+`fd4f7eb41f67`.
+
+| Check | Result |
+|---|---|
+| SPARQL 1.0's syntax tests, by the parser | 199 of 199 |
+| SPARQL 1.0's tests with answers, by the parser's dataset, Mere's index and the engine | 285 of 285 at each |
+| SPARQL 1.1 and 1.2 with the corrected harness | 247 and 65 with answers and the others as before |
+| SHACL 1.2 Node Expressions | 284 of 284: 276 expressions and 8 validations |
+| JSON-LD's remote documents, by the engine | 18 of 18, 3 of which must be refused |
+| `scripts/spec_results.py` | 28 standards. `sparql12-query` has 1,105 of 1,105 (was 621), `json-ld11-api` 1,256 of 1,258 (was 1,238), `shacl12-node-expr` is new, and the 25 others are as before |
+
+- On the first run seven of SPARQL 1.0's tests with several files failed, and one of the node expressions. All eight
+  were the harness's: files shared their blank nodes, and `"00"^^xsd:decimal` was not taken for `0`.
+- The two JSON-LD tests that fail are the ones of before.
+- The gate of Mere over all of it is under L16.
+
 ## 2026-12-26: L16
 
 Mere on `6649f5de2` with L16 and S13 to S15, fork `mark-ik/oxigraph` `79284b73`, rustc 1.100.0. T-PC and Y-PC are

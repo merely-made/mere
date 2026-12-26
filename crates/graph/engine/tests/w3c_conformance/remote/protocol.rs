@@ -6,10 +6,10 @@ use sparesults::QueryResultsFormat;
 
 use super::store::Store;
 use super::{Expected, HOST, exchanges, grant};
+use crate::judge::{Got, Table, read_results};
 use crate::manifest::{Entry, Index, local, walk};
 use crate::rdf::{Fmt, parse_rdf};
 use crate::rdfs::PIN;
-use crate::sparql::{Got, Table, read_results};
 use crate::stand_in::{Operation, Refused, Wire, response};
 
 const FOLDER: &str = "sparql/sparql11/protocol";

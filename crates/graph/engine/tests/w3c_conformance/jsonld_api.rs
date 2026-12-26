@@ -69,13 +69,13 @@ pub(crate) fn run_html(
     Ok(())
 }
 
-fn has_type(test: &Value, name: &str) -> bool {
+pub(crate) fn has_type(test: &Value, name: &str) -> bool {
     let kinds = test["@type"].as_array();
     kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == name))
 }
 
 /// Whether a negative test failed the way it should.
-fn refused(result: Result<(), Error>, test: &Value) -> Result<(), String> {
+pub(crate) fn refused(result: Result<(), Error>, test: &Value) -> Result<(), String> {
     let wanted = test["expectErrorCode"].as_str().unwrap_or("?");
     match result {
         Err(error) if error.code().is_some_and(|code| code.as_str() == wanted) => Ok(()),

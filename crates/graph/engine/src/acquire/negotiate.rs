@@ -1,3 +1,4 @@
+pub mod json_ld;
 pub mod link;
 
 use crate::acquire::ingest::{ContextCache, IngestError};

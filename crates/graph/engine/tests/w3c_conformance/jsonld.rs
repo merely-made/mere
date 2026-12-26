@@ -224,14 +224,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
 
     crate::jsonld_api::run(&tests, &cache, report)?;
     crate::jsonld_api::run_html(&tests, &cache, report)?;
-    let doc = manifest_json("remote-doc-manifest.jsonld")?;
-    let manifest = "tests/remote-doc-manifest.jsonld";
-    let reason = "the host fetches; the engine opens no connection";
-    for t in doc["sequence"].as_array().ok_or("no sequence")? {
-        let id = t["@id"].as_str().unwrap_or("?");
-        for layer in layers() {
-            report.record(layer, manifest, "remote-doc", id, Outcome::Skip(reason));
-        }
-    }
-    Ok(())
+    let manifest = manifest_json("remote-doc-manifest.jsonld")?;
+    crate::remote_doc::run(&tests, &manifest, report)
 }

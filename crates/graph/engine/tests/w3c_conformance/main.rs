@@ -5,6 +5,8 @@ mod controls;
 mod entailment;
 mod jsonld;
 mod jsonld_api;
+#[cfg(feature = "query")]
+mod judge;
 mod manifest;
 #[cfg(feature = "query")]
 mod owl;
@@ -14,6 +16,7 @@ mod rdfc;
 mod rdfs;
 #[cfg(feature = "query")]
 mod remote;
+mod remote_doc;
 mod report;
 #[cfg(feature = "query")]
 mod rules_eval;
@@ -76,6 +79,7 @@ fn w3c_conformance() {
                 "sparql/sparql11/manifest-sparql11-results.ttl",
             ),
             ("sparql12", "sparql/sparql12/manifest.ttl"),
+            ("sparql10", "sparql/sparql10/manifest.ttl"),
         ]);
     }
     let mut total_pass = 0;
