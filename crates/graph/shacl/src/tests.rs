@@ -1,4 +1,5 @@
-use oxrdf::{GraphName, Literal, Quad, Term, Triple};
+use oxrdf::vocab::rdf;
+use oxrdf::{BlankNode, GraphName, Literal, Quad, Term, Triple};
 
 use super::*;
 
@@ -323,6 +324,36 @@ fn otherwise_equal_findings_keep_each_constraint_and_its_message_language() {
             .count(),
         2
     );
+}
+
+#[test]
+fn a_report_has_blank_nodes_of_its_own() {
+    let shapes = shapes(
+        r"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:s sh:targetClass ex:Node ; sh:property [ sh:path ( ex:a ex:b ) ; sh:minCount 1 ] .
+    ",
+    );
+    // `_:1`, `_:a` and `_:10` are among them.
+    let nodes = (0..40_u8).map(|at| {
+        let node = BlankNode::new_unchecked(format!("{at:x}"));
+        let node = Quad::new(node, rdf::TYPE, iri("Node"), GraphName::DefaultGraph);
+        (node, true)
+    });
+    let read = IndexedRead::asserted(IndexedDataset::from_quads(nodes), View::Live);
+    let options = ValidationOptions {
+        as_rdf: true,
+        ..ValidationOptions::default()
+    };
+    let report = validate_with(read, GraphSelector::Default, &shapes, &options).unwrap();
+    assert_eq!(report.findings.len(), 40);
+    let subjects = as_rdf(&report).iter().map(|quad| Term::from(quad.subject));
+    let subjects: std::collections::HashSet<_> = subjects.collect();
+    // The report, its results, and two for each path.
+    assert_eq!(subjects.len(), 1 + 40 + 40 * 2);
+    let mut nodes = report.findings.iter().map(|it| &it.focus_node);
+    assert!(nodes.all(|node| !subjects.contains(node)));
 }
 
 #[test]

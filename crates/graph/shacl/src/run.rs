@@ -1,12 +1,11 @@
-//! Checks a dataset part by part, on all cores. The parts come in a fixed order, so a report that ends early has the
-//! same findings each time.
+//! The parts in which a dataset is checked, and what rudof finds in them.
 
 use std::sync::Arc;
 
 use mere::dataset::TermId;
 use mere::query::{Ended, Limit};
+use mere_shapes::{IndexedGraph, Ticks, Watch, parts, sort};
 use oxrdf::{Graph, Term};
-use rayon::prelude::*;
 use shacl::error::ValidationError as Failure;
 use shacl::ir::{IRSchema, IRShape};
 use shacl::validator::EditionRules;
@@ -15,8 +14,6 @@ use shacl::validator::nodes::FocusNodes;
 use shacl::validator::report::ValidationResult;
 
 use crate::quick::{Data, Quick, Targets, Worker};
-use crate::read::IndexedGraph;
-use crate::watch::Watch;
 use crate::{Finding, GraphSelector, ValidationError, validation_error};
 
 /// The focus nodes of a part.
@@ -25,9 +22,6 @@ const PART: usize = 1 << 10;
 const LARGE_PART: usize = 1 << 16;
 /// The nodes that rudof gets at once.
 const PIECE: usize = 1 << 8;
-/// The most parts between two looks at how many findings there are. Putting together what more of them find would keep
-/// a caller who stops the check waiting.
-const PARTS_AT_ONCE: usize = 1 << 6;
 
 pub(crate) struct Run<'a> {
     pub(crate) schema: &'a IRSchema,
@@ -73,15 +67,13 @@ pub(crate) struct Runner<'a> {
 impl Run<'_> {
     pub(crate) fn go(&self) -> Result<(Found, Ended), ValidationError> {
         let mut found = self.with(|runner| runner.all())?;
-        let mut ended = Ended::Complete;
-        if self.is_enough(&found) {
-            found.findings.truncate(self.most);
-            ended = Ended::Limited(Limit::Rows(self.most));
-        } else if let Some(ended) = self.watch.ended() {
-            // The caller does not want to wait until they are sorted.
-            return Ok((found, ended));
-        }
-        found.findings.par_sort_by(Finding::order);
+        let is_cut = self.is_enough(&found);
+        found.findings.truncate(self.most);
+        sort(&mut found.findings, Finding::order, &self.watch);
+        let ended = match self.watch.ended() {
+            _ if is_cut => Ended::Limited(Limit::Rows(self.most)),
+            ended => ended.unwrap_or(Ended::Complete),
+        };
         Ok((found, ended))
     }
 
@@ -105,21 +97,18 @@ impl Run<'_> {
 impl Runner<'_> {
     fn all(&self) -> Result<Found, ValidationError> {
         let mut found = Found::default();
-        let mut waiting = Vec::new();
-        // The first ones show soon whether there are very many findings.
-        let mut at_once = 1;
-        for part in (0..self.shapes.len()).flat_map(|shape| self.parts(shape)) {
-            waiting.push(part);
-            if waiting.len() >= at_once {
-                self.check(&waiting, &mut found)?;
-                waiting.clear();
-                at_once = (at_once * 2).min(PARTS_AT_ONCE);
-            }
-            if self.run.is_enough(&found) || self.run.watch.look() {
-                return Ok(found);
-            }
-        }
-        self.check(&waiting, &mut found)?;
+        parts::in_order(
+            (0..self.shapes.len()).flat_map(|shape| self.parts(shape)),
+            &self.run.watch,
+            || Worker::new(self.quick),
+            |worker, part| self.part(worker, part),
+            |part| {
+                append(&mut found.findings, part.findings);
+                append(&mut found.results, part.results);
+                found.disallowed |= part.disallowed;
+                !self.run.is_enough(&found)
+            },
+        )?;
         Ok(found)
     }
 
@@ -151,26 +140,6 @@ impl Runner<'_> {
         }
     }
 
-    fn check(&self, parts: &[Part], found: &mut Found) -> Result<(), ValidationError> {
-        let parts = parts.par_iter();
-        let checked: Vec<_> = parts
-            .map_init(
-                || Worker::new(self.quick),
-                |worker, part| self.part(worker, part),
-            )
-            .collect();
-        for part in checked {
-            if self.run.is_enough(found) {
-                break;
-            }
-            let part = part?;
-            found.findings.extend(part.findings);
-            found.results.extend(part.results);
-            found.disallowed |= part.disallowed;
-        }
-        Ok(())
-    }
-
     fn part(&self, worker: &mut Worker<'_>, part: &Part) -> Result<Found, ValidationError> {
         let shape = self.shapes[part.shape];
         let mut found = Found::default();
@@ -200,7 +169,10 @@ impl Runner<'_> {
                 }
             },
         }
-        found.findings.sort_by(Finding::order);
+        if self.run.most != usize::MAX {
+            // Those that a limit leaves are the same each time.
+            found.findings.sort_by(Finding::order);
+        }
         Ok(found)
     }
 
@@ -208,7 +180,9 @@ impl Runner<'_> {
     pub(crate) fn rudof<'w>(&'w self, worker: &'w mut Worker<'_>) -> Rudof<'w> {
         let run = self.run;
         let data = run.data.read.clone();
-        let mut engine = NativeEngine::default().with_verdicts(move |node, shape| {
+        let watch = run.watch.clone();
+        let engine = NativeEngine::default().with_stop(move || watch.look());
+        let mut engine = engine.with_verdicts(move |node, shape| {
             let answer = run.quick.then(|| worker.answer(node, shape, run.keep));
             answer.flatten()
         });
@@ -264,11 +238,27 @@ impl Rudof<'_> {
         let outcome = outcome.map_err(validation_error)?;
         found.disallowed |= !run.rules.disallows.conforms(&outcome);
         let (results, _) = outcome.into_parts();
-        found.findings.extend(results.iter().map(Finding::from));
-        if run.keep {
-            found.results.extend(results);
+        found.findings.reserve(results.len());
+        let mut ticks = Ticks::new(&run.watch);
+        for result in results {
+            if !ticks.tick() {
+                break;
+            }
+            found.findings.push(Finding::from(&result));
+            if run.keep {
+                found.results.push(result);
+            }
         }
         Ok(())
+    }
+}
+
+/// Adds `more` to `all`, and moves none of them if there are no others.
+fn append<T>(all: &mut Vec<T>, mut more: Vec<T>) {
+    if all.is_empty() {
+        *all = more;
+    } else {
+        all.append(&mut more);
     }
 }
 

@@ -1,29 +1,30 @@
 use std::collections::HashSet;
 use std::convert::Infallible;
+use std::hash::BuildHasher;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use mere::dataset::IndexedRead;
+use mere::dataset::{IndexedRead, Quad, TermId};
 use oxrdf::{BlankNode, Graph, GraphName, Literal, NamedNode, NamedOrBlankNode, Term, Triple};
 use prefixmap::{PrefixMap, PrefixMapError};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::query::{
     QueryFunction, QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName,
 };
-use rudof_rdf::rdf_core::{Any, Matcher, NeighsRDF, Rdf};
+use rudof_rdf::rdf_core::{Any, Matcher, NeighsRDF, RDFError, Rdf};
 use spareval::{
     CancellationToken, InternalQuad, QueryEvaluationError, QueryEvaluator, QueryResults,
     QueryableDataset,
 };
 use spargebra::{Query, SparqlParser};
 
-use crate::GraphSelector;
-use crate::watch::Watch;
+use crate::watch::{Ticks, Watch};
+use crate::{Data, GraphSelector};
 
 /// What rudof reads for one call. It sees less of the data once the validation is over.
 #[derive(Debug)]
-pub(crate) struct IndexedGraph {
-    dataset: IndexedRead,
+pub struct IndexedGraph {
+    data: Data,
     graph: Option<GraphName>,
     /// The shapes graph under a name of its own, for the queries of SHACL 1.0.
     shapes: Option<(NamedNode, Arc<Graph>)>,
@@ -31,7 +32,7 @@ pub(crate) struct IndexedGraph {
     given: Given,
 }
 
-/// The bytes of the triples that rudof got, as it keeps many of them until the call ends.
+/// The bytes of what rudof got, as it keeps much of it until the call ends.
 #[derive(Debug, Default)]
 struct Given {
     noted: AtomicUsize,
@@ -41,8 +42,11 @@ struct Given {
 
 const NOTED_AT_ONCE: usize = 1 << 16;
 
+/// So many places of a table and their texts fit into the cache of a core.
+const REGION: usize = 1 << 10;
+
 impl IndexedGraph {
-    pub(crate) fn new(
+    pub fn new(
         dataset: IndexedRead,
         selector: &GraphSelector,
         shapes: Option<Arc<Graph>>,
@@ -54,7 +58,7 @@ impl IndexedGraph {
             GraphSelector::Union => None,
         };
         Self {
-            dataset,
+            data: Data::new(dataset, selector),
             graph,
             shapes: shapes.map(|graph| (private_name(), graph)),
             watch,
@@ -62,9 +66,9 @@ impl IndexedGraph {
         }
     }
 
-    /// Whether to go on.
-    fn note(&self, triple: &Triple) -> bool {
-        let new = self.given.new.fetch_add(size(triple), Relaxed);
+    /// Whether to go on, after rudof got this much more.
+    fn note(&self, bytes: usize) -> bool {
+        let new = self.given.new.fetch_add(bytes, Relaxed);
         if new >= NOTED_AT_ONCE {
             let new = self.given.new.swap(0, Relaxed);
             self.given.noted.fetch_add(new, Relaxed);
@@ -83,11 +87,57 @@ impl IndexedGraph {
         let union = self.graph.is_none();
         let mut seen = HashSet::new();
         self.watch.look();
-        self.dataset
+        self.data
+            .read
             .quads_matching(subject, predicate, object, self.graph.as_ref())
             .map(Triple::from)
-            .take_while(|triple| self.note(triple))
+            .take_while(|triple| self.note(size(triple)))
             .filter(move |triple| !union || seen.insert(triple.clone()))
+    }
+
+    /// The terms in one place of the rows. The set has its size first: one that grows moves all it has, and does not
+    /// ask whether to go on.
+    fn terms(
+        &self,
+        [subject, predicate, object]: [Option<TermId>; 3],
+        place: fn(&Quad) -> TermId,
+    ) -> HashSet<Term> {
+        let most = self.data.rows_at_most(subject, predicate, object);
+        let memory = self.watch.memory().unwrap_or(usize::MAX);
+        let mut found = HashSet::with_capacity(most.min(memory / size_of::<Term>()));
+        self.watch.look();
+        let rows = self.data.rows(subject, predicate, object);
+        let nodes = rows.map(|row| place(&row));
+        let places = found.capacity().next_power_of_two();
+        if places <= REGION {
+            self.give(nodes, &mut found);
+            return found;
+        }
+        // Whoever goes through the set or drops it goes through its table. If the texts lie in memory in the same
+        // order, that takes a fraction of the time.
+        let mut regions = vec![Vec::new(); places / REGION];
+        let mut ticks = Ticks::new(&self.watch);
+        for node in nodes.take_while(|_| ticks.tick()) {
+            let hash = found.hasher().hash_one(self.term(node)) as usize;
+            regions[(hash & (places - 1)) / REGION].push(node);
+        }
+        self.give(regions.into_iter().flatten(), &mut found);
+        found
+    }
+
+    fn give(&self, nodes: impl Iterator<Item = TermId>, found: &mut HashSet<Term>) {
+        for node in nodes {
+            let term = self.term(node);
+            if !self.note(size_of::<Term>() + text(&term)) {
+                break;
+            }
+            found.insert(term);
+        }
+    }
+
+    fn term(&self, node: TermId) -> Term {
+        let term = self.data.read.term(node);
+        term.expect("a row has the numbers of terms")
     }
 
     fn evaluate(
@@ -156,17 +206,21 @@ impl Drop for IndexedGraph {
 }
 
 fn size(triple: &Triple) -> usize {
-    let term = |term: &Term| match term {
-        Term::NamedNode(node) => node.as_str().len(),
-        Term::BlankNode(node) => node.as_str().len(),
-        Term::Literal(literal) => literal.value().len(),
-        Term::Triple(triple) => size(triple),
-    };
     let subject = match &triple.subject {
         NamedOrBlankNode::NamedNode(node) => node.as_str().len(),
         NamedOrBlankNode::BlankNode(node) => node.as_str().len(),
     };
-    size_of::<Triple>() + subject + triple.predicate.as_str().len() + term(&triple.object)
+    size_of::<Triple>() + subject + triple.predicate.as_str().len() + text(&triple.object)
+}
+
+/// The bytes of a term outside of it.
+fn text(term: &Term) -> usize {
+    match term {
+        Term::NamedNode(node) => node.as_str().len(),
+        Term::BlankNode(node) => node.as_str().len(),
+        Term::Literal(literal) => literal.value().len(),
+        Term::Triple(triple) => size(triple),
+    }
 }
 
 fn parse(query: &str) -> Result<Query, String> {
@@ -313,6 +367,35 @@ impl NeighsRDF for IndexedGraph {
     {
         Ok(self.data_triples(subject.value(), predicate.value(), object.value()))
     }
+
+    fn objects_for(
+        &self,
+        subject: &Term,
+        predicate: &NamedNode,
+    ) -> Result<HashSet<Term>, RDFError> {
+        Self::term_as_subject(subject)?;
+        let read = &self.data.read;
+        let pattern = [read.number(subject), read.number(predicate), None];
+        let known = pattern[0].is_some() && pattern[1].is_some();
+        Ok(match known {
+            true => self.terms(pattern, |row| row.object),
+            false => HashSet::new(),
+        })
+    }
+
+    fn subjects_for(
+        &self,
+        predicate: &NamedNode,
+        object: &Term,
+    ) -> Result<HashSet<Term>, RDFError> {
+        let read = &self.data.read;
+        let pattern = [None, read.number(predicate), read.number(object)];
+        let known = pattern[1].is_some() && pattern[2].is_some();
+        Ok(match known {
+            true => self.terms(pattern, |row| row.subject),
+            false => HashSet::new(),
+        })
+    }
 }
 
 impl QueryRDF for IndexedGraph {
@@ -345,6 +428,6 @@ impl QueryRDF for IndexedGraph {
     }
 
     fn query_construct(&self, _: &str, _: &QueryResultFormat) -> Result<String, String> {
-        Err("SHACL validation does not evaluate SPARQL CONSTRUCT".into())
+        Err("a check of shapes does not evaluate SPARQL CONSTRUCT".into())
     }
 }

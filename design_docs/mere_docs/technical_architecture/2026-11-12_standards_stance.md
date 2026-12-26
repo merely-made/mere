@@ -51,7 +51,7 @@ P5's seam.
 | Validation | SHACL-SPARQL (constraints) | engine | P6 | Cheap, since SPARQL is present, and real shapes use it. |
 | Validation | SHACL Advanced Features, SPARQL rules (`sh:SPARQLRule`), SHACL 1.2 inference rules | engine, as input formats that lower into pack rules | P6 | Pack rules are SPARQL 1.2 RL (lessons D26, a draft; D143). One rule mechanism remains. Rows: `sparql12-rl` and `shacl12-inference-rules`. |
 | Validation | SHACL Advanced Features, functions and triple rules | out unless they lower into pack rules as cheaply | — | Overlaps pack rules. |
-| Validation | ShEx | engine if small, on the SHACL library's code | P6 | rudof brings ShEx (D143), but it needs rudof's `QueryRDF` (SPARQL strings); it gets rows only if that is small, decided by the lane. |
+| Validation | ShEx | engine | P6 | rudof brings the readers, the compiler and an engine (D143). The way to them turned out small: `mere-shex` is a crate beside `mere-shacl`, and what both share is in `mere-shapes`. Rows: `shex` (2026-12-25, standards and scale plan S11). |
 | Proofs | RDF Dataset Canonicalization (RDFC-1.0) | engine | P6 | — |
 | Proofs | VC Data Model 2.0, Data Integrity (eddsa-rdfc-2022, ecdsa-rdfc-2019), JCS | engine, verify only | P6 | A thin verifier of our own following the spec's algorithms over maintained crypto, with no crypto math of ours (D143). Issuing belongs to custody. |
 | Proofs | VC secured with JOSE or COSE (VC-JOSE-COSE), SD-JWT | engine, verify only, later lanes | after P6's close | Under D143's thin-verifier ruling, over maintained JOSE and COSE crates, each behind its rows. |

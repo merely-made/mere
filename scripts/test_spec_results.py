@@ -4,10 +4,10 @@ import tomllib
 import unittest
 from unittest import mock
 
-from spec_results import counts, results, suite_folder, written
+from spec_results import SPECS, counts, results, suite_folder, written
 
 PRINTED = """\
-test w3c ... ROW\trdf11\tentailment\tengine\t0\t0\t48
+test w3c ... ROW\trdf11\tentailment\tengine\t47\t1\t0
 LEAF\tengine\trdf/rdf11/rdf-turtle\tsyntax\t168\t0\t0
 LEAF\tengine\trdf/rdf12/rdf-turtle/eval\teval\t31\t1\t0
 LEAF\tparser\trdf/rdf12/rdf-turtle/eval\teval\t32\t0\t0
@@ -16,11 +16,13 @@ SKIPREASON\tjsonld11\ttoRdf\tengine\t11\tjson-ld-1.0 only: outside the 1.1 profi
 SKIPREASON\tjsonld11\ttoRdf\tengine\t1\texpected N-Quads unreadable
 ROW\trdfa11\trdfa1.1/xhtml5 query\t177\t0
 ROW\trdfa11\trdfa1.1/html5 query\t170\t0
-RDFS graph positives 7/7; graph negatives 5/5; outside consistency 10, datatype 2
 SPARQL-RL eval2 4/4 (suite pin e79670af)
 wellformed: 58/59
 SHACL-INFERENCE pass 41 refused 7 fail 0
 test framing ... frame: 89 passed, 1 failed, 2 skipped as JSON-LD 1.0 only
+ROW\tshexTest\tvalidation\tshexc\t1308\t1\t0
+ROW\tshexTest\tvalidation\tshexj\t1309\t0\t0
+ROW\tshexTest\tschemas\tshex\t484\t0\t0
 """.splitlines()
 
 SHAPES = """\
@@ -37,7 +39,7 @@ class SpecResultsTests(unittest.TestCase):
     def test_counts(self):
         found = counts("", PRINTED)
         for name, row in {
-            "engine rdf11 entailment": [12, 48],
+            "engine rdf11 entailment": [47, 48],
             "engine rdf/rdf12/rdf-turtle/eval eval": [31, 32],
             "engine jsonld11 toRdf": [455, 457],
             "rdfa11 rdfa1.1/html5 query": [170, 170],
@@ -45,9 +47,18 @@ class SpecResultsTests(unittest.TestCase):
             "sparql-rl wellformed": [58, 59],
             "shacl-inference": [41, 48],
             "jsonld frame": [89, 90],
+            "shexc shexTest validation": [1308, 1309],
+            "shexj shexTest validation": [1309, 1309],
+            "shex shexTest schemas": [484, 484],
         }.items():
             self.assertEqual(found[name], row, name)
         self.assertEqual(counts("shacl12-core", SHAPES), {"shacl12-core": [2, 4]})
+
+    def test_a_test_counts_once(self):
+        found = counts("", PRINTED)
+        with mock.patch("spec_results.SPECS", [row for row in SPECS if row[0] == "shex"]):
+            row = dict(results(found, {"shexTest": "1d0111787140"}, "2026-12-25"))["shex"]
+        self.assertEqual((row["wpt_pass"], row["wpt_total"]), (1792, 1793))
 
     def test_a_suite_that_did_not_run(self):
         with self.assertRaises(SystemExit):

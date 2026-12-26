@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, L1 to L6, L8 and L9
-are done. Of S9, only keys for P-384 are open.
+**Status**: in progress, 2026-12-25. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10, S11, L1 to L6, L8, L9
+and R1 are done. Of S9, only keys for P-384 are open.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -411,6 +411,37 @@ and reads the responses, and the host carries the requests out.
   rows come back. 995,415 random queries asked in steps give the rows that one evaluation gives. No host carries the
   requests out yet (question 11).
 
+### S11. ShEx, the other language for shapes
+
+D142 left ShEx out unless the library for SHACL brings it, and D143 gave it rows only if it is small. Rudof brings the
+readers, the compiler and an engine, and the way to them is small. The engine alone is not enough for this plan: it
+makes a term of every value, and its answers for single values, for imports and for shapes that extend others had
+faults that ShEx's own suite does not see. Those are corrected in our fork.
+
+- `crates/graph/shex` (`mere-shex`) checks an indexed dataset against a schema in ShExC or ShExJ and a shape map. What
+  it shares with SHACL's quick check is in `crates/graph/shapes` (`mere-shapes`): the values, the rows of a node,
+  circles, the parts that threads take, and when to stop.
+- The check works with the index's numbers. For each triple constraint it counts the values that fit, and an interval
+  says how often each part of the expression can match with these counts. Where values fit several constraints of one
+  predicate, it looks for a way to divide them.
+- A shape that leads back to itself has ShEx's meaning, the largest typing in which all rules hold. SHACL's is the
+  other one (question 12). A schema in which such a circle goes through a `NOT` or an `EXTRA` is refused, as ShEx asks.
+- Shapes that extend others are checked the same way, as long as each predicate says for which of them a statement is.
+  Rudof's engine checks those where the statements of one predicate have to be divided, and shapes with semantic
+  actions. It asks the quick check about every other node and shape.
+- The engine opens no connection here either. An import that nobody gave is an error with its address. A schema with
+  start actions can't be imported, as ShEx says. A shape that is `EXTERNAL` can be given a definition.
+- Semantic actions run what the host registers, once for each match, and only when all that they depend on holds. The
+  names of all others are listed. Without a host's extension, nothing in a schema runs.
+- A finding says why, in the terms of the schema: which rule, which value, how many, which shape. Limits, stops and
+  parts are L9's.
+- Not here: `SPARQL` in a shape map, since it would run a query that somebody else wrote.
+- Done when: ShEx's own suite passes, forbidden schemas included; the check agrees with ShEx's definition, and with
+  Rudof's engine, over random schemas and data; a schema from elsewhere always gets an answer; numbers at 10 million
+  statements.
+- State: done, with the numbers in the brief (§1). All 1,309 tests of validation pass with the schemas as ShExC and as
+  ShExJ, all 484 schemas are read, and all 124 wrong or forbidden ones are refused. No host uses it yet (question 13).
+
 ## Scale
 
 ### L1. Measure
@@ -551,8 +582,8 @@ again after each edit, while the window waited. That took 154 ms with 10,000 pag
 - That build, and the first one, read the map on every core with the feature `parallel`: each core numbers the terms
   of 1,024 pages or resources by itself, and the pieces are joined in order. So the numbers are the same as on one.
 - `kernel::rdf::HeldIndex` in Graphshell holds an index and follows its graph. The saved queries use it. Knot's kept
-  document versions follow their graph over it too, on a local branch. With 100,000 pages they take 55 ms after an
-  edit where they took 206, and nothing without one where they took 81.
+  document versions follow their graph over it too (`74828fd`). With 100,000 pages they take 55 ms after an edit
+  where they took 206, and nothing without one where they took 81.
 - Done when: an index that followed any sequence of edits equals a fresh one; one edit and one lookup fit into a frame
   at 100,000 pages; the terms of a held index stay within a bound.
 - State: done, with the numbers in the brief (§1). Finding one page after an edit takes 0.08 ms at 10,000 pages and
@@ -584,8 +615,9 @@ an outcome for every node, right or wrong.
   million statements.
 - State: done, with the numbers in the brief (§1). What took 14.3 s and 3.3 GB takes 0.75 s and 245 MB. Over 10
   million statements on a laptop with two cores, a rule that the data keeps takes 0.15 to 0.22 s, and the seven
-  properties, with 890,061 findings, 8.9 s and 1.5 GB. A stopped validation ended after 46 ms at most, and after 0.5
-  ms where the data keeps the rules.
+  properties, with 890,061 findings, 8.9 s and 1.5 GB. A stopped validation ended after 46 ms at most, and after 0.5 ms
+  where the data keeps the rules. S11 took the seven properties to 6.4 s and 1.1 GB, and the longest wait to 31 ms.
+  Only one node with 321,000 wrong values takes longer, 48 to 71 ms.
 
 ## R1. The repositories agree
 
@@ -602,12 +634,12 @@ an outcome for every node, right or wrong.
     neither RDF nor JSON-LD: one proof, and no numbers. Mere checks what anyone signed. Both write canonical JSON with
     `serde_json_canonicalizer`, and Mere's tests have each read the other's.
   - Text selectors of web annotations. They are in `fleece::w3c`, and Inker takes them from there. Knot had the same
-    two as types of its own, without a reason, and takes Fleece's on the same local branch.
+    two as types of its own, without a reason, and takes Fleece's now (`73176ad`).
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
-- State, 2026-12-24: 26 standards have their counts from one run. The registry has a row for every standard that the
-  stance rules on, 11 of them corrected and 61 new. It waits for Mark, because a push there publishes the site. So
-  does Knot's branch.
+- State: done, 2026-12-25. 27 standards have their counts from one run. The registry has a row for every standard that
+  the stance rules on, and it is live at merelyllc.com/roadmap (Mark, 2026-12-25: "yeah"). Knot's two commits are on
+  its main.
 
 ## Findings
 
@@ -767,6 +799,46 @@ an outcome for every node, right or wrong.
   sixteen gaps in the tests. Each has a test now.
 - 2026-12-25, **a stopped check waited for what it had found.** Up to 256 parts were checked before anyone looked at
   their findings, and putting 130,000 of them together took up to 50 ms. 64 parts at once cost no time and take 20.
+- 2026-12-25, **ShEx's suite passes over 40 wrong answers about single values.** All of its 1,309 tests passed in
+  Rudof while `1e30` was at most 5, `"1"^^xsd:boolean` was in `[ true ]`, `"inf"` was a double, and no string was in
+  `[ "a"^^xsd:string ]`. A table of values for each rule, written out from the texts of ShEx and XSD, found them.
+  SHACL's `sh:in` and `sh:hasValue` had the second one too. Fixed in the fork.
+- 2026-12-25, **a shape that leads back to itself through two `NOT`s got a wrong yes.** Rudof settled the inner one
+  before the whole circle was settled, and which nodes were wrong depended on their order. The suite has no such
+  schema. The comparison with the definition over random schemas found it. Fixed in the fork.
+- 2026-12-25, **by ShEx's letter, `EXTRA` forbids more circles than its suite shows.** A shape must not lead back to
+  itself through a predicate that it has in `EXTRA`. The text (5.7.4) leaves open the direction of the statement, and
+  for a shape that extends others it also concerns the predicates of those. Mere refuses all of these. Rudof accepts
+  some, and two that the suite forbids.
+- 2026-12-25, **`EXTENDS` took 60 times as long as the other shapes.** Rudof's engine looks for a way to divide the
+  statements of a node among the shape and those that it extends, 21.8 s for one shape over 10 million statements.
+  Nearly always the predicates already say whose a statement is, and then the quick check takes 0.37 s.
+- 2026-12-25, **a letter that is not ASCII ended the program.** Rudof's readers took the first letter of a name for
+  one byte, so `:Überschrift` in a schema was the end. ShEx's own schemas with words and fields changed at random
+  showed it once in 118,000 cases. Fixed in the fork, and 157,000 more cases found nothing.
+- 2026-12-25, **a passed test had not run.** ShExJ is JSON-LD, so its addresses can be relative, and Rudof's reader
+  refuses them. The suite's test for that was skipped here and counted as passed. Mere makes the addresses absolute
+  before Rudof reads the schema.
+- 2026-12-25, **with a limit, the findings were not the first ones.** Each part of the nodes was sorted before the
+  limit cut it, so a report with a limit of ten had ten others than the full report has at its beginning. The parts
+  keep the order of the data now.
+- 2026-12-25, **no hook runs the tests of `spec_results.py`.** One of the four had failed since S7, because what it
+  expected was out of date.
+- 2026-12-25, **seven moments did not show the longest wait.** The measurement stopped each check at seven moments,
+  and the longest wait was 46 ms. The longest time without a look at the stop was 139 ms, in the sort of what a check
+  had found. Loops over one node with very many values took 62 to 75 ms, and giving back a million small lists 53 ms.
+  The sort can be stopped now, each loop looks, and the lists are in one piece of memory.
+- 2026-12-25, **one node can have very many wrong values.** Over 10 million statements, SHACL's check of one node with
+  643,000 values, half of them wrong, took 3.6 s and 1.8 GB, and went on for 2.1 s after a stop. Nothing could stop
+  Rudof's engine within a node, and it copied each result three times with all its texts. In the fork it looks at the
+  stop for each value now, results share their parts, and the limit on results holds within one rule. It takes 1.45 s
+  and 751 MB, and ends 48 to 71 ms after a stop, while the texts of its values go back to the system one by one. Every
+  other row ended within 31 ms.
+- 2026-12-25, **where texts lie in memory counts.** Dropping 643,000 texts took 130 ms when they were made in the
+  order of the index and lay in a hash table in another. They are made in the table's order now, and it takes 33 ms.
+- 2026-12-25, **a new blank node had the name of another one.** Rudof's graph in memory counted its new blank nodes,
+  and number 10 was `_:a`. So a report as RDF, and what RDFa and microdata give, could take a blank node of the data
+  for one of its own. They have random names in the fork now.
 
 ## Questions for Mark
 
@@ -797,6 +869,8 @@ Two and four are built the recommended way while they wait, and can be changed.
 12. What a circle in the data says for a shape that refers to itself: `:Person` knows only a `:Person`, and two people
     know each other. SHACL leaves it open. Rudof takes both for wrong, because neither is right first, and so does
     Mere. ShEx defines the opposite. An option for both (recommended), or one of them for good.
+13. Which host checks data against ShEx first. No host uses `mere-shex` yet. Turnstone's kept validations
+    (recommended), which keep SHACL shapes for a page already, or a command in `mere-cli` for both languages.
 
 ## Progress
 
@@ -823,3 +897,4 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-24: S10 done: a query can ask the servers that a person allows, and all 7 federated-query tests pass.
 - 2026-12-24: the shapes of packs are checked by the syntax rules of SHACL 1.2.
 - 2026-12-25: L9 done: 1 million statements are checked in 0.75 s where it took 14.3 s, with limits and a way to stop.
+- 2026-12-25: S11 done: data is checked against ShEx schemas, and all 1,917 tests of ShEx's suite pass. R1 done.

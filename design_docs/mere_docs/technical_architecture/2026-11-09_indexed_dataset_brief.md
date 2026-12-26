@@ -262,7 +262,7 @@ The two hops at 10,000 pages are slower than in a fresh index, because hundreds 
 
 ### 2026-12-25: shapes over millions of statements (standards and scale plan, L9)
 
-Instrument: `crates/graph/shacl/examples/shacl_scale`, release, over the made-up statements of `scale`. One million have 83,333 people and as many documents. Each row checks one shape for all of the people or all of the documents, and the seven properties are for both. "Before" is Mere `91a43a043`, with every node checked by Rudof, on T-PC with other builds running. "After" is a quick check over the index's numbers that leaves only wrong nodes to Rudof, on the laptop of 2014 (Y-PC, i7-4510U, two cores, 7.8 GB, Linux), nearly quiet. The time to end after a stop is the longest of seven moments.
+Instrument: `crates/graph/shacl/examples/shacl_scale`, release, over the made-up statements of `scale`. One million have 71,449 people and as many documents, and 64,359 of each are in the graph that is checked. Each row checks one shape for all of these people or all of these documents, and the seven properties are for both. "Before" is Mere `91a43a043`, with every node checked by Rudof, on T-PC with other builds running. "After" is a quick check over the index's numbers that leaves only wrong nodes to Rudof, on the laptop of 2014 (Y-PC, i7-4510U, two cores, 7.8 GB, Linux), nearly quiet. The time to end after a stop is the longest of seven moments.
 
 | | 1 million, before | after | findings | 10 million, after | findings | most memory | ends after a stop |
 |---|---|---|---|---|---|---|---|
@@ -285,6 +285,52 @@ Instrument: `crates/graph/shacl/examples/shacl_scale`, release, over the made-up
 - At 1 million the longest wait after a stop was 45 ms, with the seven properties, and 38 ms with the shape that refers to itself. The others ended within 4 ms.
 - On T-PC the seven properties take 753 ms and 245 MB, and the shape that refers to itself 572 ms.
 - The first 2 million lines of dblp's dump against `dblp.ttl`, three shapes of ours with 13 properties for its publications, signatures and identifiers: 668 ms, 13,655 findings, 104 MB, and 39 ms after a stop.
+
+### 2026-12-25: ShEx over millions of statements (standards and scale plan, S11)
+
+Instrument: `crates/graph/shex/examples/shex_scale`, release, over the same statements and on the same laptop as L9, quiet. A row with the name of one in L9 asks for the same, as far as ShEx can say it. "Rudof's engine" is the one of our fork for every node, and it has the same findings. Each row over 10 million statements ran in a process of its own. The time to end after a stop is the longest of seven moments or, where that is longer, the longest time in which the check did not ask whether to go on.
+
+| | 1 million, Rudof's engine | the quick check | findings | 10 million, the quick check | findings | most memory | ends after a stop |
+|---|---|---|---|---|---|---|---|
+| count of one property | 542 ms | 19.0 ms | 0 | 182 ms | 0 | 389 MB | 0.1 ms |
+| datatype and length | 641 ms | 24.6 ms | 0 | 267 ms | 0 | 389 MB | 0.1 ms |
+| class of each value | 3.96 s | 152 ms | 25,966 | 1.46 s | 259,805 | 798 MB | 20.3 ms |
+| range of a number | 864 ms | 24.2 ms | 0 | 234 ms | 0 | 389 MB | 0.1 ms |
+| pattern | 2.96 s | 25.9 ms | 0 | 226 ms | 0 | 390 MB | 0.1 ms |
+| one of 125 numbers | 2.30 s | 23.5 ms | 0 | 214 ms | 0 | 389 MB | 0.1 ms |
+| a shape for each value | 2.72 s | 66.3 ms | 12,825 | 890 ms | 133,997 | 595 MB | 31.1 ms |
+| one of two shapes | 1.14 s | 31.3 ms | 0 | 286 ms | 0 | 389 MB | 0.2 ms |
+| a third of the nodes are wrong | 1.47 s | 47.6 ms | 21,553 | 560 ms | 216,203 | 727 MB | 17.2 ms |
+| seven properties at once | 11.1 s | 315 ms | 42,666 | 3.67 s | 438,487 | 1,144 MB | 19.9 ms |
+| a shape that refers to itself | 2.57 s | 69.9 ms | 0 | 676 ms | 0 | 392 MB | 0.1 ms |
+| the same over circles | 5.68 s | 220 ms | 58,519 | 3.02 s | 586,311 | 1,488 MB | 13.5 ms |
+| a closed shape | 893 ms | 24.3 ms | 0 | 246 ms | 0 | 389 MB | 0.1 ms |
+| two rules for one property | 960 ms | 41.7 ms | 1 | 402 ms | 0 | 389 MB | 0.2 ms |
+| values that fit both rules | 955 ms | 178 ms | 1 | 1.60 s | 0 | 389 MB | 0.2 ms |
+| a shape that extends another | 2.17 s | 37.4 ms | 1 | 414 ms | 0 | 389 MB | 0.2 ms |
+| a shape that extends another for each value | 5.36 s | 84.0 ms | 12,825 | 1.05 s | 133,997 | 595 MB | 2.0 ms |
+| all that refers to something | | 22.7 ms | 0 | 603 ms | 0 | 391 MB | 1.9 ms |
+| one node with very many values | | 8.9 ms | 0 | 72.4 ms | 0 | 389 MB | 0.1 ms |
+| one node with very many wrong values | | 2.9 ms | 1 | 27.3 ms | 1 | 389 MB | 0.0 ms |
+| circles without a fault | | 102 ms | 0 | 1.26 s | 0 | 449 MB | 12.5 ms |
+
+- `EXTENDS` took 21.8 s over 10 million statements while Rudof's engine checked every node with it, and 12.3 s where it is for each value.
+- The first 2 million lines of dblp's dump against ShEx shapes with 13 properties for its publications, signatures and identifiers: 248 ms, 12,138 findings, 89 MB, and 0.5 ms after a stop.
+- SHACL has the new sort, and Rudof's results share what they have in common. The rows without findings are as in L9, and the others changed:
+
+| SHACL, 10 million | in L9 | now | findings | most memory | ends after a stop |
+|---|---|---|---|---|---|
+| class of each value | 2.55 s | 1.77 s | 293,270 | 634 MB | 22.9 ms |
+| a shape for each value | 1.62 s | 1.31 s | 140,837 | 524 MB | 14.5 ms |
+| a third of the nodes are wrong | 1.43 s | 1.05 s | 216,203 | 575 MB | 17.4 ms |
+| seven properties at once | 8.86 s | 6.40 s | 890,061 | 1,120 MB | 15.0 ms |
+| a shape that refers to itself | 8.53 s | 5.84 s | 1,085,457 | 1,338 MB | 26.7 ms |
+| the same over circles | 2.01 s | 1.97 s | 56,354 | 444 MB | 12.3 ms |
+| one node with very many values | | 76.4 ms | 0 | 391 MB | 0.0 ms |
+| one node with very many wrong values | | 1.45 s | 321,412 | 751 MB | 53.8 ms |
+
+- One node with 643,000 values, half of them wrong, took 3.56 s and 1,808 MB before Rudof's results shared their parts, and went on for 2.11 s after a stop. It ends 48 to 71 ms after a stop now, from run to run, while the texts of its values go back to the system. All other rows end within 31 ms.
+- dblp's shapes for SHACL take 541 ms with 89 MB, and 3.9 ms after a stop.
 
 ## 2. What the dataset is today
 

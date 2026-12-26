@@ -2,18 +2,16 @@
 //! that perhaps do not, so the report is the one that it would give for all of them.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 
 use mere::dataset::TermId;
+use mere_shapes::circles::{self, Settled};
+use mere_shapes::{Ticks, Watch, once};
 use oxrdf::Term;
 use rudof_rdf::rdf_core::term::Object;
 use shacl::ir::{IRSchema, IRShape, IRTarget, ShapeLabelIdx};
 use shacl::types::Target;
 use shacl::validator::ConformanceDisallows;
 
-use crate::watch::{Ticks, Watch};
-
-mod circles;
 mod data;
 mod links;
 mod path;
@@ -27,9 +25,10 @@ pub(crate) use data::Data;
 use shapes::{Compiler, Shape};
 pub(crate) use worker::Worker;
 
-/// What rudof would find for a node and a shape, from the worst to the best.
+/// What rudof would find for a node and a shape, from the worst to the best. SHACL leaves open what a shape means that
+/// refers to itself, and rudof reads it so: a node conforms if that can be shown without taking it for granted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Verdict {
+pub(crate) enum Verdict {
     /// Something that keeps the node from conforming.
     Fails,
     /// Only what does not.
@@ -38,14 +37,18 @@ enum Verdict {
     Clean,
 }
 
+impl circles::Verdict for Verdict {
+    const ALL: &'static [Self] = &[Self::Fails, Self::Noted, Self::Clean];
+}
+
 pub(crate) struct Quick<'a> {
     data: &'a Data,
     watch: &'a Watch,
     shapes: Vec<Shape>,
     /// Where each shape is in the list.
     places: HashMap<ShapeLabelIdx, usize>,
+    settled: Settled<'a, Verdict>,
     malformed: bool,
-    alone: Mutex<()>,
 }
 
 /// The nodes that a shape is for.
@@ -77,9 +80,9 @@ impl<'a> Quick<'a> {
             data,
             watch,
             shapes: compiler.shapes(shapes),
+            settled: Settled::new(watch, shapes.len(), data.read.term_count()),
             places,
             malformed: data.has_malformed_language(),
-            alone: Mutex::new(()),
         }
     }
 
@@ -113,8 +116,7 @@ impl<'a> Quick<'a> {
             let rows = self.data.rows(None, Some(of_shape), Some(id));
             known.extend(rows.take_while(|_| ticks.tick()).map(|row| row.subject));
         }
-        known.sort_unstable();
-        known.dedup();
+        once(&mut known, self.data.read.term_count(), self.watch);
         Some(Targets { known, missing })
     }
 

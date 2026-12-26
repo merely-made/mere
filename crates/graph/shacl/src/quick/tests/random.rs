@@ -85,12 +85,19 @@ pub const LITERALS: &str = r#"
         "one"@en--ltr
         "one"@en--rtl
         "x"^^xsd:integer
+        12345678901234567890123
+        12345678901234567890124.0
+        "INF"^^xsd:double
+        "inf"^^xsd:double
         "300"^^xsd:byte
         "3"^^xsd:byte
         "2020-01-01T00:00:00Z"^^xsd:dateTime
+        "2020-01-01T01:00:00+01:00"^^xsd:dateTime
         "2020-01-01T00:00:00"^^xsd:dateTime
         "2020-01-01"^^xsd:date
+        "2020-02-30"^^xsd:date
         true
+        "1"^^xsd:boolean
         "x"^^xsd:boolean
         "x"^^:own
 "#;
@@ -158,6 +165,7 @@ pub const FOR_ALL: &str = r#"
     sh:datatype xsd:integer
     sh:datatype xsd:string
     sh:datatype xsd:dateTime
+    sh:datatype xsd:double
     sh:datatype :own
     sh:datatype ( xsd:byte rdf:langString )
     sh:datatype ( xsd:boolean rdf:dirLangString xsd:date )
@@ -170,6 +178,7 @@ pub const FOR_ALL: &str = r#"
     sh:minExclusive 1.0
     sh:maxExclusive 2
     sh:minInclusive "2020-01-01T00:00:00Z"^^xsd:dateTime
+    sh:minInclusive 12345678901234567890124
     sh:minLength 2
     sh:maxLength 3
     sh:maxLength 0
@@ -181,7 +190,9 @@ pub const FOR_ALL: &str = r#"
     sh:hasValue 1
     sh:hasValue :a
     sh:hasValue "01"^^xsd:integer
+    sh:hasValue true
     sh:in ( 1 :a "one"@en 01 :b )
+    sh:in ( "1"^^xsd:boolean "2020-01-01T00:00:00Z"^^xsd:dateTime 12345678901234567890123 "INF"^^xsd:double )
     sh:in ( :a :b :c "1" <<( :a :p :b )>> )
     sh:in ()
     sh:rootClass :C

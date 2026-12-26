@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::AtomicUsize;
 
 use mere::dataset::TermId;
+use mere_shapes::{Checked, Datatype, Ticks, Value};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::SHACLPath;
 use rudof_rdf::rdf_core::term::Object;
@@ -15,11 +16,9 @@ use shacl::ir::{IRComponent, IRNodeExpr, IRShape, ShapeLabelIdx};
 use shacl::types::{ClosedValue, ConstraintIdx, NodeKind};
 use shacl::validator::ConformanceDisallows;
 
-use super::circles::Settled;
-use super::data::{Data, Datatype, Value};
+use super::data::Data;
 use super::links;
 use super::path::Path;
-use crate::watch::Ticks;
 
 #[derive(Debug, Default)]
 pub(super) struct Shape {
@@ -34,7 +33,6 @@ pub(super) struct Shape {
     pub(super) unknown: bool,
     /// Whether its verdicts are settled one by one and kept. Every circle of shapes goes through such a shape.
     pub(super) cut: bool,
-    pub(super) settled: Settled,
     /// Whether it is one of those or leads to one.
     pub(super) circular: bool,
     /// Whether it leads to a circle of property shapes. Only rudof can follow that for the results of a node.
@@ -266,7 +264,8 @@ impl Compiler<'_> {
             },
             C::Class(it) => {
                 let all = self.classes(it.classes());
-                let rows = |class: &TermId| self.data.rows_at_most(self.data.names.a, Some(*class));
+                let a = self.data.names.a;
+                let rows = |class: &TermId| self.data.rows_at_most(None, a, Some(*class));
                 Rule::Class(Classes {
                     instances_at_most: all.iter().map(rows).sum(),
                     all,
@@ -274,7 +273,10 @@ impl Compiler<'_> {
                     instances: OnceLock::new(),
                 })
             },
-            C::Datatype(it) => Rule::Datatype(it.datatypes().iter().map(Datatype::new).collect()),
+            C::Datatype(it) => {
+                let datatype = |iri| Datatype::new(iri, Checked::Operands);
+                Rule::Datatype(it.datatypes().iter().map(datatype).collect())
+            },
             C::NodeKind(it) => Rule::Kind(it.node_kinds().to_vec()),
             C::MinExclusive(it) => range(it.min_exclusive(), Ordering::is_gt),
             C::MaxExclusive(it) => range(it.max_exclusive(), Ordering::is_lt),

@@ -19,6 +19,8 @@ standard RDF formats such as JSON-LD, Turtle, N-Quads, and TriG.
 | `crates/graph/ontology` | `mere-ontology` | Vocabulary packs, lens resolution, and predicate axes |
 | `crates/graph/rdfc` | `mere-rdfc` | RDF Dataset Canonicalization (RDFC-1.0) |
 | `crates/graph/shacl` | `mere-shacl` | SHACL shape validation over Mere graphs |
+| `crates/graph/shapes` | `mere-shapes` | What the checks against SHACL and ShEx shapes share |
+| `crates/graph/shex` | `mere-shex` | ShEx shape validation over Mere graphs |
 | `crates/graph/test-surface` | `mere-test-surface` | Shared graph test fixtures and assertions |
 | `crates/graph/test-suites` | `mere-test-suites` | Finds the W3C test suites, which are in [paredros](https://github.com/merely-made/paredros) |
 | `crates/domain/` | `mere-records`, `mere-facts`, `mere-projects` | Immutable domain records, biographical facts, and Git-backed project draft references |

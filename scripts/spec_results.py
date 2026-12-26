@@ -40,6 +40,7 @@ RUNS = [
     ("shacl10-sparql", f"{SHACL} --edition 1.0 --sparql data-shapes-test-suite/tests/sparql"),
     ("shacl12-core", f"{SHACL} shacl12-test-suite/tests/core"),
     ("shacl12-sparql", f"{SHACL} --sparql shacl12-test-suite/tests/sparql"),
+    ("", f"cargo test -p mere-shex --lib {IGNORED} tests::suite"),
 ]
 
 # The specification, its suite, what is counted, and the names in `counts` that add up to it.
@@ -82,6 +83,9 @@ SPECS = [
     ("shacl12-sparql", "data-shapes", "the approved tests, verdicts and reports", r"shacl12-sparql"),
     ("shacl12-inference-rules", "data-shapes", "the rest is refused with a reason",
      r"shacl-inference"),
+    # A test of validation counts once, though its schema is read as ShExC and as ShExJ.
+    ("shex", "shexTest", "validation, schemas, negative syntax and negative structure",
+     r"shexc? shexTest .*"),
     ("sparql12-rl", "data-shapes", "syntax, well-formedness, stratification and evaluation",
      r"sparql-rl .*"),
     ("owl2-profiles", "owl-test", "OWL 2 RL, entailment and consistency cases of profile-RL.rdf",

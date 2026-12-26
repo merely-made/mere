@@ -2,9 +2,12 @@ use std::sync::Arc;
 
 use mere::dataset::{IndexedDataset, IndexedRead, View};
 use mere::query::{Bounds, CancellationToken, Ended, QueryLimits};
-use oxrdf::{Dataset, Graph, NamedNode, NamedOrBlankNode};
+pub use mere_shapes::GraphSelector;
+use mere_shapes::{Ticks, Watch};
+use oxrdf::{Dataset, Graph, NamedNode};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::BuildRDF;
+use rudof_rdf::rdf_core::vocabs::ShaclVocab;
 use rudof_rdf::rdf_impl::OxigraphInMemory;
 use shacl::ir::IRSchema;
 use shacl::rdf::ShaclParser;
@@ -12,26 +15,17 @@ use shacl::types::Severity;
 use shacl::validator::ConformanceDisallows;
 use shacl::validator::EditionRules;
 pub use shacl::validator::ShaclEdition as Edition;
-use shacl::validator::report::ValidationReport as FullReport;
+use shacl::validator::report::{ValidationReport as FullReport, ValidationResult};
 
 mod finding;
 pub use finding::{Finding, PropertyPath};
 mod quick;
-mod read;
 mod run;
 mod shape_pack;
 pub use shape_pack::{
     PackedShape, RuleShapeProfile, ShapeLoadError, ShapeProfile, ShapeSetError,
     canonical_shape_nquads, load_local_shape_pack, load_shape_profile,
 };
-mod watch;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GraphSelector {
-    Default,
-    Named(NamedOrBlankNode),
-    Union,
-}
 
 #[derive(Clone, Default)]
 pub struct ValidationOptions {
@@ -71,6 +65,36 @@ impl std::error::Error for ValidationError {}
 
 fn validation_error(error: impl std::fmt::Display) -> ValidationError {
     ValidationError(error.to_string())
+}
+
+/// `report` with these results as RDF, unless it is over before all of them are written.
+fn as_rdf(
+    report: &FullReport,
+    results: &[ValidationResult],
+    watch: &Watch,
+) -> Result<Option<Dataset>, ValidationError> {
+    let mut rdf = OxigraphInMemory::empty();
+    report.to_rdf(&mut rdf).map_err(validation_error)?;
+    let mut dataset: Dataset = rdf.quads().collect();
+    let Some(node) = rdf.quads().next().map(|quad| quad.subject) else {
+        return Ok(None);
+    };
+    let mut ticks = Ticks::new(watch);
+    for result in results {
+        if !ticks.tick() {
+            return Ok(None);
+        }
+        // Nobody waits for the end of a small graph after a stop.
+        let mut rdf = OxigraphInMemory::empty();
+        let of_result = rdf.add_bnode().map_err(validation_error)?;
+        rdf.add_triple(node.clone(), ShaclVocab::sh_result(), of_result.clone())
+            .map_err(validation_error)?;
+        result
+            .to_rdf(&mut rdf, of_result.into())
+            .map_err(validation_error)?;
+        dataset.extend(rdf.quads());
+    }
+    Ok(Some(dataset))
 }
 
 /// Shapes that are ready to check data with, as often as needed.
@@ -117,23 +141,20 @@ impl CompiledShapes {
         quick: bool,
     ) -> Result<ValidationReport, ValidationError> {
         let run = self.run(data, selector, options, quick);
-        let (found, ended) = run.go()?;
-        let complete = ended == Ended::Complete;
-        let conforms = complete && !found.disallowed;
+        let (found, mut ended) = run.go()?;
         let mut dataset = None;
-        if complete && options.as_rdf {
+        if ended == Ended::Complete && options.as_rdf {
             let report = FullReport::new()
-                .with_conforms(conforms)
-                .with_conformance_disallows(run.rules.disallows.reported())
-                .with_prefixmap(self.schema.prefix_map().clone())
-                .with_results(found.results);
-            let mut rdf = OxigraphInMemory::empty();
-            report.to_rdf(&mut rdf).map_err(validation_error)?;
-            dataset = Some(rdf.quads().collect());
+                .with_conforms(!found.disallowed)
+                .with_conformance_disallows(run.rules.disallows.reported());
+            dataset = as_rdf(&report, &found.results, &run.watch)?;
+            if dataset.is_none() {
+                ended = run.watch.ended().unwrap_or(ended);
+            }
         }
         Ok(ValidationReport {
             dataset,
-            conforms,
+            conforms: ended == Ended::Complete && !found.disallowed,
             findings: found.findings,
             ended,
         })
@@ -167,7 +188,7 @@ impl CompiledShapes {
                 edition: options.edition,
                 disallows,
             },
-            watch: Arc::new(watch::Watch::new(bounds)),
+            watch: Arc::new(Watch::new(bounds)),
             most: options.limits.rows.unwrap_or(usize::MAX),
             keep: options.as_rdf,
             quick,

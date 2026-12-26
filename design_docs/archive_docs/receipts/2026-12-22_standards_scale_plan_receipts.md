@@ -445,6 +445,45 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-25: S11
+
+Mere on `5845ae245` with S11, Rudof `b34cde49`, `shexTest` `1d0111787140`, `data-shapes` `e79670afeeff`, rustc
+1.100.0. O-PC is Windows x64, T-PC and Y-PC are Linux x64. Debug builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| ShEx's suite through `mere-shex`: validation with the schemas as ShExC, and again as ShExJ | 1,309 of 1,309, twice |
+| The two forms of a schema say the same; wrong texts and forbidden schemas are refused | 484 of 484; 105 of 105 and 19 of 19 |
+| The suite by Rudof alone | 1,309, 484 and 105 pass, and 17 of 19 |
+| All tests of `mere-shapes`, `mere-shex` and `mere-shacl`, W3C's and ShEx's suites included, Y-PC | 123 passed, 0 failed |
+| `scripts/spec_results.py`, Y-PC | a new row, `shex` with 1,917 of 1,917, and the other 26 as before |
+| Random schemas over random data against ShEx's definition, Y-PC, release | 20,000 cases, the same verdicts |
+| One schema whose circle begins below a `NOT`, over random data | 20,000 cases, the same verdicts |
+| Random schemas with `EXTENDS`, against Rudof's engine alone | 20,000 cases, the same verdicts |
+| Rudof's engine against the draft's definition of `EXTENDS`, Y-PC | 40,000 cases, the same verdicts |
+| ShEx's own schemas, changed at random, by the quick check and by Rudof's engine alone, O-PC | 157,000 schemas, 39,300 of them still with a verdict: the same from both |
+| SHACL's random comparisons with more kinds of values, Y-PC, release | 20,000 cases, and 20,000 with shapes that refer to themselves: the same reports |
+| The parts of `mere-shex` taken out one at a time, 213 | a test notices each but 10, which only save time or change nothing |
+| `cargo clippy --all-targets`, and `cargo check` for `wasm32-unknown-unknown`, for the three crates | no errors |
+
+- A changed schema has up to three words, signs or fields of its JSON left out, doubled, moved or exchanged for those
+  of another schema of the suite. Of the 157,000, 107,200 could not be read, 4,700 were refused, and 5,800 no longer
+  had the shape that is asked for.
+- The run before that, 118,000 cases over Rudof `98cef198`, found one difference: a name that begins with a letter
+  outside of ASCII ended the program (`5e4b8658`).
+- The first time, 56 parts were taken out without any test that noticed. Ten of them only save time or change nothing.
+  The others have a test now, or were not needed and are gone.
+- The random schemas have up to four shapes with value sets, `AND`, `OR`, `NOT`, `CLOSED`, `EXTRA`, groups in groups,
+  inclusions, inverse constraints, cardinalities, and references to each other, also in circles. The definition is a
+  second, slow version: the greatest typing, for every way to divide the triples.
+- The random comparisons ran over the finished code. The schemas changed at random and the parts taken out ran before
+  its last parts: the sort, the loops over the values of one node, and the terms for Rudof. So did 30,000 more random
+  cases of each kind, on T-PC.
+- Rudof `b34cde49` by itself, on Y-PC: its tests for RDF, SHACL and ShEx pass, with the 721 checks of W3C's suites for
+  SHACL, and so do clippy and the wasm check. `rudof_lib` compiles (T-PC).
+- The times and the memory are in the indexed dataset brief, §1, from `examples/shex_scale` and
+  `examples/shacl_scale` on Y-PC.
+
 ## 2026-12-25: L9
 
 Mere on `b62f85ed2` with L9, Rudof `b91bd3a8`, `data-shapes` `e79670afeeff`. O-PC (Windows x64) and Y-PC with rustc

@@ -2,6 +2,7 @@
 //! the worst one, and all are taken anew until none changes.
 
 use mere::dataset::TermId;
+use mere_shapes::circles::Check;
 use oxrdf::{GraphName, Quad};
 use proptest::collection::vec;
 use rayon::prelude::*;

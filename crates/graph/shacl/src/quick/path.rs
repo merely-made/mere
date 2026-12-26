@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use mere::dataset::TermId;
+use mere_shapes::once;
 use rudof_rdf::rdf_core::SHACLPath;
 
 use super::data::Data;
@@ -73,9 +74,12 @@ impl<'a> Worker<'a> {
     pub(super) fn values(&mut self, path: &'a Path, node: TermId) -> Vec<TermId> {
         let mut found = self.buffer();
         self.follow(path, node, &mut found);
-        found.sort_unstable();
-        found.dedup();
+        self.once(&mut found);
         found
+    }
+
+    fn once(&self, nodes: &mut Vec<TermId>) {
+        once(nodes, self.quick.data.read.term_count(), self.quick.watch);
     }
 
     fn follow(&mut self, path: &'a Path, node: TermId, found: &mut Vec<TermId>) {
@@ -98,8 +102,7 @@ impl<'a> Worker<'a> {
                     for &node in &nodes {
                         self.follow(path, node, &mut next);
                     }
-                    next.sort_unstable();
-                    next.dedup();
+                    self.once(&mut next);
                     self.give_back(std::mem::replace(&mut nodes, next));
                 }
                 found.extend_from_slice(&nodes);
@@ -114,8 +117,8 @@ impl<'a> Worker<'a> {
                 while let Some(node) = next.pop() {
                     let mut reached = self.buffer();
                     self.follow(path, node, &mut reached);
-                    let new = reached.iter().filter(|node| seen.insert(**node));
-                    next.extend(new);
+                    let all = reached.iter().take_while(|_| self.ticks.tick());
+                    next.extend(all.filter(|node| seen.insert(**node)));
                     self.give_back(reached);
                     if !more {
                         break;

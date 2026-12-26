@@ -4,9 +4,9 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use mere::dataset::{TermId, TermParts};
+use mere_shapes::Value;
 use rudof_rdf::rdf_core::term::TermKind;
 
-use super::data::Value;
 use super::path::Path;
 use super::shapes::Rule;
 use super::worker::Worker;
@@ -15,13 +15,18 @@ impl<'a> Worker<'a> {
     /// The values are in order and each comes once.
     pub(super) fn holds(&mut self, rule: &'a Rule, node: TermId, values: &[TermId]) -> bool {
         let data = self.quick.data;
-        let each = |test: &dyn Fn(TermParts<'_>) -> bool| {
-            values.iter().all(|&value| test(data.parts(value)))
+        let ticks = &mut self.ticks;
+        let mut each = |test: &dyn Fn(TermParts<'_>) -> bool| {
+            let mut values = values.iter();
+            values.all(|&value| ticks.tick() && test(data.parts(value)))
         };
         match rule {
             Rule::Nothing => true,
             Rule::Count { least, most } => (*least..=*most).contains(&values.len()),
-            Rule::Class(classes) => values.iter().all(|&value| self.is_instance(value, classes)),
+            Rule::Class(classes) => {
+                let mut values = values.iter();
+                values.all(|&value| self.ticks.tick() && self.is_instance(value, classes))
+            },
             Rule::Datatype(datatypes) => each(&|value| {
                 let TermParts::Literal(literal) = value else {
                     return false;
@@ -53,6 +58,9 @@ impl<'a> Worker<'a> {
             }),
             Rule::Pattern(pattern) => {
                 for &value in values {
+                    if !self.ticks.tick() {
+                        return false;
+                    }
                     let matches = match data.parts(value) {
                         TermParts::Iri(pieces) => {
                             self.text.clear();
@@ -81,27 +89,31 @@ impl<'a> Worker<'a> {
             }),
             Rule::UniqueLanguage => {
                 let mut seen = HashSet::new();
-                let mut literals = values.iter().filter_map(|&value| data.literal(value));
+                let values = values.iter().take_while(|_| self.ticks.tick());
+                let mut literals = values.filter_map(|&value| data.literal(value));
                 literals.all(|literal| {
                     let language = literal.language().map(str::to_lowercase);
                     language.is_none_or(|language| seen.insert((language, literal.direction())))
                 })
             },
-            Rule::In(allowed) => is_within(values, allowed),
+            Rule::In(allowed) => self.are_within(values, allowed),
             Rule::Has(wanted) => wanted.is_some_and(|it| values.binary_search(&it).is_ok()),
             Rule::ClassBelow(classes) => {
                 let is_iri = |&it: &TermId| matches!(data.parts(it), TermParts::Iri(_));
-                is_within(values, classes) && values.iter().all(is_iri)
+                self.are_within(values, classes) && values.iter().all(is_iri)
             },
             Rule::Closed(allowed) => values.iter().all(|&value| {
                 let mut rows = data.rows(Some(value), None, None);
                 rows.all(|row| self.ticks.tick() && allowed.binary_search(&row.predicate).is_ok())
             }),
-            Rule::Equals(path) => self.with_others(path, node, |others| values == others),
-            Rule::Disjoint(path) => self.with_others(path, node, |others| {
-                !values.iter().any(|it| others.binary_search(it).is_ok())
+            Rule::Equals(path) => self.with_others(path, node, |_, others| values == others),
+            Rule::Disjoint(path) => self.with_others(path, node, |it, others| {
+                let mut values = values.iter();
+                values.all(|value| it.ticks.tick() && others.binary_search(value).is_err())
             }),
-            Rule::Within(path) => self.with_others(path, node, |others| is_within(values, others)),
+            Rule::Within(path) => {
+                self.with_others(path, node, |it, others| it.are_within(values, others))
+            },
             Rule::Before { path, accepts } => self.is_before(values, path, node, *accepts),
             Rule::All(shapes) => self.every(values, |it, value| it.all_conform(shapes, value)),
             Rule::Any(shapes) => self.every(values, |it, value| it.any_conforms(shapes, value)),
@@ -110,7 +122,10 @@ impl<'a> Worker<'a> {
                 conforming.count() == 1
             }),
             Rule::Not(shape) => self.every(values, |it, value| !it.conforms(*shape, value)),
-            Rule::Some(shape) => values.iter().any(|&value| self.conforms(*shape, value)),
+            Rule::Some(shape) => {
+                let mut values = values.iter();
+                values.any(|&value| !self.ticks.tick() || self.conforms(*shape, value))
+            },
             Rule::Qualified {
                 shape,
                 others,
@@ -118,7 +133,9 @@ impl<'a> Worker<'a> {
                 most,
             } => {
                 let counts = |value: &&TermId| {
-                    self.conforms(*shape, **value) && !self.any_conforms(others, **value)
+                    self.ticks.tick()
+                        && self.conforms(*shape, **value)
+                        && !self.any_conforms(others, **value)
                 };
                 let count = values.iter().filter(counts).count() as isize;
                 (*least..=*most).contains(&count)
@@ -135,7 +152,8 @@ impl<'a> Worker<'a> {
                 let mut seen = HashSet::new();
                 let members = it.members(value);
                 members.is_some_and(|members| {
-                    !unique || members.into_iter().all(|member| seen.insert(member))
+                    let mut members = members.into_iter();
+                    !unique || members.all(|member| it.ticks.tick() && seen.insert(member))
                 })
             }),
             Rule::Reifiers {
@@ -158,12 +176,18 @@ impl<'a> Worker<'a> {
         &mut self,
         path: &'a Path,
         node: TermId,
-        test: impl FnOnce(&[TermId]) -> bool,
+        test: impl FnOnce(&mut Self, &[TermId]) -> bool,
     ) -> bool {
         let others = self.values(path, node);
-        let holds = test(&others);
+        let holds = test(self, &others);
         self.give_back(others);
         holds
+    }
+
+    /// Both are in order.
+    fn are_within(&mut self, values: &[TermId], all: &[TermId]) -> bool {
+        let mut values = values.iter();
+        values.all(|value| self.ticks.tick() && all.binary_search(value).is_ok())
     }
 
     /// Whether each value is in this order with each node that the path leads to.
@@ -175,11 +199,11 @@ impl<'a> Worker<'a> {
         accepts: fn(Ordering) -> bool,
     ) -> bool {
         let data = self.quick.data;
-        let read = |nodes: &[TermId]| -> Vec<Option<Value>> {
-            let nodes = nodes.iter();
+        let others = self.values(path, node);
+        let mut read = |nodes: &[TermId]| -> Vec<Option<Value>> {
+            let nodes = nodes.iter().take_while(|_| self.ticks.tick());
             nodes.map(|&it| data.literal(it).map(Value::new)).collect()
         };
-        let others = self.values(path, node);
         let (values, limits) = (read(values), read(&others));
         self.give_back(others);
         values.iter().all(|value| {
@@ -239,11 +263,6 @@ impl<'a> Worker<'a> {
         }
         found
     }
-}
-
-/// Both are in order.
-fn is_within(values: &[TermId], all: &[TermId]) -> bool {
-    values.iter().all(|it| all.binary_search(it).is_ok())
 }
 
 fn in_range(language: &str, range: &str) -> bool {

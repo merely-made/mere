@@ -7,6 +7,8 @@ members = [
     "crates/graph/ontology",
     "crates/graph/rdfc",
     "crates/graph/shacl",
+    "crates/graph/shapes",
+    "crates/graph/shex",
     "crates/graph/test-suites",
     "crates/graph/test-surface",
     "crates/system/catchment",
@@ -26,10 +28,13 @@ repository = "https://github.com/merely-made/mere"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
-shacl = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false, features = ["sparql-constraints"] }
-rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false }
-rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8", default-features = false }
-prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "b91bd3a8" }
+shacl = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false, features = ["sparql-constraints"] }
+rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false }
+rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false }
+prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
+rbe = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
+shex_ast = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
+shex_validation = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
 
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 

@@ -2845,7 +2845,8 @@ reads evidence from the same journal cursor. The capture's custody remains the c
   The accepted cost is reapplying the patch on each rudof release taken. rudof brings `oxiri` 0.3
   beside Mere's 0.2; the lane bumps the holder or lists the duplicate (D137). ShEx comes on the same
   code but needs rudof's `QueryRDF` (SPARQL strings); by D142 it gets its own rows only if that is
-  small, decided by the lane that sees it.
+  small, decided by the lane that sees it. It was: ShEx has its rows since 2026-12-25, S11 of the
+  [standards and scale plan](2026-12-22_standards_scale_plan.md).
   Credentials (F-M3). First round: "again, can we fork/tailor?". Put back with the 2026-10-04
   security rule against forking crypto libraries, and four options. Ruling: "Our own thin
   verifier". No credential library: verification code of our own that follows the Data Integrity

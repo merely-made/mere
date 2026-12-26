@@ -3,34 +3,40 @@
 use std::sync::atomic::Ordering::Relaxed;
 
 use mere::dataset::TermId;
+use mere_shapes::circles::{Check, Circles};
+use mere_shapes::{Loaded, Remembered, Ticks};
 use rudof_rdf::rdf_core::term::Object;
 use shacl::ir::ShapeLabelIdx;
 
-use super::circles::Circles;
 use super::shapes::{Classes, Shape};
 use super::{Quick, Verdict};
-use crate::watch::Ticks;
-
-/// The most rows of a node that are read at once. One with more is asked for each property.
-const ROWS: usize = 256;
-/// How many verdicts a thread remembers for a shape.
-const REMEMBERED: usize = 1 << 12;
 
 pub(crate) struct Worker<'a> {
     pub(super) quick: &'a Quick<'a>,
     pub(super) ticks: Ticks<'a>,
-    /// What the nodes that are being checked say, each as its properties and values in order.
-    loaded: Vec<(TermId, Vec<(TermId, TermId)>)>,
-    /// The last verdicts for a shape, each in the place that its node has.
-    remembered: Vec<Vec<Option<(TermId, Verdict)>>>,
-    pub(super) circles: Circles,
+    loaded: Loaded,
+    remembered: Remembered<Verdict>,
+    circles: Circles<'a, Verdict>,
     buffers: Vec<Vec<TermId>>,
     pub(super) text: String,
 }
 
-impl Drop for Worker<'_> {
-    fn drop(&mut self) {
-        self.quick.watch.give_back(self.circles.bytes());
+impl<'a> Check<'a> for Worker<'a> {
+    type Verdict = Verdict;
+
+    fn circles(&mut self) -> &mut Circles<'a, Verdict> {
+        &mut self.circles
+    }
+
+    fn evaluate(&mut self, shape: usize, node: TermId) -> Verdict {
+        let shape = &self.quick.shapes[shape];
+        let Some(verdict) = self.own(shape, node) else {
+            return Verdict::Clean;
+        };
+        if shape.path.is_some() || self.is_over(verdict) {
+            return verdict;
+        }
+        verdict.min(self.properties(shape, &[node]))
     }
 }
 
@@ -39,9 +45,9 @@ impl<'a> Worker<'a> {
         Self {
             quick,
             ticks: Ticks::new(quick.watch),
-            loaded: Vec::new(),
-            remembered: vec![Vec::new(); quick.shapes.len()],
-            circles: Circles::default(),
+            loaded: Loaded::default(),
+            remembered: Remembered::new(quick.shapes.len(), quick.data.read.term_count()),
+            circles: Circles::new(&quick.settled),
             buffers: Vec::new(),
             text: String::new(),
         }
@@ -67,7 +73,7 @@ impl<'a> Worker<'a> {
             if !self.ticks.tick() {
                 break;
             }
-            let loaded = shape.wide && self.load(node);
+            let loaded = shape.wide && self.loaded.load(self.quick.data, node);
             let own = match shape.own_unknown {
                 true => Some(Verdict::Fails),
                 false => self.settled(|it| it.own(shape, node)),
@@ -83,7 +89,7 @@ impl<'a> Worker<'a> {
                 }
             }
             if loaded {
-                self.unload();
+                self.loaded.unload();
             }
         }
         left
@@ -136,20 +142,14 @@ impl<'a> Worker<'a> {
         }
     }
 
-    pub(super) fn evaluate(&mut self, shape: usize, node: TermId) -> Verdict {
-        let shape = &self.quick.shapes[shape];
-        let Some(verdict) = self.own(shape, node) else {
-            return Verdict::Clean;
-        };
-        if shape.path.is_some() || self.is_over(verdict) {
-            return verdict;
-        }
-        verdict.min(self.properties(shape, &[node]))
+    fn known(&mut self, shape: usize, node: TermId) -> Verdict {
+        let known = self.circles.known(shape, node);
+        known.unwrap_or(Verdict::Fails)
     }
 
     /// Whether nothing else can change a verdict. Without an answer yet, it is good to find all that is wanted.
     fn is_over(&self, verdict: Verdict) -> bool {
-        verdict == Verdict::Fails && self.circles.wanted.is_empty()
+        verdict == Verdict::Fails && !self.circles.wants_more()
     }
 
     fn constraints(&mut self, shape: &'a Shape, node: TermId, values: &[TermId]) -> Verdict {
@@ -171,8 +171,14 @@ impl<'a> Worker<'a> {
 
     fn properties(&mut self, shape: &'a Shape, values: &[TermId]) -> Verdict {
         let mut verdict = Verdict::Clean;
+        if shape.properties.is_empty() {
+            return verdict;
+        }
         for &value in values {
-            let loaded = shape.wide && self.load(value);
+            if !self.ticks.tick() {
+                return Verdict::Fails;
+            }
+            let loaded = shape.wide && self.loaded.load(self.quick.data, value);
             for &property in &shape.properties {
                 verdict = verdict.min(self.verdict(property, value));
                 if self.is_over(verdict) {
@@ -180,7 +186,7 @@ impl<'a> Worker<'a> {
                 }
             }
             if loaded {
-                self.unload();
+                self.loaded.unload();
             }
             if self.is_over(verdict) {
                 break;
@@ -197,7 +203,7 @@ impl<'a> Worker<'a> {
     ) -> bool {
         let mut verdict = Verdict::Clean;
         for &one in all {
-            if !test(self, one) {
+            if !self.ticks.tick() || !test(self, one) {
                 verdict = Verdict::Fails;
             }
             if self.is_over(verdict) {
@@ -219,45 +225,19 @@ impl<'a> Worker<'a> {
     }
 
     fn remember(&mut self, shape: usize, node: TermId) -> Verdict {
-        if self.remembered[shape].is_empty() {
-            let terms = self.quick.data.read.term_count();
-            let places = terms.next_power_of_two().min(REMEMBERED);
-            self.remembered[shape] = vec![None; places];
-        }
-        let place = node.as_u32() as usize % self.remembered[shape].len();
-        if let Some((of, verdict)) = self.remembered[shape][place]
-            && of == node
-        {
+        if let Some(verdict) = self.remembered.get(shape, node) {
             return verdict;
         }
-        let waiting = |it: &Self| (it.circles.wanted.len(), it.circles.read.len());
-        let before = waiting(self);
+        let before = self.circles.asked();
         let verdict = self.evaluate(shape, node);
-        if waiting(self) == before {
-            self.remembered[shape][place] = Some((node, verdict));
+        if self.circles.asked() == before {
+            self.remembered.set(shape, node, verdict);
         }
         verdict
     }
 
     pub(super) fn all_conform(&mut self, shapes: &[usize], node: TermId) -> bool {
         self.every(shapes, |it, shape| it.conforms(shape, node))
-    }
-
-    /// Reads all rows of a node, if there are not too many.
-    fn load(&mut self, node: TermId) -> bool {
-        let rows = self.quick.data.rows(Some(node), None, None);
-        let rows = rows.map(|row| (row.predicate, row.object));
-        let mut rows: Vec<_> = rows.take(ROWS + 1).collect();
-        if rows.len() > ROWS {
-            return false;
-        }
-        rows.sort_unstable();
-        self.loaded.push((node, rows));
-        true
-    }
-
-    fn unload(&mut self) {
-        self.loaded.pop();
     }
 
     /// Adds what a node has for a property, or what has the node for it.
@@ -268,8 +248,7 @@ impl<'a> Worker<'a> {
         inverse: bool,
         found: &mut Vec<TermId>,
     ) {
-        if let Some((of, rows)) = self.loaded.last()
-            && *of == node
+        if let Some(rows) = self.loaded.rows(node)
             && !inverse
         {
             let first = rows.partition_point(|row| row.0 < predicate);

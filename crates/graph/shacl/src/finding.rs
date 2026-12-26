@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 
+use mere_shapes::order;
 use oxrdf::{NamedNode, Term};
 use rudof_iri::IriS;
 use shacl::validator::report::ValidationResult;
@@ -55,24 +56,6 @@ impl Finding {
             .then_with(|| optional(&self.source_shape, &other.source_shape))
             .then_with(|| optional(&self.source_constraint, &other.source_constraint))
             .then_with(|| self.message.cmp(&other.message))
-    }
-}
-
-/// By kind, and then by text.
-fn order(a: &Term, b: &Term) -> Ordering {
-    let kind = |term: &Term| match term {
-        Term::NamedNode(_) => 0,
-        Term::BlankNode(_) => 1,
-        Term::Literal(_) => 2,
-        Term::Triple(_) => 3,
-    };
-    let by_text = || a.to_string().cmp(&b.to_string());
-    match (a, b) {
-        (Term::NamedNode(a), Term::NamedNode(b)) => a.cmp(b),
-        (Term::BlankNode(a), Term::BlankNode(b)) => a.as_str().cmp(b.as_str()),
-        (Term::Literal(a), Term::Literal(b)) => a.value().cmp(b.value()).then_with(by_text),
-        (Term::Triple(_), Term::Triple(_)) => by_text(),
-        _ => kind(a).cmp(&kind(b)),
     }
 }
 
