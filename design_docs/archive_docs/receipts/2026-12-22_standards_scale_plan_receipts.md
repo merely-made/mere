@@ -445,6 +445,28 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
 
+## 2026-12-26: L11
+
+Mere on `eac499a7e` with L11, fork `mark-ik/oxigraph` `2d861c24`, rustc 1.100.0. T-PC and Y-PC are Linux x64. Debug
+builds unless it says otherwise.
+
+| Check | Result |
+|---|---|
+| Random texts in Turtle and TriG, T-PC, release: read in pieces of 1 byte, of up to 60 and of 300, against one core. The statements, the numbers of the terms and the first error are compared, and each piece of a right text must be read alone | 400,000 (113,292 of them right), cut 8.1 million times, 0 different |
+| The same for N-Triples and N-Quads | 400,000 (191,040 of them right), 0 different |
+| The parts taken out one at a time, 126, Y-PC | all noticed |
+| Mere, Y-PC: clippy, `wasm32-unknown-unknown`, all tests of the workspace, with and without `query` | clippy twice and wasm32 without an error; 301 (with `query`) and 729 passed, 0 failed |
+| `scripts/spec_results.py` | all 27 as before |
+| The fork's two corrections, T-PC: the library crates with all features, `oxsdatatypes`, `spargeo` and `sparql-smith`; `-p oxigraph` with `rdf-12` alone; `-p oxigraph-testsuite` | 488, 107, 93 and 41 passed, 0 failed |
+| Upstream's newest own tests (`a0f2b4d1`) over the fork | fail in the same 114 names as before |
+
+- Of 200,000 random texts before that, two were read as if they had another base: in `:a :b :.base<c>` the name ends
+  with the colon, so the dot ends the statement and `base` is a directive. That is corrected, such places are 14
+  times as frequent since then, and the counts above are of the code after it.
+- The tests are in `dataset/load/tests.rs` and `dataset/load/pieces/tests.rs`. `SEED` and `PROPTEST_CASES` ask for
+  other and for more texts.
+- The times are in the indexed dataset brief, §1, from a program that loads each file and prints the time.
+
 ## 2026-12-26: L10
 
 Fork `mark-ik/oxigraph` `c4e61423`, Mere on `b700e618d` with L10's new queries in `examples/scale`, rustc 1.100.0. O-PC

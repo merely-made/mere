@@ -1,7 +1,7 @@
 //! Loads texts of any length on every core, within limits, and stops when told to.
 //!
 //! The text comes in parts. Each core reads one and numbers its terms by itself. Then one of them gives the terms
-//! the numbers that they get when a single core reads everything.
+//! the numbers that they get when a single core reads everything. RDF/XML and JSON-LD are read by one core at a time.
 
 use std::fmt;
 use std::io::{self, Read};
@@ -9,17 +9,21 @@ use std::iter::Peekable;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use oxrdf::{GraphName, TermRef, Triple};
-use oxttl::{NQuadsParser, NTriplesParser, TurtleSyntaxError};
 use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
 #[cfg(feature = "parallel")]
 use rayon::{iter::ParallelBridge, join, prelude::*};
 
 use super::{IndexedDataset, Terms, renumbered};
 
+mod failure;
+mod pieces;
 #[cfg(test)]
 mod tests;
 
-/// The bytes of text in a part, up to the end of a line.
+use failure::{Failure, Place};
+use pieces::{Piece, Pieces, one_core};
+
+/// The bytes of text in a part, up to the end of a line or a statement.
 const PART: usize = if cfg!(test) { 300 } else { 1 << 19 };
 /// The statements in a part of a text that only one core can read.
 const BATCH: usize = if cfg!(test) { 3 } else { 1 << 12 };
@@ -153,48 +157,12 @@ impl<R: Read> Read for Watched<'_, R> {
     }
 }
 
-/// What a core makes of a part of the text.
+/// What a core makes of a part of the text or of the statements.
 struct Part {
     terms: Terms,
     rows: Vec<Quad>,
-    lines: u64,
-    /// Why the rest is missing.
-    failure: Option<Failure>,
-}
-
-enum Failure {
-    /// It is in the line after this many lines of the part.
-    Syntax(TurtleSyntaxError, u64),
-    Other(LoadError),
-}
-
-impl From<TurtleSyntaxError> for Failure {
-    fn from(error: TurtleSyntaxError) -> Self {
-        Self::Syntax(error, 0)
-    }
-}
-
-impl Failure {
-    fn after(self, lines: u64) -> LoadError {
-        let (error, lines) = match self {
-            Self::Syntax(error, more) => (error, lines + more),
-            Self::Other(error) => return error,
-        };
-        let (from, to) = (error.location().start, error.location().end);
-        let (line, column) = (lines + from.line + 1, from.column + 1);
-        let place = if from.offset + 1 >= to.offset {
-            format!("at line {line} column {column}")
-        } else if from.line == to.line {
-            format!(
-                "at line {line} between columns {column} and {}",
-                to.column + 1
-            )
-        } else {
-            let (last, end) = (lines + to.line + 1, to.column + 1);
-            format!("between line {line} column {column} and line {last} column {end}")
-        };
-        LoadError::Failed(format!("Parser error {place}: {}", error.message()))
-    }
+    /// Where the text ends, counted from its start.
+    end: Place,
 }
 
 impl Part {
@@ -219,69 +187,69 @@ impl Part {
         }
     }
 
-    fn read<E: Into<Failure>>(
+    /// Whether these are all statements. If not, it has the ones before the first mistake.
+    fn read<E>(
         &mut self,
         statements: impl Iterator<Item = Result<oxrdf::Quad, E>>,
         watch: &Watch<'_>,
-    ) -> Result<(), Failure> {
+    ) -> bool {
         let mut last: Option<(oxrdf::Quad, Quad)> = None;
         for (at, quad) in statements.enumerate() {
-            let quad = quad.map_err(Into::into)?;
+            let Ok(quad) = quad else {
+                return false;
+            };
             let row = self.number(&quad, last.as_ref());
             self.rows.push(row);
             last = Some((quad, row));
             if at % PATIENCE == PATIENCE - 1 && watch.stopped() {
-                return Err(Failure::Other(LoadError::Cancelled));
+                return false;
             }
         }
-        Ok(())
+        true
     }
 }
 
-/// Loads N-Triples, or N-Quads if there can be `graphs`. In both, every line stands for itself.
+pub(crate) fn in_default_graph(triple: Triple) -> oxrdf::Quad {
+    triple.in_graph(GraphName::DefaultGraph)
+}
+
+/// Loads N-Triples, or N-Quads if there can be `graphs`.
 pub(crate) fn load_lines(
     from: impl Read + Send,
     graphs: bool,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
-    let parts = Lines {
-        from,
-        rest: Vec::new(),
-    };
-    let read = |text: io::Result<Vec<u8>>, part: &mut Part| {
-        let failed = |error: io::Error| Failure::Other(LoadError::Failed(error.to_string()));
-        let text = text.map_err(failed)?;
-        part.lines = text.iter().filter(|byte| **byte == b'\n').count() as u64;
-        let mut read = |text: &[u8]| {
-            if graphs {
-                part.read(NQuadsParser::new().for_slice(text), watch)
-            } else {
-                let triples = NTriplesParser::new().for_slice(text);
-                part.read(triples.map(|triple| triple.map(in_default_graph)), watch)
-            }
-        };
-        let result = read(&text);
-        let Err(Failure::Syntax(error, _)) = &result else {
-            return result;
-        };
-        // What the parser says about a statement or a string without an end depends on what follows, and so on
-        // where the part ends. Therefore it reads the line again, with only a comment after it. The place of an
-        // error can be the start of the next line.
-        let last = error.location().start.line;
-        for before in [last.saturating_sub(1), last] {
-            let line = text.split(|byte| *byte == b'\n').nth(before as usize);
-            let line = [line.unwrap_or_default(), b"\n# \""].concat();
-            if let Err(Failure::Syntax(error, _)) = read(&line) {
-                return Err(Failure::Syntax(error, before));
-            }
-        }
-        result
-    };
-    load(parts, read, watch)
+    load_pieces(Pieces::of_lines(from, graphs, PART), watch)
 }
 
-pub(crate) fn in_default_graph(triple: Triple) -> oxrdf::Quad {
-    triple.in_graph(GraphName::DefaultGraph)
+/// Loads Turtle, or TriG if there can be `graphs`.
+pub(crate) fn load_turtle(
+    from: impl Read + Send,
+    graphs: bool,
+    base: Option<&str>,
+    watch: &Watch<'_>,
+) -> Result<IndexedDataset, LoadError> {
+    let pieces = Pieces::of_statements(from, graphs, base, PART);
+    let pieces = pieces.map_err(|error| LoadError::Failed(error.to_string()))?;
+    load_pieces(pieces, watch)
+}
+
+fn load_pieces(
+    pieces: Pieces<impl Read + Send>,
+    watch: &Watch<'_>,
+) -> Result<IndexedDataset, LoadError> {
+    let mut loaded = Loaded::default();
+    let mut pieces = pieces.peekable();
+    let read = |piece: &mut io::Result<Piece>, part: &mut Part| match piece {
+        Ok(piece) => piece.read(part, watch),
+        Err(_) => false,
+    };
+    let left = loaded.add(&mut pieces, &read, watch)?;
+    if !left.is_empty() {
+        // What a reader says about a mistake can depend on all that follows. So one core reads on from here
+        loaded.add_statements(one_core(left.into_iter().chain(pieces)), watch)?;
+    }
+    loaded.finished(watch)
 }
 
 /// Loads what a parser gives. One core at a time runs it, and the others number the terms.
@@ -289,116 +257,38 @@ pub(crate) fn load_statements<E: fmt::Display>(
     statements: impl Iterator<Item = Result<oxrdf::Quad, E>> + Send,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
-    let parts = Batches {
-        statements,
-        failed: false,
-    };
-    let read = |(quads, failure): (Vec<_>, Option<LoadError>), part: &mut Part| {
-        part.read(quads.into_iter().map(Ok::<_, Failure>), watch)?;
-        failure.map_or(Ok(()), |error| Err(Failure::Other(error)))
-    };
-    load(parts, read, watch)
+    let failed = |error: E| Failure::Other(LoadError::Failed(error.to_string()));
+    let mut loaded = Loaded::default();
+    loaded.add_statements(statements.map(|quad| quad.map_err(failed)), watch)?;
+    loaded.finished(watch)
 }
 
-/// Pieces of a text that end where a line does.
-struct Lines<R> {
-    from: R,
-    rest: Vec<u8>,
+struct Batches<I>(I);
+
+/// Statements up to a mistake.
+struct Batch {
+    quads: Vec<oxrdf::Quad>,
+    failure: Option<Failure>,
 }
 
-impl<R: Read> Iterator for Lines<R> {
-    type Item = io::Result<Vec<u8>>;
+impl<I: Iterator<Item = Result<oxrdf::Quad, Failure>>> Iterator for Batches<I> {
+    type Item = Batch;
 
-    fn next(&mut self) -> Option<Self::Item> {
-        let mut text = std::mem::take(&mut self.rest);
-        loop {
-            let old = text.len();
-            match self.from.by_ref().take(PART as u64).read_to_end(&mut text) {
-                Err(error) => return Some(Err(error)),
-                Ok(0) => return (!text.is_empty()).then_some(Ok(text)),
-                Ok(_) => {},
-            }
-            if let Some(end) = text[old..].iter().rposition(|byte| *byte == b'\n') {
-                self.rest = text.split_off(old + end + 1);
-                return Some(Ok(text));
-            }
-        }
-    }
-}
-
-struct Batches<I> {
-    statements: I,
-    failed: bool,
-}
-
-impl<E: fmt::Display, I: Iterator<Item = Result<oxrdf::Quad, E>>> Iterator for Batches<I> {
-    type Item = (Vec<oxrdf::Quad>, Option<LoadError>);
-
-    fn next(&mut self) -> Option<Self::Item> {
+    fn next(&mut self) -> Option<Batch> {
         let mut failure = None;
-        let quads = self.statements.by_ref().take(BATCH).map_while(|quad| {
-            quad.map_err(|error| failure = Some(LoadError::Failed(error.to_string())))
-                .ok()
-        });
-        let quads: Vec<_> = if self.failed {
-            Vec::new()
-        } else {
-            quads.collect()
-        };
-        self.failed |= failure.is_some();
-        (!quads.is_empty() || failure.is_some()).then_some((quads, failure))
+        let statements = self.0.by_ref().take(BATCH);
+        let quads = statements.map_while(|quad| quad.map_err(|error| failure = Some(error)).ok());
+        let quads: Vec<_> = quads.collect();
+        (!quads.is_empty() || failure.is_some()).then_some(Batch { quads, failure })
     }
-}
-
-fn load<P: Send>(
-    parts: impl Iterator<Item = P> + Send,
-    read: impl Fn(P, &mut Part) -> Result<(), Failure> + Sync,
-    watch: &Watch<'_>,
-) -> Result<IndexedDataset, LoadError> {
-    let mut parts = parts.peekable();
-    let empty = Terms::default().for_many();
-    let mut loaded = Loaded {
-        terms: empty.clone(),
-        rows: QuadIndexBuilder::default(),
-        lines: 0,
-    };
-    let read = |text| {
-        let mut part = Part {
-            terms: empty.clone(),
-            rows: Vec::new(),
-            lines: 0,
-            failure: None,
-        };
-        part.failure = read(text, &mut part).err();
-        part
-    };
-    let mut round = next_round(&mut parts, &read);
-    while !round.is_empty() {
-        let add = || loaded.add(round, watch);
-        round = if parts.peek().is_some() {
-            let (next, added) = join(|| next_round(&mut parts, &read), add);
-            added.map(|()| next)?
-        } else {
-            add()?;
-            Vec::new()
-        };
-    }
-    let terms = loaded.terms.finished();
-    let statements = loaded.rows.len();
-    watch.tell(Progress::Sorting { statements });
-    let index = loaded
-        .rows
-        .finish_unless(&|| watch.stopped())
-        .ok_or(LoadError::Cancelled)?;
-    Ok(IndexedDataset::of(terms, index))
 }
 
 /// Reads a few parts for each core, in order.
 #[cfg(feature = "parallel")]
-fn next_round<P: Send>(
+fn next_round<P: Send, T: Send>(
     parts: &mut Peekable<impl Iterator<Item = P> + Send>,
-    read: &(impl Fn(P) -> Part + Sync),
-) -> Vec<Part> {
+    read: &(impl Fn(P) -> T + Sync),
+) -> Vec<T> {
     let Some(first) = parts.next() else {
         return Vec::new();
     };
@@ -413,10 +303,10 @@ fn next_round<P: Send>(
 }
 
 #[cfg(not(feature = "parallel"))]
-fn next_round<P>(
+fn next_round<P, T>(
     parts: &mut Peekable<impl Iterator<Item = P>>,
-    read: &impl Fn(P) -> Part,
-) -> Vec<Part> {
+    read: &impl Fn(P) -> T,
+) -> Vec<T> {
     parts.next().map(read).into_iter().collect()
 }
 
@@ -428,20 +318,75 @@ fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
 struct Loaded {
     terms: Terms,
     rows: QuadIndexBuilder,
-    lines: u64,
+    /// Where the text that is loaded ends.
+    end: Place,
+}
+
+impl Default for Loaded {
+    fn default() -> Self {
+        Self {
+            terms: Terms::default().for_many(),
+            rows: QuadIndexBuilder::default(),
+            end: Place::default(),
+        }
+    }
 }
 
 impl Loaded {
-    fn add(&mut self, round: Vec<Part>, watch: &Watch<'_>) -> Result<(), LoadError> {
+    /// Adds what the cores read, in order. Gives back the first part that can't be read, and those that were taken
+    /// after it.
+    fn add<P: Send>(
+        &mut self,
+        parts: &mut Peekable<impl Iterator<Item = P> + Send>,
+        read: &(impl Fn(&mut P, &mut Part) -> bool + Sync),
+        watch: &Watch<'_>,
+    ) -> Result<Vec<P>, LoadError> {
+        let empty = self.terms.for_many();
+        let read = |mut from| {
+            let mut part = Part {
+                terms: empty.clone(),
+                rows: Vec::new(),
+                end: Place::default(),
+            };
+            let all = read(&mut from, &mut part);
+            (from, part, all)
+        };
+        let mut round = next_round(parts, &read);
+        while !round.is_empty() {
+            let add = || self.add_round(round, watch);
+            let (next, left) = if parts.peek().is_some() {
+                join(|| next_round(parts, &read), add)
+            } else {
+                (Vec::new(), add())
+            };
+            let mut left = left?;
+            if !left.is_empty() {
+                left.extend(next.into_iter().map(|(from, ..)| from));
+                return Ok(left);
+            }
+            round = next;
+        }
+        Ok(Vec::new())
+    }
+
+    fn add_round<P>(
+        &mut self,
+        round: Vec<(P, Part, bool)>,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<P>, LoadError> {
         let mut statements = self.rows.len();
         let mut parts = Vec::with_capacity(round.len());
-        for part in round {
-            statements += part.rows.len();
-            watch.check(statements, &self.terms)?;
-            if let Some(failure) = part.failure {
-                return Err(failure.after(self.lines));
+        let mut left = Vec::new();
+        for (from, part, all) in round {
+            if left.is_empty() {
+                statements += part.rows.len();
+                watch.check(statements, &self.terms)?;
             }
-            self.lines += part.lines;
+            if !all || !left.is_empty() {
+                left.push(from);
+                continue;
+            }
+            self.end = self.end.then(part.end);
             parts.push((part.rows, self.terms.adopt(&part.terms)));
         }
         let renumber = |(rows, ids): &mut (Vec<Quad>, Vec<TermId>)| {
@@ -457,7 +402,33 @@ impl Loaded {
             self.rows.push(row, &QuadMeta::HELD);
         }
         let bytes = watch.bytes.load(Relaxed);
+        let statements = self.rows.len();
         watch.tell(Progress::Reading { bytes, statements });
-        Ok(())
+        Ok(left)
+    }
+
+    fn add_statements(
+        &mut self,
+        statements: impl Iterator<Item = Result<oxrdf::Quad, Failure>> + Send,
+        watch: &Watch<'_>,
+    ) -> Result<(), LoadError> {
+        let read = |batch: &mut Batch, part: &mut Part| {
+            let quads = std::mem::take(&mut batch.quads).into_iter();
+            part.read(quads.map(Ok::<_, Failure>), watch) && batch.failure.is_none()
+        };
+        let left = self.add(&mut Batches(statements).peekable(), &read, watch)?;
+        match left.into_iter().find_map(|batch| batch.failure) {
+            Some(failure) => Err(failure.moved(|place| self.end.then(place)).into()),
+            None => Ok(()),
+        }
+    }
+
+    fn finished(self, watch: &Watch<'_>) -> Result<IndexedDataset, LoadError> {
+        let terms = self.terms.finished();
+        let statements = self.rows.len();
+        watch.tell(Progress::Sorting { statements });
+        let index = self.rows.finish_unless(&|| watch.stopped());
+        let index = index.ok_or(LoadError::Cancelled)?;
+        Ok(IndexedDataset::of(terms, index))
     }
 }

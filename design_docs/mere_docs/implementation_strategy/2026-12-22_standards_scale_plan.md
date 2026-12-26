@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S12, L1 to L6, L8
-to L10 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+to L11 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -529,8 +529,9 @@ moves of 40 MB each at 10 million quads. A working copy for S4 would copy all of
   within 50 ms.
 - As built, 2026-12-23: `mere::load` reads from any reader and never holds the whole text. N-Triples and N-Quads
   are cut at line ends, which is exact. `oxttl`'s splitter for Turtle says of itself that it "can fail or return
-  wrong results", so one core parses Turtle, TriG, RDF/XML and JSON-LD while the others number the terms. An error
-  names the same line and says the same as on one core. The limits are a number of statements and an amount of memory.
+  wrong results", so one core parses Turtle and TriG (until L11), RDF/XML and JSON-LD while the others number the terms.
+  An error names the same line and says the same as on one core. The limits are a number of statements and an amount
+  of memory.
 - State: the comparison is a test over made-up data, with parts of 300 bytes. The peak is 1.5 times the dataset, and
   a load stops within 9 ms. Two cores load 0.93 to 1.09 million statements a second. The ThinkPad's four load 1.7
   million a second, and 2.5 million of dblp, and stop within 43 ms at 10 million.
@@ -657,6 +658,24 @@ were compared row by row, all with all, which never ends with large data.
 - State: done, with the numbers in the brief (§1). Over 10 million statements on a laptop of 2014 a filter on a class
   takes 4.3 ms instead of 206 ms. All pairs of equal names take 0.67 s, where the query did not end within a minute.
   Queries that it does not touch take as long as before, within 7 %.
+
+### L11. Turtle and TriG on all cores
+
+One core parsed Turtle and TriG. Such a text can only be cut where a statement ends, and a dot may as well belong to a
+name, a number, a string, an IRI or a comment.
+
+- Build: one core goes over the text as far as it must to find these places. It reads the directives too, so each
+  piece gets the prefixes and the base that hold where it begins, and in TriG the graph that it is in. Each core
+  parses a piece and numbers its terms, as for N-Triples and N-Quads.
+- From the first piece on that can't be read alone, one core reads all the rest, as before. A mistake is such a case,
+  because what the parser says about it can depend on what follows. The others are what can't be cut: a statement
+  longer than 16 MB, more than 8,192 prefixes, or `5.PREFIX`, where the dot may belong to the number.
+- Done when: random texts, with and without mistakes, give the statements, the numbers of the terms and the first error
+  of one core, for pieces of any size; stops, limits and progress work as before; W3C's suites and the ledger's counts
+  stay as they are; numbers at 1 and 10 million statements, and for dblp.
+- State: done, with the numbers in the brief (§1). On a laptop of 2014 with two cores, 10 million statements in Turtle
+  load in 10.9 s instead of 15.0 s, and dblp's in 2.02 s instead of 2.77 s. N-Triples and N-Quads take as long as
+  before. RDF/XML and JSON-LD are still read by one core.
 
 ## R1. The repositories agree
 
@@ -903,6 +922,16 @@ were compared row by row, all with all, which never ends with large data.
   table was a part of it, and is gone. The rest was glibc: after a query it gave memory back to Linux and asked for it
   again in the next one, 293,000 pages where it had been 204,000 before. With `MALLOC_TRIM_THRESHOLD_` set high, the
   two programs take the same time, and a join of 120,000 rows takes 8 to 15 % less than without it.
+- 2026-12-26, **two valid forms of RDF 1.2 were refused.** A text in triple quotes inside of a triple term, and a graph
+  whose last statement is only a triple in `<< >>`. Random files found both. Upstream's main refuses them too, and
+  W3C's suites have neither. The fork reads them (`5191710b`, `a32d1cbe`), and nothing is filed upstream.
+- 2026-12-26, **a repair hides what it repairs.** A piece that is cut at a wrong place can't be read, and then one core
+  reads it with the rest. The answers were right, so no test noticed: 30 of 132 parts of the loader could be taken
+  out. Some were not needed and are gone. The tests now ask that each piece of a text without a mistake can be read
+  alone, for pieces of every size.
+- 2026-12-26, **`:.` ends a name.** In `:a :b :.base<c>` the dot ends the statement and `base` is a directive, although
+  `:a.base` is one name. The loader missed this directive, in 2 of 200,000 random files. The tests write such places 14
+  times as often now.
 
 ## Questions for Mark
 
@@ -965,3 +994,5 @@ Two and four are built the recommended way while they wait, and can be changed.
 - 2026-12-25: S12 done: 23 corrections of Oxigraph's authors are in the fork, and their newest tests pass over it.
 - 2026-12-26: L10 done: filters that name a value or compare two are look-ups and joins, and take milliseconds where
   they took a minute or didn't end.
+- 2026-12-26: L11 done: Turtle and TriG are read on all cores, dblp in 2.02 s instead of 2.77 s
+  on a laptop with two of them.

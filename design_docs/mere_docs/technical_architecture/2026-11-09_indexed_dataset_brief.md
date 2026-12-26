@@ -360,6 +360,29 @@ a laptop of 2014 with two cores (i7-4510U, 7.8 GB), otherwise idle. "Before" is 
 - The five were filters over all that a pattern matches, or over each pair of rows. They are look-ups and joins by
   value now, also where a value is computed first.
 
+### 2026-12-26: Turtle and TriG on all cores (standards and scale plan, L11)
+
+Files as a person loads them, already in the system's cache. The first 2 million lines of dblp's dump have
+1,957,900 statements, the others are made up. Y-PC, a laptop of 2014 with two cores (i7-4510U, 7.8 GB), otherwise
+idle. "Before" is Mere `eac499a7e`, over the same fork. Two runs each, by turns, and the faster of both.
+
+| | text | before | after | most memory before | after |
+|---|---|---|---|---|---|
+| 1 million, N-Quads | 122 MB | 1.02 s | 1.00 s | 72 MB | 73 MB |
+| 1 million, TriG | 69 MB | 1.44 s | 1.02 s | 83 MB | 80 MB |
+| 1 million, Turtle | 68 MB | 1.43 s | 1.02 s | 94 MB | 89 MB |
+| dblp, N-Triples | 258 MB | 1.86 s | 2.05 s | 136 MB | 129 MB |
+| dblp, Turtle | 146 MB | 2.77 s | 2.02 s | 148 MB | 138 MB |
+| 10 million, N-Quads | 1239 MB | 10.0 s | 10.7 s | 606 MB | 587 MB |
+| 10 million, TriG | 695 MB | 14.3 s | 10.9 s | 660 MB | 654 MB |
+| 10 million, Turtle | 690 MB | 15.0 s | 10.9 s | 714 MB | 682 MB |
+
+- N-Triples and N-Quads take as long as before. The first run of dblp's had a cool processor. In five more, by turns, it
+  took 1.94 to 2.10 s, and 2.05 to 2.17 s before.
+- The writers of both formats leave out what repeats, so a file has little more than half of the bytes of N-Quads.
+- On T-PC (four cores, Ryzen 3 PRO 4450U), with other builds beside it, 4.9 million statements of dblp in Turtle took
+  2.02 s instead of 5.65 s, and 10 million made-up ones in TriG 6.54 s instead of 11.4 s.
+
 ## 2. What the dataset is today
 
 The dataset is a derived projection, not a store. `dataset_quad_iter` in `crates/graph/linked-data/src/lib.rs` walks surface nodes (direct quads: the node IRI as subject, properties as literals, scoped statements into named graphs by `GraphScope`, then RDF 1.2 reifier metadata per statement: asserter, assertion time, withdrawal), resource nodes (resource metadata) and resource edges (held assertions and their metadata). Terms are built as `oxrdf` strings on every walk. Named graphs are assertion scopes; the reserved history graph (`ASSERTION_HISTORY_GRAPH_IRI`) carries withdrawn reifiers only in the explicit history projection.

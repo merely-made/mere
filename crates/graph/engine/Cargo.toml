@@ -39,6 +39,7 @@ rkyv = { version = "0.8", features = ["std"] }
 petgraph = { version = "0.8.3", features = ["serde-1"] }
 rpds = "1.2.1"
 url = "2.5"
+memchr = "2"
 oxiri = "0.3.1"
 web-time = "1"
 oxjsonld = "0.2.8"

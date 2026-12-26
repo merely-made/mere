@@ -3,9 +3,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use oxrdfio::RdfFormat;
-use oxttl::NQuadsParser;
+use oxttl::{NQuadsParser, NTriplesParser};
 use quadstore::{Graphs, View};
 
+use super::pieces::tests::{damage, number, said};
 use super::*;
 use crate::acquire::ingest::ContextCache;
 use crate::dataset::ReadView;
@@ -125,11 +126,63 @@ fn an_error_is_the_one_that_a_single_core_finds_first() {
     }
 }
 
+/// `PROPTEST_CASES` asks for more cases, and `SEED` for other ones.
+#[test]
+fn lines_say_what_the_whole_text_does() {
+    let (cases, seed) = (number("PROPTEST_CASES", 200), number("SEED", 16));
+    let (mut right, mut wrong) = (0, 0);
+    for case in 0..cases {
+        let mut random = Random(seed << 32 | case);
+        let count = random.below(40) as usize;
+        let graphs = random.below(2) == 0;
+        let mut quads = quads(&mut random, count);
+        if !graphs {
+            for quad in &mut quads {
+                quad.graph_name = GraphName::DefaultGraph;
+            }
+        }
+        let mut text = text(&quads);
+        if random.below(4) == 0 {
+            text = text.replace('\n', "\r");
+        }
+        let mut text = text.into_bytes();
+        for _ in 0..random.below(3) {
+            damage(&mut random, &mut text);
+        }
+        let watch = Watch::new(LoadOptions::default());
+        let expected = said(if graphs {
+            load_statements(NQuadsParser::new().for_slice(&text), &watch)
+        } else {
+            let triples = NTriplesParser::new().for_slice(&text);
+            load_statements(triples.map(|triple| triple.map(in_default_graph)), &watch)
+        });
+        match expected {
+            Ok(_) => right += 1,
+            Err(_) => wrong += 1,
+        }
+        let found = said(load_lines(&*text, graphs, &watch));
+        let text = String::from_utf8_lossy(&text);
+        assert_eq!(found, expected, "case {case}, graphs {graphs}:\n{text}");
+    }
+    println!("{cases} texts in lines, {right} of them right");
+    assert!(right > cases / 5 && wrong > cases / 5);
+}
+
 #[test]
 fn a_load_ends_wherever_it_is_told_to() {
-    let quads = quads(&mut Random(13), 120);
-    let trig: String = quads.iter().map(trig).collect();
-    for (format, text) in [(RdfFormat::NQuads, text(&quads)), (RdfFormat::TriG, trig)] {
+    let mut quads = quads(&mut Random(13), 120);
+    quads.retain(|quad| trig(quad).len() < 1_000);
+    let parts = quads
+        .chunks(60)
+        .map(|quads| quads.iter().map(trig).collect());
+    let parts: Vec<String> = parts.collect();
+    // From something as long as this on, only one core reads.
+    let long = format!("# {}\n", "c ".repeat(1_600));
+    for (format, text) in [
+        (RdfFormat::NQuads, text(&quads)),
+        (RdfFormat::TriG, parts.concat()),
+        (RdfFormat::TriG, parts.join(&long)),
+    ] {
         let asked = AtomicUsize::new(0);
         let count = || {
             asked.fetch_add(1, Relaxed);
@@ -144,7 +197,7 @@ fn a_load_ends_wherever_it_is_told_to() {
         };
         assert_eq!(load(&count).expect("nothing stops it").len(), quads.len());
         let times = asked.load(Relaxed);
-        assert!(times > 60, "asked {times} times");
+        assert!(times > 100, "asked {times} times");
         for most in 0..times {
             let asked = AtomicUsize::new(0);
             let error = load(&|| asked.fetch_add(1, Relaxed) == most).unwrap_err();
@@ -206,17 +259,19 @@ fn a_reader_that_fails_fails_the_load() {
             Err(io::Error::other("the disk is gone"))
         }
     }
-    let text = "<http://e/a> <http://e/b> <http://e/c> .\n".repeat(40);
-    for format in [RdfFormat::NTriples, RdfFormat::Turtle] {
-        let from = text.as_bytes().chain(Broken);
-        let error = load(
-            format,
-            from,
-            None,
-            ContextCache::new(),
-            LoadOptions::default(),
-        )
-        .unwrap_err();
-        assert_eq!(error, LoadError::Failed("the disk is gone".into()));
+    let good = "<http://e/a> <http://e/b> <http://e/c> .\n".repeat(40);
+    // It can fail within a statement. A mistake before that is told first.
+    for (end, reason) in [
+        ("", "the disk is gone"),
+        ("<http://e/a> <http://e/b> \"c", "the disk is gone"),
+        ("<http://e/a> . <http://e/a>", "Parser error at line 41 "),
+    ] {
+        for format in [RdfFormat::NTriples, RdfFormat::Turtle] {
+            let text = format!("{good}{end}");
+            let from = text.as_bytes().chain(Broken);
+            let options = LoadOptions::default();
+            let error = load(format, from, None, ContextCache::new(), options).unwrap_err();
+            assert!(error.to_string().starts_with(reason), "{error}");
+        }
     }
 }

@@ -2,10 +2,9 @@ use std::io::Read;
 
 pub use mere_jsonld::ProcessingMode;
 use oxrdfio::RdfFormat;
-use oxttl::{TriGParser, TurtleParser};
 
 use crate::acquire::ingest::{ContextCache, IngestError, offline_loader};
-use crate::dataset::load::{Watch, in_default_graph, load_lines, load_statements};
+use crate::dataset::load::{Watch, in_default_graph, load_lines, load_statements, load_turtle};
 use crate::dataset::{IndexedDataset, LoadError, LoadOptions};
 
 pub fn parse_ntriples(text: &str, base_iri: Option<&str>) -> Result<IndexedDataset, IngestError> {
@@ -144,21 +143,8 @@ pub fn load(
     match format {
         F::NTriples => load_lines(from, false, &watch),
         F::NQuads => load_lines(from, true, &watch),
-        F::Turtle => {
-            let mut parser = TurtleParser::new();
-            if let Some(base) = base_iri {
-                parser = parser.with_base_iri(base).map_err(invalid_base)?;
-            }
-            let triples = parser.for_reader(from);
-            load_statements(triples.map(|triple| triple.map(in_default_graph)), &watch)
-        },
-        F::TriG => {
-            let mut parser = TriGParser::new();
-            if let Some(base) = base_iri {
-                parser = parser.with_base_iri(base).map_err(invalid_base)?;
-            }
-            load_statements(parser.for_reader(from), &watch)
-        },
+        F::Turtle => load_turtle(from, false, base_iri, &watch),
+        F::TriG => load_turtle(from, true, base_iri, &watch),
         F::RdfXml => {
             let mut parser = oxrdfxml::RdfXmlParser::new();
             if let Some(base) = base_iri {
