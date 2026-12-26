@@ -48,6 +48,7 @@ fn evaluation_failure_and_a_pure_read_leave_the_replay_slot_empty() {
         let rules = rules::admit(VALUES, None).unwrap();
         let limits = EvalOptions {
             max_passes_per_stratum: 0,
+            ..EvalOptions::default()
         };
         assert!(matches!(
             writer.materialize_pin_rules(&pin, &rules, &limits).await,
