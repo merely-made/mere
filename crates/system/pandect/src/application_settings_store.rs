@@ -80,6 +80,10 @@ pub struct ApplicationSettings {
     pub reader_colors: ReaderColors,
     #[serde(skip_serializing_if = "left_on")]
     pub gpu_map: bool,
+    /// Local default for distant icons on crowded Maps. A view's override
+    /// is not an application preference or a shared arrangement.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub adaptive_map_detail: bool,
     pub shellbar_edge: ShellbarEdge,
     pub shellbar_hidden: bool,
     pub disabled_engines: Vec<String>,
@@ -129,6 +133,7 @@ impl Default for ApplicationSettings {
             page_colors: true,
             reader_colors: ReaderColors::Theme,
             gpu_map: true,
+            adaptive_map_detail: false,
             shellbar_edge: ShellbarEdge::default(),
             shellbar_hidden: false,
             disabled_engines: Vec::new(),
@@ -260,6 +265,7 @@ mod tests {
             page_colors: false,
             reader_colors: ReaderColors::Warm,
             gpu_map: false,
+            adaptive_map_detail: true,
             shellbar_edge: ShellbarEdge::Right,
             shellbar_hidden: true,
             disabled_engines: vec!["scrying.web".into()],
@@ -316,6 +322,11 @@ mod tests {
     fn the_map_is_drawn_on_the_gpu_until_someone_turns_it_off() {
         let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
         assert!(settings.gpu_map);
+        assert!(!settings.adaptive_map_detail);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("adaptive_map_detail"));
+        let adaptive: ApplicationSettings =
+            serde_json::from_str(r#"{"adaptive_map_detail":true}"#).unwrap();
+        assert!(adaptive.adaptive_map_detail && adaptive.gpu_map);
         assert!(!serde_json::to_string(&settings).unwrap().contains("gpu_map"));
         let off: ApplicationSettings = serde_json::from_str(r#"{"gpu_map":false}"#).unwrap();
         assert!(!off.gpu_map);
