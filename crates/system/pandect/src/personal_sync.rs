@@ -38,6 +38,8 @@ mod drops;
 mod listed;
 #[path = "personal_sync/permits.rs"]
 mod permits;
+#[path = "personal_sync/shared_keys.rs"]
+mod shared_keys;
 #[path = "personal_sync/relation.rs"]
 mod relation;
 #[path = "personal_sync/writers.rs"]
@@ -50,6 +52,7 @@ pub use listed::{
     MAX_PRESENTED_TEXT_BYTES, PERSONAL_GRAPH_LABEL_PREFIX, personal_graph_device_label,
 };
 pub use permits::GraphPermits;
+pub use shared_keys::MAX_SHARED_KEY_COPY_BYTES;
 pub use relation::RelationClaim;
 pub use writers::{GraphWriters, graph_writers};
 
@@ -68,6 +71,9 @@ mod permit_tests;
 #[cfg(test)]
 #[path = "personal_sync/author_tests.rs"]
 mod author_tests;
+#[cfg(test)]
+#[path = "personal_sync/shared_key_tests.rs"]
+mod shared_key_tests;
 
 use crate::access::{ACCESS_HISTORY_FACET, AccessHistory, AccessRecord};
 use crate::{SAVED_SCENE_FACET_V2, SAVED_SCENE_FACET_V3, SavedSceneV2};
@@ -204,6 +210,10 @@ pub enum PersonalGraphEvent {
     /// A permission one key gave another over the persona's shared data.
     GivePermit {
         permit: Vec<u8>,
+    },
+    /// A key the persona's machines share, as the copy custody sealed for the others.
+    PassSharedKey {
+        copy: Vec<u8>,
     },
 }
 
@@ -406,6 +416,8 @@ pub struct SyncProjection<G: mere::session::SessionGraph> {
     pub writers: Vec<WriterReceipt>,
     pub graph_writers: GraphWriters,
     pub left_out: Vec<LeftOut>,
+    /// Each sealed copy of a shared key that a listed machine passed, once.
+    pub shared_keys: Vec<Vec<u8>>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -636,6 +648,7 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
             device_document,
         } => listed::validate_presentation(persona_document, device_document),
         PersonalGraphEvent::GivePermit { permit } => permits::validate(permit),
+        PersonalGraphEvent::PassSharedKey { copy } => shared_keys::validate(copy),
         _ => Ok(()),
     }
 }
@@ -1210,6 +1223,7 @@ where
     let mut writers = Vec::new();
     let mut key_agreement = Vec::new();
     let mut assertion_ids = assertions::IdentityIndex::default();
+    let mut shared_keys = Vec::new();
 
     for &index in &causal.order {
         let stored = &records[index];
@@ -1272,6 +1286,10 @@ where
                         author_root: subject,
                         step: KeyAgreementEvent::Dispatch(dispatch.clone()),
                     });
+                    continue;
+                },
+                PersonalGraphEvent::PassSharedKey { copy } => {
+                    shared_keys::keep(&mut shared_keys, copy);
                     continue;
                 },
                 _ => {},
@@ -1347,6 +1365,7 @@ where
         writers,
         graph_writers,
         left_out: drops::by_operation(left_out),
+        shared_keys,
     })
 }
 
@@ -1397,7 +1416,8 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
         | PersonalGraphEvent::AdmitReader { .. }
         | PersonalGraphEvent::RetireReader { .. }
         | PersonalGraphEvent::PresentDevice { .. }
-        | PersonalGraphEvent::GivePermit { .. } => {},
+        | PersonalGraphEvent::GivePermit { .. }
+        | PersonalGraphEvent::PassSharedKey { .. } => {},
         _ => fold.apply(graph, asserter_iri, fallback_id, event)?,
     }
     Ok(())
@@ -1541,6 +1561,9 @@ fn event_target(event: &PersonalGraphEvent) -> String {
         } => format!("presentation/{}", Hash::digest(device_document.as_bytes())),
         PersonalGraphEvent::GivePermit { permit } => {
             format!("permit/{}", Hash::digest(permit))
+        },
+        PersonalGraphEvent::PassSharedKey { copy } => {
+            format!("shared-key/{}", Hash::digest(copy))
         },
     }
 }
