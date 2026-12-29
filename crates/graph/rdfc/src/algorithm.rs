@@ -152,11 +152,12 @@ pub(crate) fn canonicalize_rows(
         canonical: vec![None; blanks.len()],
         issued: 0,
     };
+    let (calls, permutations) = options.limits(blanks.len());
     let mut budget = Budget {
         calls: 0,
         permutations: 0,
-        max_calls: options.max_hndq_calls,
-        max_permutations: options.max_permutations,
+        max_calls: Some(calls),
+        max_permutations: Some(permutations),
     };
     state.run(&mut budget)?;
     let label = |label: &Option<u32>| label.expect("each blank node gets a label");

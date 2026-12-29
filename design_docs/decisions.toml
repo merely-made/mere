@@ -4039,6 +4039,98 @@ summary = "Advance RDFS alone to 0.2.0 for RDF 1.2 triple terms and preserve ear
 draws_on = ["engine-split D142", "stack.3"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D10"]
+title = "Choose the meaning of positive SHACL recursion (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Offer both positive SHACL recursion interpretations with the least as default."
+draws_on = ["engine-split D143", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D11"]
+title = "Scale canonicalization work with the blank nodes (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Scale the default canonicalization work limits by four of each per blank node."
+draws_on = ["engine-split D143"]
+amends = ["declared-lens D8", "declared-lens D11"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D12"]
+title = "Keep Mere's JSON-LD processor (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Retain the owned JSON-LD processor alongside the streaming reader."
+draws_on = ["engine-split D144"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D13"]
+title = "Hide separately from deleting (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Keep SPARQL DELETE per asserter and add a separate reversible personal hide."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D14"]
+title = "Save personal hides on this device (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Keep personal statement filters for one person and graph on the device across restarts."
+draws_on = ["stack.3"]
+amends = ["standards-scale D13"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D15"]
+title = "Expose the exact triple term (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Return the triple term's proposition type separately from the ordinary RDF graph."
+draws_on = ["stack.3"]
+amends = ["standards-scale D9"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D16"]
+title = "Separate generalized JSON-LD output (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Give generalized JSON-LD output a separate type without changing ordinary RDF."
+draws_on = ["engine-split D144", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D17"]
+title = "Run all SHACL inference rules in the shared evaluator (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Implement all 48 SHACL inference cases in the shared evaluator."
+draws_on = ["engine-split D143", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D18"]
+title = "Check OWL conclusions on demand (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Check additional OWL conclusions without extending the stored rules or changing earlier answers."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D19"]
+title = "Account for every test in the score (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Report what happened to the tests outside the pass count."
+draws_on = ["stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D20"]
+title = "Extend the shared reader before the writer (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Support both forms of a results row in the shared reader and registry before using the new form in Mere."
+draws_on = ["stack.3"]
+amends = ["standards-scale D19"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"

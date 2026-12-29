@@ -62,6 +62,7 @@ pub struct Settled<'a, V> {
     pages: usize,
     /// For the thread that goes on alone when the way is long.
     alone: Mutex<()>,
+    descending: bool,
     verdicts: PhantomData<fn() -> V>,
 }
 
@@ -72,7 +73,30 @@ impl<'a, V: Verdict> Settled<'a, V> {
             shapes: (0..shapes).map(|_| OnceLock::new()).collect(),
             pages: terms / PAGE + 1,
             alone: Mutex::new(()),
+            descending: false,
             verdicts: PhantomData,
+        }
+    }
+
+    /// Start at the greatest verdict and propagate only decreases.
+    pub fn descending(mut self) -> Self {
+        self.descending = true;
+        self
+    }
+
+    fn initial(&self) -> V {
+        if self.descending {
+            V::ALL[V::ALL.len() - 1]
+        } else {
+            V::ALL[0]
+        }
+    }
+
+    fn final_verdict(&self, value: V) -> bool {
+        if self.descending {
+            value == V::ALL[0]
+        } else {
+            value.is_last()
         }
     }
 
@@ -313,7 +337,7 @@ impl<'a, V: Verdict> Circles<'a, V> {
         self.order.push(pair);
         let open = Open {
             place,
-            verdict: V::ALL[0],
+            verdict: self.settled.initial(),
             due: true,
             readers: 0,
         };
@@ -324,7 +348,7 @@ impl<'a, V: Verdict> Circles<'a, V> {
     /// Takes over what a check of an open pair has said. If that is a later verdict than the last time, those that have
     /// read it are due. Returns the first place that the check has read.
     fn take_over(&mut self, pair: Pair, verdict: V, due: &mut Vec<Pair>) -> usize {
-        if verdict.is_last() {
+        if self.settled.final_verdict(verdict) {
             // Whatever the others turn out to be, this one stays.
             self.read.clear();
         }
@@ -338,10 +362,15 @@ impl<'a, V: Verdict> Circles<'a, V> {
         }
         let open = self.open.get_mut(&pair).expect("the pair is open");
         open.due = false;
-        if verdict > open.verdict {
+        let advances = if self.settled.descending {
+            verdict < open.verdict
+        } else {
+            verdict > open.verdict
+        };
+        if advances {
             open.verdict = verdict;
             let mut readers = std::mem::take(&mut open.readers);
-            if verdict.is_last() {
+            if self.settled.final_verdict(verdict) {
                 // Before its readers are due, as it can be one of them.
                 self.open.remove(&pair);
                 self.settled.set(pair, verdict);

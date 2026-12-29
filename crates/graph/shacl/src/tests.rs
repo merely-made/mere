@@ -490,3 +490,53 @@ fn a_blank_matcher_can_join_a_path_to_a_triple_with_a_blank_focus() {
     };
     assert_eq!(finding.focus_node, Term::from(focus));
 }
+
+#[test]
+fn recursive_people_in_both_engines_and_both_directions() {
+    let person = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix : <https://example.test/> .
+        :Person sh:targetNode :alice ; sh:property [
+            sh:path :knows ; sh:minCount 1 ; sh:node :Person
+        ] ."#,
+    );
+    let compiled = CompiledShapes::new(&person).unwrap();
+    for (tail, closed) in [("alice", true), ("nobody", false)] {
+        let data = IndexedRead::asserted(
+            IndexedDataset::from_quads([
+                Quad::new(
+                    iri("alice"),
+                    iri("knows"),
+                    iri("bob"),
+                    GraphName::DefaultGraph,
+                ),
+                Quad::new(iri("bob"), iri("knows"), iri(tail), GraphName::DefaultGraph),
+            ].map(|q| (q, true))),
+            View::Live,
+        );
+        for recursion in [Recursion::Least, Recursion::Greatest] {
+            for quick in [true, false] {
+                let options = ValidationOptions {
+                    recursion,
+                    as_rdf: true,
+                    ..Default::default()
+                };
+                let report = compiled
+                    .validate_by(data.clone(), GraphSelector::Default, &options, quick)
+                    .unwrap();
+                assert_eq!(report.recursion, recursion);
+                assert_eq!(report.ended, Ended::Complete);
+                assert_eq!(
+                    report.conforms,
+                    closed && recursion == Recursion::Greatest,
+                    "{tail} {recursion:?} {quick}"
+                );
+                assert_eq!(report.conforms, report.findings.is_empty());
+                assert!(report.dataset.is_some());
+            }
+        }
+    }
+    let negative = shapes("@prefix sh: <http://www.w3.org/ns/shacl#> . <urn:s> sh:not <urn:s> .");
+    assert!(CompiledShapes::new(&negative).is_err());
+}

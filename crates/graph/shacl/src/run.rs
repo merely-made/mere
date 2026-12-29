@@ -35,6 +35,7 @@ pub(crate) struct Run<'a> {
     pub(crate) most: usize,
     /// Whether to keep rudof's results for a report as RDF.
     pub(crate) keep: bool,
+    pub(crate) recursion: crate::Recursion,
     pub(crate) quick: bool,
 }
 
@@ -81,7 +82,14 @@ impl Run<'_> {
         let mut shapes: Vec<_> = self.schema.iter().map(|(_, shape)| shape).collect();
         shapes.sort_by_cached_key(|shape| shape.id().to_string());
         let disallows = &self.rules.disallows;
-        let quick = Quick::new(&self.data, &shapes, self.schema, disallows, &self.watch);
+        let quick = Quick::new(
+            &self.data,
+            &shapes,
+            self.schema,
+            disallows,
+            &self.watch,
+            self.recursion,
+        );
         use_it(&Runner {
             run: self,
             shapes: &shapes,
@@ -181,7 +189,11 @@ impl Runner<'_> {
         let run = self.run;
         let data = run.data.read.clone();
         let watch = run.watch.clone();
-        let engine = NativeEngine::default().with_stop(move || watch.look());
+        let semantics = match run.recursion {
+            crate::Recursion::Least => shacl::validator::RecursionSemantics::Lfp,
+            crate::Recursion::Greatest => shacl::validator::RecursionSemantics::Gfp,
+        };
+        let engine = NativeEngine::new(semantics).with_stop(move || watch.look());
         let mut engine = engine.with_verdicts(move |node, shape| {
             let answer = run.quick.then(|| worker.answer(node, shape, run.keep));
             answer.flatten()

@@ -302,7 +302,7 @@ fn limits_end_the_work() {
         {"https://example.com/value": true}, {"https://example.com/value": true},
     ]);
     let mut tiny = options;
-    tiny.limits.max_hndq_calls = 0;
+    tiny.limits.max_hndq_calls = Some(0);
     assert!(matches!(
         verify(&repeated, &[], &tiny),
         Err(ProofError::Canonical(CanonError::HndqCallLimitExceeded(0)))

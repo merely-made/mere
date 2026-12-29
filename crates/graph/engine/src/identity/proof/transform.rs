@@ -13,6 +13,8 @@ pub(super) struct Transform<'a> {
     contexts: &'a ContextCache,
     work: CanonOptions,
     remaining_probes: usize,
+    largest: usize,
+    spent: (usize, usize),
 }
 
 impl<'a> Transform<'a> {
@@ -21,10 +23,12 @@ impl<'a> Transform<'a> {
             contexts,
             work: CanonOptions {
                 hash: CanonHash::Sha256,
-                max_hndq_calls: Some(limits.max_hndq_calls),
-                max_permutations: Some(limits.max_permutations),
+                max_hndq_calls: limits.max_hndq_calls,
+                max_permutations: limits.max_permutations,
             },
             remaining_probes: limits.max_claims,
+            largest: 0,
+            spent: (0, 0),
         }
     }
 
@@ -43,13 +47,30 @@ impl<'a> Transform<'a> {
 
     pub fn canonicalize(&mut self, quads: &[Quad], hash: CanonHash) -> Result<String, ProofError> {
         self.work.hash = hash;
-        let result = canonicalize_quads(quads, &self.work).map_err(ProofError::Canonical)?;
-        if let Some(bound) = &mut self.work.max_hndq_calls {
-            *bound -= result.hndq_calls;
+        // The same document is canonicalized again for each omission check. Do not
+        // multiply the allowance by the number of proofs or claims.
+        let mut nodes = std::collections::HashSet::new();
+        for q in quads {
+            if let oxrdf::NamedOrBlankNode::BlankNode(id) = &q.subject {
+                nodes.insert(id);
+            }
+            if let oxrdf::Term::BlankNode(id) = &q.object {
+                nodes.insert(id);
+            }
+            if let oxrdf::GraphName::BlankNode(id) = &q.graph_name {
+                nodes.insert(id);
+            }
         }
-        if let Some(bound) = &mut self.work.max_permutations {
-            *bound -= result.permutations;
-        }
+        self.largest = self.largest.max(nodes.len());
+        let (calls, permutations) = self.work.limits(self.largest);
+        let available = CanonOptions {
+            hash,
+            max_hndq_calls: Some(calls.saturating_sub(self.spent.0)),
+            max_permutations: Some(permutations.saturating_sub(self.spent.1)),
+        };
+        let result = canonicalize_quads(quads, &available).map_err(ProofError::Canonical)?;
+        self.spent.0 += result.hndq_calls;
+        self.spent.1 += result.permutations;
         Ok(result.nquads)
     }
 

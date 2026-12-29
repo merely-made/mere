@@ -26,7 +26,7 @@ use shapes::{Compiler, Shape};
 pub(crate) use worker::Worker;
 
 /// What rudof would find for a node and a shape, from the worst to the best. SHACL leaves open what a shape means that
-/// refers to itself, and rudof reads it so: a node conforms if that can be shown without taking it for granted.
+/// refers to itself, and the selected recursion mode determines which end the search starts at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Verdict {
     /// Something that keeps the node from conforming.
@@ -67,6 +67,7 @@ impl<'a> Quick<'a> {
         schema: &IRSchema,
         disallows: &ConformanceDisallows,
         watch: &'a Watch,
+        recursion: crate::Recursion,
     ) -> Self {
         let place = |(at, shape): (usize, &&IRShape)| Some((*schema.get_idx(shape.id())?, at));
         let places: HashMap<_, _> = shapes.iter().enumerate().filter_map(place).collect();
@@ -80,7 +81,13 @@ impl<'a> Quick<'a> {
             data,
             watch,
             shapes: compiler.shapes(shapes),
-            settled: Settled::new(watch, shapes.len(), data.read.term_count()),
+            settled: {
+                let cache = Settled::new(watch, shapes.len(), data.read.term_count());
+                match recursion {
+                    crate::Recursion::Least => cache,
+                    crate::Recursion::Greatest => cache.descending(),
+                }
+            },
             places,
             malformed: data.has_malformed_language(),
         }

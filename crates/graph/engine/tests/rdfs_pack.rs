@@ -53,7 +53,7 @@ fn selection(text: &str) -> RuleShapeSelection {
 
 #[test]
 fn rdfs_lens_selects_one_exact_pack_pin_in_both_loaders() {
-    let source = LENS.replace("[lens.entail]", &format!("[lens]\nselect = [{{ pack = \"{RDFS_PACK_ID}\", version = \"0.1.0\" }}]\n\n[lens.entail]"));
+    let source = LENS.replace("[lens.entail]", &format!("[lens]\nselect = [{{ pack = \"{RDFS_PACK_ID}\", version = \"0.2.0\" }}]\n\n[lens.entail]"));
     let limits = &Limits::default();
     let bytes = lens(&source);
     let local = Local {
@@ -414,4 +414,127 @@ fn rdfs_named_scope_keeps_schema_premises_and_refuses_a_different_key() {
         index.derived_view(&key).unwrap_err(),
         DerivedError::Unavailable
     );
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for byte in bytes {
+        write!(&mut out, "{byte:02x}").unwrap();
+    }
+    out
+}
+
+#[test]
+fn both_rdfs_digests_are_exact() {
+    for (text, old) in [
+        (include_str!("../src/profile/rdfs/rules.srl"), false),
+        (include_str!("../src/profile/rdfs/rules-0.1.0.srl"), true),
+    ] {
+        let set = mere::rules::admit(text, Some(RDFS_RULE_SET)).unwrap();
+        let digest = hex_digest(&set.digest().0.to_multihash_bytes());
+        assert_eq!(
+            digest,
+            if old {
+                "1e20c25c244251c3bd4f0892a43d9b1f617336bd3518135a8811391537c9a5e60d7a"
+            } else {
+                "1e201735fe14797f422bb9a5faa5be07c753e605b98b45ebf408cc5c79acc9ca5fdc"
+            }
+        );
+    }
+}
+
+#[test]
+fn triple_terms_are_propositions_only_in_the_new_pack() {
+    let data = mere::parse_turtle(
+        "<urn:record> <urn:value> <<( <urn:s> <urn:p> <<( <urn:x> <urn:q> <urn:y> )>> )>> .",
+        None,
+    )
+    .unwrap();
+    let earlier = LENS.replace(
+        "[lens.entail]",
+        &format!("[lens]\nselect = [{{ pack = \"{RDFS_PACK_ID}\", version = \"0.1.0\" }}]\n\n[lens.entail]"),
+    );
+    for (lens, bytes, count) in [
+        (earlier.as_str(), mere::profile::rdfs::RDFS_PACK_01, 0),
+        (LENS, RDFS_PACK, 2),
+    ] {
+        let selected = selection(lens);
+        let active = &selected.rules[0];
+        let pin = decode(RDFS_PACK_ID, bytes, &Limits::default()).unwrap().pin;
+        assert_eq!(active.declaring_pin, pin);
+        let expected = if count == 0 {
+            "1e20d66501ec2284c47a7e6fc37b25e7b277bf2dd01e907b7ec8379cf20833565944"
+        } else {
+            "1e20efe5ba2ddb77bc5fd65b9264098a03a7589bcf371b4caf719793b41c14266e23"
+        };
+        assert_eq!(
+            hex_digest(pin.digest.0.to_multihash_bytes().as_ref()),
+            expected
+        );
+        let closure = mere::rules::Closure::run(
+            &data,
+            &active.set,
+            &Default::default(),
+            &Default::default(),
+            None,
+        )
+        .unwrap();
+        let terms: Vec<_> = closure.propositions().collect();
+        assert_eq!(terms.len(), count);
+        for property in ["urn:p", "urn:q"] {
+            assert_eq!(
+                closure.quads().any(|q| q
+                    == quad(
+                        property,
+                        RDF_TYPE,
+                        "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"
+                    )),
+                count > 0
+            );
+            assert!(!closure.quads().any(|q| q.predicate.as_str() == property));
+            assert_eq!(
+                terms
+                    .iter()
+                    .filter(|(term, _)| term.predicate.as_str() == property)
+                    .count(),
+                usize::from(count > 0)
+            );
+        }
+        assert!(!closure.quads().any(|q| {
+            q.predicate
+                .as_str()
+                .starts_with("urn:mere:sparql-rl:working:")
+        }));
+    }
+}
+
+#[test]
+fn a_saved_implicit_selection_reopens_only_at_its_original_pins() {
+    use mere::profile::load::reopen_local_selection;
+    use mere::profile::rdfs::RDFS_PACK_01;
+    let limits = Limits::default();
+    let bytes = lens(LENS);
+    let mut record = selection(LENS).shapes.profile.selection;
+    for pack in [RDFS_PACK, RDFS_PACK_01] {
+        let pin = decode(RDFS_PACK_ID, pack, &limits).unwrap().pin;
+        record
+            .pins
+            .iter_mut()
+            .find(|p| p.pin.id == RDFS_PACK_ID)
+            .unwrap()
+            .pin = pin.clone();
+        let mut expected = record.to_canonical().unwrap();
+        for read_rules in [true, false] {
+            let reopened = reopen_local_selection(&bytes, &expected, read_rules, &limits).unwrap();
+            assert_eq!(reopened.shapes.profile.selection, record);
+            if read_rules {
+                assert_eq!(reopened.rules[0].declaring_pin, pin);
+            } else {
+                assert!(reopened.rules.is_empty());
+            }
+        }
+        expected[0] ^= 1;
+        assert!(reopen_local_selection(&bytes, &expected, true, &limits).is_err());
+    }
 }

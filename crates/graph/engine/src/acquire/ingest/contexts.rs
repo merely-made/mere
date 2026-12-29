@@ -5,6 +5,22 @@ use serde_json::Value;
 
 use super::*;
 
+#[cfg(feature = "bundled-contexts")]
+const SECURITY: [(&str, &[u8]); 3] = [
+    (
+        "https://w3id.org/security/data-integrity/v2",
+        include_bytes!("../../../assets/data-integrity-v2.jsonld"),
+    ),
+    (
+        "https://w3id.org/security/multikey/v1",
+        include_bytes!("../../../assets/multikey-v1.jsonld"),
+    ),
+    (
+        "https://w3id.org/security/jwk/v1",
+        include_bytes!("../../../assets/jwk-v1.jsonld"),
+    ),
+];
+
 pub(super) struct Held {
     bytes: Vec<u8>,
     parsed: OnceLock<Result<Arc<Value>, String>>,
@@ -43,6 +59,9 @@ impl ContextCache {
             let mut cache = ContextCache::minimal();
             #[cfg(feature = "bundled-contexts")]
             {
+                for (iri, bytes) in SECURITY {
+                    cache.hold(&[iri], bytes.to_vec());
+                }
                 cache.hold(SCHEMA_ORG_URLS, SCHEMA_ORG_CONTEXT.into());
                 cache.hold(ACTIVITYSTREAMS_URLS, ACTIVITYSTREAMS_CONTEXT.into());
                 cache.hold(DUBLIN_CORE_URLS, DUBLIN_CORE_CONTEXT.into());
@@ -53,8 +72,20 @@ impl ContextCache {
     }
 
     /// Adds a context. What this cache shares with its clones is read again, so keep the result for several documents.
+    /// A replacement for a pinned security context must match it byte for byte, or the URL becomes unavailable.
     pub fn with(mut self, url: impl Into<String>, document: impl Into<Vec<u8>>) -> Self {
-        self.hold(&[url.into() as String], document.into());
+        let url = url.into();
+        let bytes = document.into();
+        #[cfg(feature = "bundled-contexts")]
+        if SECURITY
+            .iter()
+            .any(|&(iri, pinned)| url == iri && bytes != pinned)
+        {
+            Arc::make_mut(&mut self.documents).remove(&url);
+            self.processed = Default::default();
+            return self;
+        }
+        self.hold(&[url], bytes);
         self
     }
 
@@ -100,7 +131,7 @@ impl ContextCache {
         eidetic::Hash::of(&identity)
     }
 
-    pub(super) fn get(&self, url: &str) -> Option<&[u8]> {
+    pub(crate) fn get(&self, url: &str) -> Option<&[u8]> {
         self.documents.get(url).map(|held| held.bytes.as_slice())
     }
 }
@@ -111,6 +142,7 @@ pub fn is_bundled_context(url: &str) -> bool {
         SCHEMA_ORG_URLS.contains(&url)
             || ACTIVITYSTREAMS_URLS.contains(&url)
             || DUBLIN_CORE_URLS.contains(&url)
+            || SECURITY.iter().any(|&(iri, _)| iri == url)
     }
     #[cfg(not(feature = "bundled-contexts"))]
     {
@@ -163,5 +195,22 @@ mod tests {
         assert_eq!(predicates(other, document), ["http://v/2"]);
         assert_eq!(predicates(one, document), ["http://v/1"]);
         assert_eq!(predicates(with("http://v/3"), document), ["http://v/3"]);
+    }
+}
+
+#[cfg(all(test, feature = "bundled-contexts"))]
+#[test]
+fn security_contexts_are_available_offline_and_cannot_be_substituted() {
+    let full = ContextCache::full();
+    for (iri, bytes) in SECURITY {
+        assert!(is_bundled_context(iri));
+        assert_eq!(full.get(iri), Some(bytes));
+        assert!(full.context(iri).unwrap().document["@context"].is_object());
+        let mut changed = bytes.to_vec();
+        changed.push(b' ');
+        let rejected = full.clone().with(iri, changed);
+        assert!(rejected.get(iri).is_none());
+        assert!(rejected.context(iri).is_err());
+        assert_eq!(full.get(iri), Some(bytes));
     }
 }

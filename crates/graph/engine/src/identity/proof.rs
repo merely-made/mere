@@ -19,8 +19,10 @@ pub struct ProofLimits {
     pub max_document_bytes: usize,
     pub max_proofs: usize,
     pub max_claims: usize,
-    pub max_hndq_calls: usize,
-    pub max_permutations: usize,
+    /// Absolute limit shared by all proofs and omission checks. None scales once by the largest input.
+    pub max_hndq_calls: Option<usize>,
+    /// Absolute limit shared by all proofs and omission checks. None scales once by the largest input.
+    pub max_permutations: Option<usize>,
 }
 
 impl Default for ProofLimits {
@@ -29,8 +31,8 @@ impl Default for ProofLimits {
             max_document_bytes: 256 * 1024,
             max_proofs: 16,
             max_claims: 128,
-            max_hndq_calls: crate::DEFAULT_MAX_HNDQ_CALLS,
-            max_permutations: crate::DEFAULT_MAX_PERMUTATIONS,
+            max_hndq_calls: None,
+            max_permutations: None,
         }
     }
 }

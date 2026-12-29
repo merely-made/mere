@@ -1,6 +1,7 @@
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX w: <urn:mere:sparql-rl:working:>
 PREFIX rule: <https://mere.computer/packs/rdfs#>
 
 DATA {
@@ -72,3 +73,12 @@ WHERE { ?a rdfs:subClassOf ?b . ?b rdfs:subClassOf ?c }
 RULE rule:rdfs12 { ?p rdfs:subPropertyOf rdfs:member }
 WHERE { ?p rdf:type rdfs:ContainerMembershipProperty }
 RULE rule:rdfs13 { ?c rdfs:subClassOf rdfs:Literal } WHERE { ?c rdf:type rdfs:Datatype }
+
+# A triple term cannot be the subject of an RDF quad. Keep its type in
+# inverse order in working memory, without creating an asserted triple.
+RULE rule:proposition { rdfs:Proposition w:hasTripleTerm <<( ?s ?p ?o )>> }
+WHERE GROUND { ?holder ?relation <<( ?s ?p ?o )>> }
+RULE rule:nested-proposition { rdfs:Proposition w:hasTripleTerm ?inner }
+WHERE { rdfs:Proposition w:hasTripleTerm <<( ?parent ?relation ?inner )>> . FILTER(isTRIPLE(?inner)) }
+RULE rule:triple-predicate { ?p rdf:type rdf:Property }
+WHERE { rdfs:Proposition w:hasTripleTerm <<( ?s ?p ?o )>> }

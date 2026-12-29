@@ -27,8 +27,19 @@ pub use shape_pack::{
     canonical_shape_nquads, load_local_shape_pack, load_shape_profile,
 };
 
+/// Positive recursive references. Cycles through negation are rejected at compilation.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Recursion {
+    /// Require independent support before a circular claim can hold.
+    #[default]
+    Least,
+    /// Accept a self-consistent circle unless some constraint disproves it.
+    Greatest,
+}
+
 #[derive(Clone, Default)]
 pub struct ValidationOptions {
+    pub recursion: Recursion,
     /// The edition to follow where SHACL 1.0 and 1.2 disagree. The default is 1.2.
     pub edition: Edition,
     /// The severities that keep data from conforming, if not those of the edition.
@@ -42,6 +53,7 @@ pub struct ValidationOptions {
 
 #[derive(Debug, Clone)]
 pub struct ValidationReport {
+    pub recursion: Recursion,
     /// The report as RDF, if the options ask for it and if it is complete.
     pub dataset: Option<Dataset>,
     /// Never for a report that is not complete.
@@ -153,6 +165,7 @@ impl CompiledShapes {
             }
         }
         Ok(ValidationReport {
+            recursion: options.recursion,
             dataset,
             conforms: ended == Ended::Complete && !found.disallowed,
             findings: found.findings,
@@ -180,6 +193,7 @@ impl CompiledShapes {
             cancellation: options.cancellation.clone(),
         };
         run::Run {
+            recursion: options.recursion,
             schema: &self.schema,
             data: quick::Data::new(data, &selector),
             selector,

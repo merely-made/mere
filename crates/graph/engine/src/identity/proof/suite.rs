@@ -2,6 +2,7 @@ use ed25519_dalek::{Signature as Ed25519Signature, VerifyingKey as Ed25519Key};
 use insigne::TypedKey;
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature as P256Signature, VerifyingKey as P256Key};
+use p384::ecdsa::{Signature as P384Signature, VerifyingKey as P384Key};
 use sha2::{Digest, Sha256, Sha384};
 
 use super::ProofError;
@@ -56,6 +57,7 @@ impl Suite {
 pub(super) enum Key {
     Ed25519(Ed25519Key),
     P256(P256Key),
+    P384(P384Key),
 }
 
 impl Key {
@@ -67,6 +69,9 @@ impl Key {
             (Suite::EcdsaRdfc2019 | Suite::EcdsaJcs2019, TypedKey::P256(bytes)) => {
                 P256Key::from_sec1_bytes(bytes).ok().map(Self::P256)
             },
+            (Suite::EcdsaRdfc2019 | Suite::EcdsaJcs2019, TypedKey::P384(bytes)) => {
+                P384Key::from_sec1_bytes(bytes).ok().map(Self::P384)
+            },
             _ => None,
         }
         .ok_or(ProofError::WrongKey(suite))
@@ -76,6 +81,7 @@ impl Key {
     pub const fn hash(&self) -> CanonHash {
         match self {
             Self::Ed25519(_) | Self::P256(_) => CanonHash::Sha256,
+            Self::P384(_) => CanonHash::Sha384,
         }
     }
 
@@ -87,6 +93,9 @@ impl Key {
             Self::P256(key) => P256Signature::from_slice(signature)
                 .map_err(|_| ProofError::InvalidSignatureEncoding)
                 .map(|signature| key.verify(data, &signature).is_ok())?,
+            Self::P384(key) => P384Signature::from_slice(signature)
+                .map_err(|_| ProofError::InvalidSignatureEncoding)
+                .map(|signature| key.verify(data, &signature).is_ok())?,
         };
         holds.then_some(()).ok_or(ProofError::SignatureMismatch)
     }
@@ -96,5 +105,17 @@ pub(super) fn digest(hash: CanonHash, text: &str) -> Vec<u8> {
     match hash {
         CanonHash::Sha256 => Sha256::digest(text.as_bytes()).to_vec(),
         CanonHash::Sha384 => Sha384::digest(text.as_bytes()).to_vec(),
+    }
+}
+
+#[test]
+fn an_invalid_compressed_point_is_not_a_verification_key() {
+    let mut bytes = [0xff; 49];
+    bytes[0] = 2;
+    for suite in [Suite::EcdsaRdfc2019, Suite::EcdsaJcs2019] {
+        assert!(matches!(
+            Key::new(suite, &TypedKey::P384(bytes)),
+            Err(ProofError::WrongKey(s)) if suite == s
+        ));
     }
 }

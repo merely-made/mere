@@ -7,6 +7,8 @@ use oxrdf::Term;
 
 #[path = "query/answer.rs"]
 mod answer;
+#[cfg(all(feature = "disk-index", not(target_arch = "wasm32")))]
+pub mod disk;
 mod federated;
 #[path = "query/indexed.rs"]
 mod indexed;
@@ -106,6 +108,38 @@ pub fn sparql_resource_members_on<S: RdfSource + ?Sized>(
     options: QueryOptions,
 ) -> Result<ResourceQueryMembers, QueryError> {
     let answering = dataset.read(View::Live).query(query, options)?;
+    resource_members_from_answer(answering, graph, member_variable)
+}
+
+/// Check a saved definition without asking its remote servers or evaluating it.
+///
+/// # Errors
+/// Rejects invalid syntax and queries that do not project the requested SELECT column.
+pub fn check_member_query(text: &str, member_variable: &str) -> Result<(), QueryError> {
+    let spargebra::Query::Select { pattern, .. } = answer::parse(text, None)? else {
+        return Err(QueryError::Unsuitable(
+            "saved-query membership requires SELECT".into(),
+        ));
+    };
+    let mut present = false;
+    pattern.on_in_scope_variable(|v| present |= v.as_str() == member_variable);
+    if !present {
+        return Err(QueryError::Unsuitable(format!(
+            "SELECT has no member variable ?{member_variable}"
+        )));
+    }
+    Ok(())
+}
+
+/// A host can resume a granted query and project the same SELECT column as a local query.
+///
+/// # Errors
+/// Returns evaluation errors and rejects missing columns or non-IRI members.
+pub fn resource_members_from_answer<S: RdfSource + ?Sized>(
+    answering: Answering<'_>,
+    graph: &S,
+    member_variable: &str,
+) -> Result<ResourceQueryMembers, QueryError> {
     let Answer::Rows(Rows {
         variables,
         mut rows,
