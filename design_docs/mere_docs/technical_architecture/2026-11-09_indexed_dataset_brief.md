@@ -541,7 +541,7 @@ What the dataset must keep: the query tests in `crates/graph/linked-data/src/que
 
 - **Home (D1).** The generic part, a dictionary-plus-orderings quad index over ids, lives in Eidetic's `chartulary` with no Oxigraph dependency. Mere's engine crate wraps it: it supplies the terms from its facets and statements, owns the dictionary's external term type (`oxrdf`), and implements `spareval::QueryableDataset`. Eidetic indexes ids it is handed and never learns Mere's literal or reifier vocabulary.
 
-- **Dictionary (D2).** Every term that appears in a quad is interned once: IRIs, blank or skolem nodes, literals with datatype and language. The dictionary maps a term to a dense `u32` minted when the index is built, and back. Nothing of the id is persisted; resource IRIs keep their durable UUID and statements their id, and the dense id is a projection of them with the revision's lifetime (Stack 6: identity is stable, representations are projections with their own lifetimes). Literals are interned by content.
+- **Dictionary (D2).** Every term that appears in a quad is interned once: IRIs, blank or skolem nodes, literals with datatype and language. The dictionary maps a term to a dense `u32` minted when the index is built, and back. Literals are interned by content. Under [standards-scale D2](../implementation_strategy/2026-12-22_standards_scale_plan.md#decisions), the planned disk index may keep these numbers with its dictionary. Their lifetime ends when that index is replaced. Resource IRIs keep their durable UUIDs and statements their ids.
 - **Quads as id tuples, held and withdrawn (D5).** A quad is four ids, graph included (default graph is a reserved id), plus what a filter needs beside the triple: held or withdrawn, the asserter id, and the statement id for reifier lookups. The reifier metadata quads of today's projection are derived from that record rather than stored as extra tuples, so the live projection and the history projection are the same index read with and without the withdrawn rows; `dataset_quads_with_history` retires as a separate walk when the index lands.
 - **Orderings (D3).** Six sorted tuple vectors: SPO, POS, OSP and their graph-first twins, which serve every pattern shape `spareval` asks for (`internal_quads_for_pattern` binds any subset of subject, predicate, object and graph). A pattern binds a prefix and reads one contiguous range; nothing scans. 7.7 MB at 80k quads.
 - **The `spareval` seam.** `QueryableDataset` with `InternalTerm` = the dictionary id (a `u32` or `u64`: `Clone + Eq + Hash`, cheap to hash and compare, which is where today's `Term` clones cost). `internalize_term` is a dictionary lookup; a term the dictionary does not hold matches nothing. `externalize_term` is the reverse. The optional `externalize_expression_term` decodes a literal straight to the evaluator's typed `ExpressionTerm`, so a `FILTER` on a number or a date never rebuilds an `oxrdf` literal.
@@ -562,7 +562,7 @@ Nothing here forks a crate. The parsers, `spargebra`, `sparopt` and `spareval` a
 
 - **Stack 1.** "Try use, configure, compose and extend before implementing the gap." Use was tried: the borrowed adapter is the smallest thing that works and §1 is its cost. Compose is the shape chosen: the evaluator composed over our store. "A component is a module in its parent crate, not a crate of its own" and "a product's own crates are made when the abstraction earns one" are the first fork.
 - **Stack 3.** "Seams stay clean even at some cost in speed" and "hot or wide stays native": a dataset read on every query is hot and wide, so it is native code behind the engine's dataset interface, not a pluggable component.
-- **Stack 6.** Persist by durable identity, never a reusable slot: the dictionary id is never persisted; the UUID and the statement id are.
+- **Stack 6.** Persist by durable identity, never a reusable slot. Only the disposable index may retain dictionary ids. Nothing that survives its replacement may identify a term by that number.
 - **Engine split D1 and P5.** The query stage's store is the engine's; Oxigraph's components stay upstream behind it.
 
 ## 6. Forks
@@ -584,6 +584,8 @@ Ruled 2026-11-09, one session, each fork of §6 as a card.
   Links: area The stack · draws on mere:stack.1, mere:stack.3, engine-split D1 · plans engine-split P5 · summary The generic id-level quad index lives in chartulary; Mere's engine supplies the terms and the spareval seam.
 
 - **D2. Dense ids per rebuild (Mark, 2026-11-09):** F2. "Dense ids per rebuild (Recommended)". The internal term is a `u32` minted when the index is built; nothing of it is persisted; the resource UUID and the statement id remain the durable identities. Outcome: applies Stack 6.
+
+  Refined 2026-12-29 by standards-scale D2 ("1A"): the restriction on persistence now has one exception, inside a versioned, rebuildable index.
 
   Links: area The stack · draws on mere:stack.6 · plans engine-split P5 · summary The index's internal term is a dense id minted per rebuild; durable identity stays the UUID and the statement id.
 

@@ -3974,6 +3974,39 @@ summary = "Follow W3C root-graph placement for JSON-LD and rerun qualification w
 draws_on = ["engine-split D142"]
 plans = ["engine-split"]
 
+[decisions."standards-scale D2"]
+title = "Persist a rebuildable index (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Allow dense ids within a disposable disk index, keeping UUIDs and statement ids authoritative."
+draws_on = ["stack.6"]
+amends = ["indexed-dataset D2"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D3"]
+title = "Remote SPARQL in both hosts (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Give both hosts server-specific SPARQL grants and separate permission to send named values."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D4"]
+title = "ShEx in both hosts (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Support ShEx alongside SHACL in kept page validations and the CLI."
+draws_on = ["engine-split D143", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D5"]
+title = "Read P-384 keys and verify proofs (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Read P-384 public keys in Dramatis and verify both ECDSA suites in Mere without changing signing."
+draws_on = ["engine-split D143", "stack.2"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"

@@ -1,8 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-28. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S16, L1 to L6, L8
-to L18 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+**Status**: in progress, 2026-12-29. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, the engines of S10
+and S11, S12 to S16, L1 to L6, L8 to L18 and R1 are done. D2 to D5 approve L7, both hosts for S10
+and S11, and P-384 verification for S9. These additions are not built yet.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -360,9 +361,10 @@ layer signs could not be checked by our own engine.
   issued it. Asking for a credential's status is left to the caller.
 - Turnstone checks a kept page's signature with it. Its panel says when a credential has expired or is not valid yet,
   that its status was not asked for, and how many signatures of a block were not checked.
-- Keys for P-384 are refused, because `insigne` does not read that kind (question 8).
+- D5: Dramatis's `insigne` is to read P-384 public keys and Mere is to verify proofs with them in both
+  ECDSA suites. Keep the family's signing choices unchanged.
 - Done when: each suite has rows on the specification's vectors; a document signed by `insigne` verifies in
-  `mere` in a test that uses both.
+  `mere` in a test that uses both. All nine examples must verify, with controls for malformed keys and invalid proofs.
 - State: done but for P-384. Of W3C's nine examples six verify, with every canonical text, hash and signature equal to
   the published one, and the three with P-384 keys are refused. W3C's proof sets and chains verify. So do the documents
   that `insigne` signs for a persona, a device and a root, and `insigne` reads W3C's example. 18 rules of the check
@@ -408,8 +410,12 @@ and reads the responses, and the host carries the requests out.
   `SERVICE` is refused before any binding leaves, and a test proves it by recording requests.
 - State: done, 2026-12-24. All 7 tests of W3C's `sparql11/service` pass over the stand-in, in three formats, and with
   and without values sent. A table of 151 small queries says for each which values go to a server and which
-  rows come back. 995,415 random queries asked in steps give the rows that one evaluation gives. No host carries the
-  requests out yet (question 11).
+  rows come back. 995,415 random queries asked in steps give the rows that one evaluation gives.
+- Hosts (D3, pending): Graphshell's `mere query` takes explicit server flags for one invocation.
+  Turnstone's saved queries let a person inspect and revoke grants. Both are done when a host sends
+  each request after a grant, a missing static grant prevents all sends, and only separately granted
+  variables leave the local graph. Test the requests each host actually sends. An invitation to query
+  a peer does not grant access to a server named inside the query.
 
 ### S11. ShEx, the other language for shapes
 
@@ -440,7 +446,11 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
   Rudof's engine, over random schemas and data; a schema from elsewhere always gets an answer; numbers at 10 million
   statements.
 - State: done, with the numbers in the brief (§1). All 1,309 tests of validation pass with the schemas as ShExC and as
-  ShExJ, all 484 schemas are read, and all 124 wrong or forbidden ones are refused. No host uses it yet (question 13).
+  ShExJ, all 484 schemas are read, and all 124 wrong or forbidden ones are refused.
+- Hosts (D4, pending): Turnstone's kept validations must reopen the source revision, ShEx schema,
+  shape map and findings with their evidence. Graphshell's `mere validate` must check files with
+  either ShEx or SHACL. Compare both hosts' findings for the same inputs under the same language.
+  Each language keeps its own semantics. Question 12 remains open.
 
 ### S12. What Oxigraph's authors have corrected since
 
@@ -640,9 +650,16 @@ exactly with two searches.
 
 ### L7. Larger than memory
 
-Ten million quads need about 500 MB of index. A dataset ten times that does not belong in memory on most
-machines we use. Keeping an index on disk contradicts indexed-dataset D2 ("nothing of the dense id is
-persisted"), so this waits for L1's numbers and Mark. (Question 3 below.)
+On the ten-million-statement generated input the packed index takes 162 MB of the 384 MB loaded
+dataset, down from 480 MB of 1,426 MB (indexed dataset brief §1). Keeping the entire dataset
+resident still limits its size, and reopening the source requires another parse.
+
+- D2: keep a versioned, disposable disk index. Its dictionary and rows may retain dense term ids
+  together for that index alone. Resource UUIDs and statement ids remain the durable identities.
+- Done when a dataset larger than available memory can be queried, a matching index reopens
+  without reparsing the source, and a stale or incompatible index is discarded and rebuilt.
+  Compare answers with a fresh build and show that replacing the index preserves durable identities.
+- State: approved, not implemented.
 
 ### L8. A person's own map, after every edit
 
@@ -1177,6 +1194,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on engine-split D142 · plans engine-split P6 · summary Follow W3C root-graph placement for JSON-LD and rerun qualification with regression tests for the graph-placement errors found.
 
+- **D2. Persist a rebuildable index (Mark, 2026-12-29):** "1A" (question 3). A versioned disk index may retain its own dense ids. They have meaning only with that index's dictionary and never replace durable identities. Outcome: refines indexed-dataset D2; applies Stack 6.
+
+  Links: area The stack · draws on stack.6 · amends indexed-dataset D2 · plans standards-scale L7 · summary Allow dense ids within a disposable disk index, keeping UUIDs and statement ids authoritative.
+
+- **D3. Remote SPARQL in both hosts (Mark, 2026-12-29):** "2C" (question 11). Use the same grants in Graphshell's CLI and Turnstone's saved queries. The engine prepares requests. A host sends each request after a grant. Sharing local values needs a separate grant naming the variables. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D142 · plans standards-scale S10 · summary Give both hosts server-specific SPARQL grants and separate permission to send named values.
+
+- **D4. ShEx in both hosts (Mark, 2026-12-29):** "3C" (question 13). Extend Turnstone's kept validations and provide batch validation for both languages in Graphshell's CLI. Keep ShEx and SHACL distinct. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D143 · plans standards-scale S11 · summary Support ShEx alongside SHACL in kept page validations and the CLI.
+
+- **D5. Read P-384 keys and verify proofs (Mark, 2026-12-29):** "4A" (question 8). Extend `insigne` and Mere using established libraries. This decision does not add P-384 signing or change the keys we issue. Outcome: applies Stack 2.
+
+  Links: area The stack · draws on stack.2, engine-split D143 · plans standards-scale S9 · summary Read P-384 public keys in Dramatis and verify both ECDSA suites in Mere without changing signing.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1186,7 +1219,7 @@ Two and four are built the recommended way while they wait, and can be changed.
 1. Which suites and data may be downloaded. Answered, 2026-12-23: the six suites and the first 250 MB of dblp
    ("Those three are fine").
 2. JSON-LD: our own crate (recommended), or one of the two libraries.
-3. An index on disk for datasets larger than memory, once L1 has numbers.
+3. Answered 2026-12-29, D2: a persistent, rebuildable disk index.
 4. What `DELETE` does to a statement someone else asserted: report it and leave it (recommended), or withdraw
    it from this person's view.
 5. Whether an answer to an invited peer keeps its types: each cell as an N-Triples term (recommended), W3C's JSON
@@ -1194,20 +1227,16 @@ Two and four are built the recommended way while they wait, and can be changed.
 6. How the index stores statements. Answered, 2026-12-24: the packed rows of L3 stay (quad index D11).
 7. What else reads RDFa and microdata. An identity profile in a page counts only as JSON-LD, queries over kept pages
    read JSON-LD alone, and the browser extension drops the attributes that the other two need.
-8. Whether `insigne` reads keys for P-384 (recommended): one more kind of key. Without it Mere refuses the half of the
-   two ECDSA suites that uses them.
+8. Answered 2026-12-29, D5: read P-384 keys and verify proofs, with signing unchanged.
 9. Whether Mere brings the three security contexts that Data Integrity 2.4 asks for, so that nobody has to fetch them
    (recommended): `security/data-integrity/v2`, `security/multikey/v1` and `security/jwk/v1`, three small files of W3C.
 10. Whether the RDFS pack becomes 0.2.0 with what RDF 1.2 adds: that a triple term is an `rdfs:Proposition` and its
     predicate a property. It moves the pack's pin. `mere::entailment` has both already.
-11. Which host asks servers first. S10 has the requests and the grants, and no host carries them out yet. `mere query`
-    with a flag for each server (recommended), since a person sees there what they allow. Or Turnstone's saved
-    queries, which need a place in the window for it.
+11. Answered 2026-12-29, D3: both `mere query` and Turnstone's saved queries.
 12. What a circle in the data says for a shape that refers to itself: `:Person` knows only a `:Person`, and two people
     know each other. SHACL leaves it open. Rudof takes both for wrong, because neither is right first, and so does
     Mere. ShEx defines the opposite. An option for both (recommended), or one of them for good.
-13. Which host checks data against ShEx first. No host uses `mere-shex` yet. Turnstone's kept validations
-    (recommended), which keep SHACL shapes for a page already, or a command in `mere-cli` for both languages.
+13. Answered 2026-12-29, D4: both Turnstone's kept validations and `mere validate`.
 14. Whether the limits of the canonical form grow with the data. They are 4,000 calls and 100,000 permutations for a
     dataset of any size (declared lens, D8 and D11), so an ontology with 2,000 defined classes can't be signed or
     compared. Four of each more for every blank node (recommended) would let it through, and still refuse W3C's poisoned
@@ -1258,3 +1287,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   memory.
 - 2026-12-28: S16 and L18 done. The published reader puts graphs where expansion calls for them,
   passes the fresh Mere gate, and loads the nine timed inputs in 18–27% less time.
+- 2026-12-29: Mark answered "1A, 2C, 3C, 4A" in handoff order (questions 3, 11, 13 and 8).
+  D2 to D5 record the decisions. Implementation remains open.

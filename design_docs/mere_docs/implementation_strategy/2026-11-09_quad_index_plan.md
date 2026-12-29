@@ -7,7 +7,7 @@
 ## What the brief ruled, carried here
 
 - **D1.** The generic part, a dictionary and quad index over ids, lives in Eidetic's `chartulary` with no Oxigraph dependency; Mere's engine supplies the terms and the `spareval` seam.
-- **D2.** The internal term is a dense `u32` minted per rebuild; the resource UUID and the statement id stay the durable identities; nothing of the dense id is persisted.
+- **D2.** The internal term is a dense `u32` minted per rebuild. Only the planned, rebuildable disk index may retain it with its dictionary ([standards-scale D2](2026-12-22_standards_scale_plan.md#decisions), 2026-12-29). The resource UUID and the statement id stay the durable identities.
 - **D3.** Six sorted orderings: SPO, POS, OSP and their graph-first twins.
 - **D4.** Rebuilt per revision and held; incremental maintenance only when measured refresh cost demands it.
 - **D5.** One index with held and withdrawn rows; live and history are two reads of it; `dataset_quads_with_history` retires as a separate walk.
