@@ -3,9 +3,9 @@
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-29. Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
 L1 to L18 have implementations and R1 checks the ledger. D2 to D15 retain both JSON-LD
-readers and extend the engines and hosts. The peer wire format (S3), capture and kept queries
-(S8), saved and batch queries and validations (S10, S11) still need host qualification.
-See Progress for the personal view (S4) and RDFS (S7).
+readers and extend the engines and hosts. Both hosts have shipped those changes. D16 to D20
+add generalized JSON-LD output, the remaining SHACL rules, OWL questions and a breakdown
+of the results. See S5, S6, S7 and R1 for their separate done-conditions.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -127,8 +127,8 @@ Done, 2026-12-23. An answer holds the terms the query found, and Mere writes it 
   no form for an answer refuses it. No format can say that an answer is cut short, so `write` returns that.
 - `SELECT *` keeps the order in which the query names its variables. It was alphabetical.
 - `mere-cli` has `--format`, prints the graph of a `CONSTRUCT`, and writes row by row.
-- Invited peers (D7, pending): Graphshell's query host still uses `plain_text`. In a new version of
-  the `chirograph` wire format, write each bound cell as an N-Triples term and keep `None` in the
+- Invited peers (D7, implemented): the versioned `chirograph` wire format writes each bound
+  cell as an N-Triples term and keeps `None` in the
   unbound cell's position. Preserve the row and page structure. Round-trip a typed integer and a string with the
   same spelling, an IRI and its spelling, a language tag and repeated blank nodes across pages.
   Check the byte limit on encoded rows and reject a mismatched wire version.
@@ -230,6 +230,16 @@ calls itself experimental. I found framing in neither.
 - Follow-up: `to_jsonld_compact` still has a small compaction of its own. Graphshell's tests fix its output, so
   moving it onto the crate changes both repositories together.
 
+#### Completing toRdf (D16)
+
+- Provide opt-in generalized output whose predicate is an IRI or a blank node. Use one blank
+  node map across positions. Do not widen ordinary RDF quads or put a placeholder IRI in them.
+- Done when `#te075` compares both blank predicates modulo renaming, the ordinary mode still
+  emits only legal RDF, and `#ter04` exercises an offline failed context load and checks the
+  specified error rather than accepting any failure. A host sends each request after a grant.
+- Also compare `#te122` through both routes. It belongs to the independent expansion check,
+  not to the missing cases in the public toRdf row. Keep 1.0-only tests out of the 1.1 row.
+
 ### S6. SHACL 1.2
 
 D10: `ValidationOptions::recursion` selects the least fixed point (the default, requiring independent
@@ -260,7 +270,15 @@ result doesn't depend on the order of rules and can be carried across edits.
   `ORDER BY` nor `LIMIT`.
 - `expectedPredicate-example`, `-also-inferred` and `-layers`: a rule reads values that shapes compute, from
   `sh:values` or `sh:defaultValue`. A lowering exists: compute those values first in each layer, as working
-  statements, and read both. It is not built, because no shapes of ours use it.
+  statements, and read both. This is part of D17.
+
+D17 retains the shared evaluator. Lower a rule to RL only where it has the same meaning.
+Use a common snapshot for an equal-order group and all its focus nodes; merge at the
+group boundary. Respect layers, computed values once per layer, temporary triples,
+`sh:runOnce`, blank node identity and ordered limits. Keep supports and retractions,
+saved revisions and explicit work limits. A cancelled or incomplete run cannot publish
+a partial closure. Done when all 48 inference tests pass, including the seven above;
+order permutations agree, edit and replay match a fresh run, and earlier rule hashes hold.
 
 #### What the first run missed
 
@@ -334,6 +352,14 @@ profile's rules, all about named individuals: that one is in a class, has a prop
 | An axiom about a property | `WebOnt-I5.8-006`, `-008`, `-009`, `chain2trans1` |
 | Something that a reflexive property has, which the profile leaves out | `New-Feature-ReflexiveProperty-001` |
 
+D18 adds a separate question over the selected closure, not new stored statements.
+Check the requested conclusion, including joint blank node witnesses, against that graph.
+Return its support when proved; distinguish an unsupported question or incomplete search
+from a disproof. Done when all 16 conclusions above have supported answers and removal
+of essential premises invalidates the proof. Check bounds, replay and unchanged results
+for ordinary graph queries and pinned OWL 0.1.0. Report the additional checks separately
+from what the RL rules alone entail.
+
 ### S8. Linked data inside pages
 
 The engine's part is done, 2026-12-23: every W3C test for RDFa 1.1 and for Microdata to RDF passes, and a page
@@ -354,7 +380,7 @@ microdata.
   script that a statement came from.
 - Turnstone reads a page through it for the resource neighborhood, the validation of a kept page, its declared
   schemas and the evidence of an inference.
-- D8 (pending): preserve RDFa and microdata attributes through extension capture and query them
+- D8 (implemented): preserve RDFa and microdata attributes through extension capture and query them
   alongside JSON-LD in kept pages. Check the same mixed page through both paths, retaining the
   source syntax. For HTML WebID profiles keep JSON-LD alone. Verify that a visitor's attributes
   can be searched without becoming identity evidence for the profile owner.
@@ -438,7 +464,7 @@ and reads the responses, and the host carries the requests out.
 - State: done, 2026-12-24. All 7 tests of W3C's `sparql11/service` pass over the stand-in, in three formats, and with
   and without values sent. A table of 151 small queries says for each which values go to a server and which
   rows come back. 995,415 random queries asked in steps give the rows that one evaluation gives.
-- Hosts (D3, pending): Graphshell's `mere query` takes explicit server flags for one invocation.
+- Hosts (D3, implemented): Graphshell's `mere query` takes explicit server flags for one invocation.
   Turnstone's saved queries let a person inspect and revoke grants. Both are done when a host sends
   each request after a grant, a missing static grant prevents all sends, and only separately granted
   variables leave the local graph. Test the requests each host actually sends. An invitation to query
@@ -474,7 +500,7 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
   statements.
 - State: done, with the numbers in the brief (§1). All 1,309 tests of validation pass with the schemas as ShExC and as
   ShExJ, all 484 schemas are read, and all 124 wrong or forbidden ones are refused.
-- Hosts (D4, pending): Turnstone's kept validations must reopen the source revision, ShEx schema,
+- Hosts (D4, implemented): Turnstone's kept validations must reopen the source revision, ShEx schema,
   shape map and findings with their evidence. Graphshell's `mere validate` must check files with
   either ShEx or SHACL. Compare both hosts' findings for the same inputs under the same language.
   Each language keeps its own semantics. D10 adds a choice for positive SHACL recursion.
@@ -938,7 +964,24 @@ splits large files into pieces. Each piece goes through the same reader as the w
   the stance rules on, and it is live at merelyllc.com/roadmap (Mark, 2026-12-25: "yeah"). Knot's two commits are on
   its main.
 
+- D19 and D20: keep the measured denominators. In a detailed v1 row, passes, varying tests,
+  failures, unsupported cases, cases outside the profile and untested cases sum to the total.
+  An old row lacks that breakdown. Read it without attributing its remainder to failures.
+  Done when the released shared reader, registry, and finally Mere agree on all 28 rows,
+  and `--check` detects a changed category even with identical pass and total counts.
+
 ## Findings
+
+- 2026-12-29: A second SHACL engine (2C) exists in the pinned Rudof source but is not
+  enabled. Its [scheduler](https://github.com/mark-ik/rudof/blob/b34cde490800f46665b1a6b72a2144f32764fa5f/shacl/src/rules/engine.rs)
+  could serve as an independent comparison. Its graph copy and a new store per SPARQL
+  rule would work against L7 and L13. The result alone cannot replay Mere's saved supports.
+  See the [two ordering checks and OWL growth check](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-29-remaining-conclusions).
+- 2026-12-29: A versioned OWL pack (3B) could amortize frequent queries but would change
+  what queries see, multiply some proofs and need new selections. A full reasoner (3D)
+  needs structural admission and an explicit semantics choice. [OWL Direct and RDF-Based
+  Semantics](https://www.w3.org/TR/owl2-overview/#Semantics) are not interchangeable.
+  EL, QL and DL remain outside the stance. Neither alternative is a change to the existing pin.
 
 - 2026-12-22, **the fork is behind its own line.** Oxigraph released 0.5.14 on 2026-12-09 with ten commits the
   fork lacks. Merged locally with seven of upstream's main-branch fixes, Mere's harness goes from 24 failures
@@ -1285,6 +1328,26 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.3 · amends standards-scale D9 · plans standards-scale S7 · summary Return the triple term's proposition type separately from the ordinary RDF graph.
 
+- **D16. Separate generalized JSON-LD output (Mark, 2026-12-29):** "1a". Offer blank predicates by explicit request through a separate API. Ordinary graphs remain RDF. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D144 · plans standards-scale S5 · summary Give generalized JSON-LD output a separate type without changing ordinary RDF.
+
+- **D17. Run all SHACL inference rules in the shared evaluator (Mark, 2026-12-29):** "2a (but scope 2c's feasibility?)". Add the required execution order to the shared mechanism. Keep lowering where equivalent. Assess a second engine without selecting it. Outcome: applies Stack 3 and refines engine-split D143.
+
+  Links: area The stack · draws on stack.3, engine-split D143 · plans standards-scale S6 · summary Implement all 48 SHACL inference cases in the shared evaluator.
+
+- **D18. Check OWL conclusions on demand (Mark, 2026-12-29):** "3a (compare b and d, too)". Answer additional conclusions with support separately from the materialized closure. Keep the OWL pin and serialization of hashed rule text. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D142 · plans standards-scale S7 · summary Check additional OWL conclusions without extending the stored rules or changing earlier answers.
+
+- **D19. Account for every test in the score (Mark, 2026-12-29):** "4a". Separate failures, unsupported cases, cases outside the profile and tests not run. Preserve existing pass and total counts when only reporting changes. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3 · plans standards-scale R1 · summary Report what happened to the tests outside the pass count.
+
+- **D20. Extend the shared reader before the writer (Mark, 2026-12-29):** "A. Include Eidetic and authorize a compatible paredros release after checks, then update the site before Mere writes the new fields. (Recommended)" Outcome: refines D19.
+
+  Links: area The stack · draws on stack.3 · amends standards-scale D19 · plans standards-scale R1 · summary Support both forms of a results row in the shared reader and registry before using the new form in Mere.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1362,3 +1425,7 @@ Asked together, with the evidence above.
 - 2026-12-29: D14 and D15 settle the two implementation questions. A personal hide follows this
   person and graph across restarts on the same device. Triple-term types are available separately
   from ordinary quads.
+- 2026-12-29: Graphshell `9960454b` and Turnstone `a79b5e4` carry the D3, D4, D7
+  and D8 host changes. D16 to D20 settle the four remaining results questions and
+  the shared reader dependency. The comparative checks are evidence for the design,
+  not passes for the unimplemented cases.

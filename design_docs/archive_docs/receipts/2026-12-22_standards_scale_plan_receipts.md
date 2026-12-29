@@ -1037,3 +1037,26 @@ RDFC 86/86, JSON-LD API 1,256/1,258 and framing 90/90. This holds the existing
 two toRdf failures; it does not claim every W3C test passes. An earlier
 workspace run started before both packs were generated; its documentation
 compile failed. The two later workspace runs passed it.
+
+## 2026-12-29 Remaining conclusions
+
+T-PC, Mere `e5805115a`. Correction to the earlier phrase “two toRdf failures”:
+455 passes, zero failed comparisons and 13 skips. Eleven 1.0-only cases lie outside
+the 1.1 denominator. `#te075` requires generalized predicates, which the RDF comparison
+cannot read. `#ter04` requires a specific context loading error; the harness skipped
+a refused context. Both are in 457 and in the larger API row. The separate expansion
+comparison sets `#te122` aside (334 compared out of 335); it is not a third ledger miss.
+
+- From `data-shapes` `e79670afeeff`, run the CONSTRUCT bodies of `same-order` and
+  `SPARQLRule-focus-nodes-isolated` with the local `mere query`. Updating immediately
+  produced 1/2 and 1/3 expected statements; reversing traversal changed which one.
+  Reading one snapshot and merging the answers produced 2/2 and 3/3 in either order.
+  This checks [visibility](https://www.w3.org/TR/shacl12-inference-rules/#rules-execution),
+  not the entire rules engine. The second engine was inspected, not benchmarked.
+- OWL positive conclusions: 11 of 27 reached. The 16 misses split 6/5/4/1 as in S7.
+  For the functional-property case, give each of N subjects value x and each of N
+  others value y on one functional property, and assert x different from y. The
+  SPARQL join on those four premises matched 1, 10,000 and 1,000,000 ordered pairs
+  at N = 1, 100 and 1,000. Binding one pair gave one match each. Removing the
+  difference gave zero in all six checks. These are candidate counts, not timings
+  or extra OWL passes.

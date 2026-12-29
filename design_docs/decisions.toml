@@ -4090,6 +4090,47 @@ draws_on = ["stack.3"]
 amends = ["standards-scale D9"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D16"]
+title = "Separate generalized JSON-LD output (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Give generalized JSON-LD output a separate type without changing ordinary RDF."
+draws_on = ["engine-split D144", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D17"]
+title = "Run all SHACL inference rules in the shared evaluator (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Implement all 48 SHACL inference cases in the shared evaluator."
+draws_on = ["engine-split D143", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D18"]
+title = "Check OWL conclusions on demand (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Check additional OWL conclusions without extending the stored rules or changing earlier answers."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D19"]
+title = "Account for every test in the score (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Report what happened to the tests outside the pass count."
+draws_on = ["stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D20"]
+title = "Extend the shared reader before the writer (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Support both forms of a results row in the shared reader and registry before using the new form in Mere."
+draws_on = ["stack.3"]
+amends = ["standards-scale D19"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"
