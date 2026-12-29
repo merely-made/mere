@@ -960,7 +960,7 @@ splits large files into pieces. Each piece goes through the same reader as the w
     two as types of its own, without a reason, and takes Fleece's now (`73176ad`).
 - Done when: every linked-data standard D142 rules on has a registry row; every claim's depth matches the
   ledger; every feature two repositories share is either one implementation or a named reason for two.
-- State: done, 2026-12-25. 27 standards have their counts from one run. The registry has a row for every standard that
+- State on 2026-12-25: 27 standards had their counts from one run. The registry has a row for every standard that
   the stance rules on, and it is live at merelyllc.com/roadmap (Mark, 2026-12-25: "yeah"). Knot's two commits are on
   its main.
 
@@ -969,6 +969,9 @@ splits large files into pieces. Each piece goes through the same reader as the w
   An old row lacks that breakdown. Read it without attributing its remainder to failures.
   Done when the released shared reader, registry, and finally Mere agree on all 28 rows,
   and `--check` detects a changed category even with identical pass and total counts.
+- 2026-12-29: `paredros` 0.1.1 and registry `5715486` support both original and detailed
+  rows. Mere reports each outcome for all 28. The [ledger](../testing/2026-11-09_conformance_ledger.md)
+  distinguishes the two toRdf skips from failed comparisons.
 
 ## Findings
 
@@ -1429,3 +1432,6 @@ Asked together, with the evidence above.
   and D8 host changes. D16 to D20 settle the four remaining results questions and
   the shared reader dependency. The comparative checks are evidence for the design,
   not passes for the unimplemented cases.
+- 2026-12-29: R1 [outcome checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-29-test-outcomes).
+  The reporting change leaves all pass counts and denominators in place. D16 to D18 still need
+  their engine changes and independent qualification.

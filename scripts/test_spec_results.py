@@ -4,7 +4,7 @@ import tomllib
 import unittest
 from unittest import mock
 
-from spec_results import SPECS, counts, results, suite_folder, written
+from spec_results import SPECS, Tally, counts, differences, results, suite_folder, written
 
 PRINTED = """\
 test w3c ... ROW\trdf11\tentailment\tengine\t47\t1\t0
@@ -13,7 +13,10 @@ LEAF\tengine\trdf/rdf12/rdf-turtle/eval\teval\t31\t1\t0
 LEAF\tparser\trdf/rdf12/rdf-turtle/eval\teval\t32\t0\t0
 ROW\tjsonld11\ttoRdf\tengine\t455\t0\t13
 SKIPREASON\tjsonld11\ttoRdf\tengine\t11\tjson-ld-1.0 only: outside the 1.1 profile
-SKIPREASON\tjsonld11\ttoRdf\tengine\t1\texpected N-Quads unreadable
+SKIPREASON\tjsonld11\ttoRdf\tengine\t1\tgeneralized RDF: blank predicates
+SKIPREASON\tjsonld11\ttoRdf\tengine\t1\trejected only because a context lives outside the suite
+OWL2-RL PositiveEntailmentTest pass 11 fail 16 outside 3
+OWL2-RL ConsistencyTest pass 73 fail 0 outside 3
 ROW\trdfa11\trdfa1.1/xhtml5 query\t177\t0
 ROW\trdfa11\trdfa1.1/html5 query\t170\t0
 SPARQL-RL eval2 4/4 (suite pin e79670af)
@@ -51,8 +54,39 @@ class SpecResultsTests(unittest.TestCase):
             "shexj shexTest validation": [1309, 1309],
             "shex shexTest schemas": [484, 484],
         }.items():
-            self.assertEqual(found[name], row, name)
-        self.assertEqual(counts("shacl12-core", SHAPES), {"shacl12-core": [2, 4]})
+            self.assertEqual([found[name].passed, found[name].total], row, name)
+        self.assertEqual(counts("shacl12-core", SHAPES), {"shacl12-core": Tally(passed=2, failed=2)})
+
+    def test_skipped_is_not_failed(self):
+        found = counts("", PRINTED)
+        self.assertEqual(found["engine jsonld11 toRdf"], Tally(455, unsupported=1, untested=1))
+        self.assertEqual(found["shacl-inference"], Tally(41, unsupported=7))
+        self.assertEqual(found["owl2-rl PositiveEntailmentTest"], Tally(11, 16, outside_profile=3))
+        self.assertEqual(found["engine rdf11 entailment"], Tally(47, 1))
+        self.assertEqual(found["sparql-rl wellformed"], Tally(58, 1))
+        self.assertEqual(found["jsonld frame"], Tally(89, 1))
+
+    def test_unknown_skip_is_untested_and_excess_explanations_fail(self):
+        row = "ROW\tjsonld11\ttoRdf\tengine\t1\t0\t1"
+        reason = "SKIPREASON\tjsonld11\ttoRdf\tengine\t1\texpected N-Quads unreadable"
+        self.assertEqual(counts("", [row, reason])["engine jsonld11 toRdf"], Tally(1, untested=1))
+        with self.assertRaises(SystemExit):
+            counts("", [row, reason, reason])
+        with self.assertRaises(SystemExit):
+            counts("", [row, reason.replace("\t1\t", "\t2\t")])
+
+    def test_a_change_in_outcome_alone_fails_check(self):
+        with mock.patch("spec_results.SPECS", [row for row in SPECS if row[0] == "owl2-profiles"]):
+            data = dict(results(counts("", PRINTED), {"owl-test": ""}, "2026-12-29"))
+        text = written(data)
+        old = tomllib.loads(text)["result"][0]
+        self.assertEqual(old["measured"]["wpt_total"], 106)
+        self.assertEqual(old["outcomes"], dict(failed=16, outside_profile=6, unsupported=0, untested=0))
+        self.assertFalse(list(differences(text.replace("12-29", "12-28"), data)))
+        moved = text.replace("failed = 16", "failed = 15").replace("untested = 0", "untested = 1")
+        self.assertEqual(len(list(differences(moved, data))), 1)
+        with self.assertRaises(SystemExit):
+            list(differences(text + text[text.index("[[result]]"):], data))
 
     def test_a_test_counts_once(self):
         found = counts("", PRINTED)

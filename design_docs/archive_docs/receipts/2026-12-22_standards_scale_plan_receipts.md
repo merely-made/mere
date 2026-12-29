@@ -1060,3 +1060,30 @@ comparison sets `#te122` aside (334 compared out of 335); it is not a third ledg
   at N = 1, 100 and 1,000. Binding one pair gave one match each. Removing the
   difference gave zero in all six checks. These are candidate counts, not timings
   or extra OWL passes.
+
+## 2026-12-29 Test outcomes
+
+Mere `c6593fbe7` plus the R1 reporting change, T-PC, Linux x64.
+`cargo update` held Oxigraph `7a813cd6` and Rudof `b34cde49`.
+`W3C_SUITES_DIR=$HOME/Code/crates python3 scripts/spec_results.py` and a second run
+with `--check` covered the same 28 standards. All prior scopes, suite revisions, pass
+counts and totals held. Twenty-four rows have only passes.
+
+| Row | Pass / total | Failed | Unsupported | Outside profile | Untested |
+|---|---:|---:|---:|---:|---:|
+| JSON-LD toRdf | 455 / 457 | 0 | 1 | 0 | 1 |
+| JSON-LD API (includes toRdf) | 1,256 / 1,258 | 0 | 1 | 0 | 1 |
+| SHACL inference | 41 / 48 | 0 | 7 | 0 | 0 |
+| OWL RL | 101 / 126 | 16 | 0 | 9 | 0 |
+
+The 8 Python tests passed on T-PC and Y-PC. Y-PC compared the two files independently,
+rejecting an outcome moved between categories at constant total, an altered pass count,
+a missing field and a missing row. Its first run from copied scripts lacked the Git directory
+for the suite locator; the repeat supplied that directory read-only.
+
+Eidetic `b1706ba`, `paredros` 0.1.1, read and rewrote both 28-row files without loss.
+Registry `5715486` used the published reader. Its 115 tests and 52 tests in the two
+sub-workspaces passed after fresh resolutions, as did local artifact validation. A stale
+`hodograph` and then `muniment` in separate untracked locks had blocked the previous
+runs. The roadmap rendered all four non-perfect counts from the candidate. The site
+also refused an inconsistent breakdown. These are local checks, not evidence of a Pages deploy.

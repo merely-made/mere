@@ -213,6 +213,11 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
                             Some(_) => {
                                 Outcome::Fail("not isomorphic to the expected dataset".into())
                             },
+                            None if opt["produceGeneralizedRdf"] == true
+                                && t["requires"] == "GeneralizedRdf" =>
+                            {
+                                Outcome::Skip("generalized RDF: blank predicates")
+                            },
                             None => Outcome::Skip("expected N-Quads unreadable"),
                         }
                     },
