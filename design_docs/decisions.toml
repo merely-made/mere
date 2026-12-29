@@ -4057,8 +4057,8 @@ draws_on = ["isocosm:962"]
 title = "Seams and formats"
 source = "design_docs/doctrine.md"
 area = "The stack"
-summary = "Open contracts separate producers, hosts and runners; open formats first, useful cheap drafts included and labeled by status; capabilities name supplier, grant and lifetime owner; extension follows data (packs hold all recognition as open names over axes the core observes, compiled as enums that carry the rest), scripts, components and native crates by call cost."
-draws_on = ["code-hallmarks D2", "engine-split D1", "house-style D15", "linked-data-platform-lessons D2", "linked-data-platform-lessons D4", "linked-data-platform-lessons D6", "linked-data-platform-lessons D7", "linked-data-platform-lessons D31", "linked-data-platform-lessons D32", "distillery:distillery-extraction D8", "distillery:distillery-extraction D9", "distillery:distillery-extraction D15", "isocosm:27", "isocosm:77", "isocosm:78", "isocosm:1000"]
+summary = "Compose through WebAssembly, WIT and WASI. Replaceable services have WIT contracts even when native. Open formats and producer boundaries stand. Extend with data, scripts, components and native crates according to call cost."
+draws_on = ["code-hallmarks D2", "engine-split D1", "house-style D15", "linked-data-platform-lessons D2", "linked-data-platform-lessons D4", "linked-data-platform-lessons D6", "linked-data-platform-lessons D7", "linked-data-platform-lessons D31", "linked-data-platform-lessons D32", "distillery:distillery-extraction D8", "distillery:distillery-extraction D9", "distillery:distillery-extraction D15", "graphshell:stack-components D1", "graphshell:stack-components D2", "isocosm:27", "isocosm:77", "isocosm:78", "isocosm:1000"]
 replaces = ["stack.5"]
 
 [statements."stack.4"]
@@ -4093,8 +4093,8 @@ draws_on = ["code-hallmarks D2", "house-style D5", "house-style D15", "stack.6"]
 title = "Two roots, by nature"
 source = "design_docs/doctrine.md"
 area = "The stack"
-summary = "Two roots by nature, data and presentation; a leaf goes to the root of its nature; neither root names anything above it; one trunk is not forced."
-draws_on = ["cycle-breaks D9", "engine-split D12", "engine-split D19", "linked-data-platform-lessons D10"]
+summary = "The two roots are data and presentation. Owners publish their own WIT packages. Graphshell owns presentation and hosting interfaces, tooling and composition. Neither root names anything above it."
+draws_on = ["cycle-breaks D9", "engine-split D12", "engine-split D19", "engine-split D22", "linked-data-platform-lessons D10", "graphshell:stack-components D3"]
 
 [statements."surfaces.1"]
 title = "A frame hosts one presentation"

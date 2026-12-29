@@ -1,6 +1,14 @@
 # Capability door: app identity, manifests, introduction and WIT contracts
 
-**Status:** 2026-11-01: plan, revised on 2026-10-30 (D4). Most of S1 landed
+**Status: plan, revised 2026-12-29.** The fourth stack commitment now
+governs this work. See `graphshell:stack-components D1 to D8` in
+`graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md`.
+That plan owns the service cutovers, wire comparison and retirement gates.
+This one owns admission, declarations, introduction and the remote gateway.
+The C0 choices below record what was built, not a requirement to keep a
+single WIT package, a custom generator or a single transport for all calls.
+
+**Earlier status, 2026-11-01.** Revised on 2026-10-30 (D4). Most of S1 landed
 outside this plan in Mere `c3567c5ab` (application projection offers), and the
 door library moved to Armillary's `djinn` crate (`721e17d`). I1 is built
 (Armillary `b6578ee`, its Windows remainder `104b8d4`) and M1's Knot and
@@ -64,13 +72,13 @@ line in Findings.
 - **Projections are not authorities** (host plan). Introduction hands over
   access to a service; source truth stays with its owner, and an intent still
   passes the owner's checks.
-- **A contract promotes with a heterogeneous second consumer**, the
-  implementation-ready gate of the
-  [composition thesis](../../2026-08-12_family_composition_thesis_brief.md) §7.
-  A WIT interface with one consumer stays with that consumer.
-- **Cold and narrow goes behind a component; hot or wide stays native**
-  (doctrine Stack 5). Components carry contracts, readers, validators and
-  applets, not renderers, editors or the graph kernel.
+- **Every independently replaceable service has a WIT contract** (doctrine
+  Stack 3). An owner can supply a linked native binding without waiting for
+  a second, component consumer. The
+  [composition thesis](../../2026-08-12_family_composition_thesis_brief.md) section 7
+  still informs the cost of extracting a library.
+- **Cold and narrow can run as a component; hot or wide stays native**
+  (Stack 3). The contract does not require a runtime or a serialized call.
 - **The contract stays narrow** (composition thesis §5). A capability is a
   service: a projection session, a settings domain, a custody facet.
   Fine-grained objects stay data inside its protocol.
@@ -499,19 +507,19 @@ and notices carry no payload (`graphshell/crates/chirograph/src/lib.rs:1131-1205
   path still works unchanged.
 - Needs: nothing. This phase is in-process; carriage is N1.
 
-### W1. One wire for the projection session
-The generated WIT calls (D19) replace JSON lines carrier by carrier (D21).
-Local first: N1's channels carry them from the start, and the stdio, local
-and Djinn door carriers move as each is next touched. Remote next: QUIC,
-the WebRTC door and network NDJSON move once script-wire has an async
-transport, notices pushed rather than pulled, and more than one call in
-flight. Browser native messaging stays JSON, as Chrome requires.
-- Done when: stdio, local and the door path carry the generated calls and
-  their JSON form is gone; script-wire's async transport, pushed notices
-  and pipelining are measured against the JSON carrier over QUIC and
-  WebRTC before those move; afterwards JSON lines remain only on browser
-  native messaging.
-- Needs: C0 (built). The remote half needs script-wire's async transport.
+### W1. One projection protocol, separate service bindings
+Engine-split D210, D225 and D227 settled the projection and door wires.
+Graphshell's stack-components D6 to D8 refine D19, D21 and D23 here.
+Preserve Chirograph's CBOR Sequence on projection streams and sealed
+payloads across bindings. Use generated RPC for typed service calls on
+admitted channels. Browser native messaging retains its JSON framing.
+- Done when: direct Rust, component, service and projection callers agree
+  on discovery, admitted open, notice, resume, refusal and close. Check
+  large sealed transfers and cancellation under stack-components P5 and
+  P6. The proposed replacement of stdio and local projection streams
+  with the blocking bridge is superseded.
+- Needs: C0 and the owner's versioned interfaces; retaining the custom
+  generator is conditional on demonstrated gaps (stack-components D7).
 
 ### I1. Identity at the door
 Next (D4). The door now lives in Armillary's `djinn` crate, so this phase
@@ -536,8 +544,11 @@ same-user check (`crates/djinn/src/door/local_endpoint.rs:300-345`).
 - Needs: nothing.
 
 ### M1. Manifests for door apps
-Each application declares what it offers and uses: routes, mere routes,
-custody salt namespaces and persona use. Djinn routes from the declarations.
+Each application declares what it offers and uses. Djinn matches admitted
+scopes to routes and versions. Dramatis owns custody operations, salt
+namespaces, persona use, consent descriptions and checks at use. Apply
+the same division to other services (stack-components D4). The subject
+and application intersection in D8 still holds.
 - Done when: `CUSTODY_APPS`, the `first_party` list and the per-app grants in
   `bin/djinn.rs` are gone; a request outside an application's manifest is
   refused with a typed reason; the MCP door's ban on Retinue routes is a
@@ -557,8 +568,9 @@ another service) into Djinn's catalog. Mostly built for projections in
 `ProviderCall` Offer, Next and Withdraw over the reserved
 `mere.projection-provider` route, owner-set provider permissions apart from
 viewer grants, and generation-bound leases withdrawn on disconnect, revocation
-or timeout. What remains is driving those permissions from M1's manifests and
-serving routes other than projections.
+or timeout. What remains is driving those permissions from M1's manifests,
+serving typed services independently of views and retiring the handwritten
+work exchange after provider parity (stack-components P3 and P4).
 - Done when: a route one application serves is reachable by a second
   admitted application through Djinn, and is withdrawn when the serving
   application disconnects.
@@ -575,16 +587,19 @@ socket's identity.
   ones by a stated rule; a direct grant ends when its provider is told; the
   carrier is ipc-channel's OS backend at 0.23.1 or later (D10) or a small
   layer of our own, with the reasons recorded.
-- Needs: S1 and C0's promotion: every N1 channel carries the generated WIT
-  calls (D19); native channels need no Wasm.
+- Needs: S1, C0 and the W1 distinction between service RPC and projection
+  streams. A direct provider must enforce live revocation. An introduced
+  channel does not confer the deputy's own grant.
 
 ### K1. The capability contracts in WIT
-Persona, settings, custody facets and projection-session control, each
-promoted only with a native and a component consumer. Settings follow the
-revisioned contract in `surface-api` that Turnstone's settings owner uses.
-- Done when: each promoted interface has both consumers, and `mere:script`'s
-  string `caps` and JSON `actions` are expressed through them or kept with a
-  stated reason.
+Persona, settings, custody facets and projection-session control, plus
+blob, log and reservoir services, each versioned by its owner. Settings
+follow the revisioned `surface-api` contract Turnstone's owner uses.
+- Done when: each replaceable service has a WIT contract and checked
+  bindings for its actual callers. Under stack-components D5 ordinary
+  service calls work without a view. Use typed command schemas per
+  Graphshell's wasm-components D6. Capability discovery stays advisory;
+  the binding and the owner enforce permission.
 - Needs: C0.
 - Settings built (D22, Mere `7c1053de1`): the `settings` interface and a
   `settings-provider` world in `mere:script`, bound in
