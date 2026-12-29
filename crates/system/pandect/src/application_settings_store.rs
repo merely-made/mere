@@ -88,6 +88,9 @@ pub struct ApplicationSettings {
     pub shellbar_hidden: bool,
     pub disabled_engines: Vec<String>,
     pub document_typography: Option<serde_json::Value>,
+    /// Local setting IDs and their chosen values. An absent key follows the system.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub preference_overrides: BTreeMap<String, String>,
     pub ui_zoom: f32,
     #[serde(default = "default_snapshot_idle_refresh")]
     pub snapshot_idle_refresh: bool,
@@ -138,6 +141,7 @@ impl Default for ApplicationSettings {
             shellbar_hidden: false,
             disabled_engines: Vec::new(),
             document_typography: None,
+            preference_overrides: BTreeMap::new(),
             ui_zoom: default_ui_zoom(),
             snapshot_idle_refresh: default_snapshot_idle_refresh(),
             snapshot_byte_cap_mb: None,
@@ -270,6 +274,7 @@ mod tests {
             shellbar_hidden: true,
             disabled_engines: vec!["scrying.web".into()],
             document_typography: Some(serde_json::json!({"scale": 1.15})),
+            preference_overrides: BTreeMap::from([("preferences.motion".into(), "reduced".into())]),
             ui_zoom: 1.2,
             snapshot_idle_refresh: false,
             snapshot_byte_cap_mb: Some(32),
@@ -300,6 +305,14 @@ mod tests {
         assert_eq!(load_application_settings(&root).unwrap(), Some(original));
         assert!(application_settings_exist(&root));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn system_preferences_need_no_stored_overrides() {
+        let settings: ApplicationSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.preference_overrides.is_empty());
+        let json = serde_json::to_value(settings).unwrap();
+        assert!(json.get("preference_overrides").is_none());
     }
 
     #[test]
