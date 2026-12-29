@@ -55,6 +55,51 @@ pub(super) fn path_edges(
                 })
                 .collect()
         },
+        PropertyPathExpression::OneOrMore(inner)
+        | PropertyPathExpression::ZeroOrMore(inner)
+        | PropertyPathExpression::ZeroOrOne(inner) => {
+            let zero = !matches!(path, PropertyPathExpression::OneOrMore(_));
+            let repeat = !matches!(path, PropertyPathExpression::ZeroOrOne(_));
+            let mut next = std::collections::BTreeMap::<_, Vec<_>>::new();
+            for (from, to, proof) in path_edges(inner, context, ground)? {
+                next.entry(from).or_default().push((to, proof));
+            }
+            if zero {
+                let reach = Reach {
+                    rows: 0..context.store.end(),
+                    ground,
+                    working: true,
+                };
+                for row in context.store.matching([None, None, None], &reach) {
+                    let [s, _, o] = context.store.triple(row);
+                    next.entry(s).or_default();
+                    next.entry(o).or_default();
+                }
+            }
+            let mut rows = vec![];
+            for &start in next.keys() {
+                context.check()?;
+                let mut seen = std::collections::HashSet::new();
+                if zero {
+                    seen.insert(start);
+                    rows.push((start, start, vec![]))
+                }
+                let mut queue = std::collections::VecDeque::from([(start, Vec::new())]);
+                while let Some((at, prefix)) = queue.pop_front() {
+                    context.check()?;
+                    for (to, proof) in next.get(&at).into_iter().flatten() {
+                        if seen.insert(*to) {
+                            let proof: Vec<_> = prefix.iter().chain(proof).copied().collect();
+                            if repeat {
+                                queue.push_back((*to, proof.clone()))
+                            }
+                            rows.push((start, *to, proof));
+                        }
+                    }
+                }
+            }
+            rows
+        },
         _ => return Err(RuleEvalError::UnsupportedPattern),
     })
 }

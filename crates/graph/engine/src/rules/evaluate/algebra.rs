@@ -20,6 +20,7 @@ use crate::dataset::{IndexedDataset, View};
 #[derive(Clone)]
 pub(super) struct Context<'a> {
     pub store: &'a Store,
+    pub scheduled: Option<&'a super::EvalOptions>,
     pub terms: &'a Terms,
     pub replay: Option<Site<'a>>,
     pub base_iri: Option<Iri<String>>,
@@ -28,6 +29,26 @@ pub(super) struct Context<'a> {
 pub(super) type Rows = Vec<Solution>;
 
 impl<'a> Context<'a> {
+    pub(super) fn check(&self) -> Result<(), RuleEvalError> {
+        if self
+            .scheduled
+            .and_then(|o| o.cancellation.as_ref())
+            .is_some_and(spareval::CancellationToken::is_cancelled)
+        {
+            Err(RuleEvalError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+    // SPARQL parsing invents fresh anonymous path intermediates. Their
+    // labels are not part of a SHACL solution. Keep the existing RL key.
+    fn row_key(&self, row: &Solution) -> String {
+        if self.scheduled.is_some() {
+            serde_json::to_string(&row.bindings.order_key()).expect("RDF term text")
+        } else {
+            row.bindings.replay_key()
+        }
+    }
     fn step(&self, branch: u8) -> Self {
         Self {
             replay: self.replay.as_ref().map(|site| site.step(branch)),
@@ -44,13 +65,13 @@ impl<'a> Context<'a> {
 
     fn row_contexts(&self, mut rows: Rows) -> impl Iterator<Item = (Solution, Self)> + use<'a> {
         if self.replay.is_some() {
-            rows.sort_by_cached_key(|row| (row.bindings.replay_key(), row.premises.clone()));
+            rows.sort_by_cached_key(|row| (self.row_key(row), row.premises.clone()));
         }
         let mut occurrences = HashMap::<String, u64>::new();
         let context = self.clone();
         rows.into_iter().map(move |mut row| {
             let replay = context.replay.as_ref().map(|site| {
-                let key = row.bindings.replay_key();
+                let key = context.row_key(&row);
                 let occurrence = occurrences.entry(key.clone()).or_default();
                 let site = site.mapping(&key, *occurrence, &mut row.blank_mapping);
                 *occurrence += 1;
@@ -72,6 +93,7 @@ impl<'a> Context<'a> {
         ground: bool,
         seed: &Bindings,
     ) -> Result<Rows, RuleEvalError> {
+        self.check()?;
         Ok(match pattern {
             GraphPattern::Bgp { patterns } => self.bgp(
                 patterns,
@@ -126,7 +148,11 @@ impl<'a> Context<'a> {
             GraphPattern::Graph {
                 name: NamedNodePattern::NamedNode(name),
                 inner,
-            } if name.as_str() == super::super::BASE_GRAPH => {
+            } if matches!(
+                name.as_str(),
+                super::super::BASE_GRAPH | super::super::shacl::SHACL_BASE_GRAPH
+            ) =>
+            {
                 self.step(0).run(inner, true, seed)?
             },
             GraphPattern::Filter { expr, inner } => {
@@ -135,6 +161,7 @@ impl<'a> Context<'a> {
                     .step(1)
                     .row_contexts(self.step(0).run(inner, ground, seed)?)
                 {
+                    self.check()?;
                     if context.filter(expr, ground, &row.bindings)? {
                         rows.push(row);
                     }
@@ -151,6 +178,7 @@ impl<'a> Context<'a> {
                     .step(1)
                     .row_contexts(self.step(0).run(inner, ground, seed)?)
                 {
+                    self.check()?;
                     let (expression, evaluator) = context.expression(expression);
                     let evaluate = GraphPattern::Extend {
                         inner: Box::new(literal_row(&row.bindings)),
@@ -172,6 +200,41 @@ impl<'a> Context<'a> {
                 }
                 rows
             },
+            GraphPattern::Slice {
+                inner,
+                start,
+                length,
+            } => self
+                .step(0)
+                .run(inner, ground, seed)?
+                .into_iter()
+                .skip(*start)
+                .take(length.unwrap_or(usize::MAX))
+                .collect(),
+            GraphPattern::OrderBy { inner, expression } => {
+                super::ordering::order(self.step(0).run(inner, ground, seed)?, expression)?
+            },
+            GraphPattern::Project { inner, variables } => {
+                let mut rows = self.step(0).run(inner, ground, seed)?;
+                for row in &mut rows {
+                    row.bindings.variables.retain(|key, _| {
+                        variables.contains(key) || seed.variables.contains_key(key)
+                    });
+                    row.bindings.anonymous.clear();
+                }
+                rows
+            },
+            GraphPattern::Union { left, right } => {
+                let mut rows = self.step(0).run(left, ground, seed)?;
+                rows.extend(self.step(1).run(right, ground, seed)?);
+                rows
+            },
+            GraphPattern::Distinct { inner } => {
+                let mut rows = self.step(0).run(inner, ground, seed)?;
+                let mut seen = HashSet::new();
+                rows.retain(|row| seen.insert(row.bindings.clone()));
+                rows
+            },
             GraphPattern::Group {
                 inner,
                 variables,
@@ -179,7 +242,7 @@ impl<'a> Context<'a> {
             } => {
                 let mut rows = self.step(0).run(inner, ground, seed)?;
                 if self.replay.is_some() {
-                    rows.sort_by_cached_key(|row| row.bindings.replay_key());
+                    rows.sort_by_cached_key(|row| self.row_key(row));
                 }
                 group(rows, variables, aggregates)?
             },

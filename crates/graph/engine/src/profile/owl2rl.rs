@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+pub mod conclusions;
 mod identity;
 
 pub use identity::{OWL2_RL_PACK_ID, OWL2_RL_RULE_SET};

@@ -12,7 +12,6 @@ use serde_json::Value;
 const BASE: &str = "https://w3c.github.io/json-ld-api/tests/";
 const FRAMING_BASE: &str = "https://w3c.github.io/json-ld-framing/tests/";
 const LAST_IS_ONLY_IN_1_0: [&str; 1] = ["frame#t0059"];
-const NULL_ID_REFUSED_BY_OXJSONLD: [&str; 1] = ["#te122"];
 const RELATIVE_WITHOUT_A_BASE: [&str; 3] = ["expand#t0060", "toRdf#te060", "toRdf#tli14"];
 const LOST_BY_THE_REQUIRED_RESULT: [&str; 2] = ["compact#t0080", "compact#t0083"];
 
@@ -310,6 +309,7 @@ fn expansion_keeps_the_statements() {
     let suite = suite();
     let manifest = suite.json("toRdf-manifest.jsonld").expect("a manifest");
     let mut compared = 0;
+    let mut null_reference = false;
     let mut failed = Vec::new();
     for test in manifest["sequence"].as_array().expect("a sequence") {
         let evaluated = kinds(test).contains(&"jld:PositiveEvaluationTest");
@@ -318,9 +318,6 @@ fn expansion_keeps_the_statements() {
             continue;
         }
         let name = test["@id"].as_str().unwrap_or("?");
-        if NULL_ID_REFUSED_BY_OXJSONLD.contains(&name) {
-            continue;
-        }
         let outcome = suite
             .run("expand", test)
             .and_then(|result| result.map_err(|error| error.to_string()));
@@ -331,10 +328,43 @@ fn expansion_keeps_the_statements() {
             }
             continue;
         };
-        let expanded = serde_json::to_vec(value).expect("JSON");
+        let input = test["input"].as_str().unwrap();
+        let source = suite.json(input).unwrap();
+        let url = format!("{BASE}{input}");
+        let rows = mere_jsonld::generalized_rdf(
+            located(&source, &url),
+            &suite.options(test).unwrap(),
+            &suite,
+        );
+        match rows {
+            Ok(rows) => {
+                let ordinary = rows
+                    .into_iter()
+                    .filter_map(|row| {
+                        Some(Quad::new(
+                            row.subject,
+                            match row.predicate {
+                                oxrdf::NamedOrBlankNode::NamedNode(p) => p,
+                                _ => return None,
+                            },
+                            row.object,
+                            row.graph_name,
+                        ))
+                    })
+                    .collect();
+                if undirected(ordinary) != canonical(wanted.clone()) {
+                    failed.push(format!("{name}: generalized projection differs"));
+                }
+            },
+            Err(e) => failed.push(format!("{name}: generalized {e}")),
+        }
+        let mut expanded = value.clone();
+        mere_jsonld::omit_null_references(&mut expanded);
+        let expanded = serde_json::to_vec(&expanded).expect("JSON");
         let quads: Result<Vec<Quad>, _> =
             oxjsonld::JsonLdParser::new().for_slice(&expanded).collect();
         compared += 1;
+        null_reference |= name == "#te122";
         match quads {
             Ok(quads) if undirected(quads.clone()) == canonical(wanted) => {},
             Ok(_) => failed.push(format!("{name}: other statements from {value}")),
@@ -348,7 +378,8 @@ fn expansion_keeps_the_statements() {
     for failure in &failed {
         println!("{failure}");
     }
-    assert!(compared > 0, "the harness is not reading the suite");
+    assert_eq!(compared, 335);
+    assert!(null_reference);
     assert!(failed.is_empty(), "{} failed", failed.len());
 }
 

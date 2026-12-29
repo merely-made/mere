@@ -507,18 +507,15 @@ plumbing has a test with a control that removes its premise (`crates/graph/engin
 The lane also corrected the evaluator: `=` in a rule filter compared literals by term, so `41` and
 `41.0` differed. It now compares by value. Rule matching uses subject and object indexes.
 
-**SHACL rules** (D142, 2026-12-22). `mere::rules::shacl::lower` turns the inference rules of a shapes
-graph into SPARQL 1.2 RL text and admits it, so one evaluator runs both. A shape set whose
-`sh:entailment` names `sh:RulesEntailment` or one of its rule sets loads with its lowered rules
-(`PackedShape::rules`), and the host derives from them before it validates.
-- Alternatives in a query become one rule each. Repeated paths, focus nodes and conditions become
-  generated rules over working triples.
-- SHACL runs layers in order and a rule set here is stratified by what its rules read. A set is
-  admitted only where both readings must agree (`shacl/order.rs`), and is otherwise refused with
-  the reason. A failure SHACL itself requires is a separate error.
-- Refused: `sh:expectedPredicate`, `sh:tempTriple`, OPTIONAL, MINUS, VALUES, LIMIT, aggregates, rules
-  that create nodes without `sh:runOnce`, rules that read the absence of what they infer, and the
-  targets, conditions and node expressions that `shape.rs` and `expression.rs` do not name.
+**SHACL rules** (D142, D143, standards-scale D17, 2026-12-29). `PackedShape::rules`
+returns the compiled `sh:entailment` selection. The host derives before validating.
+`mere::rules::shacl::compile` keeps the existing `lower` path when stratification is
+equivalent. Otherwise the shared evaluator uses per-layer values, run-once and repeating
+groups, and one snapshot per order. It removes temporary results and retains held supports.
+- `Program::replay` takes the saved clock and seed. `Inference::refresh` recomputes the
+  ordered result and publishes only the completed replacement and graph delta.
+- Unsupported algebra still fails explicitly. In particular this is not an unrestricted
+  SPARQL endpoint. Target and condition support is defined in `rules/shacl/shape.rs`.
 - W3C `shacl12-inference-rules`: the [ledger row](../testing/2026-11-09_conformance_ledger.md#rows).
 
 - Needs: L2; M7, M9; P6's RDFC, SHACL and derive lanes (P6 assessment §5, L2, L4 and L5).
@@ -592,7 +589,7 @@ This is the debt D6 and D8 name. The steps, as ruled at its assessment (D16 to D
 | Digest | multihash Internet-Draft; BLAKE3 0x1e, SHA-256 0x12 | known-answer digests under both |
 | Signature | RFC 9052 COSE_Sign1; RFC 9864 alg -19; RFC 8032 Ed25519 | upstream vectors; Sign1 vectors (M4); our negative tests |
 | Licence | SPDX license expressions | malformed-expression fixtures |
-| Rules | SPARQL 1.2 RL (W3C Working Draft, labeled); SHACL-AF Note and SHACL 1.2 inference rules (lowered) | `sparql-rl` (292 admission, 75 evaluation at `e79670afeeff`), `shacl12-inference-rules` (48) |
+| Rules | SPARQL 1.2 RL (W3C Working Draft, labeled); SHACL-AF Note and SHACL 1.2 inference rules (lowered or scheduled) | `sparql-rl` (292 admission, 75 evaluation at `e79670afeeff`), `shacl12-inference-rules` (48) |
 | Entailment | RDF 1.1 Semantics (RDFS); OWL 2 Profiles §4.3 (RL) | rdf-mt RDFS rows; the OWL 2 RL conformance cases (vendored under F-M5) |
 | Shapes | SHACL 1.2 Core and SPARQL; SHACL-SHACL | `shacl12` core 162, sparql 98; a wrong shape for each syntax rule |
 | Shapes canonical form | RDFC-1.0 | `rdf-canon` (P6's row); round-trip fixture |

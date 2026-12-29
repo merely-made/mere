@@ -36,7 +36,7 @@ P5's seam.
 | Syntax | RDFa 1.1, HTML microdata, embedded JSON-LD | engine (acquire, extract) | P6 | Much linked data lives in pages. The host supplies the parse tree and the engine extracts from it. |
 | Syntax | Notation3 | out | — | N3 is a rule language, and pack rules are the one rule mechanism. |
 | Syntax | CBOR-LD, HDT | out | — | No consumer. The data-formats rule covers binary inside the stack. |
-| Query | SPARQL 1.1 Query and result formats | engine | P5 | Ledger rows exist. D16 adds separate opt-in generalized output for blank predicates; ordinary RDF is unchanged. |
+| Query | SPARQL 1.1 Query and result formats | engine | P5 | Ledger rows exist. |
 | Query | SPARQL 1.2 | engine | as spareval ships it | Follows upstream. |
 | Query | SPARQL 1.1 Update | engine | P6 | The edit path for a person's graph. Needs an asserter for INSERT DATA (D65). |
 | Query | Federated Query (SERVICE) | engine (acquire), per-endpoint grant | P6 | A federated query sends bindings from a person's graph to the endpoint, so each remote endpoint needs its own grant, refused by default. A host fetch policy is not enough. |
@@ -44,12 +44,12 @@ P5's seam.
 | Query | SPARQL Protocol, Graph Store Protocol and Service Description, server side | host | — | The engine serves nothing. |
 | Query | Entailment regimes | out as such | — | The derived layer materializes RDFS and OWL RL, so queries see entailments without a regime machine. |
 | Reasoning | RDFS | engine | P6 | — |
-| Reasoning | OWL 2 RL | engine | P6 | Rule-based in the derived layer. D18 adds a separate on-demand conclusion check, outside the score of the unchanged RL rules. |
+| Reasoning | OWL 2 RL | engine | P6 | Rule-based in the derived layer. D18: `owl2rl::conclusions::check` returns supported conclusions separately from the unchanged RL rules. |
 | Reasoning | OWL 2 EL, QL and DL | out | — | These need full reasoners, and no pack we foresee needs them. |
 | Reasoning | RIF, SWRL | out | — | Pack rules are the one rule mechanism. |
 | Validation | SHACL Core | engine | P6 | rudof's `shacl` in a crate beside `mere`, on a carried patch (D143). Rows: SHACL 1.2 core and sparql, SHACL 1.0 as a second row. |
 | Validation | SHACL-SPARQL (constraints) | engine | P6 | Cheap, since SPARQL is present, and real shapes use it. |
-| Validation | SHACL Advanced Features, SPARQL rules (`sh:SPARQLRule`), SHACL 1.2 inference rules | engine, shared evaluator | P6 | Pack rules are SPARQL 1.2 RL (lessons D26, a draft; D143). D17 keeps one rule mechanism, lowering where equivalent and adding SHACL execution order where required. Rows: `sparql12-rl` and `shacl12-inference-rules`. |
+| Validation | SHACL Advanced Features, SPARQL rules (`sh:SPARQLRule`), SHACL 1.2 inference rules | engine, shared evaluator | P6 | Pack rules are SPARQL 1.2 RL (lessons D26, a draft; D143). D17: `rules::shacl::compile` uses RL where equivalent and schedules the rest in the same evaluator. Rows: `sparql12-rl` and `shacl12-inference-rules`. |
 | Validation | SHACL Advanced Features, functions and triple rules | out unless they lower into pack rules as cheaply | — | Overlaps pack rules. |
 | Validation | ShEx | engine | P6 | rudof brings the readers, the compiler and an engine (D143). The way to them turned out small: `mere-shex` is a crate beside `mere-shacl`, and what both share is in `mere-shapes`. Rows: `shex` (2026-12-25, standards and scale plan S11). |
 | Proofs | RDF Dataset Canonicalization (RDFC-1.0) | engine | P6 | — |

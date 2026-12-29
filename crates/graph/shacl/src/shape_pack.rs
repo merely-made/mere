@@ -11,7 +11,7 @@ use mere::profile::load::{
 };
 use mere::profile::resolve::{PackRef, PackSource};
 use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_selection};
-use mere::rules::shacl::{LowerError, LoweredRules, lower};
+use mere::rules::shacl::{LowerError, Program, compile};
 use oxrdf::{Graph, GraphName, NamedNode, NamedNodeRef, Quad, TermRef, Triple};
 
 use crate::{CompiledShapes, GraphSelector, ValidationError, ValidationOptions, ValidationReport};
@@ -31,7 +31,7 @@ pub struct PackedShape {
     iri: String,
     pack_pin: Pin,
     graph: Graph,
-    rules: Option<LoweredRules>,
+    rules: Option<Program>,
 }
 
 impl PackedShape {
@@ -48,7 +48,7 @@ impl PackedShape {
     }
 
     /// The rules `sh:entailment` names. The host derives from them before it validates.
-    pub fn rules(&self) -> Option<&LoweredRules> {
+    pub fn rules(&self) -> Option<&Program> {
         self.rules.as_ref()
     }
 }
@@ -276,7 +276,7 @@ fn check_set(
     iri: &str,
     value: &BodyValue,
     meta: &CompiledShapes,
-) -> Result<(Graph, Option<LoweredRules>), ShapeSetError> {
+) -> Result<(Graph, Option<Program>), ShapeSetError> {
     NamedNodeRef::new(iri).map_err(|_| ShapeSetError::InvalidIri)?;
     if !pack
         .provides
@@ -331,7 +331,7 @@ fn check_syntax(
     meta.validate(shapes, GraphSelector::Default, &options)
 }
 
-fn entailed_rules(graph: &Graph) -> Result<Option<LoweredRules>, ShapeSetError> {
+fn entailed_rules(graph: &Graph) -> Result<Option<Program>, ShapeSetError> {
     let sets = graph
         .triples_for_predicate(SH_ENTAILMENT)
         .map(|triple| match triple.object {
@@ -346,7 +346,9 @@ fn entailed_rules(graph: &Graph) -> Result<Option<LoweredRules>, ShapeSetError> 
     if sets.is_empty() {
         return Ok(None);
     }
-    lower(graph, &sets).map(Some).map_err(ShapeSetError::Rules)
+    compile(graph, &sets)
+        .map(Some)
+        .map_err(ShapeSetError::Rules)
 }
 
 fn graph_from(dataset: &IndexedDataset) -> Graph {

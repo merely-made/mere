@@ -1087,3 +1087,45 @@ sub-workspaces passed after fresh resolutions, as did local artifact validation.
 `hodograph` and then `muniment` in separate untracked locks had blocked the previous
 runs. The roadmap rendered all four non-perfect counts from the candidate. The site
 also refused an inconsistent breakdown. These are local checks, not evidence of a Pages deploy.
+
+## 2026-12-29 Generalized output, rule order and conclusions
+
+D16 to D18, Mere on `316140dbc`. Y-PC used `Code/worktrees/mere-conclusions`
+and T-PC `Code/repos/mere`. Both resolved afresh with `cargo update`, Oxigraph
+`7a813cd6` and Rudof `b34cde49`. Logs under `Code/testing/mere/standards/decisions`
+include `y-final-all.log` on Y-PC and `final-workspace.log` on T-PC.
+
+- `mere-jsonld` with ignored suites: 335 expansion-to-RDF comparisons including
+  `#te122`, 344 serialization and 842 compaction comparisons, zero disagreements.
+  The same 335 ordinary graphs match the named-predicate projection of generalized output.
+  `#te075` checks blank predicates by isomorphism and the empty ordinary result.
+  `#ter04` requires a failed load from an offline source; a context absent from
+  the cache instead asks the host. The 11 JSON-LD 1.0-only cases remain outside.
+- `mere-shacl --test inference_rules` on data-shapes `e79670afeeff`: 48 pass, zero
+  failures or unsupported cases. The first graph comparison passed while strict replay
+  failed on `run-once-blank-node-feed` on both machines (`fresh-1a2a3a.log` on T-PC,
+  `shacl-and-wasm.log` on Y-PC). After excluding parser-generated labels from the
+  scheduled binding key, reversing both graphs and recompiling gives the exact same
+  results. Separate tests swap rule names, reverse run-once versus repeating order,
+  change input support, restore it, and abort replacement by cancellation. Repeating
+  blank generation hits either configured limit without changing the source.
+- `owl::owl2_rl_profile_cases` retained 73 consistency, 11 inconsistency, 6 negative
+  and 11 positive passes. The 16 positive misses and nine outside remain in the
+  126 observations. `OWL-CHECK` proved all 16 separately. Each support came from
+  the selected read, sufficed alone, and lost its proof after removing a premise
+  and rerunning the unchanged pack. All six negative goals stayed unproved.
+  Separate tests cover unknown, unsupported, cancellation, work limit, joint
+  witnesses, named-graph isolation and ordinary graph contents.
+- Final Y-PC checks: all 29 independent crate and feature checks passed,
+  including bare wasm32, query plus Data Integrity on wasm32 and all native
+  features (`y-alone.log`). The engine with query passed 262 library tests
+  and SHACL passed 65. `y-packs.log` adds the shape suite admission check,
+  pack digests and rule limits. SPARQL RL admission: 212 syntax, 59 well-formedness
+  and 21 stratification cases. T-PC evaluation: 66, 4 and 5 cases, all passing.
+- T-PC `cargo test --workspace --no-fail-fast`: 807 passed, 29 ignored by
+  default. The explicit W3C harness passed 21 tests with none ignored.
+  `scripts/spec_results.py` regenerated 28 rows and `--check` agreed on rerun
+  (`permute3.log` and `checked-28.log`). All denominators held. Only toRdf
+  (457/457), JSON-LD API (1,258/1,258) and SHACL inference (48/48) changed;
+  the two JSON-LD rows count the same two recovered cases. Y-PC independently
+  checked all 28 and detected four altered category counts (`y-28-controls.log`).

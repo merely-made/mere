@@ -189,6 +189,13 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
                     .transpose()
                     .map_err(|e| e.to_string())?,
             };
+            if opt["produceGeneralizedRdf"] == true
+                || t["expectErrorCode"] == "loading remote context failed" && negative
+            {
+                let outcome = document_case(t, &bytes, &base, &cache, &tests, options)?;
+                report.record("engine", manifest, "toRdf", &id, outcome);
+                continue;
+            }
             let got = mere::parse_jsonld(&bytes, cache.clone(), Some(&base), options)
                 .map(|d| crate::rdf::dataset_of(&d));
             let out = if negative {
@@ -213,11 +220,6 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
                             Some(_) => {
                                 Outcome::Fail("not isomorphic to the expected dataset".into())
                             },
-                            None if opt["produceGeneralizedRdf"] == true
-                                && t["requires"] == "GeneralizedRdf" =>
-                            {
-                                Outcome::Skip("generalized RDF: blank predicates")
-                            },
                             None => Outcome::Skip("expected N-Quads unreadable"),
                         }
                     },
@@ -231,4 +233,153 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
     crate::jsonld_api::run_html(&tests, &cache, report)?;
     let manifest = manifest_json("remote-doc-manifest.jsonld")?;
     crate::remote_doc::run(&tests, &manifest, report)
+}
+
+fn document_case(
+    t: &serde_json::Value,
+    bytes: &[u8],
+    base: &str,
+    cache: &mere::ContextCache,
+    tests: &Path,
+    options: mere::JsonLdOptions,
+) -> Result<Outcome, String> {
+    use mere::formats::jsonld::{
+        ContextError, ContextSource, Document, Error, ErrorCode, Options, generalized_rdf,
+    };
+    let value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let document = Document {
+        value: &value,
+        url: Some(base),
+        context_url: None,
+    };
+    if t["option"]["produceGeneralizedRdf"] == true {
+        let ordinary = mere::parse_jsonld(bytes, cache.clone(), Some(base), options.clone())
+            .map_err(|e| e.to_string())?;
+        if ordinary.quads(mere::dataset::View::Live).next().is_some() {
+            return Ok(Outcome::Fail(
+                "ordinary RDF retained a blank-only predicate".into(),
+            ));
+        }
+    }
+    let options = Options {
+        processing_mode: match options.processing_mode {
+            mere::ProcessingMode::JsonLd1_0 => mere::formats::jsonld::ProcessingMode::JsonLd1_0,
+            _ => mere::formats::jsonld::ProcessingMode::JsonLd1_1,
+        },
+        expand_context: options.expand_context,
+        ..Options::default()
+    };
+    if t["expectErrorCode"] == "loading remote context failed"
+        && !matches!(
+            generalized_rdf(
+                Document {
+                    value: &value,
+                    url: Some(base),
+                    context_url: None
+                },
+                &options,
+                cache
+            ),
+            Err(Error::ContextNeeded(_))
+        )
+    {
+        return Ok(Outcome::Fail(
+            "a missing context must still request a grant".into(),
+        ));
+    }
+    let requested = std::cell::RefCell::new(Vec::new());
+    let offline = |url: &str| match cache.context(url) {
+        Err(ContextError::NotSupplied) if url.starts_with("tag:") => {
+            requested.borrow_mut().push(url.to_owned());
+            Err(ContextError::Unreadable(
+                "offline dereference failed".into(),
+            ))
+        },
+        result => result,
+    };
+    let got = generalized_rdf(document, &options, &offline);
+    if t["expectErrorCode"] == "loading remote context failed" {
+        return Ok(match got {
+            Err(Error::Invalid {
+                code: ErrorCode::LoadingRemoteContextFailed,
+                detail,
+            }) if requested.borrow().iter().any(|url| detail.starts_with(url)) => Outcome::Pass,
+            other => Outcome::Fail(format!("expected a failed context load, got {other:?}")),
+        });
+    }
+    let got = got.map_err(|e| e.to_string())?;
+    let expected = std::fs::read_to_string(tests.join(t["expect"].as_str().ok_or("no output")?))
+        .map_err(|e| e.to_string())?;
+    // Generalized N-Triples fixtures use one space between terms. Compare the incidence
+    // graphs, so a shared blank in any position must have one consistent correspondence.
+    let mut wanted = Vec::new();
+    for line in expected.lines().filter(|line| !line.trim().is_empty()) {
+        let mut fields = line
+            .trim()
+            .strip_suffix(" .")
+            .ok_or("not a triple")?
+            .splitn(3, ' ');
+        wanted.push(mere::formats::jsonld::GeneralizedQuad {
+            subject: fields
+                .next()
+                .ok_or("subject")?
+                .parse::<oxrdf::Term>()
+                .map_err(|_| "bad term")?
+                .try_into()
+                .map_err(|_| "bad subject")?,
+            predicate: fields
+                .next()
+                .ok_or("predicate")?
+                .parse::<oxrdf::Term>()
+                .map_err(|_| "bad term")?
+                .try_into()
+                .map_err(|_| "bad predicate")?,
+            object: fields
+                .next()
+                .ok_or("object")?
+                .parse()
+                .map_err(|_| "bad object")?,
+            graph_name: oxrdf::GraphName::DefaultGraph,
+        });
+    }
+    Ok(
+        if got.len() == wanted.len() && isomorphic(incidence(got), incidence(wanted)) {
+            Outcome::Pass
+        } else {
+            Outcome::Fail("generalized graph differs".into())
+        },
+    )
+}
+
+fn incidence(rows: Vec<mere::formats::jsonld::GeneralizedQuad>) -> Dataset {
+    use oxrdf::{BlankNode, Term, vocab::rdf};
+    rows.into_iter()
+        .flat_map(|q| {
+            let id = BlankNode::default();
+            [
+                (rdf::SUBJECT, Term::from(q.subject)),
+                (rdf::PREDICATE, q.predicate.into()),
+                (rdf::OBJECT, q.object),
+            ]
+            .map(|(p, v)| Quad::new(id.clone(), p, v, q.graph_name.clone()))
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "needs the JSON-LD API suite"]
+fn document_engine_score() {
+    let mut report = Report::default();
+    run_jsonld(&mere_test_suites::suite("json-ld-api"), &mut report).unwrap();
+    let row = &report.leaf[&(
+        "engine".into(),
+        "tests/toRdf-manifest.jsonld".into(),
+        "toRdf".into(),
+    )];
+    assert_eq!(
+        (row.pass, row.fail, row.skip),
+        (457, 0, 11),
+        "{:?}",
+        row.fails
+    );
 }

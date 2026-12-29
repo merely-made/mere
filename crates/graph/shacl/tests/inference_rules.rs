@@ -1,10 +1,10 @@
-//! The W3C SHACL 1.2 inference-rules suite, lowered into pack rules and run by the engine.
+//! The W3C SHACL 1.2 inference-rules suite, run by the engine.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use mere::dataset::{IndexedDataset, View};
-use mere::rules::shacl::{LowerError, lower};
+use mere::rules::shacl::{LowerError, compile};
 use mere_shacl::{GraphSelector, validate};
 use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::vocab::rdf;
@@ -15,17 +15,6 @@ const SUITE: &str = "shacl12-test-suite/tests/inference-rules";
 const MF: &str = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const SHT: &str = "http://www.w3.org/ns/shacl-test#";
 const SH: &str = "http://www.w3.org/ns/shacl#";
-
-/// Cases whose rules have no equal in SPARQL 1.2 RL, refused before anything runs.
-const REFUSED: [&str; 7] = [
-    "SPARQLRule-focus-nodes-isolated",
-    "expectedPredicate-also-inferred",
-    "expectedPredicate-example",
-    "expectedPredicate-layers",
-    "run-once-blank-node-feed",
-    "same-order",
-    "temp-triples-example",
-];
 
 fn name(namespace: &str, local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{namespace}{local}"))
@@ -120,7 +109,7 @@ fn run(path: &Path) -> Outcome {
             .map(|triple| NamedNode::try_from(triple.object.into_owned()).unwrap())
             .collect()
     };
-    let lowered = match lower(&shapes, &sets) {
+    let lowered = match compile(&shapes, &sets) {
         Ok(lowered) => lowered,
         Err(LowerError::Failure { .. }) if fails => return Outcome::Pass,
         Err(error @ LowerError::Failure { .. }) => return Outcome::Fail(error.to_string()),
@@ -130,12 +119,45 @@ fn run(path: &Path) -> Outcome {
         return Outcome::Fail("ran where the suite expects a failure".into());
     }
     let held: HashSet<_> = data.quads(View::Live).collect();
-    let inferred: HashSet<_> = mere::rules::evaluate(&data, &lowered.set)
-        .unwrap_or_else(|error| panic!("{}: {error}\n{}", path.display(), lowered.source))
+    let clock = mere::rules::RuleReplayContext::capture();
+    let options = mere::rules::EvalOptions::default();
+    let facts = lowered
+        .replay(&data, &options, &clock)
+        .unwrap_or_else(|error| panic!("{}: {error}\n{lowered:?}", path.display()));
+    for fact in &facts {
+        assert!(
+            fact.support.premises.iter().all(|p| held.contains(p)),
+            "{}: leaked temporary support for {}",
+            path.display(),
+            fact.quad
+        );
+    }
+    let inferred: HashSet<_> = facts
         .into_iter()
-        .map(|fact| fact.quad)
-        .filter(|quad| !held.contains(quad))
+        .map(|f| f.quad)
+        .filter(|q| !held.contains(q))
         .collect();
+    let mut rules: Vec<_> = shapes.iter().map(|t| t.into_owned()).collect();
+    rules.reverse();
+    let permuted: Graph = rules.into_iter().collect();
+    let mut reversed: Vec<_> = data.quads(View::Live).collect();
+    reversed.reverse();
+    let input = IndexedDataset::from_quads(reversed.into_iter().map(|q| (q, true)));
+    let again = compile(&permuted, &sets)
+        .unwrap()
+        .replay(&input, &options, &clock)
+        .unwrap();
+    let replay: HashSet<_> = again
+        .into_iter()
+        .map(|f| f.quad)
+        .filter(|q| !held.contains(q))
+        .collect();
+    assert_eq!(
+        inferred,
+        replay,
+        "{}: replay after permutation",
+        path.display()
+    );
     if !infers {
         let report = NamedOrBlankNode::try_from(expected).unwrap();
         let conforms = object(&manifest, &report, &name(SH, "conforms")).unwrap();
@@ -175,10 +197,9 @@ fn run(path: &Path) -> Outcome {
     } else {
         let show = |quads: Vec<String>| quads.join("\n    ");
         Outcome::Fail(format!(
-            "inferred\n    {}\n  wanted\n    {}\n{}",
+            "inferred\n    {}\n  wanted\n    {}\n{lowered:?}",
             show(inferred.iter().map(ToString::to_string).collect()),
             show(wanted.iter().map(ToString::to_string).collect()),
-            lowered.source
         ))
     }
 }
@@ -213,6 +234,5 @@ fn shacl_inference_rules_suite() {
         refused.len()
     );
     assert_eq!(failed, 0);
-    let refused: Vec<_> = refused.keys().map(String::as_str).collect();
-    assert_eq!(refused, REFUSED);
+    assert_eq!((passed, refused.len()), (48, 0));
 }

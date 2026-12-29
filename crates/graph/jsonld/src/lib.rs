@@ -5,6 +5,8 @@ mod expand;
 mod flatten;
 mod frame;
 mod from_rdf;
+mod generalized;
+pub use generalized::{GeneralizedQuad, generalized_rdf, omit_null_references};
 mod iri;
 mod keyword;
 mod nodes;

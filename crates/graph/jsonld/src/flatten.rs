@@ -168,6 +168,7 @@ impl Flattener<'_> {
         }
         if let Some(Value::Object(reversed)) = map.remove("@reverse") {
             for (property, values) in reversed {
+                let property = self.relabel(property);
                 let holder = Holder::Reversed(&id, &property);
                 self.collect(values, graph, holder, &mut None)?;
             }

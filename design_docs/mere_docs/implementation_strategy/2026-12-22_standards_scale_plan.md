@@ -1,7 +1,7 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-29. Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
+**Status**: landed, 2026-12-29. Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
 L1 to L18 have implementations and R1 checks the ledger. D2 to D15 retain both JSON-LD
 readers and extend the engines and hosts. Both hosts have shipped those changes. D16 to D20
 add generalized JSON-LD output, the remaining SHACL rules, OWL questions and a breakdown
@@ -206,7 +206,7 @@ calls itself experimental. I found framing in neither.
   `json-ld-framing`; the HTML and remote-document manifests have rows that say which half is the host's;
   expanding then `toRdf` on our own expansion agrees with `oxjsonld` on every toRdf test.
 - 2026-12-23: the four operations pass every test they run (380, 245, 55, 53). `toRdf` over our own expansion
-  gives the suite's expected dataset on all 334 tests compared. `#te122` is set aside: `oxjsonld` refuses the
+  gives the suite's expected dataset on all 334 tests then compared. `#te122` was set aside: `oxjsonld` refuses the
   null `@id` that the expanded form keeps.
 - 2026-12-23: JSON-LD in HTML passes its 50 tests at the engine. `acquire::markup::json_ld_document` takes the page
   tree that S8 defines, the page's address and which scripts are wanted (the first, all, or the one a fragment
@@ -240,6 +240,10 @@ calls itself experimental. I found framing in neither.
 - Also compare `#te122` through both routes. It belongs to the independent expansion check,
   not to the missing cases in the public toRdf row. Keep 1.0-only tests out of the 1.1 row.
 
+- Landed: `mere::formats::jsonld::generalized_rdf` returns `GeneralizedQuad` with a
+  named or blank predicate. Conversion omits a null reference without changing expansion
+  or JSON literal content. The ordinary reader keeps its RDF type.
+
 ### S6. SHACL 1.2
 
 D10: `ValidationOptions::recursion` selects the least fixed point (the default, requiring independent
@@ -260,8 +264,8 @@ Done, 2026-12-23, and the same at `mark-ik/rudof` `b91bd3a8`, 2026-12-25. What t
 
 #### The seven refused rule tests
 
-SHACL runs a layer's rules in rounds until nothing changes. Mere lowers them into SPARQL 1.2 RL (D143), whose
-result doesn't depend on the order of rules and can be carried across edits.
+Before D17, Mere accepted only selections equivalent to stratified SPARQL 1.2 RL.
+These seven tests require execution order or values outside that lowering.
 
 - `same-order`, `SPARQLRule-focus-nodes-isolated` and `run-once-blank-node-feed`: a rule asks what is absent while
   its own layer is still inferring it. Only the rounds define that result, so no lowering gives it. In the third,
@@ -269,8 +273,8 @@ result doesn't depend on the order of rules and can be carried across edits.
 - `temp-triples-example`: a rule takes the first solution in an order. A rule body of SPARQL 1.2 RL has neither
   `ORDER BY` nor `LIMIT`.
 - `expectedPredicate-example`, `-also-inferred` and `-layers`: a rule reads values that shapes compute, from
-  `sh:values` or `sh:defaultValue`. A lowering exists: compute those values first in each layer, as working
-  statements, and read both. This is part of D17.
+  `sh:values` or `sh:defaultValue`. Compute those values once per layer and keep a value after the layer
+  only when a rule also infers it.
 
 D17 retains the shared evaluator. Lower a rule to RL only where it has the same meaning.
 Use a common snapshot for an equal-order group and all its focus nodes; merge at the
@@ -279,6 +283,12 @@ group boundary. Respect layers, computed values once per layer, temporary triple
 saved revisions and explicit work limits. A cancelled or incomplete run cannot publish
 a partial closure. Done when all 48 inference tests pass, including the seven above;
 order permutations agree, edit and replay match a fresh run, and earlier rule hashes hold.
+
+Landed: `mere::rules::shacl::compile` retains an equivalent RL lowering where possible.
+Otherwise it schedules operations in the same evaluator. Run-once rules have a separate
+iteration before the repeating groups. `Program::start` and `Inference::refresh` keep
+supports for the completed revision and replace them only after a complete replay.
+This path rebuilds after edits. It does not promise incremental execution of ordered groups.
 
 #### What the first run missed
 
@@ -359,6 +369,11 @@ from a disproof. Done when all 16 conclusions above have supported answers and r
 of essential premises invalidates the proof. Check bounds, replay and unchanged results
 for ordinary graph queries and pinned OWL 0.1.0. Report the additional checks separately
 from what the RL rules alone entail.
+
+Landed: `mere::profile::owl2rl::conclusions::check` checks a conjunction over an
+`IndexedRead` of the selected default graph. It can return a proof with supporting
+quads, unknown, unsupported, a limit or cancellation. Witnesses exist only within the
+question. It does not materialize them or decide arbitrary OWL entailment.
 
 ### S8. Linked data inside pages
 
@@ -971,7 +986,7 @@ splits large files into pieces. Each piece goes through the same reader as the w
   and `--check` detects a changed category even with identical pass and total counts.
 - 2026-12-29: `paredros` 0.1.1 and registry `5715486` support both original and detailed
   rows. Mere reports each outcome for all 28. The [ledger](../testing/2026-11-09_conformance_ledger.md)
-  distinguishes the two toRdf skips from failed comparisons.
+  recorded the two toRdf skips separately. D16 now covers both.
 
 ## Findings
 
@@ -1267,6 +1282,15 @@ splits large files into pieces. Each piece goes through the same reader as the w
   reading fail, the pieces that no core had taken yet were lost. The reader then named the second mistake of the file
   as the first. That needs more pieces than all cores take in two rounds, so the tests showed it only on one core.
 
+- 2026-12-29, **RDF isomorphism alone missed a replay change.** Parsing a sequence
+  path gives its intermediate blank a fresh name. `rules/evaluate/algebra.rs` uses
+  bound values and occurrences for scheduled solution keys, not the parser's labels.
+  `shacl/tests/inference_rules.rs` compares exact output after reparsing and reversing
+  both inputs. Keep the existing RL keys and hashed rule serialization.
+- 2026-12-29, **An ignored identifier belongs to expansion, not to RDF.** In
+  `jsonld/src/generalized.rs`, conversion omits such references before allocating
+  blank nodes. A JSON literal containing the same object is data and stays intact.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -1433,5 +1457,7 @@ Asked together, with the evidence above.
   the shared reader dependency. The comparative checks are evidence for the design,
   not passes for the unimplemented cases.
 - 2026-12-29: R1 [outcome checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-29-test-outcomes).
-  The reporting change leaves all pass counts and denominators in place. D16 to D18 still need
-  their engine changes and independent qualification.
+  The reporting change left all pass counts and denominators in place.
+- 2026-12-29: D16 to D18 landed for S5, S6 and S7. See the
+  [engine checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-29-generalized-output-rule-order-and-conclusions).
+  The OWL proof results are separate from the pack row.

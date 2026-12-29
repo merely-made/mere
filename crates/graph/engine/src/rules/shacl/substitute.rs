@@ -81,6 +81,9 @@ pub(super) fn substitute_pattern(
     pattern: &GraphPattern,
     map: &Substitution,
 ) -> Result<GraphPattern> {
+    if map.is_empty() {
+        return Ok(pattern.clone());
+    }
     let nested = |inner: &GraphPattern| substitute_pattern(inner, map).map(Box::new);
     let target = |variable: &Variable| match map.get(variable) {
         Some(TermPattern::Variable(variable)) => Ok(variable.clone()),

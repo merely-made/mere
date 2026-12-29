@@ -10,7 +10,7 @@ use super::{LowerError, failure};
 
 pub(super) const SH: &str = "http://www.w3.org/ns/shacl#";
 
-pub(super) fn sh(name: &str) -> NamedNode {
+pub(in crate::rules) fn sh(name: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{SH}{name}"))
 }
 

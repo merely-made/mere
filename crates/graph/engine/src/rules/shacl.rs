@@ -7,7 +7,9 @@ mod body;
 mod expression;
 mod graph;
 mod order;
+pub(in crate::rules) mod schedule;
 mod shape;
+pub use schedule::{Inference, Program, compile};
 mod substitute;
 mod text;
 
@@ -21,11 +23,12 @@ use spargebra::{Query, SparqlParser};
 
 use super::{RuleError, ValidatedRuleSet};
 use body::{Branch, Branches, Item, Lowering, cross, item, triple};
-use graph::{Shapes, node, sh};
+pub(in crate::rules) use graph::sh;
+use graph::{Shapes, node};
 use substitute::{ABSENT, Substitution, substitute, substitute_pattern};
 use text::RuleText;
 
-const SHACL_BASE_GRAPH: &str = "urn:graph:base";
+pub(in crate::rules) const SHACL_BASE_GRAPH: &str = "urn:graph:base";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LowerError {
@@ -79,6 +82,9 @@ struct Unit {
 }
 
 /// Lowers the rules of the named rule sets, or every rule in the graph when `sets` is empty.
+/// # Errors
+/// A required SHACL failure or a rule selection without equivalent RL text.
+/// Use [`compile`] for rule sets requiring SHACL execution order.
 pub fn lower(shapes: &Graph, sets: &[NamedNode]) -> Result<LoweredRules, LowerError> {
     let shapes = Shapes(shapes);
     let mut units = Vec::new();
@@ -198,9 +204,10 @@ fn push(
     Ok(())
 }
 
-struct Construct {
-    template: Vec<TriplePattern>,
-    pattern: GraphPattern,
+#[derive(Clone, Debug)]
+pub(in crate::rules) struct Construct {
+    pub template: Vec<TriplePattern>,
+    pub pattern: GraphPattern,
 }
 
 /// The rule's query with its template parameters in place, or `None` for a triple rule.

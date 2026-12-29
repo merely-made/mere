@@ -8,12 +8,14 @@ mod group;
 mod held;
 mod index;
 mod memo;
+mod ordering;
 mod path;
 #[cfg(test)]
 mod pieces_tests;
 mod plan;
 mod replay;
 mod routes;
+pub(super) mod scheduled;
 mod scope;
 mod solve;
 mod store;

@@ -127,6 +127,11 @@ fn owl2_rl_profile_cases() {
     let rules = &loaded.rules[0].set;
 
     let rdf_based = Term::from(NamedNode::new_unchecked(format!("{TEST}RDF-BASED")));
+    use mere::{
+        dataset::IndexedRead,
+        profile::owl2rl::conclusions::{Options, Verdict, check},
+    };
+    let mut verified = 0;
     let mut failed = Vec::new();
     let mut tally = BTreeMap::<&str, [usize; 3]>::new();
     for kind in [
@@ -177,14 +182,30 @@ fn owl2_rl_profile_cases() {
                         .collect();
                     (entails_graph(&closure, &goal), missing)
                 },
-                _ => (
-                    !violated && !entails_graph(&closure, &goal("rdfXmlNonConclusionOntology")),
-                    Vec::new(),
-                ),
+                _ => {
+                    let negative = goal("rdfXmlNonConclusionOntology");
+                    let held = !violated && !entails_graph(&closure, &negative);
+                    assert!(
+                        !matches!(
+                            check(
+                                &IndexedRead::asserted(closure.clone(), View::Live),
+                                &negative,
+                                &Options::default()
+                            ),
+                            Verdict::Proved { .. }
+                        ),
+                        "{id}"
+                    );
+                    (held, Vec::new())
+                },
             };
             row[usize::from(!passed)] += 1;
             if !passed {
                 println!("FAIL {kind} {id}");
+                assert_eq!(kind, "PositiveEntailmentTest");
+                let conclusion = goal("rdfXmlConclusionOntology");
+                verify_proof(&id, closure, conclusion, &source, rules);
+                verified += 1;
                 failed.push((kind, id));
                 for quad in detail {
                     println!("  missing {quad}");
@@ -209,4 +230,91 @@ fn owl2_rl_profile_cases() {
         ("PositiveEntailmentTest", [11, 16, 3]),
     ];
     assert_eq!(tally, BTreeMap::from(expected));
+    assert_eq!(verified, 16);
+}
+
+fn verify_proof(
+    id: &str,
+    closure: IndexedDataset,
+    conclusion: Vec<Quad>,
+    source: &IndexedDataset,
+    rules: &mere::rules::ValidatedRuleSet,
+) {
+    use mere::{
+        dataset::IndexedRead,
+        profile::owl2rl::conclusions::{Options, Verdict, check},
+    };
+    let read = IndexedRead::asserted(closure, View::Live);
+    let verdict = check(&read, &conclusion, &Options::default());
+    let Verdict::Proved { support } = verdict else {
+        panic!("{id}: {verdict:?}")
+    };
+    assert!(!support.is_empty());
+    assert!(support.iter().all(|q| {
+        read.quads_matching(
+            Some(&q.subject),
+            Some(&q.predicate),
+            Some(&q.object),
+            Some(&q.graph_name),
+        )
+        .next()
+        .is_some()
+    }));
+    let replay = |skip: usize| {
+        let data = IndexedDataset::from_quads(
+            support
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != skip)
+                .map(|(_, q)| (q.clone(), true)),
+        );
+        matches!(
+            check(
+                &IndexedRead::asserted(data, View::Live),
+                &conclusion,
+                &Options::default()
+            ),
+            Verdict::Proved { .. }
+        )
+    };
+    assert!(replay(usize::MAX), "{id}");
+    assert!((0..support.len()).any(|i| !replay(i)), "{id}");
+    // Check the missing part of the goal without relying on an unrelated
+    // declaration or ontology header also being present in the goal.
+    let question: Vec<_> = conclusion
+        .iter()
+        .filter(|q| !source.quads(View::Live).any(|p| &p == *q))
+        .cloned()
+        .collect();
+    assert!(matches!(
+        check(&read, &question, &Options::default()),
+        Verdict::Proved { .. }
+    ));
+    let held: Vec<_> = source.quads(View::Live).collect();
+    let essential = held.iter().any(|removed| {
+        if !support.contains(removed)||matches!(&removed.object,Term::NamedNode(n) if n.as_str()=="http://www.w3.org/2002/07/owl#Ontology"){return false}
+                        let reduced = IndexedDataset::from_quads(
+                            held.iter()
+                                .filter(|q| *q != removed)
+                                .cloned()
+                                .map(|q| (q, true)),
+                        );
+                        let extra = mere::rules::evaluate(&reduced, rules).unwrap();
+                        let snapshot = IndexedDataset::from_quads(
+                            reduced
+                                .quads(View::Live)
+                                .chain(extra.into_iter().map(|f| f.quad))
+                                .map(|q| (q, true)),
+                        );
+                        !matches!(
+                            check(
+                                &IndexedRead::asserted(snapshot, View::Live),
+                                &question,
+                                &Options::default()
+                            ),
+                            Verdict::Proved { .. }
+                        )
+                    });
+    assert!(essential, "{id}: removal must change the proof");
+    println!("OWL-CHECK {id} proved; support replay and removal passed");
 }

@@ -85,7 +85,7 @@ SPECS = [
     ("shacl12-sparql", "data-shapes", "the approved tests, verdicts and reports", r"shacl12-sparql"),
     ("shacl12-node-expr", "data-shapes", "expressions by themselves and in shapes",
      r"shacl12-node-expr"),
-    ("shacl12-inference-rules", "data-shapes", "the rest is refused with a reason",
+    ("shacl12-inference-rules", "data-shapes", "inference and validation with SHACL rule sets",
      r"shacl-inference"),
     # A test of validation counts once, though its schema is read as ShExC and as ShExJ.
     ("shex", "shexTest", "validation, schemas, negative syntax and negative structure",

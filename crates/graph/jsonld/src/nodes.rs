@@ -102,7 +102,7 @@ impl Graph {
 }
 
 pub(crate) struct Graphs {
-    names: HashMap<String, usize>,
+    pub(crate) names: HashMap<String, usize>,
     pub(crate) graphs: Vec<Graph>,
 }
 

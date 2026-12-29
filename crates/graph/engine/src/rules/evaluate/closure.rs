@@ -38,7 +38,7 @@ pub struct Closure {
     pub(super) generated: Generated,
     /// Set while an edit is carried through.
     pub(super) edit: Option<Edit>,
-    methods: Vec<NamedNode>,
+    pub(super) methods: Vec<NamedNode>,
     pub(super) scope: RuleGraphScope,
     pub(super) target: Id,
     /// The graphs that hold a row, for rows held anywhere but in the target graph alone.
@@ -167,7 +167,7 @@ impl Closure {
         }));
     }
 
-    fn compile(&mut self, set: &ValidatedRuleSet) {
+    pub(super) fn compile(&mut self, set: &ValidatedRuleSet) {
         let mut tests = 0;
         for rule in set.rules() {
             let volatile = replay::requires_replay(rule.body());
@@ -222,7 +222,12 @@ impl Closure {
     }
 
     /// Adds one use of a rule that runs whole. Whether its statement is new.
-    fn conclude(&mut self, triple: &Triple, rule: usize, premises: Vec<Premise>) -> bool {
+    pub(super) fn conclude(
+        &mut self,
+        triple: &Triple,
+        rule: usize,
+        premises: Vec<Premise>,
+    ) -> bool {
         let triple = self.terms.intern_triple(triple);
         let new = self.add(triple, rule, &premises);
         let uses = self.recorded.entry(triple).or_default();
@@ -358,6 +363,7 @@ impl Closure {
         let rule = &self.rules[index];
         let context = algebra::Context {
             store: &self.store,
+            scheduled: None,
             terms: &self.terms,
             replay: generated.replay.as_ref().map(|(seed, now, blanks)| {
                 Site::new(*seed, now, blanks, &generated.digest, index + 1)

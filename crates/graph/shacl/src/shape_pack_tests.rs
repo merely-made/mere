@@ -279,7 +279,7 @@ fn an_entailment_directive_carries_its_rules() {
     for regime in ["sh:RulesEntailment", "<urn:Named>"] {
         let profile = load(&header(SHAPES, shapes(regime))).expect("admit");
         let shape = profile.shape(SHAPES).unwrap();
-        let facts = mere::rules::evaluate(&data, &shape.rules().unwrap().set).unwrap();
+        let facts = shape.rules().unwrap().evaluate(&data).unwrap();
         let derived = facts.into_iter().map(|fact| fact.quad);
         let quads = data.quads(View::Live).chain(derived);
         let all = IndexedDataset::from_quads(quads.map(|quad| (quad, true)));
