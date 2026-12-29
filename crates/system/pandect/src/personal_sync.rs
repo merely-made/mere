@@ -40,6 +40,9 @@ mod listed;
 mod permits;
 #[path = "personal_sync/shared_keys.rs"]
 mod shared_keys;
+#[path = "personal_sync/reading.rs"]
+mod reading;
+pub use reading::{ReadingMail, ReadingMessage};
 #[path = "personal_sync/relation.rs"]
 mod relation;
 #[path = "personal_sync/writers.rs"]
@@ -214,6 +217,10 @@ pub enum PersonalGraphEvent {
     /// A key the persona's machines share, as the copy custody sealed for the others.
     PassSharedKey {
         copy: Vec<u8>,
+    },
+    /// A machine's request, its receipt or the signed authority to serve a friend's reads.
+    FriendReading {
+        mail: ReadingMail,
     },
 }
 
@@ -418,6 +425,7 @@ pub struct SyncProjection<G: mere::session::SessionGraph> {
     pub left_out: Vec<LeftOut>,
     /// Each sealed copy of a shared key that a listed machine passed, once.
     pub shared_keys: Vec<Vec<u8>>,
+    pub reading_messages: Vec<ReadingMessage>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -649,6 +657,7 @@ fn validate_event(event: &PersonalGraphEvent) -> Result<(), Reject> {
         } => listed::validate_presentation(persona_document, device_document),
         PersonalGraphEvent::GivePermit { permit } => permits::validate(permit),
         PersonalGraphEvent::PassSharedKey { copy } => shared_keys::validate(copy),
+        PersonalGraphEvent::FriendReading { mail } => mail.validate(),
         _ => Ok(()),
     }
 }
@@ -1224,6 +1233,7 @@ where
     let mut key_agreement = Vec::new();
     let mut assertion_ids = assertions::IdentityIndex::default();
     let mut shared_keys = Vec::new();
+    let mut reading_messages = Vec::new();
 
     for &index in &causal.order {
         let stored = &records[index];
@@ -1290,6 +1300,13 @@ where
                 },
                 PersonalGraphEvent::PassSharedKey { copy } => {
                     shared_keys::keep(&mut shared_keys, copy);
+                    continue;
+                },
+                PersonalGraphEvent::FriendReading { mail } => {
+                    reading_messages.push(ReadingMessage {
+                        writer: *stored.operation.header.verifying_key.as_bytes(),
+                        mail: mail.clone(),
+                    });
                     continue;
                 },
                 _ => {},
@@ -1366,6 +1383,7 @@ where
         graph_writers,
         left_out: drops::by_operation(left_out),
         shared_keys,
+        reading_messages,
     })
 }
 
@@ -1417,7 +1435,8 @@ fn apply_event<G: SessionGraph, F: PersonalFold<G> + ?Sized>(
         | PersonalGraphEvent::RetireReader { .. }
         | PersonalGraphEvent::PresentDevice { .. }
         | PersonalGraphEvent::GivePermit { .. }
-        | PersonalGraphEvent::PassSharedKey { .. } => {},
+        | PersonalGraphEvent::PassSharedKey { .. }
+        | PersonalGraphEvent::FriendReading { .. } => {},
         _ => fold.apply(graph, asserter_iri, fallback_id, event)?,
     }
     Ok(())
@@ -1565,6 +1584,7 @@ fn event_target(event: &PersonalGraphEvent) -> String {
         PersonalGraphEvent::PassSharedKey { copy } => {
             format!("shared-key/{}", Hash::digest(copy))
         },
+        PersonalGraphEvent::FriendReading { mail } => format!("friend-reading/{}", mail.id()),
     }
 }
 
