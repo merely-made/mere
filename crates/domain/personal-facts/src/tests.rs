@@ -528,3 +528,19 @@ fn a_node_facet_record_is_refused_with_no_legacy_reader() {
     validate(&shown).unwrap();
     assert_eq!(births(&shown).unwrap(), vec![record]);
 }
+
+#[test]
+fn a_key_anchored_contact_keeps_its_subject_and_is_idempotent_on_replay() {
+    let mut graph = Graph::default();
+    let mut contact = Contact::new("A friend", gaz::TypedKey::ed25519([41; 32]));
+    let subject = save_contact(&mut graph, ASSERTER, "owner", contact.clone()).unwrap();
+    let before = records(&graph);
+    assert_eq!(save_contact(&mut graph, ASSERTER, "owner", contact.clone()).unwrap(), subject);
+    assert_eq!(records(&graph), before);
+    assert!(save_contact(&mut graph, ASSERTER, "another", contact.clone()).is_err());
+    assert_eq!(records(&graph), before);
+    contact.note = Some("local name retained".into());
+    assert_eq!(save_contact(&mut graph, ASSERTER, "owner", contact).unwrap(), subject);
+    assert!(contacts(&graph).unwrap().iter().all(|r| r.subject == subject));
+    assert_eq!(contacts(&graph).unwrap().len(), 2);
+}

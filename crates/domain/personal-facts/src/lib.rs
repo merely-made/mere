@@ -78,12 +78,22 @@ pub fn create_contact<G: SessionGraph>(
     id: LocalId,
     label: &str,
 ) -> Result<SubjectRef, String> {
-    validate(graph)?;
+    save_contact(graph, asserter, scope, Contact::new_local(label.trim(), id))
+}
+
+/// Store a contact revision under its existing anchor. The caller is responsible
+/// for checking any proofs it imports; this operation grants no app access.
+pub fn save_contact<G: SessionGraph>(
+    graph: &mut G,
+    asserter: &str,
+    scope: &str,
+    contact: Contact,
+) -> Result<SubjectRef, String> {
+    validate_for_persona(graph, scope)?;
     require_asserter(asserter)?;
-    if scope.trim().is_empty() || label.trim().is_empty() {
+    if scope.trim().is_empty() || contact.petname.trim().is_empty() {
         return Err("contact scope and name are required".into());
     }
-    let contact = Contact::new_local(label.trim(), id);
     let subject = SubjectRef::Contact {
         scope: PersonaScope::new(scope),
         anchor: contact.anchor().clone(),
@@ -92,6 +102,9 @@ pub fn create_contact<G: SessionGraph>(
         subject: subject.clone(),
         contact,
     };
+    if read_contacts(&Held::of(graph))?.contains(&record) {
+        return Ok(subject);
+    }
     let resource = contact_resource(&record)?;
     let fields = contact_fields(&record.contact)?;
     put_personal(
