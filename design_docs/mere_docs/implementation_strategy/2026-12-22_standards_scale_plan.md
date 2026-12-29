@@ -2,8 +2,9 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-29. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, the engines of S10
-and S11, S12 to S16, L1 to L6, L8 to L18 and R1 are done. D2 to D5 approve L7, both hosts for S10
-and S11, and P-384 verification for S9. These additions are not built yet.
+and S11, S12 to S16, L1 to L6, L8 to L18 and R1 are done. D2 to D9 approve further work on L7, the
+S10 and S11 hosts, P-384 and security contexts (S9), typed peer results (S3), page markup (S8)
+and the RDFS pack (S7). These additions are not built yet.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -125,7 +126,11 @@ Done, 2026-12-23. An answer holds the terms the query found, and Mere writes it 
   no form for an answer refuses it. No format can say that an answer is cut short, so `write` returns that.
 - `SELECT *` keeps the order in which the query names its variables. It was alphabetical.
 - `mere-cli` has `--format`, prints the graph of a `CONSTRUCT`, and writes row by row.
-- Open: an answer to an invited peer is still text without types, because the wire form is. (Question 5 below.)
+- Invited peers (D7, pending): Graphshell's query host still uses `plain_text`. In a new version of
+  the `chirograph` wire format, write each bound cell as an N-Triples term and keep `None` in the
+  unbound cell's position. Preserve the row and page structure. Round-trip a typed integer and a string with the
+  same spelling, an IRI and its spelling, a language tag and repeated blank nodes across pages.
+  Check the byte limit on encoded rows and reject a mismatched wire version.
 - Done when: the result-format tests (`csv-tsv-res`, `json-res` and the 1.2 result tests) have engine rows;
   a directional string, a typed number and a triple term survive a round trip through each format that can
   carry them; `mere-cli` prints a `CONSTRUCT`.
@@ -278,9 +283,12 @@ them were run, by the RDFS pack.
   `contradictions` gives the statements that cannot all be true, each time with the cause. `entails` says whether a
   claim follows. Neither adds anything to the graph. The caller says which words have a meaning (none, RDF's, or RDF
   Schema's too) and which datatypes are recognized, and can set limits and stop it.
-- Both use the rules of the RDFS pack, which stays as it is. What RDF 1.2 adds is given to the rules as statements:
+- Both currently use the rules of the RDFS 0.1.0 pack. What RDF 1.2 adds is given to the rules as statements:
   a triple term is an `rdfs:Proposition`, and its predicate is a property. A contradiction is a finding and not a
   derived fact, so the pack has no part in it.
+- D9 (pending): the RDFS 0.2.0 pack must give those same two conclusions when selected on its
+  own, without asserting the statement inside the triple term. Check its new digest and selection
+  pin, exact reopening of 0.1.0 selections, and the unchanged OWL pin and rule-text serialization.
 - `contradictions` does not run the rules over the whole graph. No rule joins two statements about ordinary things,
   so one made-up statement for each property and each class stands for all others with it. What follows for the
   things themselves is then looked up in the index. `entails` does run them over the whole graph.
@@ -334,7 +342,11 @@ microdata.
   `page_markup::PageTree` in `graphshell-host`, behind the feature `page-markup`. It also finds the element or the
   script that a statement came from.
 - Turnstone reads a page through it for the resource neighborhood, the validation of a kept page, its declared
-  schemas and the evidence of an inference. Three places still take JSON-LD alone (question 7).
+  schemas and the evidence of an inference.
+- D8 (pending): preserve RDFa and microdata attributes through extension capture and query them
+  alongside JSON-LD in kept pages. Check the same mixed page through both paths, retaining the
+  source syntax. For HTML WebID profiles keep JSON-LD alone. Verify that a visitor's attributes
+  can be searched without becoming identity evidence for the profile owner.
 - The suites' home (Mark, 2026-12-24): every suite that states a licence goes into `paredros`. RDFa's and JSON-LD
   framing's are there. Microdata's states none, so it stays a plain clone in `Code/crates`.
 - Done when: the RDFa suite's HTML5 tests and the microdata-to-RDF tests have rows; a page with all three
@@ -363,9 +375,14 @@ layer signs could not be checked by our own engine.
   that its status was not asked for, and how many signatures of a block were not checked.
 - D5: Dramatis's `insigne` is to read P-384 public keys and Mere is to verify proofs with them in both
   ECDSA suites. Keep the family's signing choices unchanged.
+- D6 (pending): bundle the three [Data Integrity §2.4 contexts](https://www.w3.org/TR/vc-data-integrity/#contexts-and-vocabularies)
+  from `https://w3id.org/security/`: `data-integrity/v2`, `multikey/v1` and `jwk/v1`. Check the
+  published SHA-256 digest of each document before inclusion. Verify offline resolution of all
+  three and rejection of altered bytes. Other remote documents still require host grants.
 - Done when: each suite has rows on the specification's vectors; a document signed by `insigne` verifies in
   `mere` in a test that uses both. All nine examples must verify, with controls for malformed keys and invalid proofs.
-- State: done but for P-384. Of W3C's nine examples six verify, with every canonical text, hash and signature equal to
+- State: P-384 and the three bundled contexts remain open. Of W3C's nine examples six verify,
+  with every canonical text, hash and signature equal to
   the published one, and the three with P-384 keys are refused. W3C's proof sets and chains verify. So do the documents
   that `insigne` signs for a persona, a device and a root, and `insigne` reads W3C's example. 18 rules of the check
   were taken out one at a time, and a test noticed each.
@@ -1210,6 +1227,24 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.2, engine-split D143 · plans standards-scale S9 · summary Read P-384 public keys in Dramatis and verify both ECDSA suites in Mere without changing signing.
 
+- **D6. Bundle the three security contexts (Mark, 2026-12-29):** "5A" (question 9). Download and bundle the three digest-checked W3C contexts named in S9 so proof checking can use them offline. This approval covers those three documents only. Outcome: applies Stack 2.
+
+  Links: area The stack · draws on stack.2, engine-split D142 · plans standards-scale S9 · summary Ship the three Data Integrity §2.4 contexts after verifying their published hashes.
+
+- **D7. Keep types on query pages for invited peers (Mark, 2026-12-29):** "6A" (question 5). Version the wire change and encode each bound cell as an N-Triples term in the existing page structure. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D142 · plans standards-scale S3 · summary Preserve RDF types in peer query results with one N-Triples term per bound cell.
+
+- **D8. Read page markup without widening identity evidence (Mark, 2026-12-29):** "7A (although i'd think authorship identity could be handled by the authing of the stack?)" (question 7). Extend kept-page queries and extension capture to RDFa and microdata. Keep the HTML identity profile restriction. Outcome: applies Stack 2.
+
+  Reading, not ruled: an authenticated participant can vouch for particular claims. Authentication of the person saving a page alone does not identify the author of every statement on it.
+
+  Links: area The stack · draws on stack.2, engine-split D142 · plans standards-scale S8 · summary Preserve and query page markup while keeping HTML identity profiles limited to JSON-LD.
+
+- **D9. Advance the RDFS pack to 0.2.0 (Mark, 2026-12-29):** "8A" (question 10). Bring the engine's two RDF 1.2 triple-term conclusions into the pack. Authorize the corresponding RDFS digest and pin change only. Preserve existing pinned selections, the OWL pin and the serialization of hashed rule text. Outcome: applies Stack 3.
+
+  Links: area The stack · draws on stack.3, engine-split D142 · plans standards-scale S7 · summary Advance RDFS alone to 0.2.0 for RDF 1.2 triple terms and preserve earlier pinned selections.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1222,16 +1257,12 @@ Two and four are built the recommended way while they wait, and can be changed.
 3. Answered 2026-12-29, D2: a persistent, rebuildable disk index.
 4. What `DELETE` does to a statement someone else asserted: report it and leave it (recommended), or withdraw
    it from this person's view.
-5. Whether an answer to an invited peer keeps its types: each cell as an N-Triples term (recommended), W3C's JSON
-   results for each page, or text as now. It changes the wire form of `chirograph`'s query page.
+5. Answered 2026-12-29, D7: one N-Triples term per bound cell on a versioned query page.
 6. How the index stores statements. Answered, 2026-12-24: the packed rows of L3 stay (quad index D11).
-7. What else reads RDFa and microdata. An identity profile in a page counts only as JSON-LD, queries over kept pages
-   read JSON-LD alone, and the browser extension drops the attributes that the other two need.
+7. Answered 2026-12-29, D8: kept-page queries and extension capture, with HTML identity profiles unchanged.
 8. Answered 2026-12-29, D5: read P-384 keys and verify proofs, with signing unchanged.
-9. Whether Mere brings the three security contexts that Data Integrity 2.4 asks for, so that nobody has to fetch them
-   (recommended): `security/data-integrity/v2`, `security/multikey/v1` and `security/jwk/v1`, three small files of W3C.
-10. Whether the RDFS pack becomes 0.2.0 with what RDF 1.2 adds: that a triple term is an `rdfs:Proposition` and its
-    predicate a property. It moves the pack's pin. `mere::entailment` has both already.
+9. Answered 2026-12-29, D6: download, verify and bundle all three Data Integrity security contexts.
+10. Answered 2026-12-29, D9: RDFS 0.2.0 with the two RDF 1.2 additions, preserving earlier selections.
 11. Answered 2026-12-29, D3: both `mere query` and Turnstone's saved queries.
 12. What a circle in the data says for a shape that refers to itself: `:Person` knows only a `:Person`, and two people
     know each other. SHACL leaves it open. Rudof takes both for wrong, because neither is right first, and so does
@@ -1289,3 +1320,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   passes the fresh Mere gate, and loads the nine timed inputs in 18–27% less time.
 - 2026-12-29: Mark answered "1A, 2C, 3C, 4A" in handoff order (questions 3, 11, 13 and 8).
   D2 to D5 record the decisions. Implementation remains open.
+- 2026-12-29: D6 to D9 record the answers to questions 9, 5, 7 and 10. The context bundle,
+  peer wire change, page markup extensions and RDFS 0.2.0 remain to be implemented.

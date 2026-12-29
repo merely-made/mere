@@ -4007,6 +4007,38 @@ summary = "Read P-384 public keys in Dramatis and verify both ECDSA suites in Me
 draws_on = ["engine-split D143", "stack.2"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D6"]
+title = "Bundle the three security contexts (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Ship the three Data Integrity §2.4 contexts after verifying their published hashes."
+draws_on = ["engine-split D142", "stack.2"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D7"]
+title = "Keep types on query pages for invited peers (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Preserve RDF types in peer query results with one N-Triples term per bound cell."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D8"]
+title = "Read page markup without widening identity evidence (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Preserve and query page markup while keeping HTML identity profiles limited to JSON-LD."
+draws_on = ["engine-split D142", "stack.2"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D9"]
+title = "Advance the RDFS pack to 0.2.0 (Mark, 2026-12-29)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Advance RDFS alone to 0.2.0 for RDF 1.2 triple terms and preserve earlier pinned selections."
+draws_on = ["engine-split D142", "stack.3"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"
