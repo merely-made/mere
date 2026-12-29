@@ -262,6 +262,8 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/graph/jsonld/src/value.rs`
 - `crates/graph/jsonld/tests/frame.rs`
 - `crates/graph/jsonld/tests/limits.rs`
+- `crates/graph/jsonld/tests/reader/made_up.rs`
+- `crates/graph/jsonld/tests/reader/main.rs`
 - `crates/graph/jsonld/tests/w3c.rs`
 - `crates/graph/rdfc/src/line.rs`
 - `crates/graph/shacl/examples/shacl_scale/dblp.ttl`

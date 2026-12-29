@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-26. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S15, L1 to L6, L8
-to L17 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
+**Status**: in progress, 2026-12-28. The baseline is taken at Mere `bea6f7bcf`. S1 to S8, S10 to S16, L1 to L6, L8
+to L18 and R1 are done. Of S9, only keys for P-384 are open. L7 waits for question 3.
 **For**: Mark, 2026-12-22: "work on standards conformance. implementing performance strategies (given that
 we might have to process linked datasets that aren't just some guy's 1000 tabs, lets get to the big numbers
 with no lag!) is also cool, or making sure the stack is on the same page w/rt our various features".
@@ -498,6 +498,27 @@ means is the same for every host, though, and a host that gets it wrong reads a 
 - Done when: the 18 tests pass, with the suite's files in place of the server.
 - State: done, 18 of 18. No host loads contexts or JSON-LD documents over the network yet.
 
+### S16. The JSON-LD reader follows the expansion algorithm
+
+- The streaming reader in the Oxigraph fork uses W3C's expansion steps. It drops the entire value of an
+  unknown property. Previously it could read statements or report errors from inside that value.
+- A relative `@vocab` or `@base` without a base IRI is an error. Previously the reader could silently omit
+  statements. Property and type contexts apply consistently even when one term needs another term's
+  definition before its turn.
+- Graph containers accept sets, lists and literals. A root graph wrapped in a set still gives
+  default-graph statements. An array containing that graph keeps its named graph. Lists nested in
+  arrays keep their form where the context calls for a list. The fork's `UPSTREAM.md` records the remaining differences between
+  streaming and expanding a complete document.
+- Mere's independent expansion preserves an unknown ID map key as a null identifier, restores the
+  enclosing context after a null type-scoped context and preserves term protection when processing a
+  scalar. `crates/graph/jsonld/tests/reader` compares the resulting RDF datasets and checks refusals.
+- Done when: the fork gate passes, the upstream failure list is unchanged, the differential runs
+  agree or their differences are explained, and all 28 Mere conformance counts hold on a fresh resolve.
+- The fork passed qualification and is published at `7a813cd6`. The matched upstream fixture
+  still has the same 114 failing tests. The raw upstream fixture also reports nine GeoSPARQL
+  failures from the additional fixture set. All 28 Mere conformance counts held after a full
+  dependency resolve. See the receipts for the remaining differential cases.
+
 ## Scale
 
 ### L1. Measure
@@ -830,6 +851,21 @@ didn't fit into the memory of a laptop with 8 GB.
 - State: done, with the numbers in the brief (§1). On a laptop of 2014 with two cores, dblp loads in 3.8 s instead of
   6.2 s as a list. As an object it takes 4.8 s instead of 8.1 s, and 0.3 GB instead of 1.1 GB.
 
+### L18. Expand JSON-LD without copying nested objects
+
+The reader buffers an object when a later key can change the meaning of earlier keys. It now
+walks the buffered object without copying its contents again for every enclosing object. L17 still
+splits large files into pieces. Each piece goes through the same reader as the whole file.
+
+- Done when: L17's randomized tests match the whole-file parse with and without parallel loading.
+  Measure elapsed time and peak memory on Y-PC with the same list and graph encodings as L17.
+- On Y-PC the two 100,000-case seeds agreed in both builds. Cuts and statement counts
+  matched across builds. Statements and first errors matched the whole-file readings.
+- The measurements in the indexed dataset brief cover all nine inputs. Times fell 18–27%, with
+  identical statement counts. At 10 million statements the context-first input took 24.10 s
+  instead of 31.93 s. Peak memory for that input rose from 1,317 MB to 1,424 MB. At the same
+  size the list and context-last variants used slightly less memory.
+
 ## R1. The repositories agree
 
 - The public registry, `merelyllc.com/content/specs.toml`, is the shared list. This plan compares it with the
@@ -1135,6 +1171,12 @@ didn't fit into the memory of a laptop with 8 GB.
   reading fail, the pieces that no core had taken yet were lost. The reader then named the second mistake of the file
   as the first. That needs more pieces than all cores take in two rounds, so the tests showed it only on one core.
 
+## Decisions
+
+- **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
+
+  Links: area The stack · draws on engine-split D142 · plans engine-split P6 · summary Follow W3C root-graph placement for JSON-LD and rerun qualification with regression tests for the graph-placement errors found.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1214,3 +1256,5 @@ Two and four are built the recommended way while they wait, and can be changed.
   all cores write a dataset. Both give the same texts as before.
 - 2026-12-26: L17 done: JSON-LD is read on all cores too, dblp in 4.8 s instead of 8.1 s and with a quarter of the
   memory.
+- 2026-12-28: S16 and L18 done. The published reader puts graphs where expansion calls for them,
+  passes the fresh Mere gate, and loads the nine timed inputs in 18–27% less time.

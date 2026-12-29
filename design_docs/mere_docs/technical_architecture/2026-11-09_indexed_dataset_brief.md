@@ -475,6 +475,31 @@ and the best of them. Ten million were loaded once, as a list twice.
 - With the context first, the text is kept until the end, because an `@id` there would name the graph of all of it.
   With the context last, each piece is dropped once it is loaded.
 
+### 2026-12-28: the JSON-LD expansion rewrite (standards and scale plan, L18)
+
+Release builds on Y-PC (Core i7-4510U, two physical cores and four threads) over the
+same inputs as L17. The L17 binary uses Oxigraph `79284b73`. The new binary uses Mere
+`973806f` with the S16 reader changes and the Oxigraph fork at `7a813cd6`. The programs
+took turns with warm file caches. The smaller sizes show the fastest of three trials per
+binary and the peak resident memory from that trial. Each 10-million input ran once per
+binary. Both readers returned the same statement counts for all nine inputs.
+
+| Input | Statements | Before | After | Peak before | Peak after |
+|---|---:|---:|---:|---:|---:|
+| 1 million, list | 992,764 | 2.44 s | 2.00 s | 74 MB | 73 MB |
+| 1 million, context first | 992,764 | 3.02 s | 2.29 s | 141 MB | 142 MB |
+| 1 million, context last | 992,764 | 3.03 s | 2.32 s | 109 MB | 104 MB |
+| dblp, list | 1,957,900 | 4.70 s | 3.77 s | 117 MB | 113 MB |
+| dblp, context first | 1,957,900 | 5.83 s | 4.28 s | 275 MB | 286 MB |
+| dblp, context last | 1,957,900 | 5.89 s | 4.40 s | 199 MB | 195 MB |
+| 10 million, list | 9,928,668 | 25.96 s | 21.22 s | 603 MB | 590 MB |
+| 10 million, context first | 9,928,668 | 31.93 s | 24.10 s | 1317 MB | 1424 MB |
+| 10 million, context last | 9,928,668 | 32.20 s | 24.21 s | 893 MB | 888 MB |
+
+All nine loads were faster by 18–27%. The largest context-first input took 24.10 s
+instead of 31.93 s, and its peak rose from 1,317 MB to 1,424 MB. The list and
+context-last layouts at that size used slightly less memory.
+
 ### 2026-12-26: Rules over large data (standards and scale plan, L13)
 
 The packs for RDFS and OWL 2 RL over the data of L11 and L12, on Y-PC as above. The time goes from the loaded dataset

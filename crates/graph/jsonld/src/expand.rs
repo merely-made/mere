@@ -100,7 +100,8 @@ impl Processor<'_> {
             _ if place.is_free_floating() => Ok(None),
             scalar => {
                 let scoped = match place.scope() {
-                    Some(scope) => self.enter_scope(place.active, &scope, Step::PROPERTY)?,
+                    // Unlike before an object, protected terms stay protected
+                    Some(scope) => self.enter_scope(place.active, &scope, Step::EMBEDDED)?,
                     None => Arc::clone(place.active),
                 };
                 Ok(Some(expand_value(&scoped, place.property, scalar)))

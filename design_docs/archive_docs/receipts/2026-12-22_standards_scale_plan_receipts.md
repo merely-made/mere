@@ -1,7 +1,8 @@
 # Standards and scale plan receipts
 
 Run evidence for the [standards and scale plan](../../mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md).
-Raw logs stay on the ThinkPad (T-PC) under `Code/testing/standards/`.
+Earlier raw logs stay on T-PC under `Code/testing/standards/`. The S16 and L18 logs are on
+Y-PC under `Code/testing/mere/standards/l18/`.
 
 Suites, all plain clones under `Code/crates`: `rdf-tests` `3cbb83bd6d32`, `json-ld-api` `fd4f7eb41f67`,
 `data-shapes` `e79670afeeff`, `rdf-canon` `5ffaaa1`.
@@ -444,6 +445,176 @@ Oxigraph fork `40976799`, Mere on `6a81e74b0` with the two tests of this change,
   W3C's update tests fail: `dawg-delete-with-02` and `-06`, whose `WITH` was written as `USING`.
 - 144,000 random queries, seeds 1 to 8 in six kinds, as they are against their own text (Y-PC, release): 143,671 give
   the same solutions, 321 take too long, and 8 differ. All 8 have the one form that the fork's `UPSTREAM.md` names.
+
+## 2026-12-28: S16 and L18 qualification
+
+Y-PC, Mere `9f85453f8` plus the six reader edits, Oxigraph `d652c686` library and test
+files via the local Cargo patch. A temporary index confirmed the candidate tree after excluding one
+pre-existing `spareval` example and normalizing `UPSTREAM.md`. Rust 1.100.0. Logs are at
+`~/Code/testing/mere/standards/l18` on Y-PC.
+
+| Check | Observed result |
+|---|---|
+| Clippy for query-enabled Mere and workspace, wasm query and Data Integrity | All three exit 0 |
+| Query-enabled Mere tests | 349 pass, 14 ignored |
+| Workspace tests | 788 pass, 28 ignored |
+| Standalone builds and feature combinations | 25 checks exit 0 |
+| Tests without query and without parallel | 178 and 348 pass respectively |
+| W3C counts | All 28 counts and suite revisions match the committed snapshot |
+| Count script unit tests | 5 pass |
+| T-PC fork gate from December 26 | Workspace check passes, test groups total 519 / 107 / 93 / 41 passes with zero failures |
+| T-PC upstream differential | The same 114 failure IDs as the prior run, comprising 8 parser error, 105 optimizer and 1 SPARQL case |
+| Broader JSON-LD differential, seed 14, 90,000 generator inputs | 68,660 accepted comparisons, 456,497 refusal comparisons, 12 differences |
+
+Case 84179 was reproduced directly from a candidate library built on Y-PC. With the expanded term
+`"d":"http://v/d"`, the source `{"@set":{"@graph":{"d":1}}}` produces one statement in a
+blank-node named graph. Removing the `@set` puts the statement in the default graph, while
+placing the graph object inside an array produces a named graph. The
+[expansion algorithm](https://www.w3.org/TR/json-ld11-api/#expansion-algorithm) unwraps
+`@set` and the [expand API](https://www.w3.org/TR/json-ld11-api/#dom-jsonldprocessor-expand)
+then unwraps an isolated root `@graph`. The cached baseline library's dep-info points to
+Oxigraph `79284b73`. A probe linked against that library reproduced the same graph placement for
+all three inputs. Across the 12 minimized seed-14 cases, the two readers emitted the same quad
+forms. The baseline additionally emitted errors in four cases, for an unknown sibling of
+`@set` or unknown reverse properties.
+
+Mark approved correcting the confirmed graph placement and rerunning qualification. The new
+`root_graph_inside_a_set_stays_in_the_default_graph` test fails on `79284b73` and passes on
+the correction. It checks direct and nested set wrappers, arrays inside and outside a set,
+and distinct placement for the array and object forms. The fork's focused suite passed 15 tests.
+The broader sweep also exposed the same default-graph issue through `@nest` and when expansion
+drops a sibling property. Fork commit `c31e0e0f` covers those cases alongside the root set
+and keeps named graphs under arrays, explicit identifiers, indexes and real sibling properties.
+
+| Corrected fork check | Result |
+|---|---|
+| T-PC workspace check, rustc 1.99.1 | `cargo check --workspace --all-targets` exits 0 on `c31e0e0f`, tree `c4546f803ac23b01c64c5774662a49002a630a56`, with all nine pinned submodules |
+| Focused expansion | 16 pass |
+| Libraries (feature groups as in the T-PC gate) | 521 and 107 pass |
+| Oxigraph with RDF 1.2 and no default features | 93 pass |
+| Fork's own suites | 41 pass |
+| Newest upstream fixtures as received | 123 failure IDs, including nine additional GeoSPARQL tests |
+| Newest upstream fixtures with the fork's GeoSPARQL fixtures, matching the T-PC gate | The prior 114 failure IDs match exactly and GeoSPARQL passes |
+
+The original run found 12, 7, 9 and 10 differences at seeds 14–17 (90,000 initial
+documents per seed). Replaying all 38 minimized cases against `c31e0e0f` reconciled 30.
+Two remaining mismatches, seed 16 case 15142 and seed 17 case 36460, came from the
+comparison harness removing only one layer of lists from expanded graph contents. Testing the
+same nodes in explicitly written graph objects agreed with the corrected reader, including
+the named graphs. The other six replay discrepancies concern empty nested nodes, colliding
+reverse keywords and value objects with more than one type. The replay logs preserve both outputs.
+
+The rebuilt release comparison exposed two dropped reverse edges on `c31e0e0f`,
+seed 63 case 9912 and seed 65 case 8455. The check that a reverse map was empty
+used the type-scoped context, while the reader used the previous context. Commit
+`a8427985` uses that previous context in both places and adds a regression for
+each case. The focused fork suite passed 17 tests. The failed sweep and interrupted
+Mere gate remain in `release-fixed` and `fixed`. The final reruns use separate logs.
+
+On `a8427985`, the Y-PC fork's full test invocations passed 522, 107, 93 and 41 tests or
+suite groups. The matched upstream suite again returned exactly the 114 prior failures.
+T-PC's workspace-and-all-targets check passed on tree
+`0bfb93f52b717afbed97a7cd1e27e6d37d46819d`. The optimized Mere reader test binary
+(SHA-256 beginning `44d67952`) passed all 102 seeds from 59 to 160 on T-PC, at 10,000 inputs per seed.
+Across the inputs and their reductions, the reader and expansion matched 999,243 accepted
+comparisons (1,407,479 statements) and 3,556,334 refusals. This includes both previously failing seeds.
+
+The local Mere gate against `a8427985` and Mere base `9f85453f8` passed both Clippy
+runs and the wasm check, 349 query-enabled tests and 788 workspace tests, with 14 and 28
+ignored respectively. All 25 standalone checks passed. Reduced-feature runs passed 178
+without query and 348 without parallel. All 28 counts and pinned suite revisions matched
+the committed snapshot. The checkout then fast-forwarded to `973806f`, which adds the
+separately committed Pandect machine-joining changes.
+
+With Pandect's `personal-sync` feature enabled, all three shared-key tests passed on
+`973806f`. An earlier invocation without the feature selected zero tests.
+
+The long broad reevaluation of `a8427985` returned 1, 2, 4 and 3 differences at seeds
+14–17. Seeds 16 case 53482 and 17 case 86665 both exposed a language-only sibling with
+an unknown key still affecting graph placement. The fix in `c1be08b1` tests unknown
+siblings, an ordinary null-valued sibling, and controls for a real sibling statement and an invalid language value. Both minimized cases
+now give the same default graph as independent expansion. The 17 focused tests and the
+fork suite invocations pass, and the matched upstream comparison has the same 114 failure IDs.
+
+Seed 17 exposed the same issue when the sibling uses a graph container. Commit
+`5134b9c3` drops the language-only value before graph, list or set wrapping. A language
+map still handles its key as a language. A regression covers the exact graph case,
+and the independent expansion agrees on the default-graph statement. The fork's
+focused suite passed 18 tests, and the matched upstream comparison retained the
+same 114 failure IDs.
+
+L17 ran on `973806f` with fork `5134b9c3` in release mode. Both seed 41 and seed 42
+passed 100,000 texts per feature set. The one-core and parallel counts and cut totals matched
+for each seed: 40,480 accepted texts and 615,867 cuts at seed 41, 40,501 and 613,264 at seed 42.
+
+Commit `7a813cd6` moves the graph-placement tests to a 94-line submodule and leaves their
+parent at 519 lines. The diff touches only the two test files. The reader library source tree
+has the same object ID (`a03fbd2020fbc32c7e25b982cfeeeed5f3e7aa2a`), so the release
+reader, L17 and broad comparisons carry over from `5134b9c3`. Fork checks on the
+test-only successor passed groups of 523, 107, 93 and 41 tests. The matched fixture run
+gave the same 114 failure IDs. The raw upstream fixture run gave those same 114 plus the
+nine GeoSPARQL IDs listed in `fork-test-module/raw/additional.ids`.
+
+The four broad sweeps on the final library returned the following results. Each row begins
+with 90,000 inputs and then reduces refused documents.
+
+| Seed | Accepted comparisons | Statements | Matched refusals | Differences |
+|---|---:|---:|---:|---:|
+| 14 | 68,671 | 52,179 | 456,457 | 1 |
+| 15 | 68,774 | 51,710 | 457,239 | 2 |
+| 16 | 68,909 | 51,746 | 457,539 | 3 |
+| 17 | 68,796 | 51,710 | 457,253 | 2 |
+
+The minimized differences match the eight cases catalogued above. The two apparent losses
+in named graphs stem from the harness leaving a nested list wrapper in the expanded input.
+The explicit graph controls yield the same statements and graph names as the corrected
+reader in both cases. The other cases concern an extra blank-node edge (14:47710), typed
+values that the expanded-input reader refuses (15:24470, 15:5998, 17:75457), a reverse
+keyword collision (16:54222), and a value object refused by the original-input reader
+(16:6952). The prior reader also emits the extra edge, accepts the reverse-keyword case,
+and refuses the last value-object case. Both original nested-list inputs panicked on that
+prior reader. Raw and minimized outputs are kept under `odd-fixed-v4`.
+
+T-PC's all-targets workspace check exited zero on the test-only commit `7a813cd6`
+and tree `0bf40e3f6407bd3917b2b4465812c4eee7ac8e36`. The transferred release reader
+against its identical library source (`5134b9c3`, binary SHA-256 beginning `b12aba17`)
+passed every seed from 59 to 160. The 102 logs report 999,243 accepted comparisons,
+1,407,479 statements and 3,556,334 matched refusals including reductions.
+
+The complete local Mere gate on `973806f` with the `7a813cd6` fork passed both Clippy
+runs and wasm, 349 query-enabled tests, 788 workspace tests, 25 standalone checks,
+178 tests without query and 348 without parallel. All 28 W3C counts and suite revisions
+matched. The grant tests and the embedded rule digest check passed. These logs are in
+`fixed-v4`.
+
+The Y-PC release timings use `loads_l17` and `loads` in alternating order on warm files.
+The old binary's SHA-256 begins `5f92de1c` and the new binary's begins `9e1ba5d1`.
+The raw runs and the extracted table are in `release-fixed-v4/loads.out` and
+`release-fixed-v4/timings.md`. The [indexed dataset brief](../../mere_docs/technical_architecture/2026-11-09_indexed_dataset_brief.md#2026-12-28-the-json-ld-expansion-rewrite-standards-and-scale-plan-l18)
+has the nine matched statement counts, times and peak resident memory figures.
+
+The combined all-library invocation enabled the `custom-now` feature of `oxsdatatypes`
+and could not link `spareval`. The two library invocations in the original gate avoid that
+feature combination. Both attempts are retained.
+
+After the exact fork gates passed, `mark-ik/oxigraph` branch `mark-ik/0.5` advanced from `79284b73`
+to `7a813cd6c50094f69d6f9553663f8316312b4aab`. A full `cargo update` in the Y-PC Mere
+worktree at `973806f` then resolved all ten Oxigraph crates to that published revision.
+Both the lock and Cargo metadata were checked. Dramatis resolved to `d286acc1`, Eidetic to
+`a52b0a1a` and Murm to `27698c43`. Rudof stayed at `b34cde49` and Willow at `a045a424`.
+The update and resolve evidence is in `published/`.
+
+The unpatched Y-PC gate on that resolution passed both Clippy runs, wasm, 349 query tests
+(14 ignored), 788 workspace tests (28 ignored), all 25 standalone checks, 178 tests without
+query and 348 without parallel. All 28 W3C counts and suite revisions matched. The request
+grant tests and the embedded rule digest check passed. `published/gate.out` and the per-command
+logs record the results. The lock SHA-256 before and after the gate was
+`c7cd64aca61d830d50639f89492016fda92c34cdde6a2f2e06ad9b2f035d8831`.
+
+Mere's main advanced to `57c5979` during the gate. The two added Pandect files are only built
+with `personal-sync`, which the default gate does not enable. After the fast-forward,
+Pandect's locked `personal-sync` library suite passed 183 tests with one ignored. The lock
+checksum stayed the same. See `published/pandect-personal-sync-57c5979.log`.
 
 ## 2026-12-26: L17
 

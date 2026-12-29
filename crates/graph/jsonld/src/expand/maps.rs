@@ -85,9 +85,8 @@ fn label(
             ));
         }
     } else if container.has(Container::ID) {
-        if let Some(id) = active.expand_iri(index, true, false) {
-            item.entry("@id").or_insert_with(|| Value::from(id));
-        }
+        let id = active.expand_iri(index, true, false);
+        item.entry("@id").or_insert_with(|| id.map_or(Value::Null, Value::from));
     } else if let Some(name) = active.expand_vocab(index) {
         prepend(item, "@type", Value::from(name));
     }

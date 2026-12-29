@@ -59,7 +59,7 @@ impl Processor<'_> {
         for context in as_slice(local) {
             self.spend(1)?;
             match context {
-                Value::Null => result = self.nullify(&result, step)?,
+                Value::Null => result = self.nullify(result, step)?,
                 Value::String(reference) => {
                     result = self.follow(result, reference, base, remote, step)?;
                 },
@@ -75,7 +75,7 @@ impl Processor<'_> {
         Ok(result)
     }
 
-    fn nullify(&mut self, result: &Context, step: Step) -> Result<Context, Error> {
+    fn nullify(&mut self, result: Context, step: Step) -> Result<Context, Error> {
         if !step.override_protected && result.has_protected_terms() {
             return Err(invalid(
                 ErrorCode::InvalidContextNullification,
@@ -84,7 +84,7 @@ impl Processor<'_> {
         }
         let mut fresh = Context::initial(self.fresh_id(), result.original_base.clone());
         if !step.propagate {
-            fresh.previous.clone_from(&result.previous);
+            fresh.previous = Some(Arc::new(result));
         }
         Ok(fresh)
     }
