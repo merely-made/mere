@@ -60,28 +60,30 @@ Links: draws on isocosm:962 · summary Identity and admitted connections come fr
 ### Stack 3. Seams and formats
 
 The fourth architectural commitment is component-oriented software composition
-through WebAssembly, WIT and WASI. Every independently replaceable service has
-a WIT contract, including native and resident services. Calls within a trusted
-implementation can stay direct Rust. Keep boundaries even at some cost in
-speed. Prefer open formats, including cheap useful drafts and community reports
-labeled by status; invent only where none fits. Renderers swap behind a scene
-contract. Producers offer surfaces, widgets, datagraphs and dialable endpoints.
-A host (Graphshell the reference) owns a graph and loads producers at runtime;
-a runner carries either without a graph; a frame fixes producers at build.
-Producer graph cores are contract tier: hosts consume producers, never the
-reverse, in lockstep until published. Name supplier, grant and lifetime owner
-per capability. Extend with data (packs own recognition: predicates and classes
-are open names over observed axes compiled as enums carrying the rest; unknown
-values follow pack fallbacks to the axis default; predicate enums are owed to
-a core pack), scripts (authored rules and packs lowered by digest), components
-(outside code on Wasmtime where supported) and native crates (first-party
-cores). Call frequency times data volume governs execution, not the contract:
-cold and narrow can be components; hot or wide stays native.
+through WebAssembly, WIT and WASI. Independently replaceable services require
+WIT, including native and resident ones. Prefer it for jointly shipped services
+across repos if it enables a named second assembly at unchanged direct cost and
+semantics. Trusted internals can call Rust directly. Keep boundaries even at
+some cost. Prefer open formats, including cheap useful drafts and community
+reports labeled by status; invent only where none fits. Renderers swap behind
+a scene contract. Producers offer surfaces, widgets, datagraphs and dialable
+endpoints. A host (Graphshell the reference) owns a graph and loads producers
+at runtime; a runner carries either without a graph; a frame fixes producers
+at build. Producer graph cores are contract tier: hosts consume producers,
+never the reverse, in lockstep until published. Name supplier, grant and
+lifetime owner per capability. Extend with data (packs own recognition: open
+predicates and classes over observed axes compiled as enums carrying the rest;
+unknowns follow pack fallbacks to the axis default; predicate enums are owed
+to a core pack), scripts (authored rules and packs lowered by digest), components
+(outside code on Wasmtime where supported) and native crates (first-party cores).
+Frequency × volume governs execution: cold and narrow can be components; hot or wide stays native.
 
-Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1, code-hallmarks D2, graphshell:stack-components D1, graphshell:stack-components D2 · replaces stack.5 · summary Compose through WebAssembly, WIT and WASI. Replaceable services have WIT contracts even when native. Open formats and producer boundaries stand. Extend with data, scripts, components and native crates according to call cost.
+Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1, code-hallmarks D2, graphshell:stack-components D1, graphshell:stack-components D2, graphshell:stack-components D9 · replaces stack.5 · summary Compose through WebAssembly, WIT and WASI. Replaceable services have WIT contracts even when native. Prefer WIT for joint releases when reassembly preserves direct cost and semantics. Extend with data, scripts, components and native crates according to call cost.
 
-*Refined 2026-12-29 (graphshell:stack-components D1 and D2). Mark: “yeah,
-let's make that the fourth architectural commitment.”*
+*Refined 2026-12-29 (graphshell:stack-components D9). Mark: “1 on all four.”
+Selected: “Prefer WIT for jointly shipped cross-repo services when it enables
+a named second assembly and the direct binding preserves cost and semantics.
+Require it for independently replaceable services.”*
 
 ### Stack 4. Platforms and the web
 
@@ -172,14 +174,14 @@ apply.*
 
 ### Stack 9. Two roots, by nature
 
-The stack has two roots, one for each of its natures, and a leaf goes to the
-root of its nature. The data root holds how a fact is stored, sealed, witnessed
-and framed: the causal log and its domain interface, the container graph, the
-store backends, the pack header, the state witness and the record frame. The
+A leaf goes to the root of its nature. The data root holds how a fact is
+stored, sealed, witnessed and framed: the causal log and its domain interface,
+container graph, store backends, pack header, state witness and record frame. The
 presentation root holds how a thing is shown and acted on across a process
 boundary: the projection contract, scene types and clocks, command
 vocabulary and colour arithmetic. Custody and identity stand beside them.
-Each domain owner publishes independently versioned WIT packages. Graphshell
+Each owner publishes independently versioned, language-neutral WIT bundles
+from its source for Cargo and other tools to use even offline. Graphshell
 owns presentation and hosting interfaces, shared tooling and composition.
 A package follows its subject; WIT is not a third root. Neither root names
 anything above it. The engine, reading and spatial suppliers, hosts and
@@ -190,11 +192,11 @@ Folding presentation into data would save a repository and lose the
 separation. Eidetic holds the data root, Graphshell the presentation root;
 their repositories may change. See [domain contract C5](mere_docs/technical_architecture/2026-11-06_domain_contract.md).
 
-Links: draws on engine-split D12, engine-split D19, engine-split D22, linked-data-platform-lessons D10, cycle-breaks D9, graphshell:stack-components D3 · summary The two roots are data and presentation. Owners publish their own WIT packages. Graphshell owns presentation and hosting interfaces, tooling and composition. Neither root names anything above it.
+Links: draws on engine-split D12, engine-split D19, engine-split D22, linked-data-platform-lessons D10, cycle-breaks D9, graphshell:stack-components D3, graphshell:stack-components D12 · summary The two roots are data and presentation. Owners publish versioned WIT bundles usable offline across languages. Graphshell owns presentation and hosting interfaces, tooling and composition. Neither root names anything above it.
 
-*Refined 2026-12-29 (graphshell:stack-components D3). Mark: “Domain owners
-publish independently versioned WIT packages. Graphshell owns presentation
-and hosting interfaces, shared tooling and composition.”*
+*Refined 2026-12-29 (graphshell:stack-components D12). Mark: “1 on all four.”
+Selected: “Publish language-neutral versioned WIT bundles from the owner's
+source. Let Cargo and other tools consume the same bundles, including offline.”*
 
 ## Surfaces
 

@@ -804,6 +804,9 @@ is historical evidence, not the current path or ownership inventory. For the wor
 
 - **Fourth architectural commitment (2026-12-29):** [Stack 3 and Stack 9](doctrine.md#the-stack)
   govern component-oriented composition through WebAssembly, WIT and WASI.
+  Owners publish language-neutral bundles usable offline. Require WIT
+  for replaceable services; prefer it for joint releases when it enables
+  a named second assembly at unchanged direct cost and semantics.
   For the shared plan, consumer cuts and deletion conditions see
   `graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md`.
   The [capability door](mere_docs/implementation_strategy/2026-10-30_capability_door_plan.md)

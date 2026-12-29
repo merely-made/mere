@@ -1,7 +1,7 @@
 # Capability door: app identity, manifests, introduction and WIT contracts
 
 **Status: plan, revised 2026-12-29.** The fourth stack commitment now
-governs this work. See `graphshell:stack-components D1 to D8` in
+governs this work. See `graphshell:stack-components` in
 `graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md`.
 That plan owns the service cutovers, wire comparison and retirement gates.
 This one owns admission, declarations, introduction and the remote gateway.
@@ -520,6 +520,11 @@ admitted channels. Browser native messaging retains its JSON framing.
   with the blocking bridge is superseded.
 - Needs: C0 and the owner's versioned interfaces; retaining the custom
   generator is conditional on demonstrated gaps (stack-components D7).
+  The projection and settings comparisons under P5 exercise generated
+  calls, not an admitted OS channel. Under stack-components D13 the RPC
+  binding privately releases one session until upstream covers it. Keep
+  the portable contract unchanged and reclaim remaining resources on
+  binding loss, independently of individual call completion.
 
 ### I1. Identity at the door
 Next (D4). The door now lives in Armillary's `djinn` crate, so this phase
@@ -582,6 +587,12 @@ a direct pair where the manifest marks the route direct, a proxied channel
 otherwise. A passed channel's peer facts say nothing trustworthy about who
 holds it, so the consumer's authority travels in D8's value, never in the
 socket's identity.
+- First-party cutover (stack-components D11): update our apps and the
+  resident together. Retire `app-connect/v1`. Exercise both stale
+  pairings, including a resident still running after installing an
+  update. Refuse before introduction and identify the update or restart
+  needed. Rebind after recovery using verified data and equivalent
+  grants. Require fresh consent if equivalence cannot be established.
 - Done when: on Linux, macOS and Windows a consumer gets a channel only after
   consent; revoking a proxied grant refuses new calls and settles in-flight
   ones by a stated rule; a direct grant ends when its provider is told; the
@@ -599,7 +610,9 @@ follow the revisioned `surface-api` contract Turnstone's owner uses.
   bindings for its actual callers. Under stack-components D5 ordinary
   service calls work without a view. Use typed command schemas per
   Graphshell's wasm-components D6. Capability discovery stays advisory;
-  the binding and the owner enforce permission.
+  the binding and the owner enforce permission. For joint releases apply
+  stack-components D9. Resolve each owner's versioned bundle identically
+  offline from Cargo and another tool (D12 of that plan).
 - Needs: C0.
 - Settings built (D22, Mere `7c1053de1`): the `settings` interface and a
   `settings-provider` world in `mere:script`, bound in
