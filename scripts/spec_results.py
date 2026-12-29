@@ -10,6 +10,7 @@ suites in the same places.
 
 import argparse
 from collections import defaultdict
+from dataclasses import dataclass
 import datetime
 import os
 from pathlib import Path
@@ -96,36 +97,69 @@ SPECS = [
 ]
 
 
-def counts(prefix, lines):
-    """What a runner printed, as {name: [passed, all]}."""
-    found = defaultdict(lambda: [0, 0])
+@dataclass
+class Tally:
+    passed: int = 0
+    failed: int = 0
+    unsupported: int = 0
+    outside_profile: int = 0
+    untested: int = 0
 
-    def add(name, passed, rest):
-        found[name][0] += int(passed)
-        found[name][1] += int(passed) + sum(map(int, rest))
+    @property
+    def total(self):
+        return self.passed + self.failed + self.unsupported + self.outside_profile + self.untested
+
+
+def counts(prefix, lines):
+    """Partition the observations in the published denominator, once per test."""
+    found = defaultdict(Tally)
+    unexplained = defaultdict(int)
+
+    def add(name, passed, failed, *, skipped=0, unsupported=0, outside=0):
+        row = found[name]
+        row.passed += int(passed)
+        row.failed += int(failed)
+        row.untested += int(skipped)
+        unexplained[name] += int(skipped)
+        row.unsupported += int(unsupported)
+        row.outside_profile += int(outside)
 
     for line in lines:
         if prefix:
             row = line.split("\t")
             if row[0] == "ROW" and row[3] != "skip":
                 right = row[3] == "pass" and row[4] in ("pass", "skip")
-                add(prefix, right, [not right])
+                add(prefix, right, not right)
         elif m := re.search(r"LEAF\t(\w+)\t(\S+)\t(\S+)\t(\d+)\t(\d+)\t(\d+)", line):
-            add(f"{m[1]} {m[2]} {m[3]}", m[4], m.group(5, 6))
+            add(f"{m[1]} {m[2]} {m[3]}", m[4], m[5], skipped=m[6])
         elif m := re.search(r"ROW\t(\S+)\t(\S+)\t(\w+)\t(\d+)\t(\d+)\t(\d+)", line):
-            add(f"{m[3]} {m[1]} {m[2]}", m[4], m.group(5, 6))
-        elif m := re.search(r"SKIPREASON\t(\S+)\t(\S+)\t(\w+)\t(\d+)\tjson-ld-1\.0 only", line):
-            found[f"{m[3]} {m[1]} {m[2]}"][1] -= int(m[4])
+            add(f"{m[3]} {m[1]} {m[2]}", m[4], m[5], skipped=m[6])
+        elif m := re.search(r"SKIPREASON\t(\S+)\t(\S+)\t(\w+)\t(\d+)\t(.+)", line):
+            # ROW already counted the skips. An unclassified skip remains untested.
+            name = f"{m[3]} {m[1]} {m[2]}"
+            number, why = int(m[4]), m[5]
+            row = found[name]
+            unexplained[name] -= number
+            if unexplained[name] < 0:
+                sys.exit(f"{name}: more explained skips than skipped cases")
+            if why.startswith("json-ld-1.0 only:"):
+                # As before, 1.0-only tests are not part of the 1.1 suite we report.
+                row.untested -= number
+            elif why == "generalized RDF: blank predicates":
+                row.untested -= number
+                row.unsupported += number
         elif m := re.search(r"ROW\t(\S+)\t([^\t]+)\t(\d+)\t(\d+)$", line):
-            add(f"{m[1]} {m[2]}", m[3], m.group(4))
+            add(f"{m[1]} {m[2]}", m[3], m[4])
         elif m := re.search(r"(syntax|wellformed|stratification|SPARQL-RL \w+):? (\d+)/(\d+)", line):
-            add(f"sparql-rl {m[1]}", m[2], [int(m[3]) - int(m[2])])
+            if int(m[2]) > int(m[3]):
+                sys.exit(f"{m[1]}: more passes than tests")
+            add(f"sparql-rl {m[1]}", m[2], int(m[3]) - int(m[2]))
         elif m := re.search(r"OWL2-RL (\w+) pass (\d+) fail (\d+) outside (\d+)", line):
-            add(f"owl2-rl {m[1]}", m[2], m.group(3, 4))
+            add(f"owl2-rl {m[1]}", m[2], m[3], outside=m[4])
         elif m := re.search(r"\bframe: (\d+) passed, (\d+) failed", line):
-            add("jsonld frame", m[1], m.group(2))
+            add("jsonld frame", m[1], m[2])
         elif m := re.search(r"SHACL-INFERENCE pass (\d+) refused (\d+) fail (\d+)", line):
-            add("shacl-inference", m[1], m.group(2, 3))
+            add("shacl-inference", m[1], m[3], unsupported=m[2])
     return found
 
 
@@ -178,8 +212,12 @@ def results(found, revisions, today):
             "on": today,
             "scope": f"{suite} {revisions[suite]}".strip() + f": {what}",
             "engine": "mere",
-            "wpt_pass": sum(row[0] for row in rows),
-            "wpt_total": sum(row[1] for row in rows),
+            "wpt_pass": sum(row.passed for row in rows),
+            "wpt_total": sum(row.total for row in rows),
+            "outcomes": {
+                key: sum(getattr(row, key) for row in rows)
+                for key in ("failed", "unsupported", "outside_profile", "untested")
+            },
         }
 
 
@@ -189,9 +227,31 @@ def written(measured):
 
     text = HEAD
     for spec, row in measured.items():
-        fields = ", ".join(f"{key} = {value(it)}" for key, it in row.items())
+        fields = ", ".join(f"{key} = {value(it)}" for key, it in row.items() if key != "outcomes")
         text += f'\n[[result]]\nspec = "{spec}"\nmeasured = {{ {fields} }}\n'
+        if "outcomes" in row:
+            counts_text = ", ".join(f"{key} = {it}" for key, it in row["outcomes"].items())
+            text += f"outcomes = {{ {counts_text} }}\n"
     return text
+
+
+def differences(text, new):
+    """Compare the entire file, allowing only the date of a measurement to differ."""
+    file = tomllib.loads(text)
+    if file.get("schema") != "merely.spec-results/v1":
+        sys.exit("expected merely.spec-results/v1")
+    old = {}
+    for row in file["result"]:
+        spec = row["spec"]
+        if spec in old:
+            sys.exit(f"{spec}: duplicate result")
+        old[spec] = {**row, "measured": {**row["measured"], "on": ""}}
+    current = {row["spec"]: row for row in tomllib.loads(written(new))["result"]}
+    for row in current.values():
+        row["measured"]["on"] = ""
+    for spec in {**old, **current}:
+        if old.get(spec) != current.get(spec):
+            yield f"{spec}: the file has {old.get(spec)}, the run {current.get(spec)}"
 
 
 def main():
@@ -206,11 +266,9 @@ def main():
     if not check:
         FILE.write_text(written(new), encoding="utf-8", newline="\n")
         return
-    old = {row["spec"]: row["measured"] for row in tomllib.loads(FILE.read_text("utf-8"))["result"]}
-    differ = [spec for spec in {**old, **new}
-              if {**old.get(spec, {}), "on": ""} != {**new.get(spec, {}), "on": ""}]
-    for spec in differ:
-        print(f"{spec}: the file has {old.get(spec)}, the run {new.get(spec)}")
+    differ = list(differences(FILE.read_text("utf-8"), new))
+    for message in differ:
+        print(message)
     sys.exit(bool(differ))
 
 
