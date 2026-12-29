@@ -16,11 +16,13 @@ mod changes;
 mod journal;
 mod merge;
 mod replay_point;
+mod visibility;
 
 pub use changes::{ChangeEdits, ChangeSet, Left, LeftReason};
 pub use journal::SessionJournal;
 pub use merge::{MergeGraph, MergePart, MergeTouch};
 pub use replay_point::ReplayPoint;
+pub use visibility::PersonalView;
 
 pub type Recorder<D> = Arc<dyn Fn(&D) + Send + Sync + 'static>;
 

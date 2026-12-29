@@ -9,7 +9,7 @@ use super::lens::AdmittedAs;
 use super::load::{Limits, LoadRefusal};
 use super::owl2rl::{OWL2_RL_PACK, OWL2_RL_PACK_ID};
 use super::pack::{DecodedPack, decode};
-use super::rdfs::{RDFS_PACK, RDFS_PACK_ID};
+use super::rdfs::{RDFS_PACK, RDFS_PACK_01, RDFS_PACK_ID};
 
 #[derive(Clone, Debug)]
 pub struct Offered {
@@ -69,6 +69,7 @@ pub(crate) fn resolve(
     source: &dyn PackSource,
     admit_offer: &AdmitOffer<'_>,
     limits: &Limits,
+    saved_rdfs: Option<&Pin>,
 ) -> Result<Resolution, LoadRefusal> {
     let core_id = core.header.id.clone();
     let mut r = Resolver {
@@ -111,7 +112,28 @@ pub(crate) fn resolve(
             (lens_id.clone(), req)
         })
         .collect();
+    // An implicit selection made by an older engine carries no version
+    // bound in the lens. Reopening must still reproduce its exact pin.
+    if entailed[0].0 {
+        if let Some(pin) = saved_rdfs {
+            r.pinned(pin)?;
+        }
+        for (from, requirement) in &queue {
+            if let Requirement::Pack { pack, version } = requirement
+                && pack == RDFS_PACK_ID
+            {
+                r.require(from, pack, version)?;
+            }
+        }
+    }
     for (_, embedded) in entailed.into_iter().filter(|(on, _)| *on) {
+        if r.chosen.contains_key(embedded) {
+            r.edges
+                .entry(lens_id.clone())
+                .or_default()
+                .insert(embedded.to_owned());
+            continue;
+        }
         let (pack, offer) = r
             .decoded(embedded)?
             .pop()
@@ -223,18 +245,15 @@ impl Resolver<'_> {
     }
 
     fn decoded(&self, id: &str) -> Result<Vec<(DecodedPack, Offered)>, LoadRefusal> {
-        let embedded = match id {
-            RDFS_PACK_ID => Some(RDFS_PACK),
-            OWL2_RL_PACK_ID => Some(OWL2_RL_PACK),
-            _ => None,
+        let local = |bytes: &[u8]| Offered {
+            canonical: bytes.to_vec(),
+            envelope: TrustEnvelope::self_asserted(),
+            origin: Origin::Local,
         };
-        let offers = match embedded {
-            Some(bytes) => vec![Offered {
-                canonical: bytes.to_vec(),
-                envelope: TrustEnvelope::self_asserted(),
-                origin: Origin::Local,
-            }],
-            None => self.source.offer(id),
+        let offers = match id {
+            RDFS_PACK_ID => vec![local(RDFS_PACK_01), local(RDFS_PACK)],
+            OWL2_RL_PACK_ID => vec![local(OWL2_RL_PACK)],
+            _ => self.source.offer(id),
         };
         offers
             .into_iter()

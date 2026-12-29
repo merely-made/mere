@@ -8,6 +8,7 @@ mod rdfs_identity;
 
 const CORE: &str = "src/profile/core/pack.toml";
 const ALIGNMENT: &str = "src/profile/alignment/pack.toml";
+const RDFS_01: &str = "src/profile/rdfs/rules-0.1.0.srl";
 const RDFS: &str = "src/profile/rdfs/rules.srl";
 const OWL2_RL: &str = "src/profile/owl2rl/rules.srl";
 const NS: &str = "https://mere.computer/ns/";
@@ -42,8 +43,11 @@ fn prefixes(text: &str) -> String {
 }
 
 fn main() {
+    #[cfg(feature = "bundled-contexts")]
+    check_contexts();
     println!("cargo:rerun-if-changed={CORE}");
     println!("cargo:rerun-if-changed={ALIGNMENT}");
+    println!("cargo:rerun-if-changed={RDFS_01}");
     println!("cargo:rerun-if-changed={RDFS}");
     println!("cargo:rerun-if-changed={OWL2_RL}");
     let text = std::fs::read_to_string(CORE).expect("the core pack is readable");
@@ -89,15 +93,26 @@ fn main() {
         .unwrap_or_else(|e| panic!("{ALIGNMENT} does not compile: {e}"));
     std::fs::write(out.join("alignment_pack.cbor"), alignment).expect("OUT_DIR is writable");
     let rdfs = rules_pack(&RulesPack {
-        path: RDFS,
+        path: RDFS_01,
+        version: "0.1.0",
         id: rdfs_identity::RDFS_PACK_ID,
         set: rdfs_identity::RDFS_RULE_SET,
         credit: "W3C RDF 1.1 Semantics",
         digest: "1e20c25c244251c3bd4f0892a43d9b1f617336bd3518135a8811391537c9a5e60d7a",
     });
+    std::fs::write(out.join("rdfs_01_pack.cbor"), rdfs).expect("OUT_DIR is writable");
+    let rdfs = rules_pack(&RulesPack {
+        path: RDFS,
+        version: "0.2.0",
+        id: rdfs_identity::RDFS_PACK_ID,
+        set: rdfs_identity::RDFS_RULE_SET,
+        credit: "W3C RDF 1.2 Semantics",
+        digest: "1e201735fe14797f422bb9a5faa5be07c753e605b98b45ebf408cc5c79acc9ca5fdc",
+    });
     std::fs::write(out.join("rdfs_pack.cbor"), rdfs).expect("OUT_DIR is writable");
     let owl = rules_pack(&RulesPack {
         path: OWL2_RL,
+        version: "0.1.0",
         id: owl2rl_identity::OWL2_RL_PACK_ID,
         set: owl2rl_identity::OWL2_RL_RULE_SET,
         credit: "W3C OWL 2 Web Ontology Language Profiles",
@@ -107,6 +122,7 @@ fn main() {
 }
 
 struct RulesPack {
+    version: &'static str,
     path: &'static str,
     id: &'static str,
     set: &'static str,
@@ -142,7 +158,7 @@ fn rules_pack(pack: &RulesPack) -> Vec<u8> {
     PackHeader {
         format: PACK2_FORMAT.into(),
         id: pack.id.into(),
-        version: "0.1.0".into(),
+        version: pack.version.into(),
         kind: vec![PackKind::Rules],
         licence: "MPL-2.0".into(),
         credit: vec!["Mark Alan Boykin".into(), pack.credit.into()],
@@ -159,4 +175,31 @@ fn rules_pack(pack: &RulesPack) -> Vec<u8> {
     }
     .to_canonical()
     .expect("the embedded rules pack is canonical")
+}
+
+#[cfg(feature = "bundled-contexts")]
+fn check_contexts() {
+    use sha2::{Digest, Sha256};
+
+    // Data Integrity §2.4. Check the actual bytes, including line endings.
+    for (path, expected) in [
+        (
+            "assets/data-integrity-v2.jsonld",
+            "67f21e6e33a6c14e5ccfd2fc7865f7474fb71a04af7e94136cb399dfac8ae8f4",
+        ),
+        (
+            "assets/multikey-v1.jsonld",
+            "ba2c182de2d92f7e47184bcca8fcf0beaee6d3986c527bf664c195bbc7c58597",
+        ),
+        (
+            "assets/jwk-v1.jsonld",
+            "0f14b62f6071aafe00df265770ea0c7508e118247d79b7d861a406d2aa00bece",
+        ),
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+        let bytes = std::fs::read(path).expect("bundled security context");
+        let actual = Sha256::digest(bytes);
+        let actual: String = actual.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(actual, expected, "{path}: Data Integrity context changed");
+    }
 }

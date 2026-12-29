@@ -36,7 +36,7 @@ async fn minted() -> (Sessions, SessionId, Session) {
     (sessions, id, session)
 }
 
-fn changes(session: &Session, update: &str) -> ChangeSet {
+fn changes(session: &GraphSession<impl muniment::Backend, Surface>, update: &str) -> ChangeSet {
     let dataset = IndexedDataset::for_graph(session.graph());
     let options = UpdateOptions {
         base_iri: Some("https://update.test/".into()),
@@ -48,7 +48,11 @@ fn changes(session: &Session, update: &str) -> ChangeSet {
     }
 }
 
-async fn apply(session: &mut Session, author: Author, changes: &ChangeSet) -> ChangeEdits {
+async fn apply(
+    session: &mut GraphSession<impl muniment::Backend + Clone, Surface>,
+    author: Author,
+    changes: &ChangeSet,
+) -> ChangeEdits {
     let outcome = changes.edits(session.graph().resources(), &author, Some(AT_MS));
     let edits = outcome.edits.iter().cloned();
     let at = UNIX_EPOCH + Duration::from_millis(AT_MS);
@@ -180,7 +184,45 @@ fn a_statement_someone_else_asserted_stays_and_is_reported() {
         }
         assert_eq!(statements(session.graph()), before);
 
+        let graph = uuid::Uuid::from_u128(1);
+        let mut personal = mere::session::PersonalView::new(graph, &ada());
+        let dataset = IndexedDataset::for_graph(session.graph());
+        let statement = &outcome.left[0].quad;
+        assert!(dataset.quads(View::Live).any(|q| q == *statement));
+        assert!(personal.hide(statement));
+        assert!(!personal.hide(statement));
+        assert!(
+            !personal
+                .visible(graph, &ada(), &dataset)
+                .any(|q| q == *statement)
+        );
+        assert!(
+            personal
+                .visible(graph, &ben(), &dataset)
+                .any(|q| q == *statement)
+        );
+        assert!(
+            personal
+                .visible(uuid::Uuid::nil(), &ada(), &dataset)
+                .any(|q| q == *statement)
+        );
+        assert!(personal.show(statement));
+        assert!(
+            personal
+                .index(graph, &ada(), &dataset)
+                .quads(View::Live)
+                .any(|q| q == *statement)
+        );
+        assert_eq!(statements(session.graph()), before);
+        assert!(personal.hide(statement));
         let outcome = apply(&mut session, ben(), &removal).await;
+        assert!(personal.show(statement));
+        let current = IndexedDataset::for_graph(session.graph());
+        assert!(
+            !personal
+                .visible(graph, &ada(), &current)
+                .any(|q| q == *statement)
+        );
         assert_eq!((outcome.withdrawn, outcome.left.len()), (3, 0));
         assert_eq!(statements(session.graph()), BTreeSet::new());
     });
@@ -224,5 +266,94 @@ fn what_has_no_record_is_reported_and_the_rest_is_applied() {
                 .all(|left| left.reason == LeftReason::DescribesStatement)
         );
         assert_eq!(statements(session.graph()), before);
+    });
+}
+
+#[test]
+fn hiding_is_local_to_one_person_and_graph_even_after_a_restart() {
+    use muniment::{Backend, DirectoryBackend};
+    pollster::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let open = || {
+            MereSessions::<DirectoryBackend, Surface>::new_with(
+                DirectoryBackend::open(root.path()).unwrap(),
+            )
+        };
+        let (id, quad, first_revision, original) = {
+            let store = open();
+            let id = store.mint(ada(), None).await.unwrap().session_id;
+            let mut graph = store.open_with(id).await.unwrap();
+            let added = changes(&graph, "INSERT DATA { <a> <p> <b> }");
+            apply(&mut graph, ben(), &added).await;
+            let quad = added.asserted[0].clone();
+            let rev = graph.live_revision().unwrap();
+            let before = store.backend().list("sessions/").await.unwrap();
+            let original = store.backend().get_many(&before).await.unwrap();
+            graph.hide_statement(&ada(), &quad).await.unwrap();
+            graph.hide_statement(&ada(), &quad).await.unwrap();
+            assert_eq!(graph.live_revision().unwrap(), rev);
+            assert_eq!(store.backend().list("sessions/").await.unwrap(), before);
+            assert_eq!(store.backend().get_many(&before).await.unwrap(), original);
+            assert!(!before.is_empty());
+            (id, quad, rev, statements(graph.graph()))
+        };
+        {
+            let store = open();
+            let graph = store.open_with(id).await.unwrap();
+            assert_eq!(graph.live_revision().unwrap(), first_revision);
+            assert_eq!(statements(graph.graph()), original);
+            let hidden = graph.personal_view(&ada()).await.unwrap();
+            assert_eq!(hidden.hidden().collect::<Vec<_>>(), [&quad]);
+            assert!(
+                !graph
+                    .personal_index(&ada())
+                    .await
+                    .unwrap()
+                    .quads(View::Live)
+                    .any(|q| q == quad)
+            );
+            assert!(
+                graph
+                    .personal_index(&ben())
+                    .await
+                    .unwrap()
+                    .quads(View::Live)
+                    .any(|q| q == quad)
+            );
+            let other = store.mint(ada(), None).await.unwrap().session_id;
+            let second = store.open_with(other).await.unwrap();
+            assert_eq!(
+                second.personal_view(&ada()).await.unwrap().hidden().count(),
+                0
+            );
+            graph.show_statement(&ada(), &quad).await.unwrap();
+        }
+        let store = open();
+        let graph = store.open_with(id).await.unwrap();
+        assert!(
+            graph
+                .personal_index(&ada())
+                .await
+                .unwrap()
+                .quads(View::Live)
+                .any(|q| q == quad)
+        );
+        assert_eq!(graph.live_revision().unwrap(), first_revision);
+        let term: Quad = r#"<urn:s> <urn:p> <<( _:a <urn:q> "α"@el--ltr )>> <urn:g> ."#
+            .parse()
+            .unwrap();
+        graph.hide_statement(&ada(), &term).await.unwrap();
+        assert_eq!(
+            graph.personal_view(&ada()).await.unwrap().hidden().next(),
+            Some(&term)
+        );
+        let key = &store
+            .backend()
+            .list("local/hidden-statements/")
+            .await
+            .unwrap()[0];
+        store.backend().put(key, b"broken").await.unwrap();
+        assert!(graph.personal_view(&ada()).await.is_err());
+        assert!(graph.personal_view(&ben()).await.is_ok());
     });
 }

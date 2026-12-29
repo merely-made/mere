@@ -163,3 +163,31 @@ fn triple_terms_are_refused() {
 fn permutations_are_lazy_and_distinct() {
     assert_eq!(Permutations::new(vec![2, 1, 2]).count(), 3);
 }
+
+#[test]
+fn defaults_grow_with_distinct_blanks_but_absolute_limits_do_not() {
+    let defaults = Options::default();
+    assert_eq!(defaults.limits(10), (4040, 100040));
+    assert_eq!(defaults.limits(usize::MAX), (usize::MAX, usize::MAX));
+    let rows: Vec<_> = (0..6000)
+        .map(|i| {
+            Quad::new(
+                BlankNode::new_unchecked(format!("node{i}")),
+                NamedNode::new_unchecked("urn:p"),
+                NamedNode::new_unchecked("urn:class"),
+                GraphName::DefaultGraph,
+            )
+        })
+        .collect();
+    let out = canonicalize(&rows, &defaults).unwrap();
+    assert_eq!(out.hndq_calls, 6000);
+    assert_eq!(out.issued.len(), 6000);
+    let fixed = Options {
+        max_hndq_calls: Some(4000),
+        ..defaults
+    };
+    assert_eq!(
+        canonicalize(&rows, &fixed),
+        Err(Error::HndqCallLimitExceeded(4000))
+    );
+}

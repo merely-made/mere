@@ -35,3 +35,16 @@ dublin-core.context.jsonld
   references a remote Dublin Core context. Dublin Core term recognition
   (`dcterms:title` -> title, etc.) does not depend on this file.
 ----------------------------------------------------------------------------
+  data-integrity-v2.jsonld
+  Source: https://w3id.org/security/data-integrity/v2
+  SHA-256: 67f21e6e33a6c14e5ccfd2fc7865f7474fb71a04af7e94136cb399dfac8ae8f4
+  multikey-v1.jsonld
+  Source: https://w3id.org/security/multikey/v1
+  SHA-256: ba2c182de2d92f7e47184bcca8fcf0beaee6d3986c527bf664c195bbc7c58597
+  jwk-v1.jsonld
+  Source: https://w3id.org/security/jwk/v1
+  SHA-256: 0f14b62f6071aafe00df265770ea0c7508e118247d79b7d861a406d2aa00bece
+  W3C and contributors. W3C Software and Document Notice and License
+  https://www.w3.org/copyright/software-license/
+  Verbatim security contexts (Data Integrity §2.4), checked at build time.
+----------------------------------------------------------------------------

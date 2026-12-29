@@ -19,9 +19,10 @@ default = ["bundled-contexts", "parallel"]
 bundled-contexts = []
 # Loads and sorts on every core. Where there are no threads, one core does it all.
 parallel = ["dep:rayon", "mere-rdfc/parallel", "quadstore/parallel"]
+disk-index = ["query", "dep:redb", "dep:tempfile", "dep:blake3"]
 query = ["dep:foldhash", "dep:hashbrown", "dep:regex", "dep:sparesults", "dep:spareval", "dep:spargebra", "oxjsonld/rdf-12"]
 identity = ["dep:insigne"]
-data-integrity = ["identity", "dep:bs58", "dep:ed25519-dalek", "dep:p256", "dep:serde_json_canonicalizer", "dep:sha2"]
+data-integrity = ["identity", "dep:bs58", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:serde_json_canonicalizer", "dep:sha2"]
 
 [dependencies]
 insigne = { workspace = true, optional = true }
@@ -29,6 +30,7 @@ ed25519-dalek = { version = "3", default-features = false, optional = true }
 sha2 = { version = "0.11", default-features = false, optional = true }
 bs58 = { version = "0.5", default-features = false, optional = true }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa"], optional = true }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa"], optional = true }
 serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 oxsdatatypes = "0.2.5"
 quick-xml = "0.42"
@@ -63,12 +65,18 @@ rayon = { version = "1", optional = true }
 regex = { version = "1", optional = true }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+redb = { version = "4.6", optional = true }
+tempfile = { version = "3", optional = true }
+blake3 = { version = "1", optional = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
 uuid = { workspace = true, features = ["js"] }
 oxsdatatypes = { version = "0.2.5", features = ["js"] }
 
 [build-dependencies]
+sha2 = { version = "0.11", default-features = false }
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 
 [dev-dependencies]

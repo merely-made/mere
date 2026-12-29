@@ -400,6 +400,29 @@ impl Closure {
         Ok(changed)
     }
 
+    /// RDFS 1.2 classifies a triple term as a proposition. Such a term cannot
+    /// occupy the subject slot of an RDF quad. The pack keeps the inverse
+    /// relationship in working memory, with the same proof as any conclusion.
+    pub fn propositions(&self) -> impl Iterator<Item = (Triple, DerivedSupport)> + '_ {
+        let class = self.terms.get(oxrdf::NamedNodeRef::new_unchecked(
+            "http://www.w3.org/2000/01/rdf-schema#Proposition",
+        ));
+        let predicate = self.terms.get(oxrdf::NamedNodeRef::new_unchecked(
+            "urn:mere:sparql-rl:working:hasTripleTerm",
+        ));
+        let mut walk = Walk::default();
+        self.store.alive().filter_map(move |row| {
+            let [s, p, t] = self.store.triple(row);
+            if s != class? || p != predicate? || self.store.proof(row).is_none() {
+                return None;
+            }
+            let oxrdf::Term::Triple(term) = self.terms.term(t) else {
+                return None;
+            };
+            Some((*term, self.kept_by(row, &mut walk)))
+        })
+    }
+
     /// The derived statements, held ones that a rule also derives included.
     pub fn quads(&self) -> impl Iterator<Item = Quad> + '_ {
         self.derived().map(|row| self.quad(row))

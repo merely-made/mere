@@ -67,3 +67,4 @@ crates/system/pandect/tests/fixtures/l7/** -text
 support/doc-audit/d2/snapshot_281_aggregate.json text eol=crlf
 
 crates/graph/graph-kernel/tests/fixtures/wire/** -text
+crates/graph/engine/assets/*.jsonld -text

@@ -12,7 +12,7 @@ macro_rules! vector {
     };
 }
 
-const VECTORS: [((&str, &str), Suite); 6] = [
+const VECTORS: [((&str, &str), Suite); 9] = [
     (vector!("eddsa-rdfc-2022"), Suite::EddsaRdfc2022),
     (vector!("eddsa-rdfc-2022-employment"), Suite::EddsaRdfc2022),
     (vector!("eddsa-jcs-2022"), Suite::EddsaJcs2022),
@@ -22,12 +22,12 @@ const VECTORS: [((&str, &str), Suite); 6] = [
         Suite::EcdsaRdfc2019,
     ),
     (vector!("ecdsa-jcs-2019-p256"), Suite::EcdsaJcs2019),
-];
-
-const P384: [(&str, &str); 3] = [
-    vector!("ecdsa-rdfc-2019-p384"),
-    vector!("ecdsa-rdfc-2019-p384-employment"),
-    vector!("ecdsa-jcs-2019-p384"),
+    (vector!("ecdsa-rdfc-2019-p384"), Suite::EcdsaRdfc2019),
+    (
+        vector!("ecdsa-rdfc-2019-p384-employment"),
+        Suite::EcdsaRdfc2019,
+    ),
+    (vector!("ecdsa-jcs-2019-p384"), Suite::EcdsaJcs2019),
 ];
 
 #[test]
@@ -58,18 +58,19 @@ fn every_published_example_verifies_and_every_step_matches() {
         assert_eq!(hex(&proof.document_hash), vector["documentHash"], "{name}");
         assert_eq!(hex(&proof.proof_hash), vector["proofHash"], "{name}");
         assert_eq!(hex(&proof.signature), vector["signature"], "{name}");
-    }
-}
-
-/// Insigne does not read these keys yet.
-#[test]
-fn a_p384_key_is_refused() {
-    for (name, text) in P384 {
-        let vector: Value = serde_json::from_str(text).unwrap();
-        let secured = &vector["securedDocument"];
-        let method = secured["proof"]["verificationMethod"].as_str().unwrap();
-        let (controller, _) = method.split_once('#').unwrap();
-        let refused = verify(secured, &[], &ProofOptions::assertion(controller));
-        assert!(matches!(refused, Err(ProofError::Identity(_))), "{name}");
+        if name.contains("p384") {
+            let mut damaged = secured.clone();
+            let mut signature = proof.signature.clone();
+            signature[1] ^= 1;
+            damaged["proof"]["proofValue"] =
+                Value::String(format!("z{}", bs58::encode(signature).into_string()));
+            assert!(
+                matches!(
+                    verify(&damaged, &[], &ProofOptions::assertion(controller)),
+                    Err(ProofError::SignatureMismatch)
+                ),
+                "{name}"
+            );
+        }
     }
 }

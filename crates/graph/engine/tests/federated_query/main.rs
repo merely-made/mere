@@ -134,3 +134,17 @@ fn sent(world: &World) -> Vec<(String, String)> {
     });
     texts.collect()
 }
+
+#[test]
+fn saved_membership_checks_the_projection_without_contacting_the_server() {
+    use mere::query::check_member_query;
+    let service = "SERVICE <https://example.org/rdf> { ?member <urn:p> ?hidden }";
+    for columns in ["?member", "*", "(?hidden AS ?memberName) ?member"] {
+        let query = format!("SELECT {columns} WHERE {{ {service} }}");
+        check_member_query(&query, "member").unwrap();
+    }
+    let projected = format!("SELECT ?member WHERE {{ {service} }}");
+    assert!(check_member_query(&projected, "hidden").is_err());
+    assert!(check_member_query("ASK { ?member ?p ?o }", "member").is_err());
+    assert!(check_member_query("SELECT", "member").is_err());
+}

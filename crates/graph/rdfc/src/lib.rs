@@ -23,19 +23,34 @@ pub enum HashAlgorithm {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
     pub hash: HashAlgorithm,
+    /// Absolute ceiling. None selects the size-dependent default; Some(usize::MAX) removes it.
     pub max_hndq_calls: Option<usize>,
+    /// Absolute ceiling, independent of the call limit. None uses the scaled default.
     pub max_permutations: Option<usize>,
 }
 
 pub const DEFAULT_MAX_HNDQ_CALLS: usize = 4_000;
 pub const DEFAULT_MAX_PERMUTATIONS: usize = 100_000;
 
+impl Options {
+    /// Explicit ceilings stay absolute, even when equal to a default base.
+    pub fn limits(&self, blanks: usize) -> (usize, usize) {
+        let extra = blanks.saturating_mul(4);
+        (
+            self.max_hndq_calls
+                .unwrap_or_else(|| DEFAULT_MAX_HNDQ_CALLS.saturating_add(extra)),
+            self.max_permutations
+                .unwrap_or_else(|| DEFAULT_MAX_PERMUTATIONS.saturating_add(extra)),
+        )
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
             hash: HashAlgorithm::Sha256,
-            max_hndq_calls: Some(DEFAULT_MAX_HNDQ_CALLS),
-            max_permutations: Some(DEFAULT_MAX_PERMUTATIONS),
+            max_hndq_calls: None,
+            max_permutations: None,
         }
     }
 }

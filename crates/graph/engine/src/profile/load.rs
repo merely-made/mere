@@ -106,6 +106,7 @@ pub fn load<R: SignerReview>(
         limits,
         false,
         false,
+        None,
     )
     .map(|loaded| loaded.shapes.profile)
 }
@@ -136,6 +137,7 @@ pub fn load_shape_selection<R: SignerReview>(
         limits,
         true,
         false,
+        None,
     )
     .map(|loaded| loaded.shapes)
 }
@@ -156,6 +158,7 @@ pub fn load_local_shape_selection(
         limits,
         true,
         false,
+        None,
     )
     .map(|loaded| loaded.shapes)
 }
@@ -165,7 +168,8 @@ pub fn load_local_lens(
     source: &dyn PackSource,
     limits: &Limits,
 ) -> Result<Profile, LoadRefusal> {
-    load_inner(lens, source, &admit_local, limits, false, false).map(|loaded| loaded.shapes.profile)
+    load_inner(lens, source, &admit_local, limits, false, false, None)
+        .map(|loaded| loaded.shapes.profile)
 }
 
 #[cfg(feature = "query")]
@@ -197,6 +201,7 @@ pub fn load_rule_shape_selection<R: SignerReview>(
         limits,
         true,
         true,
+        None,
     )?;
     Ok(RuleShapeSelection {
         shapes: loaded.shapes,
@@ -217,13 +222,57 @@ pub fn load_local_rule_shape_selection(
     load_local_rule_shape_lens(&PackRef::Pinned(pack.pin.clone()), &source, limits)
 }
 
+/// Reopen a saved selection, including lenses that implicitly selected RDFS
+/// before 0.2.0. Re-admit every pack and compare the whole canonical record.
+/// Pass `false` for `read_rules` when reopening a shapes-only validation.
+///
+/// # Errors
+/// Refuses an invalid pack or a selection that cannot be reproduced exactly.
+#[cfg(feature = "query")]
+pub fn reopen_local_selection(
+    bytes: &[u8],
+    expected: &[u8],
+    read_rules: bool,
+    limits: &Limits,
+) -> Result<RuleShapeSelection, LoadRefusal> {
+    use super::rdfs::{RDFS_PACK_01, RDFS_PACK_ID};
+    let pack = decode("the local pack", bytes, limits)?;
+    let source = LocalPack {
+        id: &pack.pin.id,
+        bytes,
+    };
+    let lens = PackRef::Pinned(pack.pin.clone());
+    let read =
+        |pin: Option<&Pin>| load_inner(&lens, &source, &admit_local, limits, true, read_rules, pin);
+    let matches = |loaded: &Loaded| {
+        loaded
+            .shapes
+            .profile
+            .selection
+            .to_canonical()
+            .is_ok_and(|value| value == expected)
+    };
+    let mut loaded = read(None)?;
+    if !matches(&loaded) && loaded.shapes.profile.lens.entail.rdfs {
+        let legacy = decode(RDFS_PACK_ID, RDFS_PACK_01, limits)?;
+        loaded = read(Some(&legacy.pin))?;
+    }
+    if !matches(&loaded) {
+        return Err(LoadRefusal::DigestMismatch { pin: pack.pin });
+    }
+    Ok(RuleShapeSelection {
+        shapes: loaded.shapes,
+        rules: loaded.rules,
+    })
+}
+
 #[cfg(feature = "query")]
 pub fn load_local_rule_shape_lens(
     lens: &PackRef,
     source: &dyn PackSource,
     limits: &Limits,
 ) -> Result<RuleShapeSelection, LoadRefusal> {
-    let loaded = load_inner(lens, source, &admit_local, limits, true, true)?;
+    let loaded = load_inner(lens, source, &admit_local, limits, true, true, None)?;
     Ok(RuleShapeSelection {
         shapes: loaded.shapes,
         rules: loaded.rules,
@@ -361,9 +410,10 @@ fn load_inner(
     limits: &Limits,
     read_shapes: bool,
     read_rules: bool,
+    saved_rdfs: Option<&Pin>,
 ) -> Result<Loaded, LoadRefusal> {
     let core = decode("the core pack", CORE_PACK, limits)?;
-    let resolution = resolve(lens, core, source, admit_offer, limits)?;
+    let resolution = resolve(lens, core, source, admit_offer, limits, saved_rdfs)?;
     let mut diagnostics = Vec::new();
     for chosen in &resolution.packs {
         verify_declarations(

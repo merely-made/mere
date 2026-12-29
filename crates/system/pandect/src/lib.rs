@@ -18,6 +18,7 @@ pub mod graph_session;
 pub mod merge_rules;
 pub mod manifest;
 pub mod network_settings;
+mod personal_view;
 pub use eidetic::memory as retention;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod session_graph_store;
