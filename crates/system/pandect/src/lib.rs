@@ -7,6 +7,7 @@ extern crate self as pandect;
 mod test_surface;
 
 pub mod access;
+pub mod authoring;
 pub mod application_settings_store;
 pub use catchment::shared_root;
 pub mod facet_store;

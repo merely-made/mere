@@ -189,6 +189,18 @@ S12 adds a check for absent and empty source graphs (D33).
   set through the kernel, and the refreshed dataset equals the working copy. Both hold: 97 of 97, and
   `crates/system/pandect/tests/sparql_update.rs`.
 
+#### S4 receiving portable proposals (2026-12-30, owner implemented)
+
+Applies graphshell:common-authoring D2, D5 and D6 in
+`graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md`.
+The proposal grant names exact assertions and withdrawals. Graph creation and
+drop require independent permission. Preflight against the current graph,
+return every leftover reason, and commit a complete batch through Pandect only
+if all edits are representable. Verify a compiled component through the host,
+including refusal after a stale revision or a revoked grant. Reopen the
+session and exercise history. A single-owner refusal must leave the original
+graph and its journal intact.
+
 ### S5. JSON-LD beyond toRdf
 
 The ledger's 748 expand, compact, flatten and fromRdf tests need an API, and D142 also rules framing. Two
@@ -1155,6 +1167,10 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
 ## Findings
 
+- 2026-12-30. The S4 change-set translator can produce both applicable edits
+  and statements left to others. The portable proposal owner must treat that
+  combination as refusal before invoking the session transaction.
+
 - 2026-12-30, D21 to D23, D25 and D26: the distinction between checking a profile and
   applying the RL pack matters. The 91 records describe 273 judgments. Some
   authors labelled an input QL despite a chain or SameIndividual, others
@@ -1872,3 +1888,9 @@ broader policy on changes to unused components remains open.
 - 2026-12-30: D46 to D49. The [local fork comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-proposal-checks)
   covers the six proposals, strict text inputs and ASK. Joint qualification
   and the consumer switch remain open.
+- 2026-12-30: Pandect's `authoring::Statements` checks exact statements,
+  graph membership and session admission before a journaled apply or storage
+  transaction. Canvas hosts can use `authoring::checked_edits` before their
+  own publication. Four owner tests cover refusal without partial writes,
+  stale and reopened sessions, undo, redo, and independent graph grants.
+  Component execution is checked in Graphshell.
