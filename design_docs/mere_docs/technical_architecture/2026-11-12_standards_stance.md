@@ -1,6 +1,10 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D37 (through 2026-12-30) refine the targets below.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D41 (through 2026-12-30) refine the targets below.
+**Migration (2026-12-30):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
+selects Rudof development and a separate Oxigraph 0.6 line for joint qualification.
+The current ledger still measures the published builds.
+
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
 uses canonical CBOR internally for an attributed RDF dataset. This does not
 adopt CBOR-LD or replace RDF canonicalization for proofs. Preserve RDF 1.2

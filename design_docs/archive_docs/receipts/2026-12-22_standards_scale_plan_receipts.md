@@ -1274,3 +1274,35 @@ The comparison did not move a branch or change a dependency.
 - Local evidence: T-PC `Code/testing/mere/standards/decisions/impact147/`,
   including `oxigraph-147.csv`, `run4.log`, `run5.log`, `controls2186.log`,
   `proposed.log` and `guard.log`. The W3C ledger is unchanged.
+
+## 2026-12-30 Joint migration bases
+
+- T-PC: Mere `c13e54631` resolves ten crates from Oxigraph `58002557` and
+  twelve from Rudof `b34cde49`. The selected Oxigraph `b3b209d7` requires
+  Rust 1.99. Both rustc 1.99.0 and working stable 1.100.0 are installed.
+  Rust 1.99 family builds remain to be qualified.
+- A `git merge-tree` simulation between published Rudof `b34cde49`
+  and selected upstream `9c76d2b5` found 174 conflicted paths including
+  169 Rust files and 134 paths under SHACL. Their common ancestor is
+  `5b47bece`; 76 commits are unique to the fork and 99 to upstream.
+  The older dirty Rudof checkout was not used as either input.
+- Current main manifests from T-PC: Mere `c13e5463`, Graphshell `530f91b1`,
+  Turnstone `7af98079`, Inker `92a08e1d`, Knot `e752d57d`, Cleromancy `6d591a1b`,
+  Distillery `b7659fb2`, Isocosm `c84c4175`, merelyllc.com `ea522d16` and
+  Woodshed `729195f8` contain 138 Oxigraph patch entries in 21 manifests.
+  O-PC added Gemot `de5111d2` and Retinue `f8ea3677`, checked against
+  origin, for 166 entries in 25 manifests across the twelve repositories.
+  These are declarations, not a count of distinct resolved dependents.
+- Of 39 direct requirements in five of those repositories plus nine in
+  upstream Rudof, none matched the selected development versions. All 48
+  matched when given the corresponding prerelease requirement, which also
+  admitted the corresponding future stable version. Tested with `semver`
+  1.0.28 against the actual manifests, not a Cargo build. Inker has two
+  direct dependencies and no Oxigraph root patch.
+- Embedded rule sources contain 17 and 20 RULE declarations for the two
+  RDFS versions, and 91 for OWL 2 RL. This is a compatibility test inventory,
+  not a measurement of changed digests.
+- The selected Oxigraph includes `e8d88dd9` (RocksDB prefix bounds) and
+  the merged duration and transfer work. Proposals 1981, 2086, 2151,
+  2165, 2180 and 2183 were not ancestors of this base. The comparisons on
+  the 0.5 evaluator above are not results on 0.6.

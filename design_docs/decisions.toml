@@ -4276,6 +4276,40 @@ summary = "Prefer compatible upstream fixes and keep local differences identifia
 draws_on = ["engine-split D155", "engine-split D159", "engine-split D162"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D38"]
+title = "Adopt Rudof development and verify patch retirement (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Move Rudof to the selected development revision and verify replacements before retiring patches."
+draws_on = ["standards-scale D37"]
+amends = ["engine-split D150"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D39"]
+title = "Establish a separate Oxigraph 0.6 line (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Base the new fork line on upstream Oxigraph 0.6 development and preserve 0.5."
+draws_on = ["engine-split D155", "standards-scale D34"]
+amends = ["standards-scale D37"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D40"]
+title = "Advance the shared Rust minimum (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Qualify the active family together at a minimum Rust version of 1.99."
+draws_on = ["standards-scale D39"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D41"]
+title = "Switch consumers once (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Qualify both forks together and move consumers once, even before the 0.6 release."
+draws_on = ["engine-split D144", "standards-scale D38", "standards-scale D39", "standards-scale D40"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"

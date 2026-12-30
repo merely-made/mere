@@ -1,9 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-30. S12 is open again for D33 to D37:
-graph transfers, duration arithmetic, diagnostics and an explanation for
-each different query plan. Work through D32 landed. D21 to D32 extend S7, R1 and L6
+**Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
+migration (D38 to D41), including the open checks for transfers, durations,
+diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
 to the CLI and Turnstone. The original work through D20 landed on 2026-12-29.
@@ -566,7 +566,8 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
 
 ### S12. What Oxigraph's authors have corrected since
 
-The fork stays on Oxigraph's 0.5 line (engine split D155, D159 and D162).
+The published consumers still use Oxigraph 0.5 (engine split D155, D159 and D162).
+D39 selects a separate 0.6 line for the migration below.
 The W3C rows did not distinguish the original corrections below. At the
 first comparison seven of Oxigraph's own nine suites failed over the fork.
 
@@ -582,6 +583,35 @@ first comparison seven of Oxigraph's own nine suites failed over the fork.
   of the ledger moves; random queries get the same answers with every kind of plan.
 - Original gate passed on 2026-12-25. Two more corrections came with L10: what follows an error in a named graph of Turtle, TriG or N3 stays
   in this graph, and RDF/XML names no invented namespace for a type such as `1Class`.
+
+#### Joint Rudof and Oxigraph migration (D38 to D41)
+
+Open, 2026-12-30. Use the two selected revisions in D38 and D39, not
+moving upstream heads. Preserve the published fork histories and consumers'
+ability to rebuild older revisions. Test each claimed upstream replacement
+against the held regression cases before removing a local change. Record
+retained differences and their reasons in each fork's `UPSTREAM.md`.
+
+- Rudof: verify both editions of SHACL, reports as well as verdicts, node
+  expressions, rules, ShEx and cancellation. Exercise pre-bound blank nodes
+  and triple terms, custom functions and rejected queries on Mere's own index.
+  Keep the constraints-only build free of the store and network client.
+- Oxigraph: verify the S4 working copy, the S12 comparison below, S16 and L17
+  differential cases, the L5 and L10 planner and exact counting paths, L6
+  cancellation including large cells, and L18 timings. Compare with the
+  selected upstream development build as well as the held family build.
+  Verify the serialized bytes for rules, existing pack identities, replay,
+  derived results, and the grant boundary. Preserve valid SPARQL 1.1 queries.
+- Family: identify direct dependencies, patch-only roots and independent
+  workspaces. Test one coherent set of RDF types with the
+  [selected minimum and working Rust](../../2026-08-12_family_composition_thesis_brief.md#shared-rust-toolchain-and-minimum-version-2026-10-13)
+  on supported targets. Distinguish a manifest change from a tested build.
+- Done when both local forks and consumers qualify together, including
+  standalone configurations, native and Wasm checks, clippy, tests, the
+  28 W3C regression counts and the three zero targets below. Publish suppliers
+  in dependency order, Oxigraph before Rudof. Switch consumers together,
+  resolve afresh against the published sources and rerun qualification.
+  There is no intermediate consumer switch to Rudof over 0.5.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1241,8 +1271,9 @@ splits large files into pieces. Each piece goes through the same reader as the w
   Filters in a group of their own, the `LIMIT` of a nested `SELECT` and the `WITH` of an update changed their meaning
   too. The fork now adds a bracket where the text would be read in another way without it, so a text that was right
   keeps its digest, and no built-in pack moved. A local pack is refused once if a rule of it needed one.
-- 2026-12-24, **Oxigraph 0.6 will move the digest of every rule set.** Its texts have all brackets, needed or not. The
-  move to 0.6 needs a ruling on the packs' pins.
+- 2026-12-24, **Oxigraph 0.6 prints extra brackets in expressions.**
+  D34 and D39 now require the serialized text and existing pins to survive
+  the move. Verify the effect on each pack rather than assuming every digest changes.
 - 2026-12-24, **a path can begin at a number.** `:p*` and `:p?` also lead from a value to itself, and `^:p` begins at
   an object. Oxigraph took the start of every path for a node, so `FILTER(?x = 1)` on it became a comparison of terms
   and lost `1.0`. The random federated queries found it. Fixed in the fork; Oxigraph's main has it too.
@@ -1447,6 +1478,18 @@ splits large files into pieces. Each piece goes through the same reader as the w
   after the first byte; `dataset/load/failure.rs` also translates positions.
   See the [upstream comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-comparison-and-upstream-review).
 
+- 2026-12-30, **A newer Rudof still names the older Oxigraph.** Its root
+  manifest and Mere's current dependencies exclude the selected prereleases.
+  Rudof's `QueryRDF` offers pre-bound SELECT and ASK; its `shacl/sparql`
+  feature still brings in the store. Mere's `crates/graph/shapes/src/read.rs`
+  instead accepts parsed queries. Existing coverage must follow the terms
+  through that change of interface.
+- 2026-12-30, **Rule identity is a separate serialization contract.**
+  Both DATA and constructed queries pass through `rules/parse.rs` before
+  stable identifier substitution. A pretty-printer change can alter the
+  identity even when it preserves the answer. See the
+  [migration comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-joint-migration-bases).
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -1599,6 +1642,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on engine-split D155, engine-split D159, engine-split D162 · plans standards-scale S12 · summary Prefer compatible upstream fixes and keep local differences identifiable and removable.
 
+- **D38. Adopt Rudof development and verify patch retirement (Mark, 2026-12-30):** "1A" (migration). Use [9c76d2b5](https://github.com/rudof-project/rudof/tree/9c76d2b5af77605995e0f5aba24ce3f430f446f7), beyond 0.3.56. Retire equivalent local patches after verification. Preserve fork history and the earlier pinned commits. Outcome: refines engine-split D150; applies D37.
+
+  Links: area The stack · draws on standards-scale D37 · amends engine-split D150 · plans standards-scale S12 · summary Move Rudof to the selected development revision and verify replacements before retiring patches.
+
+- **D39. Establish a separate Oxigraph 0.6 line (Mark, 2026-12-30):** "2A" (migration). Start `mark-ik/0.6` from [b3b209d7](https://github.com/oxigraph/oxigraph/tree/b3b209d73d7d600cc34ec31e77933054c92fb540). Transplant necessary differences only. Keep `mark-ik/0.5` intact. This replaces the 0.5 base for new work in D37, not the serialization or grant requirements. Outcome: refines D37 and engine-split D155.
+
+  Links: area The stack · draws on engine-split D155, standards-scale D34 · amends standards-scale D37 · plans standards-scale S12 · summary Base the new fork line on upstream Oxigraph 0.6 development and preserve 0.5.
+
+- **D40. Advance the shared Rust minimum (Mark, 2026-12-30):** "3A" (migration). Select Rust 1.99 for the active first-party family, independently of the working stable compiler. Qualify affected repositories together. Preserve the historical declarations of published versions. Outcome: refines the family composition brief's shared minimum.
+
+  Links: area The stack · draws on standards-scale D39 · plans standards-scale S12 · summary Qualify the active family together at a minimum Rust version of 1.99.
+
+- **D41. Switch consumers once (Mark, 2026-12-30):** "4A" (migration). Qualify the two updated forks together. Consumers may switch before an official Oxigraph release, but not to an intermediate Rudof refresh on 0.5. Require local gates, ordered supplier publication, fresh resolution and full retest. Outcome: applies D33 to D40 and engine-split D144.
+
+  Links: area The stack · draws on standards-scale D38, standards-scale D39, standards-scale D40, engine-split D144 · plans standards-scale S12 · summary Qualify both forks together and move consumers once, even before the 0.6 release.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1618,6 +1677,12 @@ Asked together, with the evidence above.
 12. Answered 2026-12-29, D10: offer both positive SHACL recursion interpretations.
 13. Answered 2026-12-29, D4: both Turnstone's kept validations and `mere validate`.
 14. Answered 2026-12-29, D11: four more calls and permutations per blank node.
+
+The migration round is distinct from the earlier standards comparison.
+D38 to D41 do not decide whether to take unmerged fixes, how to treat
+excess decimal precision or which inputs `GROUP_CONCAT` accepts.
+The selected base already includes the RocksDB prefix correction. The
+broader policy on changes to unused components remains open.
 
 ## Progress
 
@@ -1703,3 +1768,6 @@ Asked together, with the evidence above.
 - 2026-12-30: S12 reopened. D33 to D37 set the qualification criteria.
   The [comparison and upstream review](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-comparison-and-upstream-review)
   distinguish the raw failures from the remaining evidence needed.
+- 2026-12-30: D38 to D41 select the two upstream bases, shared compiler
+  floor and joint cutover. The published sources are unchanged. See the
+  [base and consumer checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-joint-migration-bases).

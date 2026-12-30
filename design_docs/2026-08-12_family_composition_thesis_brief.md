@@ -1587,6 +1587,16 @@ over work already in progress.
 
 ## Shared Rust toolchain and minimum version (2026-10-13)
 
+**Current ruling, 2026-12-30:** [Standards and scale D40](mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
+selects **Rust 1.99** as the shared minimum. The selected Oxigraph 0.6
+workspace requires it. This supersedes the 1.97.1 floor below. The
+working stable toolchain advances separately. Qualify affected first-party
+roots together on the minimum and the working compiler, including each
+supported target. Preserve third-party manifests and historical releases.
+The move is ruled, not yet rolled out.
+
+### Historical selection and rollout (October 2026)
+
 **Owner direction:** use the newest Rust across the stack, with build-directory
 support, and unify the declared minimum versions as well. Existing manifest or
 CI floors are observations of the tree, not evidence that the owner requested
@@ -1661,7 +1671,7 @@ supplier adoption. An older compiler's passing receipt is not a new compiler's
 qualification. The Murm move plan carries this as MOVE1, before implementation
 imports and consumer cutover.
 
-**Current execution status:** defaults are published across the active Rust
+**Execution status at that rollout:** defaults were published across the active Rust
 repository family; the first Murm supplier import is published and its primary
 Mere source cutover is qualified. Broader platform compiler qualification remains
 separate from declaration-policy checks. Isolated checkouts
