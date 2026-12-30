@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D53), including the open checks for transfers, durations,
+migration (D38 to D57), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -680,6 +680,28 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   incremental writing, the separate limits of L14 and explicit caller
   overrides in Mere. Keep work-limit refusals separate from differences
   in canonical output.
+
+#### Planner, diagnostic and shape boundaries (D54 to D57)
+
+- Supply Mere's index statistics to the upstream planner. Restore value
+  and expression joins and accelerated exact counts there, not in a
+  parallel planner. Distinguish estimates from exact execution results.
+  Verify L5 and L10 with duplicate values, skewed data and computed keys.
+  Compare intermediate row counts, final results and elapsed time.
+- The ordinary load API returns a structured syntax error. Carry both
+  ends of the range, including the absolute UTF-8 offsets and byte and
+  character columns, through chunk boundaries. Keep the readable message.
+  Update callers in the same migration. A tool need not parse that message.
+- In Mere, refuse the entire shapes document at preparation if any
+  embedded SPARQL query contains `SERVICE`. Check unused shapes, nested
+  queries, expressions, functions and rules even in the constraints-only
+  build. Distinguish clauses from strings and comments. Verify refusal
+  before any validation result, rule effect or request. This does not
+  change the host grant boundary for ordinary federated queries.
+- Restore the SHACL edition switch inside Rudof. Keep S6's default and
+  explicit override. Compare 1.0 and 1.2 on severity, pre-binding,
+  VALUES and subqueries, including nested validation and the indexed
+  quick check. Compare reports as well as verdicts.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1604,6 +1626,20 @@ splits large files into pieces. Each piece goes through the same reader as the w
   Test an actual clause, a nested clause and inert text separately. The
   selected validator also lacks the held `ShaclEdition` switch. S6 still
   requires both editions. See the [migration controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-solution-identity-and-migration-controls).
+- 2026-12-30, **The selected JSON-LD reader still changes graph
+  placement.** A root `@set` containing `@graph` reproduced the old
+  default-to-named-graph regression. The 0.6 parser also accepts longer
+  flat SPARQL patterns and deeper groups than the held parser. Parsing
+  alone does not establish safe evaluation on all targets.
+- 2026-12-30, **A numeric match can hide a term mismatch.** The
+  in-memory Oxigraph store normalizes decimal spellings that survive
+  in the RDF dataset evaluator. Check `STR` and `sameTerm` on the latter
+  and through Mere as well as comparing numeric answers.
+- 2026-12-30, **Arguments alone do not identify the active graph.** A
+  custom query function can receive exactly the same argument in two
+  graphs with different statements. The SHACL function evaluation
+  [uses the active graph](https://www.w3.org/TR/shacl12-sparql/#sparql-functions-evaluation).
+  See the [reader and query probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-reader-and-query-probes).
 
 ## Decisions
 
@@ -1821,6 +1857,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D11, standards-scale D39 · plans standards-scale L14 · summary Compare canonical results with upstream while retaining Mere's production implementation.
 
+- **D54. Extend a single upstream query planner (Mark, 2026-12-30):** "17A" (migration). Supply index statistics, restore value-based joins and exact counting, and cover other measured gaps in the upstream optimizer. Do not maintain a second planner. Outcome: refines D36 and applies D37.
+
+  Links: area The stack · draws on standards-scale D37 · amends standards-scale D36 · plans standards-scale S12 · summary Extend one upstream planner for indexed value joins and exact counts.
+
+- **D55. Return syntax ranges through the ordinary API (Mark, 2026-12-30):** "18A" (migration). Expose structured errors with the offending range, character and byte columns and offsets. Update callers together. Outcome: refines D35.
+
+  Links: area The stack · draws on standards-scale D41 · amends standards-scale D35 · plans standards-scale S12 · summary Make exact syntax locations available directly without parsing messages.
+
+- **D56. Reject SERVICE across a shapes document (Mark, 2026-12-30):** "19A" (migration). Any embedded SERVICE clause, even in an unused query, makes preparation fail before validation starts. Apply this to the lightweight build as well. Outcome: refines D44.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D44 · plans standards-scale S6 · summary Reject embedded service clauses before a shapes document can run.
+
+- **D57. Keep edition-aware validation in Rudof (Mark, 2026-12-30):** "20A" (migration). Restore the SHACL edition switch inside Rudof for all consumers. Keep 1.2 the default and 1.0 explicitly selectable. Outcome: refines D42 and applies S6.
+
+  Links: area The stack · draws on standards-scale D44 · amends standards-scale D42 · plans standards-scale S6 · summary Give all consumers the same SHACL edition behavior in Rudof.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1847,6 +1899,8 @@ conversion for `GROUP_CONCAT` and the grammar of `ASK`.
 D50 to D53 settle solution identity, result comparison, correctness
 outside Mere's feature set and the role of upstream canonicalization.
 The selected base already includes the RocksDB prefix correction.
+D54 to D57 settle planner ownership, error ranges, the scope of SERVICE
+refusal in shapes and ownership of the SHACL edition switch.
 
 ## Progress
 
@@ -1950,3 +2004,6 @@ The selected base already includes the RocksDB prefix correction.
 - 2026-12-30: D50 to D53. The [migration controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-solution-identity-and-migration-controls)
   cover N3, canonical output and the next compatibility questions. The
   evaluator and whole-result checker changes still need implementation.
+- 2026-12-30: D54 to D57 recorded. The [reader and query probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-reader-and-query-probes)
+  compare the held and selected implementations. Joint implementation
+  and qualification remain open.

@@ -1431,3 +1431,37 @@ the previously built Mere libraries on the published 0.5 fork.
 - T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/`,
   `round5/{probe.py,selected.rs,held.rs,positions.txt,selected.log,held.log,before.log,after-n3.log}`
   and `ports/{n3all,n3unit,n3fmt,n3clippy}.log`.
+
+## 2026-12-30 Reader and query probes
+
+T-PC, local Oxigraph 0.6 candidate `e775464e`, held family libraries on
+`58002557`. The 0.6 probes use Rust 1.99.0. The held probes use stable.
+These checks precede any reader, parser-limit or custom-function port.
+
+- The held fork's 18 supplemental JSON-LD expansion tests passed there.
+  The selected reader passed three and failed 15, including all three
+  graph-placement tests. The 0.6 test source used the new remote-document
+  constructor and IRI accessor. Test cases and assertions were unchanged.
+  A root set containing a graph assigned the statement to a fresh named
+  graph instead of the default graph. The fixture loader used local text.
+- The held parser accepted 255 consecutive triple patterns but refused
+  256 and 320, and accepted 128 nested inner groups but refused 129.
+  The selected parser accepted all of those cases. This tests parsing,
+  not planner costs or execution on native or Wasm.
+- With the selected evaluator on an RDF dataset, the ratio of PT0S to
+  PT0.1S was decimal `0`, equal to decimal `0.0` but not the same RDF
+  term. STR returned `0`. The held Mere evaluator left that operation
+  unbound. Both preserved written `0.0` and `0.00` and produced decimal
+  `2` from `2.0 * 1.0`. In contrast the selected Oxigraph in-memory
+  store returned `0` for both written zeros and treated both spellings
+  as the same term. The duration fixture writes `0.0`.
+- Two named graphs bound the same subject to values 1 and 2. With
+  optimization on and off, the custom function received the same single
+  argument `<urn:s>` twice and no active graph. Rudof `9c76d2b5`
+  registers a captured store in `rudof_rdf/src/rdf_impl/oxigraph/functions.rs`.
+  The held pre-binder refuses custom shape functions in GRAPH. This
+  measured the callback interface, not an integrated SHACL validation.
+- Evidence: `Code/testing/mere/standards/decisions/impact147/ox06/round6/`
+  on T-PC. See `probe.py`, `syntax.rs`, the held and selected spargebra
+  and oxjsonld logs, `decimals.py`, the three decimal logs and
+  `callback.rs`, `callback.py`, `called.log`.

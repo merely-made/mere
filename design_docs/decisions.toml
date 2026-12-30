@@ -4415,6 +4415,42 @@ summary = "Compare canonical results with upstream while retaining Mere's produc
 draws_on = ["standards-scale D11", "standards-scale D39"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D54"]
+title = "Extend a single upstream query planner (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Extend one upstream planner for indexed value joins and exact counts."
+draws_on = ["standards-scale D37"]
+amends = ["standards-scale D36"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D55"]
+title = "Return syntax ranges through the ordinary API (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Make exact syntax locations available directly without parsing messages."
+draws_on = ["standards-scale D41"]
+amends = ["standards-scale D35"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D56"]
+title = "Reject SERVICE across a shapes document (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Reject embedded service clauses before a shapes document can run."
+draws_on = ["stack.8"]
+amends = ["standards-scale D44"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D57"]
+title = "Keep edition-aware validation in Rudof (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Give all consumers the same SHACL edition behavior in Rudof."
+draws_on = ["standards-scale D44"]
+amends = ["standards-scale D42"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"
