@@ -1226,3 +1226,51 @@ on both hosts before and after the checks.
   one OWL entry, all six counts and a source link to the
   [published file](https://github.com/merely-made/mere/blob/21ca2ba0299820377f7ee69ef9c8f6a590853efa/spec-results.toml).
   See `cells-roadmap-live1.log` and `owl-live.png` on T-PC.
+
+## 2026-12-30 Oxigraph comparison and upstream review
+
+T-PC, Mere `51c308430` (engine `21ca2ba02`), `mark-ik/0.5` at `58002557`.
+The fork contains upstream 0.5 and tag `v0.5.14` (`7b54ff74`). Upstream
+[main](https://github.com/oxigraph/oxigraph/tree/b3b209d73d7d600cc34ec31e77933054c92fb540)
+is 0.6 development. Reviewed 22 commits since `a0f2b4d1`. A trial
+`git merge-tree` reported 95 conflicted paths, 58 under `lib/`.
+The comparison did not move a branch or change a dependency.
+
+- Same 147 raw failures as `7a813cd6`. In Mere, a missing source on silent
+  copy or move could withdraw a destination statement. An empty named
+  destination could disappear. Duration scaling lacked 23 expected values
+  in 34 rows. The nine malformed Turtle inputs were rejected: five wording
+  differences, three also differing in units, one wrong line. Upstream
+  `0742adaf`, `55aef1db` and the line counting change in `127ae67c` cover
+  these behaviors. Of the seven and three library files touched by the first
+  two commits, respectively, one each applied as-is with `git apply --check`.
+- Of 136 optimizer failures, 86 stopped before planning on structured
+  actions and 50 compared different plans. With data supplied, 29 of 136
+  matched exactly and five more differed only in generated aggregate names.
+  The other 102 need explanations and measurements. The 35 passing controls
+  still matched. Replay used the same evaluator with optimization disabled,
+  with separate SERVICE and function controls, not an independent engine.
+- [Proposed benchmarks](https://github.com/oxigraph/oxigraph/pull/2186)
+  at `eb819bc4`: Mere's indexed evaluator matched all 22 generated SELECT
+  counts over 5,736 quads. Eighteen matched full unordered results including
+  duplicates. For four unordered LIMIT queries, both choices were in the
+  same eight-row result without LIMIT. This did not measure speed, run the
+  13 BSBM queries or exercise the two RocksDB maintenance tasks.
+- Additional controls outside the 147: proposals 2151 (`20ad755b`) and
+  1981 (`af9eaba2`) exposed 15 differing path counts out of 30 and a false
+  answer to the NaN comparison ASK. For 2086, invalid integer and double
+  conditions left IF unbound. For 2183, both positive floating-point
+  inputs at 2^63 became the largest signed 64-bit integer. The BNODE
+  and COUNT(DISTINCT *) controls returned two nodes and one row respectively.
+- In an isolated native datatype build, `adfb33a1` and `22143172` passed
+  81 tests. From 2000-01-01, adding minus one month and two days rose from
+  229 ns to 14,802 ns per call. Skipping cycles only for day magnitudes at
+  least 146,097 restored 226 ns. Adding a month and 14,609,700 days fell
+  from 1,435,551 ns to 240 ns with that guard. Medians of five batches;
+  held, upstream and guarded runs agreed on 112 boundary inputs. The same
+  native suite passed with the decimal part of `55aef1db` and the proposed
+  cast and product patches (`b78eb9c9`, `429df78e`) layered in turn. These
+  probes do not qualify the full evaluator or Wasm.
+- Local evidence: T-PC `Code/testing/mere/standards/decisions/impact147/`,
+  including `oxigraph-147.csv`, `run4.log`, `run5.log`, `controls2186.log`,
+  `proposed.log` and `guard.log`. The W3C ledger is unchanged.

@@ -1,6 +1,6 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D32 (through 2026-12-30) refine the targets below.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D37 (through 2026-12-30) refine the targets below.
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
 uses canonical CBOR internally for an attributed RDF dataset. This does not
 adopt CBOR-LD or replace RDF canonicalization for proofs. Preserve RDF 1.2
@@ -29,7 +29,7 @@ P5's seam.
 |---|---|---|---|---|
 | Model | RDF 1.1 Concepts, XSD datatypes, IRIs | engine | P5 | The model itself. |
 | Model | RDF 1.2 (triple terms) | engine | as Oxigraph ships it | Follows upstream; no fork (D141). |
-| Syntax | Turtle, TriG, N-Triples, N-Quads | engine | P5 | Oxigraph's parsers; the ledger scores them. |
+| Syntax | Turtle, TriG, N-Triples, N-Quads | engine | P5 | Oxigraph's parsers; the ledger scores them. D35 calls for character and byte positions. |
 | Syntax | JSON-LD 1.1 (toRdf, fromRdf, expand, compact) | engine | P5 | Ledger rows exist. D16 adds separate opt-in generalized output for blank predicates; ordinary RDF is unchanged. |
 | Syntax | JSON-LD 1.1 Framing | engine | P6 | It is how a host asks for a shaped tree ("present through a host"). |
 | Syntax | RDF/XML | engine, parse only | P5 | Much legacy data is RDF/XML; serializing it gains nothing. |
@@ -38,8 +38,8 @@ P5's seam.
 | Syntax | Notation3 | out | — | N3 is a rule language, and pack rules are the one rule mechanism. |
 | Syntax | CBOR-LD, HDT | out | — | No consumer. The data-formats rule covers binary inside the stack. |
 | Query | SPARQL 1.1 Query and result formats | engine | P5 | Ledger rows exist. Standards-scale L6: D24, D28, D31 and D32 cover interruptible large results, confirmed incremental cells and negotiated peer continuations. |
-| Query | SPARQL 1.2 | engine | as spareval ships it | Follows upstream. |
-| Query | SPARQL 1.1 Update | engine | P6 | The edit path for a person's graph. Needs an asserter for INSERT DATA (D65). |
+| Query | SPARQL 1.2 | engine | as spareval ships it | Follows upstream. [Standards-scale S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#s12-what-oxigraphs-authors-have-corrected-since) covers upstream review and plan comparisons. Duration scaling (D34) is an extension. |
+| Query | SPARQL 1.1 Update | engine | P6 | The edit path for a person's graph. Needs an asserter for INSERT DATA (D65). D33 requires a missing source to fail or leave both graphs unchanged with `SILENT`. |
 | Query | Federated Query (SERVICE) | engine (acquire), per-endpoint grant | P6 | A federated query sends bindings from a person's graph to the endpoint, so each remote endpoint needs its own grant, refused by default. A host fetch policy is not enough. |
 | Query | SPARQL Protocol and Graph Store Protocol, client side | engine (acquire), per-endpoint grant | P6 | Reading a remote store is dereferencing. The same per-endpoint grant applies, refused by default. |
 | Query | SPARQL Protocol, Graph Store Protocol and Service Description, server side | host | — | The engine serves nothing. |

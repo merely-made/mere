@@ -1,7 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: landed, 2026-12-30. D21 to D32 extend S7, R1 and L6
+**Status**: in progress, 2026-12-30. S12 is open again for D33 to D37:
+graph transfers, duration arithmetic, diagnostics and an explanation for
+each different query plan. Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
 to the CLI and Turnstone. The original work through D20 landed on 2026-12-29.
@@ -142,7 +144,8 @@ Done, 2026-12-23. An answer holds the terms the query found, and Mere writes it 
 
 ### S4. SPARQL Update
 
-Done, 2026-12-23. An update text goes in and a change set comes out.
+The original gate passed on 2026-12-23. An update text goes in and a change set comes out.
+S12 adds a check for absent and empty source graphs (D33).
 
 - Built, in `query/update.rs` and `session/changes.rs`:
 
@@ -563,9 +566,9 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
 
 ### S12. What Oxigraph's authors have corrected since
 
-The fork stays on Oxigraph's 0.5 line, and upstream's corrections since April go to 0.6 (engine split D162). W3C's
-suites show none of this: all of them pass with and without these corrections. Upstream's own newest tests do. Over the
-fork, seven of their nine suites failed.
+The fork stays on Oxigraph's 0.5 line (engine split D155, D159 and D162).
+The W3C rows did not distinguish the original corrections below. At the
+first comparison seven of Oxigraph's own nine suites failed over the fork.
 
 - 23 corrections are in the fork, each with a row in its `UPSTREAM.md`: ten for RDF/XML, four for JSON-LD, two for `IN`
   with an empty list, and one each for SPARQL's results as XML, doubles without a digit before the exponent, a duration
@@ -577,8 +580,35 @@ fork, seven of their nine suites failed.
 - Upstream's newest own tests are the fork's second measure, next to W3C's. They run whenever the fork moves.
 - Done when: upstream's newest tests pass over the fork but for differences with a reason in `UPSTREAM.md`; no count
   of the ledger moves; random queries get the same answers with every kind of plan.
-- State: done. Two more corrections came with L10: what follows an error in a named graph of Turtle, TriG or N3 stays
+- Original gate passed on 2026-12-25. Two more corrections came with L10: what follows an error in a named graph of Turtle, TriG or N3 stays
   in this graph, and RDF/XML names no invented namespace for a type such as `1Class`.
+
+#### Current upstream comparison (D33 to D37)
+
+Open, 2026-12-30. Keep the raw upstream run separate from the W3C ledger.
+Each upstream test must be accounted for. An old failure is still a failure.
+
+- S4: keep the operation and its `SILENT` flag until evaluation. Check the
+  source before touching the destination. Test empty, missing and populated
+  graphs, self-transfers, retries, default and named destinations, per-operation
+  `BASE`, cancellation and rollback. Check both the fork and Mere's change sets.
+- Run upstream's duration cases through Mere's evaluator, including the
+  unbound results. Compare direct queries, derived results and replay. Keep
+  rule serialization and existing pack identities unchanged.
+- Check the offending ranges as well as the text of each diagnostic. Exercise
+  Unicode, LF, CR and CRLF across read boundaries and in serial and parallel reads.
+- L5: read upstream's structured actions with their graphs. Record exact plans,
+  differences in generated names and different operations separately. For
+  each different plan identify the responsible optimization, compare answers
+  including duplicates and supply comparative measurements. A shared benchmark
+  can cover related cases if each case points to what it tests. Control ordering,
+  nondeterminism and empty results. A host sends each request after a grant.
+- Done when the latest upstream run has zero functional failures, zero
+  diagnostic defects and zero unexplained plan differences under those checks.
+  A new unexplained difference fails the gate. Keep the fork's `UPSTREAM.md`
+  current, the W3C rows at least level and the generated comparisons passing.
+  Qualify the local fork and Mere before moving the shared branch. Resolve
+  afresh against the published branch and retest its consumers.
 
 ### S13. SPARQL 1.0's tests
 
@@ -1406,6 +1436,16 @@ splits large files into pieces. Each piece goes through the same reader as the w
   `scripts/spec_results.py` formerly compared by specification alone. The shared reader
   (`eidetic/crates/paredros/src/results.rs`) also accepts engine and graphics
   selectors. D27 uses the engine selector for each measurement of one claim.
+- 2026-12-30, **A failed comparison can precede planning.** Upstream actions
+  can name both a query and data. The old runner failed to find a query for
+  those actions. The comparable run needs Mere's `query/indexed.rs` estimates
+  for these graphs. An equal answer alone does not explain a different plan.
+- 2026-12-30, **The two application failures have upstream implementations.**
+  Upstream keeps graph transfers distinct; the 0.5 parser lowers them before
+  Mere's `query/update.rs` sees them. The evaluator has `calendar-ext` enabled
+  but lacks duration scaling. The Turtle lexer misses a line break immediately
+  after the first byte; `dataset/load/failure.rs` also translates positions.
+  See the [upstream comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-comparison-and-upstream-review).
 
 ## Decisions
 
@@ -1539,6 +1579,26 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.8, standards-scale D28 · amends standards-scale D7 · plans standards-scale L6 · summary Deliver oversized query rows to a peer that accepts continuations.
 
+- **D33. Check graph transfers at the source (Mark, 2026-12-30):** "I'll take the recommendations" (1A). For `COPY`, `MOVE` and `ADD` between different graphs, a missing named source is an error. With `SILENT` the operation succeeds without changing either graph. An existing empty graph transfers normally. A self-transfer does nothing. Outcome: refines S4 and applies engine-split D162.
+
+  Links: area The stack · draws on engine-split D162 · plans standards-scale S4 · summary Distinguish missing graphs from empty graphs before transferring statements.
+
+- **D34. Enable duration arithmetic throughout Mere (Mark, 2026-12-30):** "I'll take the recommendations" (2A). Use the same multiplication, division and error semantics throughout Mere, including derived answers and replay. This is a calendar extension. Preserve the text hashed for rules. Outcome: applies engine-split D162.
+
+  Links: area The stack · draws on engine-split D162 · plans standards-scale S12 · summary Use upstream duration arithmetic consistently without changing rule identities.
+
+- **D35. Report both coordinates (Mark, 2026-12-30):** "I'll take the recommendations" (3A). Preserve Unicode code point columns for readers. Give tools exact UTF-8 byte columns and offsets. Correct the line count and support upstream's diagnostic format. Outcome: applies engine-split D162.
+
+  Links: area The stack · draws on engine-split D162 · plans standards-scale S12 · summary Locate parser errors in characters and bytes.
+
+- **D36. Account for every optimizer difference (Mark, 2026-12-30):** "I'll take the recommendations" (4A). Require the responsible optimization, executable answer comparisons and comparative performance evidence for each difference. Different plans may stand on that evidence. Unexplained differences fail qualification. Outcome: refines S12 and applies engine-split D162.
+
+  Links: area The stack · draws on engine-split D162 · plans standards-scale S12 · summary Explain and test different plans rather than require identical plans.
+
+- **D37. Prefer upstream fixes (Mark, 2026-12-30):** "stay close to them, as close as we can" so "we can still participate in the development they're doing and benefit from it". Check upstream before writing local code. Take compatible fixes and tests directly, adapt what depends on the next release, and identify the remaining local differences and why they are needed. Keep separate changes traceable to their sources so they can retire when upstream covers them. The 0.5 base and the rule text commitment stand. Outcome: applies engine-split D155, D159 and D162.
+
+  Links: area The stack · draws on engine-split D155, engine-split D159, engine-split D162 · plans standards-scale S12 · summary Prefer compatible upstream fixes and keep local differences identifiable and removable.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1640,3 +1700,6 @@ Asked together, with the evidence above.
   measurements to Mere. The Turnstone web reader and the Graphshell host
   exchanged complete oversized rows through an invitation. See the
   [publication checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-peer-delivery-and-the-published-roadmap).
+- 2026-12-30: S12 reopened. D33 to D37 set the qualification criteria.
+  The [comparison and upstream review](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-comparison-and-upstream-review)
+  distinguish the raw failures from the remaining evidence needed.
