@@ -1,7 +1,7 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-29. D21 to D24 reopen S7, R1 and L6 for OWL
+**Status**: in progress, 2026-12-30. D21 to D28 reopen S7, R1 and L6 for OWL
 profile checks, the nine observations outside the RL harness and cancellation
 inside a large result. The original work through D20 landed on 2026-12-29.
 Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
@@ -378,7 +378,19 @@ Landed: `mere::profile::owl2rl::conclusions::check` checks a conjunction over an
 quads, unknown, unsupported, a limit or cancellation. Witnesses exist only within the
 question. It does not materialize them or decide arbitrary OWL entailment.
 
-#### Profile recognition and the nine remaining observations (D21 to D23)
+#### Profile recognition and the nine remaining observations (D21 to D23, D25 and D26)
+
+- Use Mere's RDF reader and a first-party Functional Syntax reader. Both feed one
+  structural representation. Use Horned OWL for independent comparison only. Check
+  the two readings of each dual-syntax input against one another and investigate
+  differences with the comparator against the specification. Check native and Wasm
+  builds, limits and cancellation without adding network access to the engine.
+- Pause on missing imports and name the required document IRIs. Resume with the
+  exact inputs supplied by the host. Retain source attribution through cycles and
+  through headerless RDF includes. Check that a cached document can satisfy a
+  request, a denied request sends nothing, and missing declarations cannot yield
+  a successful partial classification. Exercise both W3C import cases, a cycle
+  and an interrupted resume.
 
 - Identify EL, QL and RL from ontology structure. Explain the violated restriction
   for each rejection. Check both supplied syntaxes where present, including imports.
@@ -747,6 +759,12 @@ exactly with two searches.
   checks and actual cancellation separately. Check exact uninterrupted results,
   limits, cancellation during the last cell and absence of partial cells in answered
   rows. Requalify the fork and fresh Mere resolution before claiming the fix.
+- D28: also offer incremental cell delivery. Callers can consume a large literal
+  in pieces with an explicit end or interruption. Keep ordinary rows as whole
+  typed terms. Check that reassembly preserves RDF types, language, direction
+  and exact text across chunk boundaries. Distinguish empty, unbound and
+  interrupted values. Exercise cancellation during delivery and compare the
+  complete stream with the ordinary answer.
 
 ### L7. Larger than memory
 
@@ -1020,8 +1038,13 @@ splits large files into pieces. Each piece goes through the same reader as the w
   rows. Mere reports each outcome for all 28. The [ledger](../testing/2026-11-09_conformance_ledger.md)
   recorded the two toRdf skips separately. D16 now covers both.
 
-- D22: publish both profile measurements with their denominators and cited
-  differences. Neither replaces the measured RL rules row.
+- D22 and D27: show separate measurements inside one OWL entry on the public
+  roadmap. Keep the RL rule pack, supplementary conclusions, Direct Semantics,
+  RDF-Based Semantics, profile labels and specification judgments distinct.
+  Show denominators and explain label disagreements. Do not sum overlapping tests.
+  Check each measurement by name, not by its position. Prove the site reads both
+  the old and new results before publishing the new file. Check the rendered
+  entry and the live counts. Reuse the existing shared reader where possible.
 
 ## Findings
 
@@ -1334,6 +1357,14 @@ splits large files into pieces. Each piece goes through the same reader as the w
 - 2026-12-29, **A row boundary is too late to interrupt one large cell.**
   The fork's `GroupConcatAccumulator` grows a string. Mere's `query/indexed.rs`
   interns computed terms and `dataset/terms.rs` returns owned literals.
+- 2026-12-30, **An early string need not become a cell.** A later invalid
+  input can invalidate the aggregate in the fork's `spareval/src/aggregate.rs`;
+  a group can also fail `HAVING`. In `query/answer.rs` an unbound cell and an
+  absent row have different meanings. A stream must preserve that distinction.
+- 2026-12-30, **The current scorecard has two different keys.** Mere's
+  `scripts/spec_results.py` compares by specification alone. The shared reader
+  (`eidetic/crates/paredros/src/results.rs`) also accepts engine and graphics
+  selectors. The site currently selects a single result per measured claim.
 
 ## Decisions
 
@@ -1435,6 +1466,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.8 · plans standards-scale L6 · summary Keep cancellation responsive inside large cells without a new size cut-off.
 
+- **D25. Own the OWL reader (Mark, 2026-12-30):** "5A". Reuse Mere's RDF reader, implement OWL Functional Syntax and share one structural representation. Compare independently with Horned OWL rather than linking it into the engine. Outcome: applies Stack 3 and D21.
+
+  Links: area The stack · draws on stack.3, standards-scale D21, standards-scale D23 · plans standards-scale S7 · summary Read both OWL syntaxes in Mere and use Horned OWL for independent comparison.
+
+- **D26. Pause for missing OWL imports (Mark, 2026-12-30):** "6A". Name the missing addresses. The host can supply cached documents. A host sends each request after a grant. Resume against the documents supplied, detect cycles and retain provenance. Outcome: applies Stack 8 and D3.
+
+  Links: area The stack · draws on stack.8, standards-scale D3, standards-scale D25 · plans standards-scale S7 · summary Resolve OWL imports through a resumable host boundary with source attribution.
+
+- **D27. Keep one OWL roadmap entry (Mark, 2026-12-30):** "7A". Extend Mere and `merelyllc.com` to show the rule pack, supplementary conclusions, both semantic checks and both profile measurements separately. Reuse the shared reader where possible. Outcome: refines D22.
+
+  Links: area The stack · draws on stack.3, standards-scale D20, standards-scale D23 · amends standards-scale D22 · plans standards-scale R1 · summary Present distinct OWL results together without combining their denominators.
+
+- **D28. Offer incremental cells (Mark, 2026-12-30):** "8A". Offer an optional interface for reading a large literal in pieces with an explicit end or cancellation event. Preserve complete typed terms for ordinary callers. Outcome: refines D24.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D24 · plans standards-scale L6 · summary Deliver large cells incrementally by request and preserve ordinary whole-term rows.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1523,3 +1570,5 @@ Asked together, with the evidence above.
   The OWL proof results are separate from the pack row.
 - 2026-12-29: "1A, 2A, 3A, 4A" (D21 to D24) reopen S7, R1 and L6.
   These are targets, not new measured results.
+- 2026-12-30: "5A, 6A, 7A, 8A" (D25 to D28) settle the reader, imports,
+  roadmap presentation and incremental cells. The existing scores still apply.

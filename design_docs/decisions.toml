@@ -4166,6 +4166,40 @@ summary = "Keep cancellation responsive inside large cells without a new size cu
 draws_on = ["stack.8"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D25"]
+title = "Own the OWL reader (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Read both OWL syntaxes in Mere and use Horned OWL for independent comparison."
+draws_on = ["standards-scale D21", "standards-scale D23", "stack.3"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D26"]
+title = "Pause for missing OWL imports (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Resolve OWL imports through a resumable host boundary with source attribution."
+draws_on = ["standards-scale D3", "standards-scale D25", "stack.8"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D27"]
+title = "Keep one OWL roadmap entry (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Present distinct OWL results together without combining their denominators."
+draws_on = ["standards-scale D20", "standards-scale D23", "stack.3"]
+amends = ["standards-scale D22"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D28"]
+title = "Offer incremental cells (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Deliver large cells incrementally by request and preserve ordinary whole-term rows."
+draws_on = ["stack.8"]
+amends = ["standards-scale D24"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"
