@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D41), including the open checks for transfers, durations,
+migration (D38 to D45), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -612,6 +612,25 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   in dependency order, Oxigraph before Rudof. Switch consumers together,
   resolve afresh against the published sources and rerun qualification.
   There is no intermediate consumer switch to Rudof over 0.5.
+
+#### Compatibility at the switch (D42 to D45)
+
+- Compare the selected Rudof tree to the held behavior. Restore only
+  demonstrated gaps and retain a regression case for each. Preserve both
+  histories when integrating the result.
+- Direct consumers take the Oxigraph crates from the same Git branch.
+  Keep root patches only for transitive requirements that need them. Check
+  each resolved graph for duplicate sources, versions and unintended
+  registry fallbacks, including independent guest and web roots.
+- Implement Rudof's `query_select_prebound` and `query_ask_prebound` over
+  Mere's indexed graph. Test term identity, restricted queries and the
+  custom functions used by the shapes. Avoid the text-only fallback for
+  blank nodes. Retain the lightweight build and host grant checks.
+- Mere owns the serializer for rule identity. Compare the exact bytes
+  before hashing DATA and constructed queries, including generated names,
+  on both RDFS versions, OWL 2 RL and authored-rule controls. Keep the
+  general query formatter upstream's. Check pack loading, replay and
+  derived results as well as the serialized bytes.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1490,6 +1509,18 @@ splits large files into pieces. Each piece goes through the same reader as the w
   identity even when it preserves the answer. See the
   [migration comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-joint-migration-bases).
 
+- 2026-12-30, **An upstream answer can have the right number of rows and
+  still share the wrong blank nodes.** On W3C `bnode01`, upstream 0.6
+  shares labels across solutions even with optimization disabled. The
+  held fork's `spareval/src/bnode_scope.rs` enforces per-solution scope.
+  Compare identities within and across rows, independently of their spelling.
+  See the [selected-base checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-selected-oxigraph-engine).
+- 2026-12-30, **Upstream 0.6 narrows ASK syntax.** Its `spargebra` parser
+  ends the ASK production after WHERE. The published
+  [1.1](https://www.w3.org/TR/sparql11-query/#rAskQuery) and
+  [1.2](https://www.w3.org/TR/sparql12-query/#rAskQuery) grammars both
+  include solution modifiers. A trailing VALUES clause is distinct.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -1658,6 +1689,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D38, standards-scale D39, standards-scale D40, engine-split D144 · plans standards-scale S12 · summary Qualify both forks together and move consumers once, even before the 0.6 release.
 
+- **D42. Reconstruct Rudof from upstream behavior (Mark, 2026-12-30):** "5A" (migration). Start with the selected upstream implementation. Restore a family difference only where a comparison shows what would otherwise be lost. Preserve published history. Outcome: refines D38.
+
+  Links: area The stack · draws on standards-scale D37 · amends standards-scale D38 · plans standards-scale S12 · summary Reconstruct Rudof from upstream and restore only demonstrated gaps.
+
+- **D43. Name the development supplier directly (Mark, 2026-12-30):** "6A" (migration). Direct consumers of Oxigraph crates take them from `mark-ik/0.6` by Git. Retain root patches where transitive dependencies need them. Verify one copy of each crate. Outcome: refines engine-split D159 for the new line and applies engine-split D144.
+
+  Links: area The stack · draws on engine-split D144, standards-scale D39 · amends engine-split D159 · plans standards-scale S12 · summary Use direct Git dependencies on the 0.6 line and retain necessary transitive patches.
+
+- **D44. Bind terms through Rudof's interface (Mark, 2026-12-30):** "7A" (migration). Implement the upstream pre-bound SELECT and ASK interface over Mere's index. Retain lightweight feature separation, cancellation and the grant boundary. Outcome: refines engine-split D151 and applies D42.
+
+  Links: area The stack · draws on standards-scale D42 · amends engine-split D151 · plans standards-scale S6 · summary Use Rudof's binding interface with Mere's own evaluator.
+
+- **D45. Mere owns the rule identity serializer (Mark, 2026-12-30):** "8A" (migration). Preserve the exact representation used for rule identity in Mere and leave the general upstream formatter alone. Verify byte-for-byte compatibility without repinning packs. Outcome: refines D34 and applies D39.
+
+  Links: area The stack · draws on standards-scale D39 · amends standards-scale D34 · plans standards-scale S12 · summary Preserve rule bytes in Mere independently of upstream query display.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1679,7 +1726,7 @@ Asked together, with the evidence above.
 14. Answered 2026-12-29, D11: four more calls and permutations per blank node.
 
 The migration round is distinct from the earlier standards comparison.
-D38 to D41 do not decide whether to take unmerged fixes, how to treat
+D38 to D45 do not decide whether to take unmerged fixes, how to treat
 excess decimal precision or which inputs `GROUP_CONCAT` accepts.
 The selected base already includes the RocksDB prefix correction. The
 broader policy on changes to unused components remains open.
@@ -1771,3 +1818,6 @@ broader policy on changes to unused components remains open.
 - 2026-12-30: D38 to D41 select the two upstream bases, shared compiler
   floor and joint cutover. The published sources are unchanged. See the
   [base and consumer checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-joint-migration-bases).
+- 2026-12-30: D42 to D45 settle patch retirement, direct dependencies,
+  binding and serialization. The [selected engine](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-selected-oxigraph-engine)
+  was tested independently of the pending consumer integration.

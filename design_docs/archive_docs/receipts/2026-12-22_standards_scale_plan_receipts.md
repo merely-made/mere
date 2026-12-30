@@ -1306,3 +1306,38 @@ The comparison did not move a branch or change a dependency.
   the merged duration and transfer work. Proposals 1981, 2086, 2151,
   2165, 2180 and 2183 were not ancestors of this base. The comparisons on
   the 0.5 evaluator above are not results on 0.6.
+
+## 2026-12-30 Selected Oxigraph engine
+
+T-PC. The local `mark-ik/0.6` worktree at upstream `b3b209d7` built on
+Rust 1.99.0 with `cargo +1.99.0 build -p oxigraph --no-default-features --features rdf-12`.
+These checks used its in-memory store before family patches, with query
+optimization on and off. They do not qualify Mere on the new base.
+
+- Upstream's graph transfer update retained the expected triple. Twelve
+  combinations of COPY, MOVE, ADD, default and named destinations and
+  SILENT on or off preserved both existing statements on missing source;
+  only the silent forms succeeded.
+- All 34 duration rows matched by datatype and value (23 bound). One
+  decimal differed lexically: zero as `0` rather than `0.0`.
+- W3C [bnode01](https://github.com/w3c/rdf-tests/blob/202a74eb81f47bcad13bbafdd37eba69c361c1c2/sparql/sparql11/functions/bnode01.rq)
+  returned four rows but two distinct blank nodes rather than the six
+  in the expected answer. Mere on `58002557` returned six on the same
+  input. The anonymous pattern `[] <urn:p> []` over two triples yielded
+  two distinct mappings rather than one on 0.6.
+- Proposal 2151: 11 of 21 alternative-path counts and seven of nine
+  negated-set counts differed. The explicit UNION returned two where
+  the alternative returned one. NaN compared less than or equal to itself,
+  malformed numeric conditions left IF unbound, and positive 2^63 became
+  the largest signed 64-bit integer. These differences persisted with
+  optimization off. Library diffs from 1981, 2086, 2147 and 2183 applied
+  in a dry run; 2151 needed adaptation. None was applied to the worktree.
+- `(1/3)*1.7` and sub-step decimal products were unbound. GROUP_CONCAT
+  over an IRI and a number was unbound; explicit STR returned both.
+  Five ASK queries with LIMIT, OFFSET, ORDER BY or GROUP BY and HAVING
+  were rejected. Plain ASK and trailing VALUES worked; a nested SELECT
+  with LIMIT 0 returned false.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/`,
+  `complete.py`, `complete.rs`, `complete.log`, `bnode.py` and `bnode.log`.
+  The earlier `controls.rs` still read the short case list. Only the
+  complete run and separate W3C probe support the added controls.
