@@ -1199,3 +1199,30 @@ on both hosts before and after the checks.
   with bundled contexts: 185 passed, and 369 with query enabled.
 - The compatible roadmap reader at `ea522d1` deployed and served the
   earlier Mere file at `8b6e55192f` before the new measurements.
+
+## 2026-12-30. Peer delivery and the published roadmap
+
+- T-PC, Graphshell `b8907253`. Re-resolved both workspaces. The root does
+  not depend on Mere. The host selected 13 Mere packages at `21ca2ba02`
+  and ten Oxigraph packages at `58002557`. The client, contract, endpoint,
+  query host and CLI runs passed 243 tests, including loopback WebRTC,
+  old CBOR bytes, a reader ignoring an offer, tampering, grant changes
+  and interruption. All 119 host library tests also passed, including
+  the seven query tests already counted. See `cells-gs-fresh2.log` and
+  `cells-host-full1.log`. The three Clippy and port boundary hooks passed.
+- Y-PC, Turnstone `0c3285804e` with a fresh web resolution. Its 36 Graphshell,
+  13 Mere and ten fork packages selected the revisions above. The default
+  web build, including product and remote, passed both check and build
+  for wasm32-unknown-unknown. T-PC verified the Wasm digest before running
+  wasm-bindgen 0.2.129 and loading Turnstone's query page in Chromium 151.
+- Two invitations over WebRTC, each serving three ordered rows from the
+  CLI on T-PC. A 672,005-byte French literal and a 1,470,015-byte typed
+  literal each arrived intact between the two short rows. Both runs
+  preserved the unbound column. Watching the table during transfer showed
+  no partial values. See `cells-web-fresh2.log` on Y-PC and
+  `cells-web-rtc1.log` and `cells-web-rtc2.log` on T-PC.
+- The [roadmap](https://merelyllc.com/roadmap/) build and deploy succeeded
+  at `ea522d1` after refreshing the public measurements. Chromium found
+  one OWL entry, all six counts and a source link to the
+  [published file](https://github.com/merely-made/mere/blob/21ca2ba0299820377f7ee69ef9c8f6a590853efa/spec-results.toml).
+  See `cells-roadmap-live1.log` and `owl-live.png` on T-PC.

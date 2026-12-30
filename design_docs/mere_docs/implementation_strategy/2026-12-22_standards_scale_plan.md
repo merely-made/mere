@@ -1,9 +1,10 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: implemented in Mere, 2026-12-30. D21 to D32 extend S7, R1 and L6
+**Status**: landed, 2026-12-30. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
-cancellation inside a large result. Graphshell owns peer delivery (Mere CLI plan). The original work through D20 landed on 2026-12-29.
+cancellation inside a large result. Graphshell delivers negotiated continuations
+to the CLI and Turnstone. The original work through D20 landed on 2026-12-29.
 Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
 L1 to L18 have implementations and R1 checks the ledger. D2 to D15 retain both JSON-LD
 readers and extend the engines and hosts. Both hosts have shipped those changes. D16 to D20
@@ -378,7 +379,7 @@ Landed: `mere::profile::owl2rl::conclusions::check` checks a conjunction over an
 quads, unknown, unsupported, a limit or cancellation. Witnesses exist only within the
 question. It does not materialize them or decide arbitrary OWL entailment.
 
-#### Profile recognition and the nine remaining observations (D21 to D23, D25 and D26)
+#### Profile recognition and the nine observations outside the RL harness (D21 to D23, D25 and D26)
 
 - Use Mere's RDF reader and a first-party Functional Syntax reader. Both feed one
   structural representation. Use Horned OWL for independent comparison only. Check
@@ -758,7 +759,7 @@ exactly with two searches.
 - D24 recheck, 2026-12-30: all 18 shapes met the 10 ms target, including
   GROUP_CONCAT. See the indexed dataset brief for the separate stop and
   cleanup measurements and the two long runs stopped at 15 seconds.
-- Reopened by D24. Bound work between cancellation checks while assembling,
+- D24, verified 2026-12-30. Bound work between cancellation checks while assembling,
   transferring and converting a large cell, including the last row. Preserve complete
   results without imposing a new cell limit. Done when the 18 query shapes meet
   the 10 ms target, including a large single-cell `GROUP_CONCAT`. Measure token
@@ -1084,7 +1085,9 @@ splits large files into pieces. Each piece goes through the same reader as the w
   between peers, a QueryV2 request can offer QueryV3. The peer checks the
   original digest and the result on a continuation. An older reader still
   receives whole rows or a refusal. The browser sees an assembled row, not
-  incoming fragments.
+  incoming fragments. In Turnstone, `ports/graphshell/src/web_query.rs`
+  consumes `RemoteSession::query_read`. The handoff requires the new
+  Graphshell client. The table needs no fragment handling of its own.
 
 - 2026-12-29: A second SHACL engine (2C) exists in the pinned Rudof source but is not
   enabled. Its [scheduler](https://github.com/mark-ik/rudof/blob/b34cde490800f46665b1a6b72a2144f32764fa5f/shacl/src/rules/engine.rs)
@@ -1633,3 +1636,7 @@ Asked together, with the evidence above.
   support interruptible results and confirmed text. Graphshell's CLI plan
   covers the negotiated peer reader. See the
   [checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-owl-profile-recognition-and-bounded-semantic-checks).
+- 2026-12-30: D21 to D32 landed. The live roadmap links all six OWL
+  measurements to Mere. The Turnstone web reader and the Graphshell host
+  exchanged complete oversized rows through an invitation. See the
+  [publication checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-peer-delivery-and-the-published-roadmap).
