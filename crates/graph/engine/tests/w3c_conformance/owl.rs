@@ -11,6 +11,7 @@ use oxrdf::{Literal, NamedNode, NamedOrBlankNode, Quad, Term};
 use super::rdf::{Fmt, engine_parse};
 use super::rdfs::entails_graph;
 
+mod extended;
 const TEST: &str = "http://www.w3.org/2007/OWL/testOntology#";
 const BLAKE3: &str = "9688061ac4eb1b985086161d3d71ddfbdd9cd12a815bd000ac0a65f038c2a745";
 
@@ -231,6 +232,8 @@ fn owl2_rl_profile_cases() {
     ];
     assert_eq!(tally, BTreeMap::from(expected));
     assert_eq!(verified, 16);
+    println!("OWL-MEASURE supplementary {verified} 16");
+    extended::run(&cases);
 }
 
 fn verify_proof(

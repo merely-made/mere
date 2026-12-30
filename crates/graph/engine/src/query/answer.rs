@@ -186,11 +186,19 @@ impl Bounds {
     }
 
     /// What stopped the evaluator, or the error if nothing here did.
-    fn end(&self, error: QueryEvaluationError) -> Result<Ended, QueryError> {
+    pub(super) fn end(&self, error: QueryEvaluationError) -> Result<Ended, QueryError> {
         let memory = self.limits.memory.map(Limit::Memory);
         Ok(match &error {
             QueryEvaluationError::Cancelled => self.stopped(),
             QueryEvaluationError::MemoryLimit => memory.map_or(Ended::Cancelled, Ended::Limited),
+            QueryEvaluationError::Dataset(error)
+                if matches!(
+                    error.downcast_ref::<TooManyTerms>(),
+                    Some(TooManyTerms::Interrupted)
+                ) =>
+            {
+                self.stopped()
+            },
             QueryEvaluationError::Dataset(error) if error.is::<TooManyTerms>() => {
                 memory.map_or(Ended::Cancelled, Ended::Limited)
             },
@@ -266,7 +274,14 @@ impl<'a> IndexedRead<'a> {
         options: QueryOptions,
     ) -> Result<Answering<'a>, QueryError> {
         self.limit_terms(options.limits.memory);
-        start(self, query, options)
+        let query = parse(query, options.base_iri.as_deref())?;
+        let bounds = Bounds {
+            limits: options.limits,
+            cancellation: options.cancellation,
+        };
+        self.stop.0 = bounds.token();
+        let evaluator = bounds.evaluator(self.stop.0.clone());
+        run(self, &query, &evaluator, bounds, options.coverage)
     }
 }
 

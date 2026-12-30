@@ -15,6 +15,7 @@ impl IndexedDataset {
             view: ReadView::Asserted(view),
             transient: ExtraTerms::default(),
             memory: None,
+            stop: Stop::default(),
         }
     }
 }
@@ -26,6 +27,7 @@ impl<'a> DerivedView<'a> {
             view: ReadView::Combined,
             transient: ExtraTerms::default(),
             memory: None,
+            stop: Stop::default(),
         }
     }
 }
@@ -39,6 +41,7 @@ impl dataset::IndexedRead {
             view,
             transient: ExtraTerms::default(),
             memory: None,
+            stop: Stop::default(),
         }
     }
 }
@@ -50,8 +53,16 @@ pub struct IndexedRead<'a> {
     transient: ExtraTerms,
     /// The most bytes for the transient terms.
     memory: Option<usize>,
+    pub(super) stop: Stop,
 }
 
+#[derive(Default)]
+pub(super) struct Stop(pub spareval::CancellationToken);
+impl fmt::Debug for Stop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Stop")
+    }
+}
 impl IndexedRead<'_> {
     pub(super) fn limit_terms(&mut self, bytes: Option<usize>) {
         self.memory = bytes;
@@ -60,7 +71,10 @@ impl IndexedRead<'_> {
 
 /// A query computes more terms than it has memory for.
 #[derive(Debug)]
-pub struct TooManyTerms;
+pub enum TooManyTerms {
+    Memory,
+    Interrupted,
+}
 
 impl fmt::Display for TooManyTerms {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -176,6 +190,9 @@ pub(super) fn estimated(found: Estimate) -> QuadsEstimate {
 }
 
 impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
+    fn set_cancellation_token(&mut self, token: spareval::CancellationToken) {
+        self.stop.0 = token;
+    }
     type InternalTerm = TermId;
     type Error = TooManyTerms;
 
@@ -267,12 +284,66 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, TooManyTerms> {
+        if let Term::Literal(literal) = &term
+            && literal.datatype() == oxrdf::vocab::xsd::STRING
+            && literal.value().len() > 65536
+        {
+            let stop = || self.stop.0.is_cancelled();
+            let text = literal.value();
+            if let (_, Some(id)) = self
+                .dataset
+                .terms
+                .large(text, &stop)
+                .ok_or(TooManyTerms::Interrupted)?
+            {
+                return Ok(id);
+            }
+            let mut terms = self.transient.terms.borrow_mut();
+            let (hash, known) = terms.large(text, &stop).ok_or(TooManyTerms::Interrupted)?;
+            let local = if let Some(id) = known {
+                id
+            } else {
+                let used = self.transient.bytes.get().saturating_add(text.len() + 64);
+                if self.memory.is_some_and(|max| used > max) {
+                    return Err(TooManyTerms::Memory);
+                }
+                self.transient.bytes.set(used);
+                let Term::Literal(lit) = term else {
+                    unreachable!()
+                };
+                terms.add_large(hash, lit.destruct().0)
+            };
+            return ExtraTerms::base(self.dataset)
+                .checked_add(local.as_u32())
+                .filter(|n| *n < u32::MAX)
+                .and_then(TermId::from_u32)
+                .ok_or(TooManyTerms::Memory);
+        }
         let id = self.transient.id(self.dataset, &term);
         let used = self.transient.bytes.get();
         if self.memory.is_some_and(|most| used > most) {
-            return Err(TooManyTerms);
+            return Err(TooManyTerms::Memory);
         }
         Ok(id)
+    }
+
+    fn externalize_solution_term(
+        &self,
+        term: TermId,
+    ) -> Result<spareval::SolutionCell, TooManyTerms> {
+        let base = ExtraTerms::base(self.dataset);
+        let text = if term.as_u32() <= base {
+            self.dataset.terms.large_string(term)
+        } else {
+            let id = TermId::from_u32(term.as_u32() - base).ok_or(TooManyTerms::Memory)?;
+            self.transient.terms.borrow().large_string(id)
+        };
+        match text {
+            Some(text) => Ok(spareval::SolutionCell::Text(text)),
+            None => self
+                .externalize_term(term)
+                .map(spareval::SolutionCell::Term),
+        }
     }
 
     fn externalize_term(&self, term: TermId) -> Result<Term, TooManyTerms> {

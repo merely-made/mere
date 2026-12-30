@@ -245,6 +245,16 @@ A stopped query answers first and then frees what it kept: 0.12 to 0.14 s for th
 
 A wait is tried at five moments and can miss a longer one. So a copy of the evaluator noted the time between any two looks at the token, for 18 queries over the made-up statements, while other builds ran on the machine. In 15 of them it was 6 ms at most. `MINUS` had 8.8 ms and `OPTIONAL` 9.5 ms once each, to free a table after the last row. A `GROUP_CONCAT` of hundreds of megabytes into one cell had 112 ms.
 
+**2026-12-30, D24 and D28.** Reran the same 18 shapes on ten million
+generated statements on T-PC, timing successive checks and, separately, an
+external request to stop. The largest gap was 9.518 ms for MINUS.
+GROUP_CONCAT took at most 6.524 ms between checks (313 rows, largest cell
+61,509,242 bytes). In the separate stop runs the greatest delay to detection
+was 147 µs, and to the error 161 µs, before freeing the iterator. The first
+100 rows took 192 µs with instrumentation. A cross product and a property
+path ran to the 15 s measurement ceiling. This is a measurement, not a bound
+on wall time under arbitrary scheduler load.
+
 ### 2026-12-23: a person's map after an edit (standards and scale plan, L8)
 
 `adapter_scale 10000 100000` in Graphshell, release, on the same ThinkPad, nearly quiet, medians of three runs. A page has eight statements. "Before" is Graphshell `bd3fbe12` with Mere `c6cdcbd9c`: the holder of the index built all of it again after an edit. "After", it reads what the edit touched, and the index still equals a fresh one.

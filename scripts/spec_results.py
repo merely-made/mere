@@ -154,6 +154,10 @@ def counts(prefix, lines):
             if int(m[2]) > int(m[3]):
                 sys.exit(f"{m[1]}: more passes than tests")
             add(f"sparql-rl {m[1]}", m[2], int(m[3]) - int(m[2]))
+        elif m := re.search(r"OWL-MEASURE (\w+) (\d+) (\d+)$", line):
+            if int(m[2]) > int(m[3]) or m[1] not in OWL or f"owl {m[1]}" in found:
+                sys.exit(f"unexpected OWL count: {line}")
+            add(f"owl {m[1]}", m[2], int(m[3]) - int(m[2]))
         elif m := re.search(r"OWL2-RL (\w+) pass (\d+) fail (\d+) outside (\d+)", line):
             add(f"owl2-rl {m[1]}", m[2], m[3], outside=m[4])
         elif m := re.search(r"\bframe: (\d+) passed, (\d+) failed", line):
@@ -203,6 +207,15 @@ def revision(suite):
     return done.stdout.strip()
 
 
+OWL = {
+    "supplementary": "Additional conclusions beyond the RL pack, with support checks",
+    "direct": "Direct Semantics, nine observations outside the RL run",
+    "rdf": "RDF-Based Semantics, five of those nine observations",
+    "labels": "EL, QL and RL agreement with original profile labels, including explicit negatives",
+    "grammar": "EL, QL and RL judgments against reviewed OWL 2 Profiles expectations",
+}
+
+
 def results(found, revisions, today):
     for spec, suite, what, names in SPECS:
         rows = [row for name, row in found.items() if re.fullmatch(names, name)]
@@ -220,13 +233,25 @@ def results(found, revisions, today):
             },
         }
 
+        if spec == "owl2-profiles":
+            for key, description in OWL.items():
+                tally = found.get(f"owl {key}")
+                if not tally or not tally.total:
+                    sys.exit(f"missing OWL measurement: {key}")
+                engine = f"mere-owl-{key}"
+                yield (spec, engine), {
+                    "on": today, "scope": f"{suite}: {description}", "engine": engine,
+                    "wpt_pass": tally.passed, "wpt_total": tally.total,
+                }
+
 
 def written(measured):
     def value(it):
         return str(it) if isinstance(it, int) else f'"{it}"'
 
     text = HEAD
-    for spec, row in measured.items():
+    for key, row in measured.items():
+        spec = key[0] if isinstance(key, tuple) else key
         fields = ", ".join(f"{key} = {value(it)}" for key, it in row.items() if key != "outcomes")
         text += f'\n[[result]]\nspec = "{spec}"\nmeasured = {{ {fields} }}\n'
         if "outcomes" in row:
@@ -242,11 +267,11 @@ def differences(text, new):
         sys.exit("expected merely.spec-results/v1")
     old = {}
     for row in file["result"]:
-        spec = row["spec"]
+        spec = (row["spec"], row["measured"]["engine"])
         if spec in old:
             sys.exit(f"{spec}: duplicate result")
         old[spec] = {**row, "measured": {**row["measured"], "on": ""}}
-    current = {row["spec"]: row for row in tomllib.loads(written(new))["result"]}
+    current = {(row["spec"], row["measured"]["engine"]): row for row in tomllib.loads(written(new))["result"]}
     for row in current.values():
         row["measured"]["on"] = ""
     for spec in {**old, **current}:

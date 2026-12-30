@@ -40,6 +40,26 @@ impl Texts {
         let place = at * CHUNK + chunk.len();
         chunk.extend(text);
 
+        self.entry_for(id, place, tag)
+    }
+
+    #[cfg(feature = "query")]
+    pub(super) fn take_large(&mut self, tag: u32, text: String) -> TermId {
+        let id = next_id(self.len());
+        let at = self.chunks.len();
+        assert!(at < 1 << 24);
+        self.chunks.push(Arc::new(text));
+        self.entry_for(id, at * CHUNK, tag)
+    }
+
+    #[cfg(feature = "query")]
+    pub(super) fn shared(&self, id: TermId) -> Option<Arc<String>> {
+        let (chunk, offset) = place(self.entry(id.as_u32() as usize - 1)?);
+        let value = self.chunks.get(chunk)?;
+        (offset == 0 && value.len() > CHUNK).then(|| Arc::clone(value))
+    }
+
+    fn entry_for(&mut self, id: TermId, place: usize, tag: u32) -> TermId {
         if !self.entries.last().is_some_and(|last| last.len() < ENTRIES) {
             self.entries.push(Arc::default());
         }

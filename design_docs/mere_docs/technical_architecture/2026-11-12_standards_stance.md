@@ -1,6 +1,6 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D28 (through 2026-12-30) refine the targets below.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D32 (through 2026-12-30) refine the targets below.
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
 uses canonical CBOR internally for an attributed RDF dataset. This does not
 adopt CBOR-LD or replace RDF canonicalization for proofs. Preserve RDF 1.2
@@ -33,11 +33,11 @@ P5's seam.
 | Syntax | JSON-LD 1.1 (toRdf, fromRdf, expand, compact) | engine | P5 | Ledger rows exist. D16 adds separate opt-in generalized output for blank predicates; ordinary RDF is unchanged. |
 | Syntax | JSON-LD 1.1 Framing | engine | P6 | It is how a host asks for a shaped tree ("present through a host"). |
 | Syntax | RDF/XML | engine, parse only | P5 | Much legacy data is RDF/XML; serializing it gains nothing. |
-| Syntax | OWL 2 Functional Syntax and structural reading of RDF | engine | planned, standards-scale S7 | D25 and D26: first-party reading, Horned OWL for comparison. Pause for missing imports. The host supplies documents and owns grants. |
+| Syntax | OWL 2 Functional Syntax and structural reading of RDF | engine | standards-scale S7 | D25, D26, D29 and D30: one graph per source, explicit import conflict choices, first-party reading, Horned OWL for comparison. Pause for missing imports. The host supplies documents and owns grants. |
 | Syntax | RDFa 1.1, HTML microdata, embedded JSON-LD | engine (acquire, extract) | P6 | Much linked data lives in pages. The host supplies the parse tree and the engine extracts from it. |
 | Syntax | Notation3 | out | — | N3 is a rule language, and pack rules are the one rule mechanism. |
 | Syntax | CBOR-LD, HDT | out | — | No consumer. The data-formats rule covers binary inside the stack. |
-| Query | SPARQL 1.1 Query and result formats | engine | P5 | Ledger rows exist. Planned, standards-scale L6: D24 and D28 add interruptible large results and optional incremental cells. |
+| Query | SPARQL 1.1 Query and result formats | engine | P5 | Ledger rows exist. Standards-scale L6: D24, D28, D31 and D32 cover interruptible large results, confirmed incremental cells and negotiated peer continuations. |
 | Query | SPARQL 1.2 | engine | as spareval ships it | Follows upstream. |
 | Query | SPARQL 1.1 Update | engine | P6 | The edit path for a person's graph. Needs an asserter for INSERT DATA (D65). |
 | Query | Federated Query (SERVICE) | engine (acquire), per-endpoint grant | P6 | A federated query sends bindings from a person's graph to the endpoint, so each remote endpoint needs its own grant, refused by default. A host fetch policy is not enough. |
@@ -46,8 +46,8 @@ P5's seam.
 | Query | Entailment regimes | out as such | — | The derived layer materializes RDFS and OWL RL, so queries see entailments without a regime machine. |
 | Reasoning | RDFS | engine | P6 | — |
 | Reasoning | OWL 2 RL | engine | P6 | Rule-based in the derived layer. D18: `owl2rl::conclusions::check` returns supported conclusions separately from the unchanged RL rules. |
-| Validation | OWL 2 EL, QL and RL profile identification | engine | planned, standards-scale S7 | D21 and D22: report structural violations and distinguish fixture labels from specification judgments. |
-| Reasoning | Bounded OWL 2 Direct and RDF-Based Semantics checks | engine | planned, standards-scale S7 | D23: compare both interpretations where applicable for the nine observations outside the RL harness. |
+| Validation | OWL 2 EL, QL and RL profile identification | engine | standards-scale S7 | D21 and D22: report structural violations and distinguish fixture labels from specification judgments. |
+| Reasoning | Bounded OWL 2 Direct and RDF-Based Semantics checks | engine | standards-scale S7 | D23: compare both interpretations where applicable for the nine observations outside the RL harness. |
 | Reasoning | Full OWL 2 EL, QL and DL reasoners | out | — | Identifying a profile does not require its reasoner. |
 | Reasoning | RIF, SWRL | out | — | Pack rules are the one rule mechanism. |
 | Validation | SHACL Core | engine | P6 | rudof's `shacl` in a crate beside `mere`, on a carried patch (D143). Rows: SHACL 1.2 core and sparql, SHACL 1.0 as a second row. |

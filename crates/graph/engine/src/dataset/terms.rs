@@ -34,6 +34,10 @@ struct AllKept {
     hasher: RandomState,
     /// The hash of each term, while many are added.
     hashes: Option<Vec<u64>>,
+    // A transient dictionary may split an index block after finishing a large
+    // group. Never rescan the whole string during that split.
+    #[cfg(feature = "query")]
+    large_hashes: std::collections::BTreeMap<u32, u64>,
 }
 
 /// A term in the form in which it is kept.
@@ -175,6 +179,54 @@ impl Terms {
         self.find(self.kept.hash(&kept), &kept)
     }
 
+    // A large simple literal has a private block. Keep the same in-memory
+    // dictionary hash and exact comparison as lookup, with checkpoints.
+    #[cfg(feature = "query")]
+    pub(crate) fn large(
+        &self,
+        text: &str,
+        stop: &impl Fn() -> bool,
+    ) -> Option<(u64, Option<TermId>)> {
+        let mut h = self.kept.hasher.build_hasher();
+        h.write_u8(Kind::Simple as u8);
+        h.write(&[]);
+        for block in text.as_bytes().chunks(1 << 16) {
+            if stop() {
+                return None;
+            }
+            h.write(block);
+        }
+        let hash = h.finish();
+        let id = self.by_hash.find(hash, |id| {
+            let Some(k) = self.kept(id) else { return false };
+            k.kind == Kind::Simple
+                && k.text.len() == text.len()
+                && text
+                    .as_bytes()
+                    .chunks(1 << 16)
+                    .zip(k.text.as_bytes().chunks(1 << 16))
+                    .all(|(a, b)| !stop() && a == b)
+        });
+        (!stop()).then_some((hash, id))
+    }
+
+    #[cfg(feature = "query")]
+    pub(crate) fn add_large(&mut self, hash: u64, text: String) -> TermId {
+        let id = self.kept.terms.take_large(Kind::Simple as u32, text);
+        self.kept.large_hashes.insert(id.as_u32(), hash);
+        if let Some(hashes) = &mut self.kept.hashes {
+            hashes.push(hash);
+        }
+        self.by_hash.insert(hash, id, |id| self.kept.hash_of(id));
+        id
+    }
+
+    #[cfg(feature = "query")]
+    pub(crate) fn large_string(&self, id: TermId) -> Option<std::sync::Arc<String>> {
+        let s = self.kept.terms.shared(id)?;
+        (self.kept(id)?.kind == Kind::Simple).then_some(s)
+    }
+
     /// The number of a triple from those of its terms.
     pub(crate) fn lookup_triple(&self, terms: [TermId; 3]) -> Option<TermId> {
         let mut numbers = String::new();
@@ -257,6 +309,10 @@ impl AllKept {
     }
 
     fn hash_of(&self, id: TermId) -> u64 {
+        #[cfg(feature = "query")]
+        if let Some(hash) = self.large_hashes.get(&id.as_u32()) {
+            return *hash;
+        }
         match &self.hashes {
             Some(hashes) => hashes[id.as_u32() as usize - 1],
             None => self.hash(&self.get(id).expect("it has a number")),
@@ -267,7 +323,9 @@ impl AllKept {
         let mut hasher = self.hasher.build_hasher();
         hasher.write_u8(kept.kind as u8);
         hasher.write(kept.name.as_bytes());
-        hasher.write(kept.text.as_bytes());
+        for block in kept.text.as_bytes().chunks(1 << 16) {
+            hasher.write(block);
+        }
         hasher.finish()
     }
 }

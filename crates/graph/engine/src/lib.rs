@@ -35,6 +35,7 @@ pub mod formats;
 #[cfg(feature = "identity")]
 pub mod identity;
 
+pub mod owl;
 pub mod profile;
 
 #[cfg(feature = "query")]

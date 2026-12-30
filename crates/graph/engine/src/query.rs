@@ -7,6 +7,7 @@ use oxrdf::Term;
 
 #[path = "query/answer.rs"]
 mod answer;
+pub mod cells;
 #[cfg(all(feature = "disk-index", not(target_arch = "wasm32")))]
 pub mod disk;
 mod federated;

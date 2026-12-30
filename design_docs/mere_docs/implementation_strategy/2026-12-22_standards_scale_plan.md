@@ -1,9 +1,9 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-30. D21 to D28 reopen S7, R1 and L6 for OWL
-profile checks, the nine observations outside the RL harness and cancellation
-inside a large result. The original work through D20 landed on 2026-12-29.
+**Status**: implemented in Mere, 2026-12-30. D21 to D32 extend S7, R1 and L6
+with OWL profile checks, the nine observations outside the RL harness and
+cancellation inside a large result. Graphshell owns peer delivery (Mere CLI plan). The original work through D20 landed on 2026-12-29.
 Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
 L1 to L18 have implementations and R1 checks the ledger. D2 to D15 retain both JSON-LD
 readers and extend the engines and hosts. Both hosts have shipped those changes. D16 to D20
@@ -392,6 +392,9 @@ question. It does not materialize them or decide arbitrary OWL entailment.
   a successful partial classification. Exercise both W3C import cases, a cycle
   and an interrupted resume.
 
+- D29 and D30: independently address source graphs and the merged view.
+  Check that a cycle does not duplicate data, blank nodes stay apart, conflicts
+  show both paths, and the chosen resolution excludes the rejected graph.
 - Identify EL, QL and RL from ontology structure. Explain the violated restriction
   for each rejection. Check both supplied syntaxes where present, including imports.
   Keep missing input, unsupported syntax and interrupted work distinct from rejection.
@@ -752,6 +755,9 @@ exactly with two searches.
 - State: done, with the numbers in the brief (§1). The first 100 rows of 10 million take 0.05 ms. Of 18 kinds of
   query, 17 looked at the token at least every 9.5 ms, on a machine that was busy. The other took 112 ms: a
   `GROUP_CONCAT` of hundreds of megabytes into a single cell. A memory limit ends that one early.
+- D24 recheck, 2026-12-30: all 18 shapes met the 10 ms target, including
+  GROUP_CONCAT. See the indexed dataset brief for the separate stop and
+  cleanup measurements and the two long runs stopped at 15 seconds.
 - Reopened by D24. Bound work between cancellation checks while assembling,
   transferring and converting a large cell, including the last row. Preserve complete
   results without imposing a new cell limit. Done when the 18 query shapes meet
@@ -765,6 +771,11 @@ exactly with two searches.
   and exact text across chunk boundaries. Distinguish empty, unbound and
   interrupted values. Exercise cancellation during delivery and compare the
   complete stream with the ordinary answer.
+
+- D31 and D32: test late type errors and failed HAVING without a text event.
+  Reject unsolicited, missing, changed and out-of-order fragments. Exercise a
+  large typed term and an unbound neighbor under a real grant. Reject a changed
+  query on a continuation. Preserve whole rows on the existing wire form.
 
 ### L7. Larger than memory
 
@@ -1047,6 +1058,33 @@ splits large files into pieces. Each piece goes through the same reader as the w
   entry and the live counts. Reuse the existing shared reader where possible.
 
 ## Findings
+
+- 2026-12-30, D21 to D23, D25 and D26: the distinction between checking a profile and
+  applying the RL pack matters. The 91 records describe 273 judgments. Some
+  authors labelled an input QL despite a chain or SameIndividual, others
+  labelled a functional data property outside EL. The runner checks the
+  [normative productions](https://www.w3.org/TR/owl2-profiles/) rather
+  than the feature overviews, and includes conclusion documents under
+  [Conformance §3.1.1.1](https://www.w3.org/TR/owl2-conformance/).
+  The named disagreements and reasons live in the harness, never in the reader.
+  The reader returns an error for an unsupported form instead of inferring a
+  negative. The bounded checks have three kinds of evidence: a model, support
+  for a consequence, or support for a clash. Other questions can be undecided.
+- 2026-12-30, D29 and D30: an import request is not permission to fetch. The host can
+  satisfy the requested IRI from its cache. Only a complete closure exposes
+  the named document graphs or their explicit merge. Resolution records
+  document substitutions, without rewriting imports in the source.
+- 2026-12-30, D24, D28 and D31: checking growth alone left another stall. Splitting an
+  index block rehashed the large results already in it. The transient
+  dictionary now keeps those hashes. The normal row cursor and the optional
+  cell reader advance the same confirmed bindings. The latter reports an
+  interrupted stream without a row end. Type, language and direction travel
+  separately from UTF-8 text.
+- 2026-12-30, D27 and D32: the roadmap selects each measurement by name. For delivery
+  between peers, a QueryV2 request can offer QueryV3. The peer checks the
+  original digest and the result on a continuation. An older reader still
+  receives whole rows or a refusal. The browser sees an assembled row, not
+  incoming fragments.
 
 - 2026-12-29: A second SHACL engine (2C) exists in the pinned Rudof source but is not
   enabled. Its [scheduler](https://github.com/mark-ik/rudof/blob/b34cde490800f46665b1a6b72a2144f32764fa5f/shacl/src/rules/engine.rs)
@@ -1362,9 +1400,9 @@ splits large files into pieces. Each piece goes through the same reader as the w
   a group can also fail `HAVING`. In `query/answer.rs` an unbound cell and an
   absent row have different meanings. A stream must preserve that distinction.
 - 2026-12-30, **The current scorecard has two different keys.** Mere's
-  `scripts/spec_results.py` compares by specification alone. The shared reader
+  `scripts/spec_results.py` formerly compared by specification alone. The shared reader
   (`eidetic/crates/paredros/src/results.rs`) also accepts engine and graphics
-  selectors. The site currently selects a single result per measured claim.
+  selectors. D27 uses the engine selector for each measurement of one claim.
 
 ## Decisions
 
@@ -1482,6 +1520,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.8 · amends standards-scale D24 · plans standards-scale L6 · summary Deliver large cells incrementally by request and preserve ordinary whole-term rows.
 
+- **D29. Keep the source graphs (Mark, 2026-12-30):** "9A". Keep one named graph per source document. Merge explicitly for reasoning. Derived statements do not become assertions of a source document. Outcome: refines D26.
+
+  Links: area The stack · draws on stack.3 · amends standards-scale D26 · plans standards-scale S7 · summary Identify each OWL assertion by document and reason over an explicit merge.
+
+- **D30. Stop at an import conflict (Mark, 2026-12-30):** "10A". Distinct versions of one ontology or an explicit incompatibility stop the read. Report both identities and paths. Retain the caller's choice with the result. Outcome: refines D26.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D26 · plans standards-scale S7 · summary Resolve competing ontology versions explicitly.
+
+- **D31. Send only confirmed cells (Mark, 2026-12-30):** "11A". Finalize the group and apply HAVING and late expression errors before offering the first piece of text. Outcome: refines D28.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D28 · plans standards-scale L6 · summary Do not expose speculative text as a result.
+
+- **D32. Negotiate continuations with a peer (Mark, 2026-12-30):** "12A". Include Graphshell and Turnstone integration. Preserve QueryV2 and the page budget. Negotiate a versioned continuation for oversized cells with the same result identity and grant checks throughout. Outcome: refines D7 and D28.
+
+  Links: area The stack · draws on stack.8, standards-scale D28 · amends standards-scale D7 · plans standards-scale L6 · summary Deliver oversized query rows to a peer that accepts continuations.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1572,3 +1626,10 @@ Asked together, with the evidence above.
   These are targets, not new measured results.
 - 2026-12-30: "5A, 6A, 7A, 8A" (D25 to D28) settle the reader, imports,
   roadmap presentation and incremental cells. The existing scores still apply.
+- 2026-12-30: "9A, 10A, 11A, 12A" (D29 to D32) settle the source graphs, version conflicts, confirmed cells and peer continuations.
+- 2026-12-30: S7, R1 and L6 extended. The OWL reader and profile checks,
+  source graphs, conflict choices and bounded proofs are in `engine/src/owl/`.
+  The site reads the separate measurements. The fork and `query/cells.rs`
+  support interruptible results and confirmed text. Graphshell's CLI plan
+  covers the negotiated peer reader. See the
+  [checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-owl-profile-recognition-and-bounded-semantic-checks).

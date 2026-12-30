@@ -15,6 +15,11 @@ ROW\tjsonld11\ttoRdf\tengine\t455\t0\t13
 SKIPREASON\tjsonld11\ttoRdf\tengine\t11\tjson-ld-1.0 only: outside the 1.1 profile
 SKIPREASON\tjsonld11\ttoRdf\tengine\t1\tgeneralized RDF: blank predicates
 SKIPREASON\tjsonld11\ttoRdf\tengine\t1\trejected only because a context lives outside the suite
+OWL-MEASURE direct 9 9
+OWL-MEASURE grammar 273 273
+OWL-MEASURE rdf 5 5
+OWL-MEASURE supplementary 16 16
+OWL-MEASURE labels 244 273
 OWL2-RL PositiveEntailmentTest pass 11 fail 16 outside 3
 OWL2-RL ConsistencyTest pass 73 fail 0 outside 3
 ROW\trdfa11\trdfa1.1/xhtml5 query\t177\t0
@@ -79,7 +84,13 @@ class SpecResultsTests(unittest.TestCase):
         with mock.patch("spec_results.SPECS", [row for row in SPECS if row[0] == "owl2-profiles"]):
             data = dict(results(counts("", PRINTED), {"owl-test": ""}, "2026-12-29"))
         text = written(data)
-        old = tomllib.loads(text)["result"][0]
+        rows = tomllib.loads(text)["result"]
+        self.assertEqual(len(rows), 6)
+        old = rows[0]
+        moved_label = text.replace("wpt_pass = 244", "wpt_pass = 243")
+        self.assertIn("mere-owl-labels", next(differences(moved_label, data)))
+        with self.assertRaises(SystemExit):
+            counts("", PRINTED + ["OWL-MEASURE direct 9 9"])
         self.assertEqual(old["measured"]["wpt_total"], 106)
         self.assertEqual(old["outcomes"], dict(failed=16, outside_profile=6, unsupported=0, untested=0))
         self.assertFalse(list(differences(text.replace("12-29", "12-28"), data)))

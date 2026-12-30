@@ -1129,3 +1129,73 @@ include `y-final-all.log` on Y-PC and `final-workspace.log` on T-PC.
   (457/457), JSON-LD API (1,258/1,258) and SHACL inference (48/48) changed;
   the two JSON-LD rows count the same two recovered cases. Y-PC independently
   checked all 28 and detected four altered category counts (`y-28-controls.log`).
+
+## 2026-12-30. OWL profile recognition and bounded semantic checks
+
+- T-PC and Y-PC, Mere base `99aea2b7f`. Same external W3C profile file and
+  digest. The profile harness found 244/273 original labels and 273/273
+  reviewed expectations. All 60 explicit negatives were read. See the
+  per-axiom review in `tests/w3c_conformance/owl/extended.rs`. Both import
+  tests ran. A missing import leaves a pending request rather than a result.
+- Compared 50 input pairs across the two syntaxes. One conclusion also
+  declares hasAunt in Functional Syntax; the remaining statements match.
+  Horned OWL 7.1.0 independently read all 55 Functional Syntax inputs on
+  Y-PC. Supplying the fixture's redefined owl prefix produced duplicate
+  namespace bindings in its XML writer. Without a prefix map, 50 matched
+  directly after discarding ontology declarations. The five n-ary equality
+  and equivalence cases differed in pair selection and associated annotations.
+  Mere produced the adjacent pairs of the supplied RDF graphs, consistent
+  with [Mapping to RDF](https://www.w3.org/TR/owl2-mapping-to-rdf/).
+- Direct 9/9, RDF-Based 5/5. The two annotations disappear from the Direct
+  logical goals, never from RDF. Transitivity supports the repeated-property
+  chain. Removing the constraint breaks each data clash. Signed zeros differ
+  under datatype identity; 18 and 018 do not. Ordinary RL remains 101/126,
+  additional proofs 16/16. No pack text, hash or W3C input changed.
+- T-PC, local fork: `cells-w3-local1.log` records the generation and recheck
+  of 33 named measurements, including every field other than the date of
+  each of the 28 previous rows. The site reader at `ea522d1` read both
+  versions in the local site build, and the four registry and roadmap suites
+  passed 29 tests. The six counts occupy one OWL row. Logs and the Firefox
+  capture are under `~/Code/testing/mere/standards/decisions`.
+
+## 2026-12-30. Large results, local qualification
+
+- T-PC, release build. Reused the 18 queries in `testing/standards/gaps/gaps.q`
+  with ten million generated statements. First 100 in 192 µs including
+  polling overhead. Two runs (cross product and path) stopped at 15 seconds.
+  Largest interval 9.518 ms (MINUS). GROUP_CONCAT 6.524 ms, largest cell
+  61,509,242 bytes. The first attempted fix still had 28.21 ms, then
+  24.07 ms after sharing the token. Remembering the hash on index splits
+  removed the remaining repeated scan. Separately cancelled all 18 from
+  another thread after 40 ms: at most 147 µs to notice and 161 µs to the
+  answer, not counting destruction. See `cells-timing-final1.log`.
+- Fork base `7a813cd6`. Workspace and all targets checked. T-PC ran 765
+  tests including the individual library feature sets and RDF-1.2 build.
+  Strict spareval Clippy caught issues in the new integration test, then
+  passed after correction and a rerun of the test. Against upstream
+  `b3b209d7`, exactly the same 147 failing IDs on that base and this change
+  (`ox-before.ids`, `cells-upstream-final.ids`). The older 114 were measured
+  on an earlier suite. Neither number is the family's W3C count.
+- Y-PC: 27 individual crate, feature and Wasm checks, plus 554 passes with
+  query or parallelism disabled. T-PC: both Clippy configurations and
+  10,000 L17 piece comparisons (seed 4459), followed by the workspace run.
+  No generated lockfile or compiler output is part of the repository.
+
+## 2026-12-30. Fresh resolution after publishing the evaluator
+
+T-PC and Y-PC, same engine and harness blobs. Both full Cargo resolutions
+selected `58002557` for all ten Oxigraph crates. The untracked lock SHA-256
+was `d2c12a2a2c63f742df82ce60a5034a3a89c5f6d1e984fa6b32d97557b14704ed`
+on both hosts before and after the checks.
+
+- T-PC, `cells-public-gate1.log`: both Clippy runs passed with warnings.
+  L17 passed 10,000 comparisons with seed 4459. Workspace: 816 passed,
+  29 ignored. The explicit W3C run including ignored tests passed 21
+  harness tests and repeated the 55 Horned comparisons. The scorecard
+  recheck and eight script tests passed. All 28 previous measurements
+  held apart from the date. The five additions are independently keyed.
+- Y-PC, `cells-fresh-y1.log`: all 27 separate checks passed, including
+  three Wasm configurations. Query enabled: 370 passed. Single-core
+  with bundled contexts: 185 passed, and 369 with query enabled.
+- The compatible roadmap reader at `ea522d1` deployed and served the
+  earlier Mere file at `8b6e55192f` before the new measurements.
