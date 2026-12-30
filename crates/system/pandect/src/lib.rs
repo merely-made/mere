@@ -15,6 +15,7 @@ pub mod document;
 pub mod graph_codicil;
 pub mod graph_placement;
 pub mod graph_session;
+pub mod history_page_settings;
 pub mod merge_rules;
 pub mod manifest;
 pub mod network_settings;
@@ -41,6 +42,7 @@ pub use application_settings_store::{
     application_settings_exist, application_settings_path, load_application_settings,
     save_application_settings,
 };
+pub use history_page_settings::{HistoryPageSettings, HistorySessions, NewTileOpens};
 pub use network_settings::{
     FixedProxySettings, NetworkSettings, PrivateNameSettings, ProxyChoice, ProxyScriptSettings,
 };
