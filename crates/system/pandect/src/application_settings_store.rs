@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::history_page_settings::HistoryPageSettings;
 use crate::network_settings::{NetworkSettings, is_unset};
 use crate::stored_theme::StoredTheme;
 
@@ -121,6 +122,8 @@ pub struct ApplicationSettings {
     pub filter_lists_update: bool,
     #[serde(skip_serializing_if = "is_unset")]
     pub network: NetworkSettings,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub history_page: HistoryPageSettings,
 }
 
 fn default_cascade_budget() -> u32 {
@@ -158,6 +161,7 @@ impl Default for ApplicationSettings {
             filter_lists: BTreeMap::new(),
             filter_lists_update: true,
             network: NetworkSettings::default(),
+            history_page: HistoryPageSettings::default(),
         }
     }
 }
@@ -299,6 +303,14 @@ mod tests {
             network: NetworkSettings {
                 offline: true,
                 ..NetworkSettings::default()
+            },
+            history_page: HistoryPageSettings {
+                sessions: crate::history_page_settings::HistorySessions::Current,
+                last_trail: false,
+                list_rows: Some(10),
+                trail_pages: Some(20),
+                unfinished_percent: Some(80),
+                ..HistoryPageSettings::default()
             },
         };
         save_application_settings(&root, &original).unwrap();
