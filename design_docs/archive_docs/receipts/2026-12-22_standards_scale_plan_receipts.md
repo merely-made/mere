@@ -1341,3 +1341,53 @@ optimization on and off. They do not qualify Mere on the new base.
   `complete.py`, `complete.rs`, `complete.log`, `bnode.py` and `bnode.log`.
   The earlier `controls.rs` still read the short case list. Only the
   complete run and separate W3C probe support the added controls.
+
+## 2026-12-30 Oxigraph proposal checks
+
+T-PC, Rust 1.99.0. Local `mark-ik/0.6` at `2cbc4c86`, code through
+`e5a549e9`, on `b3b209d7`. No consumer switched. The fork's
+`UPSTREAM.md` maps each local change to its source and explains retirement.
+
+- Against the [unmodified base](#2026-12-30-selected-oxigraph-engine),
+  both with and without optimization: zero of 21 alternative-path and
+  zero of nine negated-set counts differed, down from 11 and seven.
+  The anonymous-pattern count fell from two to one. Ordered NaN comparisons
+  were false. Both positive 2^63 conversions were unbound; the negative
+  bound survived. Three malformed numeric conditions chose the false arm.
+  The product was 0.566666666666666666; a negative control truncated to
+  -0.499999999999999999. Sub-step results were zero.
+- Strict GROUP_CONCAT stayed unbound on mixed inputs, including after a
+  string. Explicit STR worked. All five previously rejected ASK controls
+  evaluated, including LIMIT 0 and grouping with HAVING. All 12 transfer
+  controls and the original update passed. All 34 duration rows still
+  agreed by value; the decimal zero spelling difference remains.
+- `cargo +1.99.0 test -p oxigraph-testsuite --no-fail-fast`: 41 Rust
+  suite tests passed (2 canonicalization, 9 Oxigraph, 19 parser, 3 Serd,
+  8 SPARQL), with upstream's own exclusions unchanged. All five submodules
+  used the selected gitlinks from existing fleet copies. The first run
+  lacked the JSON-LD context fixture. The SPARQL-only no-default-features
+  run passed seven suite tests. Running the mixed SPARQL manifest through
+  the CLI gave 112/112 with RDF 1.2 and 108/112 without. The four failures
+  without RDF 1.2 use triple terms, directional strings, SPARQL-star paths
+  or a trailing reifier. All four new ASK and text-conversion controls
+  passed in both configurations.
+- All-feature library tests: 81 oxsdatatypes, 25 spareval, 5 sparopt,
+  zero standalone spargebra tests. Separate invocations: a combined build
+  activated oxsdatatypes' caller-supplied `custom-now` clock in spareval
+  and could not link. Scoped format checks passed. Clippy with warnings
+  denied passed for oxsdatatypes, spareval and spargebra, all targets and
+  features, after two lexical-check lint fixes.
+- Independent checks still fail. W3C bnode01 yielded two blank nodes
+  instead of six on 0.6 despite the inherited suite passing. Mere on
+  `58002557` yielded six. For two identical input rows, the pair
+  `COUNT(DISTINCT *)`, `COUNT(DISTINCT BNODE("x"))` should be (1, 2).
+  It was (1, 1) on 0.6 in both modes and (2, 2) on held Mere. Empty and
+  space-containing labels produced zero bound nodes instead of two on 0.6.
+  In N3, `<urn:g> <urn:says> { <urn:a> . } .` attributed the formula to
+  `urn:a` instead of `urn:g`. The empty and full triple controls kept
+  `urn:g`. The 0.5 correction is `bcba8a2e`.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/ports/`.
+  See `allc.log`, `edition11c.log`, `earl11.txt`, `earl12.txt`,
+  `datatypesb.log`, `queryc.log`, `fmtc.log`, `clippyc.log` and
+  `qualified/{full,bnodeb,scope,n3}.log`. Initial failures retained.
+  These checks do not replace the 28 Mere counts or joint qualification.

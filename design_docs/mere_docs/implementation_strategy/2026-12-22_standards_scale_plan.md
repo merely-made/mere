@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D45), including the open checks for transfers, durations,
+migration (D38 to D49), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -631,6 +631,22 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   on both RDFS versions, OWL 2 RL and authored-rule controls. Keep the
   general query formatter upstream's. Check pack loading, replay and
   derived results as well as the serialized bytes.
+
+#### Upstream proposals and query compatibility (D46 to D49)
+
+- Establish a failing control on the selected revision. Carry the relevant
+  code and cases from each proposal separately, with its source and any
+  adaptation identified. Compare the eventual upstream resolution before
+  retiring the local difference. A proposal's own tests alone do not qualify it.
+- Exercise both optimized and unoptimized execution. Compare multiplicity
+  on alternative paths and negated sets, distinct solutions with hidden
+  variables, ordered NaN comparisons, integer conversion at both bounds
+  and conditions on malformed numeric literals. Check decimal multiplication
+  on either side of zero and at actual overflow.
+- Verify strict `GROUP_CONCAT` and explicit `STR` on mixed inputs, including
+  a non-string after a string. Check `ASK` with and without modifiers,
+  especially LIMIT 0, offsets past the last solution, ordering, grouping,
+  HAVING and trailing VALUES. Cover both editions and the consumer paths.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1520,6 +1536,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
   [1.1](https://www.w3.org/TR/sparql11-query/#rAskQuery) and
   [1.2](https://www.w3.org/TR/sparql12-query/#rAskQuery) grammars both
   include solution modifiers. A trailing VALUES clause is distinct.
+- 2026-12-30, **The six upstream proposals cover separate defects.**
+  Returning one solution per endpoint loses alternatives on some paths;
+  treating parser-generated variables as observable instead overcounts
+  distinct solutions. The same answer controls matter with optimization
+  disabled. See the [local comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-proposal-checks).
+- 2026-12-30, **A check within one solution misses aliases across rows.**
+  The fork's inherited `testsuite/src/sparql_evaluator.rs` makes a fresh
+  renaming map for each solution. Mere's W3C judge compares a dataset for
+  the whole table. The held label-scope implementation also has a separate
+  fault: its private variable can affect `COUNT(DISTINCT *)` in the presence
+  of an aggregate that calls `BNODE(label)`. A solution's identity is not
+  an extra query binding.
+- 2026-12-30, **The N3 subject regression persists on the selected base.**
+  A subject alone inside a formula can still replace the outer subject.
+  Mere uses the crate but not its N3 reader. See the
+  [independent controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-proposal-checks).
 
 ## Decisions
 
@@ -1705,6 +1737,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D39 · amends standards-scale D34 · plans standards-scale S12 · summary Preserve rule bytes in Mere independently of upstream query display.
 
+- **D46. Verify upstream proposals independently (Mark, 2026-12-30):** "Aaaa" (migration 9A). Take a proposed fix before merge when the defect and correction are independently reproduced. Preserve provenance and regression cases. Reconcile it with the eventual upstream implementation. Outcome: refines D37.
+
+  Links: area The stack · draws on standards-scale D39 · amends standards-scale D37 · plans standards-scale S12 · summary Carry verified upstream proposals separately and reconcile them when upstream settles them.
+
+- **D47. Truncate excess decimal precision (Mark, 2026-12-30):** "Aaaa" (migration 10A). Truncate decimal multiplication toward zero at 18 fractional digits, consistent with division. Sub-step products become zero. True overflow remains an error. Outcome: applies D46.
+
+  Links: area The stack · draws on standards-scale D46 · plans standards-scale S12 · summary Distinguish discarded fractional digits from decimal overflow.
+
+- **D48. Require explicit text conversion (Mark, 2026-12-30):** "Aaaa" (migration 11A). Keep strict `GROUP_CONCAT`. Do not implicitly convert IRIs or numbers. Callers can request their lexical forms with `STR`. Outcome: applies D37.
+
+  Links: area The stack · draws on standards-scale D37 · plans standards-scale S12 · summary Keep text conversion explicit for GROUP_CONCAT.
+
+- **D49. Accept solution modifiers on ASK (Mark, 2026-12-30):** "Aaaa" (migration 12A). Restore the standard ASK grammar in the fork for SPARQL 1.1 and 1.2. Keep parser and result regressions rather than rewriting queries in Mere. Outcome: refines D39.
+
+  Links: area The stack · draws on stack.3 · amends standards-scale D39 · plans standards-scale S12 · summary Accept and evaluate ASK solution modifiers across both editions.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1726,8 +1774,8 @@ Asked together, with the evidence above.
 14. Answered 2026-12-29, D11: four more calls and permutations per blank node.
 
 The migration round is distinct from the earlier standards comparison.
-D38 to D45 do not decide whether to take unmerged fixes, how to treat
-excess decimal precision or which inputs `GROUP_CONCAT` accepts.
+D46 to D49 settle proposed fixes, decimal multiplication, explicit
+conversion for `GROUP_CONCAT` and the grammar of `ASK`.
 The selected base already includes the RocksDB prefix correction. The
 broader policy on changes to unused components remains open.
 
@@ -1821,3 +1869,6 @@ broader policy on changes to unused components remains open.
 - 2026-12-30: D42 to D45 settle patch retirement, direct dependencies,
   binding and serialization. The [selected engine](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-selected-oxigraph-engine)
   was tested independently of the pending consumer integration.
+- 2026-12-30: D46 to D49. The [local fork comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-proposal-checks)
+  covers the six proposals, strict text inputs and ASK. Joint qualification
+  and the consumer switch remain open.
