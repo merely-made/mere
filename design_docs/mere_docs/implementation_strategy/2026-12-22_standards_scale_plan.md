@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D49), including the open checks for transfers, durations,
+migration (D38 to D53), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -659,6 +659,27 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   a non-string after a string. Check `ASK` with and without modifiers,
   especially LIMIT 0, offsets past the last solution, ordering, grouping,
   HAVING and trailing VALUES. Cover both editions and the consumer paths.
+
+#### Solution identity, fork coverage and canonicalization (D50 to D53)
+
+- A labelled `BNODE` call shares its result with equal labels on the same
+  solution only. Keep the scope in evaluation metadata, outside the query
+  variables. Exercise duplicate rows, empty and space-containing strings,
+  repeated calls across operators, grouped and distinct counts and updates.
+  Compare time and memory with and without these calls.
+- In the fork's SPARQL checker, one consistent renaming must cover the
+  complete result, including blank nodes inside triple terms. Exercise
+  reordered results, equal rows with multiplicity, ordered answers and
+  both erroneous merging and erroneous splitting of identities. Keep
+  Mere's independent whole-table comparison.
+- Retain demonstrated correctness fixes throughout the fork, including
+  N3. Carry regression cases even for readers Mere does not invoke.
+  Compare to upstream before retaining a local change.
+- Compare upstream `oxrdfcanon` to `mere-rdfc` on shared RDFC-1.0 inputs,
+  including repeated relationships across quads. Keep production output,
+  incremental writing, the separate limits of L14 and explicit caller
+  overrides in Mere. Keep work-limit refusals separate from differences
+  in canonical output.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1568,6 +1589,21 @@ splits large files into pieces. Each piece goes through the same reader as the w
   A subject alone inside a formula can still replace the outer subject.
   Mere uses the crate but not its N3 reader. See the
   [independent controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-oxigraph-proposal-checks).
+- 2026-12-30, **A term join is not a value join.** The 0.6 plan can
+  correlate the two sides of a `sameTerm` filter. On the same store it
+  enumerates all pairs before filtering integer against decimal values
+  or comparing lower-cased names. The final answers alone hide the cost.
+- 2026-12-30, **Error coordinates must survive loading.** The selected
+  Turtle reader reports byte columns where the held reader counted
+  characters. `dataset/load/failure.rs` reduces positions to a string
+  before returning `LoadError::Failed`. Character and byte columns can
+  differ on a single line even when absolute offsets agree.
+- 2026-12-30, **Rudof's service check depends on the store feature.**
+  The selected schema's `record_service` does nothing without `sparql`.
+  Mere's constraints-only configuration supplies its own query execution.
+  Test an actual clause, a nested clause and inert text separately. The
+  selected validator also lacks the held `ShaclEdition` switch. S6 still
+  requires both editions. See the [migration controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-solution-identity-and-migration-controls).
 
 ## Decisions
 
@@ -1769,6 +1805,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.3 · amends standards-scale D39 · plans standards-scale S12 · summary Accept and evaluate ASK solution modifiers across both editions.
 
+- **D50. Keep solution identity out of query variables (Mark, 2026-12-30):** "13A" (migration). Use evaluator metadata for labelled `BNODE` scope. Distinct counts compare the actual bindings. Measure the overhead in time and memory. Outcome: refines D39.
+
+  Links: area The stack · draws on standards-scale D36 · amends standards-scale D39 · plans standards-scale S12 · summary Scope labelled blank nodes to a solution without changing the variables counted.
+
+- **D51. Compare blank nodes across the entire result (Mark, 2026-12-30):** "14A" (migration). Correct the fork's checker to enforce a consistent one-to-one correspondence across rows. Keep Mere's independent comparison. Outcome: refines D36.
+
+  Links: area The stack · draws on standards-scale D50 · amends standards-scale D36 · plans standards-scale S12 · summary Check blank node identity across the whole result in both independent checkers.
+
+- **D52. Preserve demonstrated correctness fixes throughout the fork (Mark, 2026-12-30):** "15A" (migration). Carry verified corrections and regression tests even outside the features Mere currently uses, including the N3 subject fix. This does not extend to unrelated features. Outcome: refines D39 and applies D37.
+
+  Links: area The stack · draws on standards-scale D37 · amends standards-scale D39 · plans standards-scale S12 · summary Retain demonstrated correctness fixes across the fork including N3.
+
+- **D53. Use upstream canonicalization for comparison (Mark, 2026-12-30):** "16A" (migration). Keep `mere-rdfc` in production with incremental output and separate work limits. Use `oxrdfcanon` as an independent comparator, not a second production engine. Outcome: applies D11 and refines L14.
+
+  Links: area The stack · draws on standards-scale D11, standards-scale D39 · plans standards-scale L14 · summary Compare canonical results with upstream while retaining Mere's production implementation.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1792,8 +1844,9 @@ Asked together, with the evidence above.
 The migration round is distinct from the earlier standards comparison.
 D46 to D49 settle proposed fixes, decimal multiplication, explicit
 conversion for `GROUP_CONCAT` and the grammar of `ASK`.
-The selected base already includes the RocksDB prefix correction. The
-broader policy on changes to unused components remains open.
+D50 to D53 settle solution identity, result comparison, correctness
+outside Mere's feature set and the role of upstream canonicalization.
+The selected base already includes the RocksDB prefix correction.
 
 ## Progress
 
@@ -1894,3 +1947,6 @@ broader policy on changes to unused components remains open.
   own publication. Four owner tests cover refusal without partial writes,
   stale and reopened sessions, undo, redo, and independent graph grants.
   Component execution is checked in Graphshell.
+- 2026-12-30: D50 to D53. The [migration controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-solution-identity-and-migration-controls)
+  cover N3, canonical output and the next compatibility questions. The
+  evaluator and whole-result checker changes still need implementation.

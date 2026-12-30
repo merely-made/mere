@@ -1391,3 +1391,43 @@ T-PC, Rust 1.99.0. Local `mark-ik/0.6` at `2cbc4c86`, code through
   `datatypesb.log`, `queryc.log`, `fmtc.log`, `clippyc.log` and
   `qualified/{full,bnodeb,scope,n3}.log`. Initial failures retained.
   These checks do not replace the 28 Mere counts or joint qualification.
+
+## 2026-12-30 Solution identity and migration controls
+
+T-PC. D50 and D51 follow the [two wrong distinct counts](#2026-12-30-oxigraph-proposal-checks).
+The following comparisons used local Oxigraph 0.6 on Rust 1.99.0 and
+the previously built Mere libraries on the published 0.5 fork.
+
+- D52: at `2cbc4c86`, adding the N3 fixture from `bcba8a2e` caused
+  precisely one parser-suite failure, `n3_subject_alone`. With the
+  parser correction in `df912e5c`, the three independent formulas all
+  kept the outer subject. All 41 Rust tests in `oxigraph-testsuite`
+  passed, and 9 oxttl library tests passed with all features. Scoped
+  fmt and clippy (all features and targets, warnings denied) passed.
+  The fork and ledger are local at `e775464e`. The suite still uses
+  upstream's row-local blank-node comparison.
+- D53: on upstream's three-quad `repeated-related-blank-nodes-in.nq`
+  regression from `83f4a05d`, Mere's canonical bytes and Oxigraph's
+  canonicalization suite both matched the expected N-Quads. This is
+  one comparison, not a replacement for L14.
+- Before the N3 port, 12 COUNT queries on the candidate's in-memory
+  store, four per size, returned the expected counts. For 32, 128 and
+  256 inputs per side, `sameTerm` joined 32, 128 and 256 rows. Numeric
+  equality between integers and decimals, and equality of lower-cased
+  names, each produced 1,024, 16,384 and 65,536 pairs before filtering.
+  A simple count consumed every matching pattern row. These are measured
+  intermediate row counts, not a timing comparison or a test of Mere's
+  index on 0.6.
+- On `<urn:s> <urn:p> "é😀" ! .`, both Turtle readers located the error
+  at offset 25. The held reader reported column 22; the selected one
+  reported byte column 26 (both one-based). The ASCII and CRLF controls
+  agreed. The parallel loader currently stores a single column per place.
+- Source inspection, not a validation run: Rudof `9c76d2b5` defaults
+  `allow_service` to true. The validator tests exercise seven placements.
+  `shacl/src/ir/schema.rs` records SERVICE only under `sparql`. The
+  held fork's `ShaclEdition` appears on 46 lines under `shacl/src` at
+  `b34cde49` and none at the selected revision. The held switch covers
+  severity, pre-bound names, VALUES and subquery projection.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/`,
+  `round5/{probe.py,selected.rs,held.rs,positions.txt,selected.log,held.log,before.log,after-n3.log}`
+  and `ports/{n3all,n3unit,n3fmt,n3clippy}.log`.
