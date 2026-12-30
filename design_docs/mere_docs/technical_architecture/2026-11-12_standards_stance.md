@@ -1,6 +1,6 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 (2026-12-29) refine the targets below.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D24 (2026-12-29) refine the targets below.
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
 uses canonical CBOR internally for an attributed RDF dataset. This does not
 adopt CBOR-LD or replace RDF canonicalization for proofs. Preserve RDF 1.2
@@ -45,7 +45,9 @@ P5's seam.
 | Query | Entailment regimes | out as such | — | The derived layer materializes RDFS and OWL RL, so queries see entailments without a regime machine. |
 | Reasoning | RDFS | engine | P6 | — |
 | Reasoning | OWL 2 RL | engine | P6 | Rule-based in the derived layer. D18: `owl2rl::conclusions::check` returns supported conclusions separately from the unchanged RL rules. |
-| Reasoning | OWL 2 EL, QL and DL | out | — | These need full reasoners, and no pack we foresee needs them. |
+| Validation | OWL 2 EL, QL and RL profile identification | engine | planned, standards-scale S7 | D21 and D22: report structural violations and distinguish fixture labels from specification judgments. |
+| Reasoning | Bounded OWL 2 Direct and RDF-Based Semantics checks | engine | planned, standards-scale S7 | D23: compare both interpretations where applicable for the nine observations outside the RL harness. |
+| Reasoning | Full OWL 2 EL, QL and DL reasoners | out | — | Identifying a profile does not require its reasoner. |
 | Reasoning | RIF, SWRL | out | — | Pack rules are the one rule mechanism. |
 | Validation | SHACL Core | engine | P6 | rudof's `shacl` in a crate beside `mere`, on a carried patch (D143). Rows: SHACL 1.2 core and sparql, SHACL 1.0 as a second row. |
 | Validation | SHACL-SPARQL (constraints) | engine | P6 | Cheap, since SPARQL is present, and real shapes use it. |

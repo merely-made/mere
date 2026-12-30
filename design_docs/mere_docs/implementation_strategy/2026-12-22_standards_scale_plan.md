@@ -1,7 +1,10 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: landed, 2026-12-29. Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
+**Status**: in progress, 2026-12-29. D21 to D24 reopen S7, R1 and L6 for OWL
+profile checks, the nine observations outside the RL harness and cancellation
+inside a large result. The original work through D20 landed on 2026-12-29.
+Baseline Mere `bea6f7bcf`. S1 to S16 have engines,
 L1 to L18 have implementations and R1 checks the ledger. D2 to D15 retain both JSON-LD
 readers and extend the engines and hosts. Both hosts have shipped those changes. D16 to D20
 add generalized JSON-LD output, the remaining SHACL rules, OWL questions and a breakdown
@@ -375,6 +378,28 @@ Landed: `mere::profile::owl2rl::conclusions::check` checks a conjunction over an
 quads, unknown, unsupported, a limit or cancellation. Witnesses exist only within the
 question. It does not materialize them or decide arbitrary OWL entailment.
 
+#### Profile recognition and the nine remaining observations (D21 to D23)
+
+- Identify EL, QL and RL from ontology structure. Explain the violated restriction
+  for each rejection. Check both supplied syntaxes where present, including imports.
+  Keep missing input, unsupported syntax and interrupted work distinct from rejection.
+- Done when each of the 91 records has three profile judgments, including the
+  explicit negative assertions. Add invalid RL controls: this file labels every
+  record RL. Report agreement with the original labels and with the specification
+  separately. Preserve each discrepancy with its axiom, cited provision and expected
+  answer. A syntax variant is a cross-check, not another record.
+- Check the nine observations from their original inputs. The two annotation
+  examples require Direct Semantics for consistency and entailment. Keep their
+  RDF-based negative counterparts negative. Check the five other observations
+  under both interpretations: consistency and entailment for the property chain,
+  and contradictions for two ages, the integer range and signed zero.
+- Done when every applicable interpretation has evidence, including a model for
+  consistency, support for each proof or clash and controls that break it. Distinguish
+  a search that cannot decide from a negative answer. Count each observation once;
+  keep the interpretation results separate from the RL pack and D18 checks.
+  Preserve the pin, hashed rule serialization and ordinary answers. The engine
+  opens no connection. A host sends each request after a grant.
+
 ### S8. Linked data inside pages
 
 The engine's part is done, 2026-12-23: every W3C test for RDFa 1.1 and for Microdata to RDF passes, and a page
@@ -715,6 +740,13 @@ exactly with two searches.
 - State: done, with the numbers in the brief (§1). The first 100 rows of 10 million take 0.05 ms. Of 18 kinds of
   query, 17 looked at the token at least every 9.5 ms, on a machine that was busy. The other took 112 ms: a
   `GROUP_CONCAT` of hundreds of megabytes into a single cell. A memory limit ends that one early.
+- Reopened by D24. Bound work between cancellation checks while assembling,
+  transferring and converting a large cell, including the last row. Preserve complete
+  results without imposing a new cell limit. Done when the 18 query shapes meet
+  the 10 ms target, including a large single-cell `GROUP_CONCAT`. Measure token
+  checks and actual cancellation separately. Check exact uninterrupted results,
+  limits, cancellation during the last cell and absence of partial cells in answered
+  rows. Requalify the fork and fresh Mere resolution before claiming the fix.
 
 ### L7. Larger than memory
 
@@ -987,6 +1019,9 @@ splits large files into pieces. Each piece goes through the same reader as the w
 - 2026-12-29: `paredros` 0.1.1 and registry `5715486` support both original and detailed
   rows. Mere reports each outcome for all 28. The [ledger](../testing/2026-11-09_conformance_ledger.md)
   recorded the two toRdf skips separately. D16 now covers both.
+
+- D22: publish both profile measurements with their denominators and cited
+  differences. Neither replaces the measured RL rules row.
 
 ## Findings
 
@@ -1290,6 +1325,15 @@ splits large files into pieces. Each piece goes through the same reader as the w
 - 2026-12-29, **An ignored identifier belongs to expansion, not to RDF.** In
   `jsonld/src/generalized.rs`, conversion omits such references before allocating
   blank nodes. A JSON literal containing the same object is data and stays intact.
+- 2026-12-29, **A profile label can disagree with the grammar.** The file used
+  by `engine/tests/w3c_conformance/owl.rs` labels `New-Feature-ReflexiveProperty-001`
+  RL despite [the reflexivity restriction](https://www.w3.org/TR/owl2-profiles/#Axioms_3).
+  It labels `Plus and Minus Zero are Distinct` EL despite the
+  [exclusion of xsd:float](https://www.w3.org/TR/owl2-profiles/#Entities).
+  Neither label changes the semantic question.
+- 2026-12-29, **A row boundary is too late to interrupt one large cell.**
+  The fork's `GroupConcatAccumulator` grows a string. Mere's `query/indexed.rs`
+  interns computed terms and `dataset/terms.rs` returns owned literals.
 
 ## Decisions
 
@@ -1374,6 +1418,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 - **D20. Extend the shared reader before the writer (Mark, 2026-12-29):** "A. Include Eidetic and authorize a compatible paredros release after checks, then update the site before Mere writes the new fields. (Recommended)" Outcome: refines D19.
 
   Links: area The stack · draws on stack.3 · amends standards-scale D19 · plans standards-scale R1 · summary Support both forms of a results row in the shared reader and registry before using the new form in Mere.
+
+- **D21. Identify EL, QL and RL (Mark, 2026-12-29):** "1A". Recognize all three profiles and explain violations. Keep full EL, QL and DL reasoning out. Outcome: refines engine-split D142; applies Stack 3.
+
+  Links: area The stack · draws on stack.3 · amends engine-split D142 · plans standards-scale S7 · summary Identify all three OWL profiles independently of reasoning.
+
+- **D22. Report both readings of the profile tests (Mark, 2026-12-29):** "2A". The specification governs classification. Publish agreement with the unmodified fixture as well as the specification-based measurement. Explain every difference. Outcome: refines D19.
+
+  Links: area The stack · draws on stack.3 · amends standards-scale D19 · plans standards-scale R1 · summary Keep fixture agreement separate from specification correctness.
+
+- **D23. Check both OWL interpretations where applicable (Mark, 2026-12-29):** "3A". Support bounded Direct Semantics for the nine observations and check the five eligible ones independently under RDF-Based Semantics. Compare the two when both apply. Outcome: refines D18.
+
+  Links: area The stack · draws on stack.3, engine-split D142 · amends standards-scale D18 · plans standards-scale S7 · summary Distinguish the two meanings of an OWL conclusion without changing the stored rule pack.
+
+- **D24. Interrupt work inside a large query result (Mark, 2026-12-29):** "4A". Work in bounded pieces through construction, transfer and conversion in Oxigraph and Mere. Preserve complete answers and caller-selected limits. Outcome: applies Stack 8.
+
+  Links: area The stack · draws on stack.8 · plans standards-scale L6 · summary Keep cancellation responsive inside large cells without a new size cut-off.
 
 ## Questions for Mark
 
@@ -1461,3 +1521,5 @@ Asked together, with the evidence above.
 - 2026-12-29: D16 to D18 landed for S5, S6 and S7. See the
   [engine checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-29-generalized-output-rule-order-and-conclusions).
   The OWL proof results are separate from the pack row.
+- 2026-12-29: "1A, 2A, 3A, 4A" (D21 to D24) reopen S7, R1 and L6.
+  These are targets, not new measured results.
