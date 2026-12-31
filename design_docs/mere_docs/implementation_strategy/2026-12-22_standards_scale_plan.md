@@ -1746,6 +1746,18 @@ splits large files into pieces. Each piece goes through the same reader as the w
   those references depends on how many statements explain a finding.
   A fingerprint alone verifies a reconstruction only if one can still
   be made. These were probes, not a choice of stored representation.
+- 2026-12-31, **Solution identity crosses rows.** Restarting the
+  expected-to-actual blank node map at each row concealed a query error.
+  Oxigraph's local `lib/spareval/src/eval.rs` keeps labelled blank nodes
+  outside the bindings. The checker must still reject both a split and a
+  merge across rows. The per-solution label map has a measurable cost.
+- 2026-12-31, **Graph scope constrains optimization.** Supplying the
+  current graph to a callback is insufficient. Moving its BIND out of
+  GRAPH, pushing a filter into another graph or losing the graph during
+  grouping can change the answer. The candidate's
+  `lib/sparopt/src/optimizer.rs` protects calls registered as graph-aware.
+  Its evaluator distinguishes a bare unbound argument from a failed
+  calculation. Verify both again through the Rudof adapter.
 
 ## Decisions
 
@@ -2199,3 +2211,7 @@ qualification remain open.
 - 2026-12-31: D70 to D73 recorded following the
   [storage comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
   The storage choices are targets, not a change to the published format.
+- 2026-12-31: S12 local candidate. Solution identity and comparison,
+  streaming expansion, written versus computed decimals and the evaluator
+  side of contextual functions passed [fork checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-solution-scope-reader-and-function-context).
+  Consumer integration and joint qualification remain open. Pins held.

@@ -1595,3 +1595,48 @@ memory, not an integrated Turnstone store or the 0.6 migration.
   a failed insertion check are retained. The latter compared enclosing
   N-Triples punctuation rather than the IRIs; the corrected probe checks
   their order and round-trips each page.
+
+## 2026-12-31 Solution scope, reader and function context
+
+T-PC, Rust 1.99.0, unpublished Oxigraph 0.6 on b3b209d7. Mere main
+a99da0196 retained its published suppliers. These checks do not qualify
+the combined migration.
+
+- The result checker alone exposed W3C bnode01 on the previous evaluator.
+  The evaluator and checker together (e5165ca5, 371fd9c6) passed the
+  upstream suites, including bnode01. Distinct bindings counted one
+  solution where labelled BNODE counted two distinct nodes. Both
+  optimization modes passed. SPARQL 1.1 and nested triple comparisons
+  have separate controls.
+- Four debug-library runs sorting 122,500 rows: without labels, process
+  peak 64,788 to 65,468 KiB, 929–1,170 to 781–873 ms. With labelled
+  nodes, 64,896 to 84,792 KiB and 1,075–1,152 to 1,649–1,674 ms.
+  This measures the correction against an incorrect result, not L18.
+- Reader 8d500b16 passed 47 tests with all features and with defaults
+  disabled, plus 34 and 28 doctests respectively. Clippy passed in both
+  configurations. The standalone WASI P2 check passed. The bare browser
+  target lacked getrandom's JS backend. Checking the reader together
+  with Oxigraph's js and rdf-12 features passed.
+- The release reader ran as a separate process against the held Mere
+  document processor and its reader test generator. Seed 14, 90,000
+  cases: 88,147 accepted documents, 124,013 statements and 313,006
+  jointly rejected attempts during generation and shrinking, zero
+  disagreements. The bridge returned N-Quads to the held comparison.
+  Repeat directly with the migrated libraries.
+- Dataset regression 90a4c2e2 preserves written 0.0 and 0.00, and checks
+  calculated decimal 0 including the duration ratio under sep-0002.
+  The fixture's written 0.0 differs as a term. The store is a separate
+  representation.
+- The initial callback saw the default graph in a BIND under urn:a
+  with optimization on. At bcdb3a36, named and blank graphs, nested
+  scopes, grouping, filter placement, unbound variables, both old
+  sentinels, cancellation and clock controls passed. All-feature
+  spareval and sparopt passed 26 and 5 unit tests, 6 integration tests
+  and 18 doctests. The upstream suite passed 41 tests and 3 checker
+  controls. Clippy passed both crates and the no-default rdf-12 store;
+  the browser check passed. These results do not establish the per-case
+  plan comparisons or the family W3C counts.
+- T-PC `Code/testing/mere/standards/decisions/impact147/ox06/`:
+  `identity/{comparison,final,scope,before,after}.log`,
+  `reader/{differential.py,seed14.log,final-suite.log}` and
+  `context/{red2,enabled,units,suite,lint3,oxlint2,js}.log`.
