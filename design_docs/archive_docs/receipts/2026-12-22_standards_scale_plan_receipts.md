@@ -1671,3 +1671,34 @@ under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
   measurements, not the comparative L5 gate. See T-PC `query-depth/assoc2-*`
   and O-PC `testing/mere/standards/decisions/impact147/query-depth/assoc2-*-wasm.log`.
   The two stress lists differ in size. Question 37 remains open.
+
+## 2026-12-31 Query binding and service scope
+
+T-PC, Rust 1.99.0. Local Rudof d72c0d016 on 9c76d2b5, with the twelve
+Oxigraph dependencies pointing at the local 0.6 checkout during testing.
+Rudof's commit names the Git branch, not these paths. The supplier line
+remains unpublished. The optional-argument extension is Oxigraph e684895d.
+Local logs under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `rudof/prefix-red2.log` exposed the namespace and escape failures.
+  `prefix-green.log` passed 21 prefixmap and 16 rudof_iri tests.
+  `terms3.log` passed 330 query-algebra RDF tests and six doctests.
+  `collide-red.log` reproduces a generated function replacing a user's
+  function. The ordinary store build in `full-rdf2.log` passed 365 tests
+  and 13 doctests, one ignored, before the fresh-name correction.
+  `context/options1-*` includes five function-context tests and the
+  Oxigraph suite. The nested functions kept both former sentinel IRIs.
+- The constraints-only test linked the exact library reported by Cargo
+  with only `sparql-constraints`. The normal dependency tree excluded
+  oxigraph, oxhttp, hyper, tokio, reqwest, rustls and ring. An unused
+  component was missed in `rudof/isolated1.log`. The two controls passed
+  in `isolated3.log`, including a silent service, nested query, expression,
+  rule and strings and comments. They made no network requests.
+- `rudof/sh8.log` expected 0.5's missing-prefix diagnostic. The test now
+  requires the specific missing prefix in the 0.6 diagnostic. `sh9.log`
+  passed 23 sink tests. The ordinary `rf3-allsh.log` passed 306 SHACL
+  tests, two sets of six sink tests, 721 suite entries and a doctest.
+  The suite used data-shapes f8f2489a. This is not the Mere scorecard.
+  `rf3-lean.log`, `rf3-wasm.log`, `rf3-lint.log` and
+  `rf3-defaultlint.log` cover the standalone no-default check, constraints
+  on wasm32-unknown-unknown and both native library Clippy runs.

@@ -1769,6 +1769,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
   OPTIONAL and MINUS must keep their left input. Check combined depth
   across groups as well as nesting before parsing, and test both optimization modes
   through dropping the result. The separate flat work limit remains open.
+- 2026-12-31, **Check which engine the tests linked.** The selected
+  Rudof development suite enables the full store through
+  `shacl_testsuite/Cargo.toml` even with the default features off on
+  the test command. In addition to the suite, exercise the service guard
+  on the constraints-only library with its actual feature set verified.
+- 2026-12-31, **An unused validator can still name a service.**
+  Recording a custom query only as each shape uses the component missed
+  an uninstantiated declaration. Check the declarations themselves in
+  Rudof's `shacl/src/ir/schema.rs`. Check the whole document again at
+  Mere's preparation boundary, including declarations not compiled to IR.
+- 2026-12-31, **Keep function bindings local to one query.** In the local
+  `rudof_rdf/src/rdf_core/query/term_binding.rs` a data blank node
+  needs a function name that does not already occur in the query.
+  Optional parameters receive absence directly. An ordinary expression
+  failure can count as absence at an explicitly optional position, as in
+  upstream Rudof. A cancelled execution must still fail.
 
 ## Decisions
 
@@ -2230,3 +2246,7 @@ qualification remain open.
   and flat query execution passed [targeted checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-reader-positions-and-recursive-algebra).
   D55 and D59 remain in progress. The supplier branches and consumer pins
   remain unchanged upstream.
+- 2026-12-31: S12 local candidate. Rudof on Oxigraph 0.6 passed
+  [initial query and shape checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-query-binding-and-service-scope).
+  The indexed Mere adapter, prior-patch comparisons, SHACL editions and
+  the combined gates remain open. Published suppliers and consumer pins held.
