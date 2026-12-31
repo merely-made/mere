@@ -1524,3 +1524,74 @@ sources. They do not run the combined validator.
 - T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/round8/`,
   `size.py`, `large.py` and their logs with the binary digest. Inputs
   and results were temporary; the probe used no personal profile.
+
+## 2026-12-30 Validation storage comparison
+
+T-PC, synthetic inputs only. Mere `0986b814f`, held Oxigraph `58002557`
+and Rudof `b34cde49`. The release build of `mere` with query and
+`mere-shacl` succeeded offline with stable Rust 1.100 and the same
+untracked lock before and after. This measures candidate encodings in
+memory, not an integrated Turnstone store or the 0.6 migration.
+
+- Repeated the previous CLI probe. Zstandard level 3 on independent
+  groups of 1,024 findings took 70,988,961 bytes to 570,629 for 300,000
+  numbered subjects; replacing the numbers with random-looking 128-bit
+  identifiers took 78,900,071 to 5,392,463. For 40,000 distinct 192-byte
+  hex literals violating maxLength, 18,320,071 became 4,917,006.
+  Each test checked focus nodes and verdict, and decompressed back to
+  the exact output. This JSON did not contain supporting explanations.
+  The 64 MiB limit is a default per value, not a total quota.
+- Adapted the target and subproperty relation from Turnstone
+  `da440fd5:src/trail_memory/kept_validation/tests/inference.rs`:
+  a headline implies a title, which requires a creator. Generated 10,000
+  subjects with one or eight distinct headlines each, plus a separate
+  schema graph. Kept claim facets round-tripped. With Mere's RDFS lens
+  and compiled SHACL shapes the asserted pass conformed; the combined
+  pass returned 10,000 findings. Each inferred title had one support
+  with two premises. The comparison used indexed lookups, not a timing
+  of Turnstone's current display path.
+- Below: versioned Postcard pages of 1,024 findings, Zstandard level 3,
+  bytes after compression. The original pinned graphs, run metadata,
+  indexes, sealing, filesystem and UI costs are excluded. Copied proofs
+  included the inferred statement, rule, premises and source addresses.
+  Links retained the rule, predicate and exact term and premise positions
+  in the pinned graphs. The alternative stored a 32-byte digest per page
+  of explanations and needed a matching reconstruction. All versions
+  retained the actual findings. A deliberately changed predicate did
+  not reproduce the original explanation.
+
+| Per 10,000 findings | One title each | Eight titles each |
+|---|---:|---:|
+| Findings, inline focus node | 204,725 | 204,725 |
+| Findings, exact pinned focus reference | 32,864 | 38,464 |
+| Additional copied explanations | 478,905 | 2,815,751 |
+| Additional exact links | 26,075 | 165,694 |
+| Additional page digests only | 320 | 320 |
+| Read all copied explanations (ms) | 4.3 | 36.8 |
+| Decode and expand all links (ms) | 20.8 | 253.5 |
+| Rematerialize, recover and verify all explanations (ms) | 146.4 | 1,655.6 |
+
+- Times are medians of five iterations with input claims in memory,
+  excluding validation itself. Verified exact terms, order, multiplicity,
+  rules and premises against the original; checked page digests on replay.
+  The compact focus form requires the exact input and a resolvable address.
+  These fixtures had named subjects, distinct claims and one subproperty
+  step. They do not establish coverage for arbitrary proofs or ShEx.
+- In the eight-title case, pages of 128, 1,024 or 8,192 findings used
+  194,238, 165,694 or 160,434 bytes for links. Decoding a page and expanding
+  one explanation took a median 0.21, 1.76 or 12.57 ms. Rebuilding the
+  graph and checking the first page took 345, 463 or 1,464 ms; even with
+  graph and address index ready, verifying that page took 18, 143 or
+  1,127 ms. These are page checks, not the cost of a single proof alone.
+- Simulated an insertion at 20 positions in the ordered 10,000-row report,
+  matching unchanged pages by exact bytes. For inline subjects the median
+  additional payload was 120,806 bytes with fixed groups of 1,024 versus
+  29,257 with boundaries chosen by focus identity (128 to 2,048 except
+  the tail). With stable focus references it was 19,447 versus 5,032.
+  This measures row sharing under stable addresses, excluding manifests.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/round9/`,
+  `cli.py`, `compact.rs`, `compare.py`, `vary.rs`, `vary_run.py` and
+  `cli.log`, `compact.log`, `pages.log`. Earlier compiler attempts and
+  a failed insertion check are retained. The latter compared enclosing
+  N-Triples punctuation rather than the IRIs; the corrected probe checks
+  their order and round-trips each page.

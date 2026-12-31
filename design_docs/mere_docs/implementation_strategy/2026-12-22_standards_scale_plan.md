@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D65), including the open checks for transfers, durations,
+migration (D38 to D69), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -741,6 +741,27 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   viewing it does not execute the validator. Distinguish a fresh check even
   when its verdict agrees. Test with a changed clock and changed engine.
   Preserve profile custody and revision checks on evidence access.
+
+#### Validation history and evidence (D66 to D69)
+
+- Give each explicit completed run its own identity. Check two runs with
+  identical results, two with different findings and passive reopening.
+  Share unchanged data without changing the time, settings or identity
+  recorded for any run. A reference must resolve within its own revision.
+- Open a history saved before reports were kept as "Saved inputs only".
+  Keep the original pin. An explicit recheck creates a new result with
+  its own execution context, even if the original engine is unavailable.
+- Preserve structured findings and their original explanations. Check
+  the exact source blocks, inferred statements, rules and supporting
+  premises across restarts and changed engine versions. Test duplicate
+  claims, blank nodes, missing sources and changed authority. Opening a
+  source still requires custody and the matching journal revision.
+- Use separately sealed pages and configurable limits. Distinguish the
+  size of a value, the work to decode it and the space for history.
+  When space runs out, keep older reports intact and show the new one
+  as unsaved. Retry saving that result without running validation again.
+  Test an interrupted write, a full store and a successful retry under
+  the proper custody. A failed save is not an incomplete validation.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1699,6 +1720,15 @@ splits large files into pieces. Each piece goes through the same reader as the w
   recovers the original report from an older entry. A single large
   [CLI result](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-kept-validation-history)
   can exceed the default limit on a history value.
+- 2026-12-30, **Keeping evidence need not duplicate statements.**
+  `KeptPageClaims` in `crates/graph/engine/src/acquire/page_claims/kept.rs`
+  retains ordered source blocks and their statements. In the
+  [storage comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison)
+  exact references into pinned blocks retained the chosen rule and
+  premises without rerunning inference. The space saved by dropping
+  those references depends on how many statements explain a finding.
+  A fingerprint alone verifies a reconstruction only if one can still
+  be made. These were probes, not a choice of stored representation.
 
 ## Decisions
 
@@ -1964,6 +1994,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D64 · amends standards-scale D4 · plans standards-scale S6, standards-scale S11 · summary Keep the report and its execution context separate from any later check.
 
+- **D66. Record each explicit check (Mark, 2026-12-30):** "29A" (migration). Keep a separate entry for every explicit completed run and share identical stored data. Viewing a report does not create a run. Outcome: refines D65 and applies Stack 6.
+
+  Links: area The stack · draws on stack.6 · amends standards-scale D65 · plans standards-scale S6, standards-scale S11 · summary Distinguish executions even when their data is shared.
+
+- **D67. Identify history without an original report (Mark, 2026-12-30):** "30A" (migration). Label old entries "Saved inputs only". Offer an explicit recheck that creates a newly dated report. Outcome: applies D65 and D66.
+
+  Links: area The stack · draws on standards-scale D65, standards-scale D66 · plans standards-scale S6, standards-scale S11 · summary Never present a later check as the missing original.
+
+- **D68. Preserve the original explanation (Mark, 2026-12-30):** "31A" (migration). Keep structured findings, source references, inference rules and supporting premises. Source documents remain under existing custody and access controls. Mark asked "how much storage can be saved?" by reconstructing instead. Compare space and retrieval cost before changing this choice. Outcome: refines D65.
+
+  Links: area The stack · amends standards-scale D65 · plans standards-scale S6, standards-scale S11 · summary Preserve which facts and rule explained a finding at the time.
+
+- **D69. Keep a completed report visible when storage fills (Mark, 2026-12-30):** "32A" (migration). Use separately sealed, paged storage with configurable limits. Preserve existing history, show the new report as unsaved and allow retry after freeing space without revalidation. Outcome: applies D66 and Stack 8.
+
+  Links: area The stack · draws on standards-scale D66, stack.8 · plans standards-scale S6, standards-scale S11 · summary Distinguish an unsaved result from an unfinished check.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1995,8 +2041,10 @@ refusal in shapes and ownership of the SHACL edition switch.
 D58 to D61 settle the streaming expansion port, flat query length,
 calculated decimal spelling and active graph access in functions.
 D62 to D65 settle missing arguments, validation work limits, the clock
-and preserving the original report. Open: repeated runs, input-only
-history, supporting evidence and full storage.
+and preserving the original report. D66 to D69 settle repeated checks,
+input-only history, preservation of explanations and full storage.
+Open: how to represent explanations and repeated terms, how much to
+decode for one finding and how to share unchanged parts across edits.
 
 ## Progress
 
@@ -2109,3 +2157,7 @@ history, supporting evidence and full storage.
 - 2026-12-30: D62 to D65 recorded. Compared the kept report path with
   [measured CLI output](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-kept-validation-history).
   Callback, validation and history changes remain open.
+- 2026-12-30: D66 to D69 recorded. Compared compressed findings, copied
+  explanations, exact references and verified recomputation in the
+  [storage probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
+  Production history changes and qualification remain open.
