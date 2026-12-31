@@ -1,6 +1,6 @@
 # Reservoir: shared meres held by the device resident
 
-**Status: 2026-12-30.** Persona default ruled below; the current catalog still keys a mere by persona and domain.
+**Status: 2026-12-31.** D3 and D4 add restricted access and device scope to the plan. Start locally and choose a home at pairing (D2). The current catalog still keys a mere by persona and domain. The choice, local replication and fold below are design work.
 
 2026-10-28: cut from `2026-09-23_reservoir_plan.md`, archived in `archive_docs/2026-10-28/`. V1 and the native session contract of V2 are landed; V2b steps 1 to 3 are landed; V3 (archive), V4 (access and ambient route enforcement) and V5 (client-first embedded ownership) have integrated resident implementations qualified by route and real-process fixtures. Open: V2's headed browser scenario verdicts, V2b steps 4 and 5, the consumer gates (archive controls, trusted owner controls, daemon and embedded registration with actual startup), product ambient presentation, installed-daemon qualification, the Cleromancy C1 browser wall and the personal-facts domains.
 
@@ -17,17 +17,31 @@ line in Findings.
 
   Links: area The stack · draws on stack.2, domain-adoption D9 · plans reservoir · summary Default to the persona's mere across apps and reconcile on linking the persona.
 
-The default follows the person rather than the app, its repository or the
-first type of data it opens. A linked device reconciles the existing home;
-a new persona starts with a separate one. Device choices stay local.
-This specifies what a person opens. It does not merge existing histories
-or authorize an app, guest or other persona to use the data. See the
-[domain contract](../technical_architecture/2026-11-06_domain_contract.md#mere-identity-and-carriers-2026-11-10)
-on the difference between membership and a domain's admission rules.
+- **D2. Start locally and choose at pairing (Mark, 2026-12-30).**
+  Refines D1. “the default is to create a local mere for this app's use. when you associate the app with your identity by pairing it with one of your devices (like expanding the circle), determine whether you fold that mere into another or keep using it. if you haven't saved anything, you can just link the app to one of your existing meres (meaning you replicate a mere locally to use for the app's storage) or make a new mere for the app”
+
+  Links: area The stack · draws on domain-adoption D9 · amends reservoir D1 · plans reservoir · summary Start with a local mere. On pairing keep or fold saved work, or link a local replica or create a mere if empty.
+
+- **D3. Choose which apps can open each mere (Mark, 2026-12-31).**
+  Refines V4. Asked about direct access for admitted first-party apps,
+  with ambient access opt-in. “Keep that default and offer a restricted mode per mere where only named apps may open it. (Recommended)”
+
+  Links: area The stack · draws on reservoir D2 · plans reservoir V4, reservoir V4a · summary Preserve first-party default access and offer a named-app restriction on each mere.
+
+- **D4. Scope an app decision to a machine or across devices (Mark, 2026-12-31).**
+  Refines D3. “Offer both “this app on this device” and “this app across my devices,” with a preview of affected devices. (Recommended)”
+
+  Links: area The stack · draws on reservoir D3 · plans reservoir V4a · summary Preview and manage a mere's app access on one device or across the persona's devices.
+
+D1 describes a home in the personal mesh. D2 settles when an application
+uses it. First use works before association. A person can keep a separate
+mere after pairing, and two applications can use the same one. There is
+no automatic consolidation at sign-in. A device-local copy of an existing
+mere retains that mere's identity. Device preferences stay local.
 
 ## Constraints
 
-- **Shape.** One owner: the reservoir source owns every mere's stores and serializes authoritative mutations per mere, and each attached application gets its own session adapter with its own caches and notice cursor. Any admitted first-party application of the identity may open any mere by default; an exception is an explicit, recorded denial, and explicit denial wins over default and ambient grants. Ambient material crossing into another application's ambient level needs a separate opt-in per mere and per application. No daemon is required: a standalone application embeds the resident library when it owns the whole process, and with djinn running it is a client and never opens the stores itself. App-private settings and caches stay under each application's root. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:337-368`.
+- **Shape.** One owner: the reservoir source owns every mere's stores and serializes authoritative mutations per mere, and each attached application gets its own session adapter with its own caches and notice cursor. An admitted first-party application of the identity can open a mere in Default mode unless denied. D3 adds Restricted mode. Explicit denial wins over default and ambient grants. Ambient material crossing into another application's ambient level needs a separate opt-in per mere and per application. No daemon is required: a standalone application embeds the resident library when it owns the whole process, and with djinn running it is a client and never opens the stores itself. App-private settings and caches stay under each application's root. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:337-368`.
 - **Disk and naming as implemented (rulings 1, 2, 30).** The reservoir lives under `<shared root>/personas/<persona>/reservoir/`; a data domain has a stable identifier such as `divination` and exactly one mere; its route is `mere/<domain>`, one route per mere (ruling 20). From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:727-736,800-806,859-862`.
 - **Sessions and the log (rulings 3, 6 to 16).** Turnstone's lifecycle lives in pandect and every application adopts it; sessions persist in Turnstone's layout through muniment's directory backend, one entry per key, the journal as an append-only file; the full Alembic log records graph mutations plus view and projection changes as a parallel stream, never merged into the journal; an entry names a structured author (kind, id, version, application supplied by the resident); view state lives in the session; trash is a manifest flag; checkpoints are written on last detach and every 1,000 entries, the count a setting to be tuned by measured replay cost. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:426-430,731-784`.
 - **Undo, replay and edits (rulings 11, 17 to 19, 31 to 33, 44 to 48).** Undo reverts the undoing author's own latest change, undoes the parts nobody touched since and reports what was kept, and steps back twice on repeat; replay journals what was minted so exact replay needs no clock; edits name nodes by stable id and are accepted at any revision in arrival order; lifecycle steps name the session by id and land only if the card offers them as it now stands; the replay check is clock-free through `Graph::to_snapshot_at`, and visit stamps and every other field keep their exact comparison. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:764-767,785-799,863-890,958-1023`.
@@ -39,13 +53,148 @@ on the difference between membership and a domain's admission rules.
 
 ## Phases
 
-### Personal default (D1; design only)
+### Choose a home at pairing (D1 and D2, design only)
 
-Done when a fresh persona has its own default, two applications open that
-same home, and linking an existing persona on a second device reconciles
-its state rather than allocating another home. Verify independent changes
-and explicit refusals, preserve record identities and history, and confirm
-that unlinked personas and device-only preferences remain separate.
+A mere gives work a lasting address, history and set of participants
+independent of the application that opened it. The **reservoir** is the
+person's governed set of meres. An app needs a working home for saves.
+It may also read other admitted sources. A notebook, a saved query, a
+field, a pane and a second view of the same work need no new mere.
+
+**First launch.** Create a local mere for the app's use. Turnstone can
+save the first clip offline and reopen it after restart without requiring
+a persona. Show **On this device** and **Pair with my device**. Keep the
+original authorship of local work. Use the
+[identity and carrier rules](../technical_architecture/2026-11-06_domain_contract.md#mere-identity-and-carriers-2026-11-10)
+and the [application experience plan](2026-11-04_application_experience_plan.md)
+for unassociated work. A locked or temporarily unreachable paired home
+is a recovery state. Never manufacture another identity or route around it.
+
+**Pairing.** Pair through an existing device, confirm which identity and
+persona are involved and show only disclosed, compatible destinations.
+Keep device association, choosing storage and allowing live observations
+as separate decisions. The following labels and safeguards are proposals.
+
+| Local work | Choice | Meaning after completion |
+| --- | --- | --- |
+| Saved | **Keep this mere** | Continue saving to the same mere. Associate it with the chosen identity under the owner's policy. Its address and history survive. Show replica coverage separately. |
+| Saved | **Fold into…** | Preview how the selected mere will receive this work. Reconcile through the owning domains. Use the destination for subsequent saves only after verified completion. |
+| Empty | **Link existing…** | Replicate the selected mere locally for app storage. Reuse an admitted local replica when present. A remote reference or temporary view alone cannot complete Link. |
+| Empty | **New mere** | Establish a separate mere for this app under the chosen identity. Reuse the empty local store if compatible. Do not leave an extra empty home in the reservoir. |
+
+Determine **empty** from the owner's durable state, including retained
+clips, drafts, pending operations and recoverable history. An empty
+canvas or a zero-result filter proves nothing. Exclude disposable caches
+and app preferences. On doubt protect the work. If a save arrives during
+Link or New, stop before switching and offer Keep or Fold. With no
+compatible target, explain why and keep local use available. Deferring
+the storage choice leaves the local binding intact.
+
+**Proposed handoff.** Show source and destination, coverage, expected
+changes, refused kinds, unresolved links and conflicts before committing.
+Recheck both revisions, authority and destination compatibility at commit.
+For Link, expose replication progress and gaps. Require a usable local
+replica with a verified restart and an admitted write route for the app's
+work. A missing attachment stays explicitly unavailable. Do not equate
+the graph frontier with complete local material.
+
+For Fold, preserve distinct identities and provenance. Use the domain's
+reconciliation where histories share a lineage. Across distinct histories,
+require an explicit import supported by both owners, with a durable
+source-to-target correspondence for references that must change. Report
+ambiguities. Equal titles and equal bytes alone never authorize a merge.
+Keep original references resolvable within their disclosure limits.
+If a domain cannot preserve meaning or resolve conflicts, leave the
+source usable and the handoff incomplete. Never replay arbitrary domain
+logs against a different root.
+
+Stage the handoff under a resumable operation identity. Record accepted
+work so retry after interruption cannot duplicate a clip. Reconcile any
+later writes before changing the app's binding. Reopen and verify the
+destination, then switch once. Report any already accepted work even on
+partial failure. Cancellation before commit preserves both histories.
+Retirement of the original needs a separate decision. Removing a device
+or wire must never delete an entire mere.
+
+**Catalog work.** Distinguish a stable mere identity, a device replica,
+the app's current save destination and the domain authorities registered
+there. Keep old IDs and links valid. Allow separate meres of the same
+domain and reuse across apps without deriving a new ID on association.
+Resolve opens and joins by the chosen identity of the mere. Keep one
+writer per mere and check the domain owner for each mutation. A single
+home on screen can combine several compatible readings during migration.
+D2 does not prescribe a mixed-domain log, change the storage format or
+permit an unsupported fold. The app's existing save target remains
+visible even when the person browses a different mere.
+
+**What the canvas may show.** Expose a bounded catalog, available
+readings, origin, revision, coverage and permitted operations. The host
+may know a reference exists, lack its bytes, have the bytes without a
+viewer, or display them without write access. Return each answer separately.
+Omit undisclosed references even from totals, edge stubs and suggestions.
+Use an anonymous unavailable endpoint only where its existence is
+disclosable. Keep first-party defaults, explicit denials and ambient
+grants under V4. Pairing, viewing the same graph and choosing a save
+destination supply no live wire or action grant. Graphshell's
+`2026-12-19_pane_workspace_plan.md` W3a and W4a own presentation.
+
+**Done when** two real devices exercise all four choices, restart offline
+and then reconcile. Link the same mere from two apps and observe one
+accepted edit once in each. Keep two same-domain meres independent.
+Test a locked identity, a concurrent first save, revoked access during
+replication, an interrupted fold and retry, incompatible domains and
+a protected cross-mere reference. Compare before and after addresses,
+history, content, application binding and access. Verify that cancel
+and an unsuccessful switch lose no local work.
+
+#### What joining gives a machine
+
+**Proposed admission checks.** Use Dramatis's machine joining and
+custody flows. Keep these decisions visible even if the app presents
+them in one short sequence. An app on an already joined machine needs
+its own approval, without another device enrollment.
+
+| Decision | What carries over | What needs a separate check |
+| --- | --- | --- |
+| Join a device | Same persona, listed machine with its own signing authority | Confirm the intended peer on both machines in trusted UI. A machine that can introduce a peer may still lack the root's power to authorize it. Notify the owner and provide a removal path |
+| Approve an app | Only the approved program, profile, machine and purposes | Verify the requesting program at use. A display name, URL, guest or imported layout cannot inherit that approval |
+| Link, Keep or Fold | The selected storage relationship and covered data | Show which data leaves this device, which other devices can receive it, and which already admitted apps could open it. Recheck the owner and domain before transfer |
+| Read or write | Only what the receiving source admits | Verify each operation, including access to retained material. Independent vaults need local unlock. An offline copy may be sealed or incomplete |
+| Connect a control | Just the approved reading to the named recipient while valid | Check both ends on delivery. An action, further export or ambient presentation needs its own authority |
+
+**Important consequence of V4.** A new mere is a useful boundary for
+organization and replication. Under first-party default access it does
+not by itself keep another admitted app out. Show effective readers
+before Keep or Fold, including any widening and the effect of existing
+denials. Do not quietly drop a restriction at the destination. Show the destination's mode and scoped app rules under D3 and D4.
+Offer a restricted destination only if the owner can enforce it. If
+the intended boundary cannot be maintained, stop and offer local use.
+Never describe pairing alone as granting private access to just one app.
+
+**Before association.** Maintain local provenance. A local mere needs
+a supported durable storage path even when the app lacks a persona.
+Use an admitted local protector for sensitive saves. If unavailable,
+explain what remains pending and protect unsaved work without claiming
+it is durable. Do not invent an app signing identity or write protected
+data in the clear. A locked paired vault cannot fall back to this path.
+
+**Loss and recovery.** Show the latest known device list, last sync,
+permission expiry, replica coverage and independent unlock requirements.
+Removal stops new service on informed peers. Offline peers may learn
+later and previously disclosed plaintext cannot be recalled. Recheck
+the signed removal boundary and current permissions before accepting
+queued work. Preserve authorized history. Keep or quarantine unresolved
+work for owner review. Distinguish removing a program, a device, a live
+connection and a replica. Recovery of a persona does not recover missing
+data, unlock an independent vault or reapprove another device's apps.
+
+**Done when** a newly joined machine can open an authorized replica
+without holding the root. Another executable under the same display name
+gets nothing. Test an independently locked vault, stale offline grants,
+expiry and removal during replication, then reconnect a removed device.
+Repeat a restore with and without a surviving authorized replica. Confirm
+what is recoverable and what remains sealed or missing. A launch
+approval check in a fixture alone cannot qualify the installed path.
 
 ### V2r. Sessions: the headed browser verdicts and browser persistence
 V2's native and session contract is landed. The recorded browser run did not give a verdict on its three scenarios because the Browser pane was hidden and the frame pump never ticked; the verdicts wait for Mark's next visit with the pane open. The browser stores at open and at capture only, so an intent between them stays unsaved until the next capture batch, and no reservoir-backed browser persistence exists yet.
@@ -99,10 +248,119 @@ Save a session as a codicil, open a codicil as a session, fork on edit, compose;
 
 ### V4. Access and ambiance grants: owner controls and ambient presentation
 Route enforcement is qualified. Trusted owner controls and actual opted-in material in a product's ambient tier remain consumer work.
-- Done when: any admitted first-party application opens any mere with no prior grant; a recorded denial refuses the route before any product endpoint opens; material from mere X appears in application Y's ambient tier only after X is opted in for Y, while Y can still open X explicitly.
+- Done when: in Default mode an admitted first-party application opens a mere with no prior mere grant absent a denial; a recorded denial refuses the route before any product endpoint opens; material from mere X appears in application Y's ambient tier only after X is opted in for Y, while Y can still open X explicitly.
 - Needs: a consumer with an ambient tier.
 - Rulings: 20
 - From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:134,665-679`
+
+### V4a. Inspect and change access to a mere
+
+**Design under D3 and D4.** The trusted owner asks who can use this
+mere, which operation each can perform, how that authority was obtained
+and which paths a change will leave open. Graphshell's
+`2026-12-19_pane_workspace_plan.md` W4b presents the results on the
+canvas. The same answers must be available without a canvas.
+
+#### What a rule means
+
+- **Default.** Admitted first-party apps may open the mere unless
+  denied. Show that rule even when the current app list is empty. A
+  subsequently admitted app can qualify without another mere edit.
+- **Restricted.** Only named apps pass the mere's app check. On entry,
+  preview a concrete list. An app newly admitted to the machine does
+  not join the list automatically. A name means the verified app
+  identity. The local launch approval still has to match the program,
+  profile, device and limits. Preserve an independent owner recovery
+  surface even with an empty list.
+- **Ambient.** Allow showing material outside an explicit visit only by
+  opt-in. Restriction and denial apply to direct and ambient routes.
+  Removing the ambient grant alone preserves eligible direct use.
+  Preview widening when returning to Default, including any stored
+  exceptions. Never silently reactivate a dormant ambient grant.
+- **Scope.** A one-device rule binds the selected device ID. An
+  across-device rule belongs to the persona and mere. It never approves
+  an executable, joins a machine, downloads a replica or unlocks a vault.
+
+**Proposed resolution.** Evaluate the current persona, verified program
+and device against both scopes. An applicable block wins. In Restricted,
+require a matching named inclusion for this device or across devices.
+In Default, clearing a block may restore inherited access. Distinguish
+**Remove exception** from **Block**. A broad allow cannot override a
+local refusal. Show the exact blocking rule and require an explicit
+review to change it. Treat an across-device rule as continuing for
+future joined devices, disclose that scope in the preview and still
+require local approval. A newly joined device needs current policy
+before serving a protected mere. These precedence and lifetime details
+are design proposals.
+
+#### What the owner can learn
+
+Resolve a question per operation. The following are proposed logical
+records, independent of transport and encoding.
+
+| Record | Minimum information |
+| --- | --- |
+| Target | Persona, stable mere ID, optional narrower graph or record, requested operation, device ID, app ID and verified local approval reference where applicable |
+| Policy | Revision, mode, owner, scoped app rules, ambient decisions and recorded provenance. Retain existing denials on upgrade |
+| Path | Ordered evidence from the responsible authorities, with scope, delegation parent, expiry, source revision, last confirmation and disclosure for each step |
+| Answer | Allowed, denied, indeterminate or unsupported, decisive reason and independent paths. Report runtime availability, replica coverage and observation time separately |
+| Change | Owner request ID, target, exact rule delta, base revisions, previewed consequences and affected machines. No bearer credentials in the scene |
+| Result | Authoritative decision and revision, local enforcement, acknowledgments or pending status per device, surviving paths and any partial failure |
+
+Enumerate eligible apps as well as exceptions, including blocked apps
+that no longer have an open route. Join only device, program, policy,
+session and invitation evidence that the viewer may inspect. Never
+multiply an app list by the machine list and call every pair allowed.
+On machine A and B the same app may have different local approvals.
+A locked or uncontactable source can make the answer unknown. Hide
+undisclosable principals even in totals. Distinguish **may use**, **in
+use** and **last observed**. Do not infer historical use from a grant.
+
+| Question | Evidence needed beyond a label |
+| --- | --- |
+| Can it open this mere or receive ambient material? | Admitted program and effective route, app policy and separate ambient consent. Remote use needs remote admission |
+| Can it read this record, edit this graph or share it? | Operation, object and scope checked by the relevant owner, current domain authority, vault and any narrower invitation. Direct access alone proves none of these |
+| Does this device hold a copy? | Replica coverage, freshness and ability to unlock. A machine may carry sealed updates while an app is closed. A remote reader may hold no full replica |
+| Can it receive this live value? | Current binding, sender disclosure for this source and recipient admission. Withhold derived readings that would bypass a source restriction |
+| Can it change permissions? | Independent trusted owner authority. Mere admission never grants administration |
+
+A guest invitation to one graph is distinct from an app opening the
+whole mere. A proof for one path cannot authorize another. Before
+claiming access ended, re-evaluate independent paths and disclose any
+coverage limits. If an operation is controlled by another owner, link
+to its review. Do not invent per-record or read-only switches over a
+coarser app rule.
+
+#### Change and verify
+
+Use a trusted owner operation. Compute a before and after answer against
+the same revisions. Show affected apps, machines, active readers, live
+wires and dependent grants, plus unaffected paths. Recheck authority
+and revisions at commit. If anything material changed, return a fresh
+preview. Serialize the update at its owner, deduplicate retries, retain
+a limited owner-visible receipt and refresh from the enforcing source.
+An inverse change goes through the same review.
+
+On denial, enforce at open and on ongoing operations, including notices,
+streams, queued writes and derived results. End affected sessions and
+invalidate dependent caches and previews. Keep unrelated routes intact.
+A policy write with failed enforcement is partial. Show which step needs
+retry. Across devices, track the target policy revision separately from
+each machine's last enforced revision. Do not show a disconnected
+device as updated. Enforce at informed peers now and reconcile before
+resuming service. Disclose any remaining offline validity. Do not
+promise recall of plaintext, deletion of replicas or termination of
+separately issued invitations.
+
+**Done when** a fresh and an upgraded reservoir agree on existing
+denials and ambient settings. Exercise both modes with one admitted app
+on two machines, one local block, a newly joined machine and a previously
+unseen app. Check the decision against actual open, ambient delivery,
+record read and domain write attempts. Revoke during a stream. Restart
+and reconnect an offline device, race a stale preview, repeat an accepted
+request and refuse a product client attempting the same owner edit.
+Verify that unavailable evidence never becomes an empty roster or a
+successful revocation.
 
 ### V5. Embedded resident: consumer registration and installed startup
 Library process fixtures qualify ownership, attachment and refusal. Each consumer must register the same domain in daemon and embedded composition and qualify its actual startup; installed-daemon and product qualification remain.
@@ -127,7 +385,7 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 
 ## Open questions
 
-- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. Whether the personal default replaces the September one-mere-per-domain rule, how extra stores are chosen and what a protected reference reveals remain open.
+- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. D2 settles the app's choice at pairing. Still open are the physical mapping for a home with several domains, disclosure of protected references by each source and which domain pairs support a lossless fold.
 
 - **Cause of the expanded personal-sync reopen test hang** in the V3 lane (over two minutes); the expanded gate is incomplete until resolved. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:119-120,1057-1060`
 - **Telling extracted, authored and suggested relation kinds apart** waits until a mere holds Knot's catalog (ruling 43); moving Knot's notes into the reservoir is tracked, not scheduled. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:300-303,954-957`
@@ -135,6 +393,34 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 - **Remote access or cloning of a mere** by identifier and credentials, with clones as codicils (ambiance design section 6), and **the ambient engine registry** and a pack or mod form for engines: tracked, not scheduled. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:696-701`
 
 ## Findings
+
+- 2026-12-31. [MereApplicationAccess](../../../crates/system/catchment/src/store.rs)
+  records denial, ambient choice, author and time under mere and app.
+  The [store tests](../../../crates/system/catchment/src/store_tests.rs)
+  cover persisted decisions. Neither a named inclusion nor a device
+  scope follows from the absence of that record. Device authorship in
+  the [replica](../../../crates/system/catchment/src/replica.rs) is
+  separate evidence. Dramatis `e980702`, `crates/dramatis-resident/src/approvals.rs`,
+  keys local approvals by profile and machine. Its machine joining D9,
+  D10 and D13 distinguish approval, sealed forwarding and downstream
+  delegation. The new policy and its distribution are unbuilt.
+
+- 2026-12-30. Dramatis `e980702`, `design_docs/2026-12-24_machine_joining_plan.md`
+  D4, D6, D8, D14, D17 and §6 distinguish a listed machine, a locally
+  approved program and removal. The installed broker and device tests
+  remain open. Its `2026-12-04_persona_document_plan.md` W and
+  `2026-12-24_identity_without_djinn_plan.md` distinguish recovery of
+  control from unlocking old material and a proposed standalone keeper.
+  [Domain adoption](2026-11-05_domain_adoption_plan.md) requires separate
+  unlock on each device for an independently protected domain.
+
+- 2026-12-30. The [mere and orrery entries](../../TERMINOLOGY.md)
+  separate a dataspace from its spatial presentation. The
+  [domain contract](../technical_architecture/2026-11-06_domain_contract.md#mere-identity-and-carriers-2026-11-10)
+  separates membership and transport. Neither provides a first-run
+  handoff. The [store](../../../crates/system/catchment/src/store.rs)
+  has a domain lookup and a by-ID lookup. A domain alone cannot select
+  between two retained homes after Keep.
 
 - 2026-12-30. [MereId::derive](../../../crates/system/catchment/src/catalog.rs)
   uses persona and domain. The [catalog](../../../crates/system/catchment/src/store.rs)
@@ -154,3 +440,6 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 
 - 2026-10-28: cut from the reservoir plan; nothing new landed.
 - 2026-12-30: recorded the personal default and distinguished it from the implemented domain-keyed catalog.
+- 2026-12-30: D2 refines D1. Added pairing choices, replica and fold checks and the reservoir's disclosure to a canvas. Implementation remains open.
+- 2026-12-30: mapped pairing to device, program, transfer and recovery checks. First-party access under V4 remains unchanged.
+- 2026-12-31: recorded D3 and D4. Added V4a for access decisions, device scope, enforcement and confirmation. No live permission changed.

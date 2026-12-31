@@ -3930,6 +3930,31 @@ summary = "Default to the persona's mere across apps and reconcile on linking th
 draws_on = ["domain-adoption D9", "stack.2"]
 plans = ["reservoir"]
 
+[decisions."reservoir D2"]
+title = "Start locally and choose at pairing (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Start with a local mere. On pairing keep or fold saved work, or link a local replica or create a mere if empty."
+draws_on = ["domain-adoption D9"]
+amends = ["reservoir D1"]
+plans = ["reservoir"]
+
+[decisions."reservoir D3"]
+title = "Choose which apps can open each mere (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Preserve first-party default access and offer a named-app restriction on each mere."
+draws_on = ["reservoir D2"]
+plans = ["reservoir"]
+
+[decisions."reservoir D4"]
+title = "Scope an app decision to a machine or across devices (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Preview and manage a mere's app access on one device or across the persona's devices."
+draws_on = ["reservoir D3"]
+plans = ["reservoir"]
+
 [decisions."rule-evaluator D1"]
 title = "A fact keeps one proof, and its other routes are found on request (Mark, 2026-12-23)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-22_rule_evaluator_plan.md"
