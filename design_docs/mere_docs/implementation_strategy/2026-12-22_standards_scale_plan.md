@@ -1855,6 +1855,21 @@ splits large files into pieces. Each piece goes through the same reader as the w
   check during concatenation and copying, and reserve space for the
   string's reference count to avoid a final unchecked copy.
 
+- 2026-12-31, **Charge retained work, not streamed answers.**
+  In Oxigraph 0.6 a path alternative can stream duplicates. Only
+  explicit DISTINCT needs to retain them. In `spareval/src/rows.rs`
+  the byte cost of a join depends on the target's term size. Return the
+  reservation when the operator drops. Value hashes narrow the search;
+  the original condition decides which pairs survive. The hash shortcut
+  does not apply if the caller replaces equality or an operand function.
+  Keep the comparison and the number of calls in that case.
+- 2026-12-31, **A count must describe exactly the graph being read.**
+  In `spareval/src/eval/counting.rs` a named-graph count excludes the
+  default graph. Fall back to reading quads for merged graphs or repeated
+  variables. A projected order can move past DISTINCT only if it depends
+  on the projected value and uses unmodified functions. Check the end
+  of the index iterator for cancellation even when it supplied no terms.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -2352,3 +2367,11 @@ qualification remain open.
 - 2026-12-31: S12 local Oxigraph candidate. The
   [long token and large binding checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-long-tokens-and-large-bindings)
   passed. Recheck L6 with the migrated planner, memory limits and index.
+- 2026-12-31: S12 local Oxigraph candidate. Checked
+  [operator limits and value lookups](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-operator-limits-and-value-lookups)
+  on native and Wasm. The timed L6 data and the full comparison of
+  equality plans remain open.
+- 2026-12-31: S12 local suppliers. Checked
+  [exact counts against scans](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-exact-counts-against-scans)
+  and rechecked Rudof. Mere's index must still supply statistics and
+  exact counts to 0.6. Neither supplier has switched for consumers.

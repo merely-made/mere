@@ -1867,3 +1867,61 @@ The active upstream head still matched b3b209d7.
   On O-PC, Node WASI ran all four large-cell, four read-error and four
   cancellation tests to exit zero. The log is under
   `Code/testing/mere/standards/decisions/impact147/query-depth/cells-wasi.log`.
+
+## 2026-12-31 Operator limits and value lookups
+
+T-PC, local Oxigraph 4323f9f0, Rust 1.99.0, logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/query-depth/`.
+The Node WASI logs are on O-PC under
+`Code/testing/mere/standards/decisions/impact147/query-depth/`.
+
+- `mem1-red.log` lacked the memory API. `mem2.log` failed reuse of
+  released memory. Propagate the failure from the operator, instead
+  of making it a persistent cancellation of all later allocations.
+- The native debug limits binary took 326.62 s for four tests in
+  `cell6-native.log` and 2.65 s for eleven in `mem2.log` after value
+  lookups returned. Both include the 17-pattern cancellation check.
+  These are individual suite runs, not comparable L6 timings.
+- `mem3-wasi.log` and `mem3-wasi-failure.log`: a Cartesian join
+  succeeded with 4,000 bytes when the test expected refusal. The probe
+  in `mem-bytes.log` found 128 slots at 20 bytes on Wasm. Check the
+  actual boundary and one byte below it. A streamed path alternative
+  gave 8,000 rows with zero bytes reserved. Check DISTINCT separately.
+- `mem4-release.log` and `mem4-wasi.log`: all 22 controls passed on
+  each target, including failure after a successful EXISTS probe.
+
+## 2026-12-31 Exact counts against scans
+
+T-PC, same Rust, local Oxigraph 4365cd83 and 8e4d16d4 and Rudof 697b588b, same
+directories with Rudof logs under the sibling `ox06/rudof/`.
+
+- `cnt1-red.log`: the dataset lacked exact totals and grouped counts.
+  `cntx-red.log`: a cancelled empty lookup succeeded and moving an
+  overridden STR past DISTINCT called it 6 instead of 76 times.
+  `cnt-fix.log`: both controls passed. `cnt-lint2.log` resolved
+  three source lints. Compare answers with counting enabled and
+  disabled in both planning modes: 27 countable patterns, 23 with
+  reads and eight more with the lateral extension.
+- `cnt-final-*.log` and O-PC `cnt-final-wasi.log`: the initial count
+  candidate passed 101 all-feature tests, 95 default and 27 release
+  controls on both native and WASI. `counts7-*.log` passed with Rudof.
+  A separate negative control in `cnt-operator-red.log` then exposed
+  1,900 rather than 8,000 results for a custom equality that accepted
+  all pairs. Avoid pruning in this case. Test optional matches, repeated
+  EXISTS, and the number of calls to an overridden arithmetic function.
+- `cnt-guard-*.log`: `mem-gates.sh` with the counting binary added to
+  both release commands. Rust 1.99.0 spareval passed 103 all-feature
+  and 97 default tests including doctests. Clippy passed with all
+  features, all targets and warnings denied on spargebra and spareval.
+  The Oxigraph suite passed 41 tests and three checker tests. The
+  release controls passed 29 on native and 29 on Node WASI
+  (`cnt-guard-wasi.log`, sparql-12 and calendar-ext).
+- `bash "$V6/edition-gates.sh" counts8`: the raw SHACL suites passed
+  120/120 and 609/609 with both engines and zero untested. Each SHACL
+  test run (default and without defaults) passed 1,071 tests. The
+  isolated build passed five controls without store or HTTP. The three
+  Clippy runs, lean and wasm32-unknown-unknown checks passed, and
+  the library group passed 745 tests with two ignored doctests. Cargo
+  still warns about future compatibility of proc-macro-error2 2.0.1.
+  These supplier runs do not establish Mere's W3C counts, timings,
+  or parity across the remaining optimizer cases.
