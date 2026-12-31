@@ -1758,6 +1758,17 @@ splits large files into pieces. Each piece goes through the same reader as the w
   `lib/sparopt/src/optimizer.rs` protects calls registered as graph-aware.
   Its evaluator distinguishes a bare unbound argument from a failed
   calculation. Verify both again through the Rudof adapter.
+- 2026-12-31, **Carry reader state across parts.** In the Oxigraph candidate,
+  `lib/oxrdfxml` carries known IDs between parts of a document. Turtle and
+  SPARQL keep their byte positions alongside character columns. Mere still
+  has to compose absolute ranges and expose them through the load API.
+- 2026-12-31, **Flat syntax can hide recursive execution.** A long group
+  followed by VALUES and a long UNION without optimization both exposed
+  paths past the initial basic pattern fix. In the candidate's
+  `lib/spargebra/src/algebra_builder.rs` associative runs can balance.
+  OPTIONAL and MINUS must keep their left input. Check combined depth
+  across groups as well as nesting before parsing, and test both optimization modes
+  through dropping the result. The separate flat work limit remains open.
 
 ## Decisions
 
@@ -2215,3 +2226,7 @@ qualification remain open.
   streaming expansion, written versus computed decimals and the evaluator
   side of contextual functions passed [fork checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-solution-scope-reader-and-function-context).
   Consumer integration and joint qualification remain open. Pins held.
+- 2026-12-31: S12 local candidate. RDF/XML ID state, reader coordinates
+  and flat query execution passed [targeted checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-reader-positions-and-recursive-algebra).
+  D55 and D59 remain in progress. The supplier branches and consumer pins
+  remain unchanged upstream.

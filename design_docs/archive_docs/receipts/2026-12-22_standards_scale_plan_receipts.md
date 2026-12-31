@@ -1640,3 +1640,34 @@ the combined migration.
   `identity/{comparison,final,scope,before,after}.log`,
   `reader/{differential.py,seed14.log,final-suite.log}` and
   `context/{red2,enabled,units,suite,lint3,oxlint2,js}.log`.
+
+## 2026-12-31 Reader positions and recursive algebra
+
+T-PC, Rust 1.99.0, unpublished Oxigraph 0.6, Mere bf5b569be. Evidence
+under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `05719f9a` carried the set of known RDF/XML IDs between parts.
+  `eb5d2077` added character columns alongside byte positions for
+  Turtle and SPARQL, and the underlying JSON-LD message. See
+  `coordinates/{xml,xmllint,ranges,lint2,suite}.log`. The XML checks
+  passed 8 tests and 21 doctests. The upstream suite passed. These
+  checks do not exercise Mere's stitching of absolute offsets.
+- `046566f5` and `3cede022` separated long flat operations from
+  recursive execution. Before the second change, a 1 MiB native thread
+  aborted at 1,024 operations on optimized OPTIONAL and MINUS, alternating
+  patterns and BIND in both modes, and unoptimized UNION. See
+  `query-depth/edge-base.log`. A nested-depth test failed before the
+  guard. The current suite passed 121 tests including doctests across
+  spargebra, sparopt, spareval and oxigraph-testsuite. Clippy passed
+  for the three library packages with all targets and features.
+- The release probe checks the answer, not just parsing. At the new revision
+  the 1 MiB native thread passed 82 executions and gave 30 expected syntax
+  refusals. Wasm passed 78 with 27 expected refusals on Node WASI.
+  Both exercised optimization on and off. The probes cover nesting at
+  128 and 129, repeated order-sensitive operations, and runs of 4,096
+  basic patterns, distinct-variable patterns, filters, bindings, tables
+  and UNION alternatives. The last optimized 320-pattern probe took 7 ms
+  native and 11 ms on Wasm. These are individual process or instance
+  measurements, not the comparative L5 gate. See T-PC `query-depth/assoc2-*`
+  and O-PC `testing/mere/standards/decisions/impact147/query-depth/assoc2-*-wasm.log`.
+  The two stress lists differ in size. Question 37 remains open.
