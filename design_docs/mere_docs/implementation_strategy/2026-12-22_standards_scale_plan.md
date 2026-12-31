@@ -1807,6 +1807,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
   The graph difference gathers prefixes directly from borrowed triples
   and mapped terms without allocating a triple term for every row.
 
+- 2026-12-31, **Check the raw suites as well as their regression harness.**
+  Rudof's test harness compares with a list of known failures. The
+  independent runner in `shacl_testsuite` exercises each manifest directly.
+  Its summary matters even when the process exits successfully.
+- 2026-12-31, **The shapes graph is an input, not the default graph.**
+  The 1.0 validator can bind a shapes graph supplied by the caller. The
+  candidate indexes that snapshot separately in
+  `rudof_rdf/src/rdf_impl/oxigraph/in_memory.rs`. Other queries retain
+  the data graph alone. The 1.2 validator treats the two special names
+  of 1.0 as ordinary variables.
+- 2026-12-31, **Check tokens before resolving prefixes.** An unresolved
+  prefix could hide a SERVICE from a parser-only check. The candidate's
+  `shacl/src/ir/prebinding.rs` uses the query lexer to distinguish clauses
+  and path variables from literal text. Mere must also check query-bearing
+  properties the shape compiler does not visit.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -2285,3 +2301,7 @@ qualification remain open.
 - 2026-12-31: The two local candidates passed the
   [flat sequence and library checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-flat-sequences-and-the-rudof-library).
   This clears the generator build failure. Joint consumer checks remain open.
+- 2026-12-31: S12 local supplier checks. Both
+  [SHACL editions](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shacl-editions-and-query-scope)
+  passed their manifests. D56 and D57 still need Mere document preparation
+  and indexed checks. Published pins held.

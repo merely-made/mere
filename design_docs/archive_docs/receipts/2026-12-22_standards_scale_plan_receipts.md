@@ -1758,3 +1758,31 @@ T-PC, Rust 1.99.0. Local supplier commits, consumer pins held. Logs under
   Clippy for rudof_generate, rudof_lib and rudof_rdf, then 366 RDF
   tests and 13 doctests, one ignored. Cargo flagged future compatibility
   in proc-macro-error2 2.0.1.
+
+## 2026-12-31 SHACL editions and query scope
+
+T-PC, Rust 1.99.0, local Oxigraph 9d6dd552 and Rudof 962148103. Paths below
+are under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `query-depth/lex-final.log`: 21 parser tests including doctests, 41 suite
+  tests and three checker tests, plus all-targets all-features Clippy.
+- Under `rudof/`, `ed3-red.log` and `ed4-red.log` cover an unresolved
+  SERVICE, edition restrictions and path tokens. `ed8-raw-data-shapes.log`
+  still had one failure in 120: the runner parsed but discarded the
+  shapes graph. `ed10.log` reported the old known failure now passed.
+- `ed11-raw-*.log`: `cargo run -p shacl_testsuite -- --engine both -s`
+  on the two suite directories. 120/120 (1.0) and 609/609 (1.2),
+  zero untested. `shacl/tests/ignored.toml` is empty of exceptions.
+  `ed11-allsh.log` and `ed11-nosh.log` each passed 321 unit, 6 + 721 + 6
+  integration and one doc test. These include development dependencies.
+- `ed11-isolated.log`: `algebra_gate.py` linked only the constraints
+  feature. All three controls passed with 178 normal dependency entries,
+  one set of query types and without the store or HTTP stack. Native
+  lean and constraints Wasm checks and both library Clippy modes passed.
+- `ed11-lib.log`: 745 passed, two ignored doctests across rudof_lib,
+  rudof_rdf and sparql_service. The ed11 script as a whole **failed**:
+  all-targets Clippy found an outdated test helper in the runner.
+  `ed14-strict.log` passed strict all-targets Clippy on rudof_rdf,
+  sparql_service, shacl and shacl_testsuite after the test fixes.
+  All 38 runner tests and eight edition tests passed. The reported
+  future compatibility warning in proc-macro-error2 remains.
