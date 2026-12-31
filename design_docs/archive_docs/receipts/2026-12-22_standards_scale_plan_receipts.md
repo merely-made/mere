@@ -1595,3 +1595,138 @@ memory, not an integrated Turnstone store or the 0.6 migration.
   a failed insertion check are retained. The latter compared enclosing
   N-Triples punctuation rather than the IRIs; the corrected probe checks
   their order and round-trips each page.
+
+## 2026-12-31 Solution scope, reader and function context
+
+T-PC, Rust 1.99.0, unpublished Oxigraph 0.6 on b3b209d7. Mere main
+a99da0196 retained its published suppliers. These checks do not qualify
+the combined migration.
+
+- The result checker alone exposed W3C bnode01 on the previous evaluator.
+  The evaluator and checker together (e5165ca5, 371fd9c6) passed the
+  upstream suites, including bnode01. Distinct bindings counted one
+  solution where labelled BNODE counted two distinct nodes. Both
+  optimization modes passed. SPARQL 1.1 and nested triple comparisons
+  have separate controls.
+- Four debug-library runs sorting 122,500 rows: without labels, process
+  peak 64,788 to 65,468 KiB, 929–1,170 to 781–873 ms. With labelled
+  nodes, 64,896 to 84,792 KiB and 1,075–1,152 to 1,649–1,674 ms.
+  This measures the correction against an incorrect result, not L18.
+- Reader 8d500b16 passed 47 tests with all features and with defaults
+  disabled, plus 34 and 28 doctests respectively. Clippy passed in both
+  configurations. The standalone WASI P2 check passed. The bare browser
+  target lacked getrandom's JS backend. Checking the reader together
+  with Oxigraph's js and rdf-12 features passed.
+- The release reader ran as a separate process against the held Mere
+  document processor and its reader test generator. Seed 14, 90,000
+  cases: 88,147 accepted documents, 124,013 statements and 313,006
+  jointly rejected attempts during generation and shrinking, zero
+  disagreements. The bridge returned N-Quads to the held comparison.
+  Repeat directly with the migrated libraries.
+- Dataset regression 90a4c2e2 preserves written 0.0 and 0.00, and checks
+  calculated decimal 0 including the duration ratio under sep-0002.
+  The fixture's written 0.0 differs as a term. The store is a separate
+  representation.
+- The initial callback saw the default graph in a BIND under urn:a
+  with optimization on. At bcdb3a36, named and blank graphs, nested
+  scopes, grouping, filter placement, unbound variables, both old
+  sentinels, cancellation and clock controls passed. All-feature
+  spareval and sparopt passed 26 and 5 unit tests, 6 integration tests
+  and 18 doctests. The upstream suite passed 41 tests and 3 checker
+  controls. Clippy passed both crates and the no-default rdf-12 store;
+  the browser check passed. These results do not establish the per-case
+  plan comparisons or the family W3C counts.
+- T-PC `Code/testing/mere/standards/decisions/impact147/ox06/`:
+  `identity/{comparison,final,scope,before,after}.log`,
+  `reader/{differential.py,seed14.log,final-suite.log}` and
+  `context/{red2,enabled,units,suite,lint3,oxlint2,js}.log`.
+
+## 2026-12-31 Reader positions and recursive algebra
+
+T-PC, Rust 1.99.0, unpublished Oxigraph 0.6, Mere bf5b569be. Evidence
+under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `05719f9a` carried the set of known RDF/XML IDs between parts.
+  `eb5d2077` added character columns alongside byte positions for
+  Turtle and SPARQL, and the underlying JSON-LD message. See
+  `coordinates/{xml,xmllint,ranges,lint2,suite}.log`. The XML checks
+  passed 8 tests and 21 doctests. The upstream suite passed. These
+  checks do not exercise Mere's stitching of absolute offsets.
+- `046566f5` and `3cede022` separated long flat operations from
+  recursive execution. Before the second change, a 1 MiB native thread
+  aborted at 1,024 operations on optimized OPTIONAL and MINUS, alternating
+  patterns and BIND in both modes, and unoptimized UNION. See
+  `query-depth/edge-base.log`. A nested-depth test failed before the
+  guard. The current suite passed 121 tests including doctests across
+  spargebra, sparopt, spareval and oxigraph-testsuite. Clippy passed
+  for the three library packages with all targets and features.
+- The release probe checks the answer, not just parsing. At the new revision
+  the 1 MiB native thread passed 82 executions and gave 30 expected syntax
+  refusals. Wasm passed 78 with 27 expected refusals on Node WASI.
+  Both exercised optimization on and off. The probes cover nesting at
+  128 and 129, repeated order-sensitive operations, and runs of 4,096
+  basic patterns, distinct-variable patterns, filters, bindings, tables
+  and UNION alternatives. The last optimized 320-pattern probe took 7 ms
+  native and 11 ms on Wasm. These are individual process or instance
+  measurements, not the comparative L5 gate. See T-PC `query-depth/assoc2-*`
+  and O-PC `testing/mere/standards/decisions/impact147/query-depth/assoc2-*-wasm.log`.
+  The two stress lists differ in size. Question 37 remains open.
+
+## 2026-12-31 Query binding and service scope
+
+T-PC, Rust 1.99.0. Local Rudof d72c0d016 on 9c76d2b5, with the twelve
+Oxigraph dependencies pointing at the local 0.6 checkout during testing.
+Rudof's commit names the Git branch, not these paths. The supplier line
+remains unpublished. The optional-argument extension is Oxigraph e684895d.
+Local logs under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `rudof/prefix-red2.log` exposed the namespace and escape failures.
+  `prefix-green.log` passed 21 prefixmap and 16 rudof_iri tests.
+  `terms3.log` passed 330 query-algebra RDF tests and six doctests.
+  `collide-red.log` reproduces a generated function replacing a user's
+  function. The ordinary store build in `full-rdf2.log` passed 365 tests
+  and 13 doctests, one ignored, before the fresh-name correction.
+  `context/options1-*` includes five function-context tests and the
+  Oxigraph suite. The nested functions kept both former sentinel IRIs.
+- The constraints-only test linked the exact library reported by Cargo
+  with only `sparql-constraints`. The normal dependency tree excluded
+  oxigraph, oxhttp, hyper, tokio, reqwest, rustls and ring. An unused
+  component was missed in `rudof/isolated1.log`. The two controls passed
+  in `isolated3.log`, including a silent service, nested query, expression,
+  rule and strings and comments. They made no network requests.
+- `rudof/sh8.log` expected 0.5's missing-prefix diagnostic. The test now
+  requires the specific missing prefix in the 0.6 diagnostic. `sh9.log`
+  passed 23 sink tests. The ordinary `rf3-allsh.log` passed 306 SHACL
+  tests, two sets of six sink tests, 721 suite entries and a doctest.
+  The suite used data-shapes f8f2489a. This is not the Mere scorecard.
+  `rf3-lean.log`, `rf3-wasm.log`, `rf3-lint.log` and
+  `rf3-defaultlint.log` cover the standalone no-default check, constraints
+  on wasm32-unknown-unknown and both native library Clippy runs.
+
+## 2026-12-31 Errors in skipped rows
+
+T-PC, Rust 1.99.0. Local Oxigraph 3351006f. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/cancellation/`.
+
+- `errors-red.log`: OFFSET lost a read error triggered after zero, one
+  or 500 successful reads. Both OFFSET and ASK read all 1,000 rows
+  after cancellation in the same three cases. The two EXISTS controls
+  already passed. `controls-red.log` lacked the held self-checking token.
+  The token alone still missed a cancellation in `self.log`.
+- `propagate.log` and `final.log`: four error and four limit tests passed
+  in debug and release with all features. They exercise 20 query shapes
+  with injected failures and 17 with cancellation at four points each.
+  The release run followed a Clippy correction in a test. `final-lint.log`
+  passed all features and targets for spareval. `final--lib.log` and
+  `final--doc.log` passed 26 unit tests and 19 doctests. `suite.log` passed
+  41 Oxigraph suite tests and three checker controls.
+- The same eight integration tests passed on wasm32-wasip1 in release
+  with sparql-12 and calendar-ext. This includes LIMIT and OFFSET at
+  2^32 and LIMIT at the maximum unsigned 64-bit value. See
+  `wasip1-build.log` and O-PC Node WASI execution in
+  `testing/mere/standards/decisions/impact147/query-depth/slice-wasi.log`.
+- On the paired Rudof checkout d72c0d016, `rudof/rf3-nosh.log` matched
+  the SHACL counts above. The development dependencies still include
+  the store. The wider `cargo check -p rudof_lib` stopped at
+  `rudof_generate` with 21 errors and 12 warnings in `rudof/rf3-lib.log`
+  under the same ox06 directory. This was not a joint qualification.

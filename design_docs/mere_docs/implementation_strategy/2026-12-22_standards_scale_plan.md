@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D69), including the open checks for transfers, durations,
+**Status**: in progress, 2026-12-31. S12 covers the joint Rudof and Oxigraph 0.6
+migration (D38 to D73), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -762,6 +762,23 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   as unsaved. Retry saving that result without running validation again.
   Test an interrupted write, a full store and a successful retry under
   the proper custody. A failed save is not an incomplete validation.
+
+#### Storing the original without copying shared facts (D70 to D73)
+
+- Keep the exact rule and identify each premise in the pinned input.
+  Assemble the explanation from those references, without running the
+  inference engine. Store a premise directly if a reference cannot
+  guarantee its availability. Test against the original explanation,
+  including two possible proofs for the same conclusion.
+- Use the same distinction for terms in a finding. A reference must
+  resolve to the original term for the lifetime of the report. Store
+  independently generated values directly. Check that a later revision
+  with different values at the same positions cannot stand in for it.
+- Compress the pages. The default is 1,024 findings, with configurable
+  byte limits. Choose boundaries from content so an insertion does
+  not displace every later page. Test sparse edits, oversized terms and
+  repeated identical findings. Reuse only unchanged content and verify
+  order, multiplicity, custody and the separate identity of every run.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1729,6 +1746,55 @@ splits large files into pieces. Each piece goes through the same reader as the w
   those references depends on how many statements explain a finding.
   A fingerprint alone verifies a reconstruction only if one can still
   be made. These were probes, not a choice of stored representation.
+- 2026-12-31, **Solution identity crosses rows.** Restarting the
+  expected-to-actual blank node map at each row concealed a query error.
+  Oxigraph's local `lib/spareval/src/eval.rs` keeps labelled blank nodes
+  outside the bindings. The checker must still reject both a split and a
+  merge across rows. The per-solution label map has a measurable cost.
+- 2026-12-31, **Graph scope constrains optimization.** Supplying the
+  current graph to a callback is insufficient. Moving its BIND out of
+  GRAPH, pushing a filter into another graph or losing the graph during
+  grouping can change the answer. The candidate's
+  `lib/sparopt/src/optimizer.rs` protects calls registered as graph-aware.
+  Its evaluator distinguishes a bare unbound argument from a failed
+  calculation. Verify both again through the Rudof adapter.
+- 2026-12-31, **Carry reader state across parts.** In the Oxigraph candidate,
+  `lib/oxrdfxml` carries known IDs between parts of a document. Turtle and
+  SPARQL keep their byte positions alongside character columns. Mere still
+  has to compose absolute ranges and expose them through the load API.
+- 2026-12-31, **Flat syntax can hide recursive execution.** A long group
+  followed by VALUES and a long UNION without optimization both exposed
+  paths past the initial basic pattern fix. In the candidate's
+  `lib/spargebra/src/algebra_builder.rs` associative runs can balance.
+  OPTIONAL and MINUS must keep their left input. Check combined depth
+  across groups as well as nesting before parsing, and test both optimization modes
+  through dropping the result. The separate flat work limit remains open.
+- 2026-12-31, **Check which engine the tests linked.** The selected
+  Rudof development suite enables the full store through
+  `shacl_testsuite/Cargo.toml` even with the default features off on
+  the test command. In addition to the suite, exercise the service guard
+  on the constraints-only library with its actual feature set verified.
+- 2026-12-31, **An unused validator can still name a service.**
+  Recording a custom query only as each shape uses the component missed
+  an uninstantiated declaration. Check the declarations themselves in
+  Rudof's `shacl/src/ir/schema.rs`. Check the whole document again at
+  Mere's preparation boundary, including declarations not compiled to IR.
+- 2026-12-31, **Keep function bindings local to one query.** In the local
+  `rudof_rdf/src/rdf_core/query/term_binding.rs` a data blank node
+  needs a function name that does not already occur in the query.
+  Optional parameters receive absence directly. An ordinary expression
+  failure can count as absence at an explicitly optional position, as in
+  upstream Rudof. A cancelled execution must still fail.
+- 2026-12-31, **An error is not a solution to skip.** In Oxigraph's
+  `lib/spareval/src/eval.rs`, a plain iterator skip for OFFSET can
+  consume a read error or a cancellation. Count successful solutions
+  instead. ASK must stop on cancellation even when it is still looking
+  for its first matching row. The slice counters need the full range
+  of a SPARQL limit even when the host has 32-bit pointers.
+- 2026-12-31, **The shape reader and the generator use different paths.**
+  Passing the SHACL suite did not establish that Rudof's main library
+  built. Its generator still passed borrowed strings where Oxigraph
+  requires owned terms in `rudof_generate/src/engine/generator.rs`.
 
 ## Decisions
 
@@ -2010,6 +2076,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D66, stack.8 · plans standards-scale S6, standards-scale S11 · summary Distinguish an unsaved result from an unfinished check.
 
+- **D70. Keep the original rule and references to its premises (Mark, 2026-12-31):** "33A" (migration). Reassemble the explanation from the exact facts without rerunning inference. Store otherwise unavailable facts directly. Outcome: refines D68.
+
+  Links: area The stack · amends standards-scale D68 · plans standards-scale S6, standards-scale S11 · summary Reassemble the chosen explanation from its original premises.
+
+- **D71. Refer to facts that remain available (Mark, 2026-12-31):** "34A" (migration). Use references in findings wherever the continued availability of the original facts is guaranteed. Store independently generated values directly. Outcome: refines D65 and applies Stack 6.
+
+  Links: area The stack · draws on stack.6 · amends standards-scale D65 · plans standards-scale S6, standards-scale S11 · summary Share durable facts without losing the exact result.
+
+- **D72. Compress validation pages (Mark, 2026-12-31):** "35A" (migration). Default to 1,024 findings per compressed page with configurable byte limits. Outcome: refines D69 and applies Stack 8.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D69 · plans standards-scale S6, standards-scale S11 · summary Bound the bytes needed to retrieve an explanation.
+
+- **D73. Share unchanged parts of successive reports (Mark, 2026-12-31):** "36A" (migration). Choose page boundaries by content and store unchanged portions once. Keep every run independently identifiable. Outcome: refines D66 and applies D72.
+
+  Links: area The stack · draws on standards-scale D72 · amends standards-scale D66 · plans standards-scale S6, standards-scale S11 · summary Reuse unchanged report data across edits.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -2043,8 +2125,10 @@ calculated decimal spelling and active graph access in functions.
 D62 to D65 settle missing arguments, validation work limits, the clock
 and preserving the original report. D66 to D69 settle repeated checks,
 input-only history, preservation of explanations and full storage.
-Open: how to represent explanations and repeated terms, how much to
-decode for one finding and how to share unchanged parts across edits.
+D70 to D73 settle references to original facts, compressed pages and
+sharing across edits. As of 2026-12-31 all 36 migration questions
+raised so far (D38 to D73) are answered. Implementation and joint
+qualification remain open.
 
 ## Progress
 
@@ -2161,3 +2245,22 @@ decode for one finding and how to share unchanged parts across edits.
   explanations, exact references and verified recomputation in the
   [storage probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
   Production history changes and qualification remain open.
+- 2026-12-31: D70 to D73 recorded following the
+  [storage comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
+  The storage choices are targets, not a change to the published format.
+- 2026-12-31: S12 local candidate. Solution identity and comparison,
+  streaming expansion, written versus computed decimals and the evaluator
+  side of contextual functions passed [fork checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-solution-scope-reader-and-function-context).
+  Consumer integration and joint qualification remain open. Pins held.
+- 2026-12-31: S12 local candidate. RDF/XML ID state, reader coordinates
+  and flat query execution passed [targeted checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-reader-positions-and-recursive-algebra).
+  D55 and D59 remain in progress. The supplier branches and consumer pins
+  remain unchanged upstream.
+- 2026-12-31: S12 local candidate. Rudof on Oxigraph 0.6 passed
+  [initial query and shape checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-query-binding-and-service-scope).
+  The indexed Mere adapter, prior-patch comparisons, SHACL editions and
+  the combined gates remain open. Published suppliers and consumer pins held.
+- 2026-12-31: S12 local candidate. The evaluator passed
+  [read-error and cancellation controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-errors-in-skipped-rows).
+  Timed cancellation on the Mere index remains open. The wider Rudof
+  build stopped in its generator. Consumer pins held.
