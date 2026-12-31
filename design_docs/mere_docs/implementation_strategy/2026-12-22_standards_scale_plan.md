@@ -1843,6 +1843,18 @@ splits large files into pieces. Each piece goes through the same reader as the w
   the clock and the whole-check allowance across worker forks and
   queries. Reuse it for related passes, not for a new validation.
 
+- 2026-12-31, **Check the source before discarding unused shapes.**
+  Rudof's local query guard can check a property and its text before
+  compilation, without a store. The external function adapter must
+  reject missing required arguments, blank arguments and reserved names
+  just as the memory store does. Carry one run into each callback.
+- 2026-12-31, **A single token can exhaust the stack.** A long
+  multibyte literal overflowed in the generated lexer before the flat
+  sequence or nesting limits could help. Use the iterative Logos
+  backend in `spargebra`. In `spareval` keep the result cursor shared,
+  check during concatenation and copying, and reserve space for the
+  string's reference count to avoid a final unchecked copy.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -2333,3 +2345,10 @@ qualification remain open.
   [shared validation run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shared-validation-run)
   passed the supplier controls. D63 and D64 remain open in the indexed
   caller and the asserted versus inferred comparison.
+- 2026-12-31: S12 local candidates. The supplier
+  [external function and query guards](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-local-query-guards)
+  passed in Rudof. Mere still needs to use them before preparation and
+  in its indexed query adapter.
+- 2026-12-31: S12 local Oxigraph candidate. The
+  [long token and large binding checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-long-tokens-and-large-bindings)
+  passed. Recheck L6 with the migrated planner, memory limits and index.

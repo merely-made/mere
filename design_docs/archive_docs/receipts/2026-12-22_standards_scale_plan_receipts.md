@@ -1827,3 +1827,43 @@ same evidence directory as the preceding section.
 - The same run passed 745 tests with two ignored doctests across
   rudof_lib, rudof_rdf and sparql_service. This is not yet a check of
   the application loading the suppliers by Git.
+
+## 2026-12-31 Local query guards
+
+T-PC, local Rudof 697b588bd with Oxigraph 60469f4c and 79f0011a. Rust
+1.99.0, logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/rudof/`.
+
+- `ext1-red.log` lacks the external query APIs. The isolated check in
+  `ext3` passed, but `ext4-red.log` then showed a call passing an absent
+  required argument to a constant body. The shared implementation
+  rejects that call, a blank argument and reserved function names.
+- `bash "$V6/edition-gates.sh" ext6`: raw 120/120 and 609/609 with
+  both engines. The two shacl builds each passed 337 + 6 + 721 + 6 + 1.
+  Five isolated controls passed with 178 packages, one set of supplier
+  types, and neither store nor HTTP dependencies. The lean and Wasm
+  checks and all three Clippy invocations passed. The library gate
+  passed 745 tests with two ignored doctests. These runs use local
+  supplier paths, not freshly resolved Git revisions.
+
+## 2026-12-31 Long tokens and large bindings
+
+T-PC, same Oxigraph candidate and Rust, sibling directory `query-depth/`.
+The active upstream head still matched b3b209d7.
+
+- `cell1-red.log`: missing confirmed result and dictionary APIs.
+  `cell2.log` and `cell2-stack.log`: overflow at byte 6,824 of the
+  generated lexer in a debug run. `cell3.log`: all four large-cell
+  controls passed. The separate token test used a literal backslash
+  instead of a newline after a comment. Corrected the fixture. The
+  strict runs in `cell4` and `cell5` found test source lints.
+- `cell6-strict.log`, `cell6-native.log`, `cell6-suite.log`: all-target
+  all-feature Clippy and 91 tests including doctests for spareval and
+  spargebra, then 41 suite tests and three checker tests passed.
+  The controls include mixed cursor reads, unbound values, shared
+  pointer identity, the final buffer, and both a one MiB input and a
+  one MiB separator. This is not the timed L6 run.
+- `cell4-wasm.log`: release wasm32-wasip1, sparql-12 and calendar-ext.
+  On O-PC, Node WASI ran all four large-cell, four read-error and four
+  cancellation tests to exit zero. The log is under
+  `Code/testing/mere/standards/decisions/impact147/query-depth/cells-wasi.log`.
