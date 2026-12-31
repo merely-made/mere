@@ -1730,3 +1730,31 @@ T-PC, Rust 1.99.0. Local Oxigraph 3351006f. Logs under
   the store. The wider `cargo check -p rudof_lib` stopped at
   `rudof_generate` with 21 errors and 12 warnings in `rudof/rf3-lib.log`
   under the same ox06 directory. This was not a joint qualification.
+
+## 2026-12-31 Flat sequences and the Rudof library
+
+T-PC, Rust 1.99.0. Local supplier commits, consumer pins held. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- Oxigraph 6588f39a: `query-depth/flat-red.log` accepted the 4,097th
+  pattern before the change. The parser now exposes
+  `SparqlParser::with_max_flat_sequence`. The tests include smaller and
+  larger limits and update WHERE groups. `flat37-suite.log` passed 20
+  parser tests including doctests in each of the no-default and all-feature
+  builds, 41 suite tests and three checker controls, then the WASI P1 check.
+  All-targets, all-features Clippy passed in `flat-lint2.log`.
+- `query-depth/flat37-run.log` on a 1 MiB native thread and O-PC
+  `testing/mere/standards/decisions/impact147/query-depth/flat37-wasm.log`
+  on Node WASI each passed 12 executions at 4,096 and 12 expected
+  refusals at 4,097. The release probe ran repeated and distinct-variable
+  patterns, filters, bindings, UNION and VALUES with optimization on and off.
+- Rudof ec1781f10 with local Oxigraph sources. In `rudof/`, `rf4-lib.log`
+  moved the failure from the generator to graph reports. `rf5-lib.log`
+  passed the library check before the test build failed. `rf7-lib.log`
+  passed 316 library tests and six generator unit tests. `rf8-default.log`
+  passed 590 tests across rudof_lib, rudof_generate and shex_testsuite,
+  one ignored doctest. All four ShEx baseline files were empty. This
+  does not replace Mere's ShEx rows. `rf11-lint.log` passed all-targets
+  Clippy for rudof_generate, rudof_lib and rudof_rdf, then 366 RDF
+  tests and 13 doctests, one ignored. Cargo flagged future compatibility
+  in proc-macro-error2 2.0.1.
