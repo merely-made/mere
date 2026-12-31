@@ -75,15 +75,17 @@ lifetime owner per capability. Extend with data (packs own recognition: open
 predicates and classes over observed axes compiled as enums carrying the rest;
 unknowns follow pack fallbacks to the axis default; predicate enums are owed
 to a core pack), scripts (authored rules and packs lowered by digest), components
-(outside code on Wasmtime where supported) and native crates (first-party cores).
-Frequency × volume governs execution: cold and narrow can be components; hot or wide stays native.
+(self-contained portable first-party features and outside code on minimal WIT
+worlds) and native crates (hardware, shared-memory, beside-truth or JIT-less cores).
 
-Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1, code-hallmarks D2, graphshell:stack-components D1, graphshell:stack-components D2, graphshell:stack-components D9 · replaces stack.5 · summary Compose through WebAssembly, WIT and WASI. Replaceable services have WIT contracts even when native. Prefer WIT for joint releases when reassembly preserves direct cost and semantics. Extend with data, scripts, components and native crates according to call cost.
+Links: draws on isocosm:27, isocosm:77, isocosm:78, isocosm:1000, distillery:distillery-extraction D8, distillery:distillery-extraction D9, distillery:distillery-extraction D15, house-style D15, linked-data-platform-lessons D2, linked-data-platform-lessons D4, linked-data-platform-lessons D6, linked-data-platform-lessons D7, linked-data-platform-lessons D31, linked-data-platform-lessons D32, engine-split D1, code-hallmarks D2, graphshell:stack-components D1, graphshell:stack-components D2, graphshell:stack-components D9, graphshell:stack-components D28, graphshell:stack-components D29 · replaces stack.5 · summary Compose through WebAssembly, WIT and WASI. Replaceable services have WIT contracts even when native. Run self-contained portable first-party features and outside code as components on minimal worlds; keep hardware, shared-memory, beside-truth and JIT-less fallback paths native.
 
-*Refined 2026-12-29 (graphshell:stack-components D9). Mark: “1 on all four.”
-Selected: “Prefer WIT for jointly shipped cross-repo services when it enables
-a named second assembly and the direct binding preserves cost and semantics.
-Require it for independently replaceable services.”*
+*Refined 2026-12-31 (graphshell:stack-components D28, D29). Mark: “I am into 2
+but curious if and where that breaks. If so, then 1.” “I'm okay with jitless
+native builds linking the wit provider.” “(Recommended) Keep portable component
+worlds minimal (such as Floor::Pure) so the exact same .wasm instantiates in
+every app, and express medium-specific powers (like live audio/MIDI playback)
+through separate typed operations or saved roles.”*
 
 ### Stack 4. Platforms and the web
 
