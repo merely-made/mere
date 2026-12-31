@@ -1,8 +1,8 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D69), including the open checks for transfers, durations,
+**Status**: in progress, 2026-12-31. S12 covers the joint Rudof and Oxigraph 0.6
+migration (D38 to D73), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -762,6 +762,23 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   as unsaved. Retry saving that result without running validation again.
   Test an interrupted write, a full store and a successful retry under
   the proper custody. A failed save is not an incomplete validation.
+
+#### Storing the original without copying shared facts (D70 to D73)
+
+- Keep the exact rule and identify each premise in the pinned input.
+  Assemble the explanation from those references, without running the
+  inference engine. Store a premise directly if a reference cannot
+  guarantee its availability. Test against the original explanation,
+  including two possible proofs for the same conclusion.
+- Use the same distinction for terms in a finding. A reference must
+  resolve to the original term for the lifetime of the report. Store
+  independently generated values directly. Check that a later revision
+  with different values at the same positions cannot stand in for it.
+- Compress the pages. The default is 1,024 findings, with configurable
+  byte limits. Choose boundaries from content so an insertion does
+  not displace every later page. Test sparse edits, oversized terms and
+  repeated identical findings. Reuse only unchanged content and verify
+  order, multiplicity, custody and the separate identity of every run.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -2010,6 +2027,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D66, stack.8 · plans standards-scale S6, standards-scale S11 · summary Distinguish an unsaved result from an unfinished check.
 
+- **D70. Keep the original rule and references to its premises (Mark, 2026-12-31):** "33A" (migration). Reassemble the explanation from the exact facts without rerunning inference. Store otherwise unavailable facts directly. Outcome: refines D68.
+
+  Links: area The stack · amends standards-scale D68 · plans standards-scale S6, standards-scale S11 · summary Reassemble the chosen explanation from its original premises.
+
+- **D71. Refer to facts that remain available (Mark, 2026-12-31):** "34A" (migration). Use references in findings wherever the continued availability of the original facts is guaranteed. Store independently generated values directly. Outcome: refines D65 and applies Stack 6.
+
+  Links: area The stack · draws on stack.6 · amends standards-scale D65 · plans standards-scale S6, standards-scale S11 · summary Share durable facts without losing the exact result.
+
+- **D72. Compress validation pages (Mark, 2026-12-31):** "35A" (migration). Default to 1,024 findings per compressed page with configurable byte limits. Outcome: refines D69 and applies Stack 8.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D69 · plans standards-scale S6, standards-scale S11 · summary Bound the bytes needed to retrieve an explanation.
+
+- **D73. Share unchanged parts of successive reports (Mark, 2026-12-31):** "36A" (migration). Choose page boundaries by content and store unchanged portions once. Keep every run independently identifiable. Outcome: refines D66 and applies D72.
+
+  Links: area The stack · draws on standards-scale D72 · amends standards-scale D66 · plans standards-scale S6, standards-scale S11 · summary Reuse unchanged report data across edits.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -2043,8 +2076,10 @@ calculated decimal spelling and active graph access in functions.
 D62 to D65 settle missing arguments, validation work limits, the clock
 and preserving the original report. D66 to D69 settle repeated checks,
 input-only history, preservation of explanations and full storage.
-Open: how to represent explanations and repeated terms, how much to
-decode for one finding and how to share unchanged parts across edits.
+D70 to D73 settle references to original facts, compressed pages and
+sharing across edits. As of 2026-12-31 all 36 migration questions
+raised so far (D38 to D73) are answered. Implementation and joint
+qualification remain open.
 
 ## Progress
 
@@ -2161,3 +2196,6 @@ decode for one finding and how to share unchanged parts across edits.
   explanations, exact references and verified recomputation in the
   [storage probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
   Production history changes and qualification remain open.
+- 2026-12-31: D70 to D73 recorded following the
+  [storage comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-validation-storage-comparison).
+  The storage choices are targets, not a change to the published format.

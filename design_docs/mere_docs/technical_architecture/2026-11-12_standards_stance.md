@@ -1,7 +1,7 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D69 (through 2026-12-30) refine the targets below.
-**Migration (2026-12-30):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D73 (through 2026-12-31) refine the targets below.
+**Migration (2026-12-31):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
 selects Rudof development and a separate Oxigraph 0.6 line for joint qualification.
 D42 to D45 retain only verified differences, use direct Git dependencies,
 bind SHACL queries over Mere's index and preserve rule text in Mere.
@@ -22,6 +22,9 @@ keep original reports with their inputs and execution settings.
 D66 to D69 distinguish explicit runs from viewing, identify older inputs
 without a report, preserve original explanations under existing custody
 and allow a completed but unsaved report to be saved again without rerunning.
+D70 to D73 keep the original rule and references to durable facts,
+store other values directly and share unchanged compressed pages across
+runs. The default is 1,024 findings with configurable byte limits.
 The current ledger still measures the published builds.
 
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)
