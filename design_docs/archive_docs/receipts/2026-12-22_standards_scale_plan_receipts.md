@@ -1465,3 +1465,33 @@ These checks precede any reader, parser-limit or custom-function port.
   on T-PC. See `probe.py`, `syntax.rs`, the held and selected spargebra
   and oxjsonld logs, `decimals.py`, the three decimal logs and
   `callback.rs`, `callback.py`, `called.log`.
+
+## 2026-12-30 Shape function callback controls
+
+T-PC, local Oxigraph `e775464e` on Rust 1.99.0. These probes exercise
+the evaluator and reconstruct the argument handling seen in the Rudof
+sources. They do not run the combined validator.
+
+- In both optimization modes, for each of the two IRIs
+  `urn:rudof:shacl:unbound` (held) and `urn:x-rudof:unbound` (selected),
+  the callback received the same term for an explicit IRI, a missing
+  variable with a COALESCE fallback and a division error with that
+  fallback. A separate control IRI remained distinguishable.
+- Returning None from a callback gave false under FILTER, true under
+  COALESCE with true as the fallback and an unbound variable under BIND.
+  The selected Rudof query adapter also returns None on nested call
+  exhaustion. The source limits are 64 levels, 100,000 nested query
+  calls per outer call in production (1,000 in tests) and 1,000,000
+  expression steps per focus node.
+- Two executions of an eight-row query in each optimization mode agreed
+  on the eight input values. The 16 NOW calls within each execution
+  agreed. None of the eight rows retained the same time, RAND, UUID or
+  STRUUID across executions. This is an observation, not a uniqueness
+  guarantee for RAND or an instruction to change ordinary query semantics.
+- At Turnstone `46684e09`, `src/trail_memory/kept_validation/history.rs`
+  stores the entry ID, session, cursor, digest and shapes. Reopening
+  validates the selected pin in `kept_validation.rs`. Graphshell
+  `b8907253` calls the compiled validator for both asserted and combined
+  data in `pinned_shacl.rs`. This was source inspection only.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/round7/`,
+  `callback_cases.rs`, `probe.py` and `probe.log`.

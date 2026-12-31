@@ -4451,6 +4451,42 @@ draws_on = ["standards-scale D44"]
 amends = ["standards-scale D42"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D58"]
+title = "Transplant the streaming expansion implementation (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Carry the streaming expansion inside the selected parser and compare upstream corrections individually."
+draws_on = ["standards-scale D12", "standards-scale D37"]
+amends = ["standards-scale D39"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D59"]
+title = "Separate flat query length from nesting (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Bound actual nesting and resources separately from the length of flat SPARQL patterns."
+draws_on = ["standards-scale D45"]
+amends = ["standards-scale D39"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D60"]
+title = "Keep calculated whole decimals consistent (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Preserve written decimal terms and use the existing whole-number spelling for calculated decimals."
+draws_on = ["standards-scale D47"]
+amends = ["standards-scale D34"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D61"]
+title = "Give custom functions their evaluation context (Mark, 2026-12-30)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Pass the active graph to context-aware functions without broadening their authority."
+draws_on = ["standards-scale D56"]
+amends = ["standards-scale D44"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"

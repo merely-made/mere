@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D57), including the open checks for transfers, durations,
+migration (D38 to D61), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -702,6 +702,26 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   explicit override. Compare 1.0 and 1.2 on severity, pre-binding,
   VALUES and subqueries, including nested validation and the indexed
   quick check. Compare reports as well as verdicts.
+
+#### Expansion, query depth and evaluation context (D58 to D61)
+
+- Transplant the held streaming JSON-LD expansion into the selected
+  parser. Check upstream corrections individually, including free-floating
+  lists, null term mappings and context propagation. Exercise graph placement,
+  the independent expansion comparison and L17 and L18 on the new reader.
+- Bound nesting and resource use separately from the length of flat
+  SPARQL sequences. Test both sides of the nesting limit and long flat
+  patterns through parsing, planning, evaluation and cleanup on native
+  and Wasm. Preserve cancellation and the bytes of hashed rule text.
+- A calculated integral decimal has no fractional suffix. Verify datatype,
+  spelling, STR and sameTerm as well as numeric equality. Do not normalize
+  supplied literal spellings. Keep the duration fixture's spelling
+  difference visible, including on an evaluator that preserves input terms.
+- Offer context-aware custom functions in the evaluator alongside existing
+  callbacks. Give shapes functions access to the active graph through Mere's
+  index within their granted scope and cancellation budget. Test calls with
+  equal arguments in different graphs, including a variable graph name.
+  Never substitute a wider graph or infer access from a graph name.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1640,6 +1660,16 @@ splits large files into pieces. Each piece goes through the same reader as the w
   graphs with different statements. The SHACL function evaluation
   [uses the active graph](https://www.w3.org/TR/shacl12-sparql/#sparql-functions-evaluation).
   See the [reader and query probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-reader-and-query-probes).
+- 2026-12-30, **An RDF term cannot reliably signal absence.** The held
+  and selected Rudof implementations use different ordinary IRIs for an
+  unbound optional argument. Each can collide with an actual argument.
+  An absent function result can also be handled by COALESCE, unlike
+  cancellation or an exhausted validation budget.
+- 2026-12-30, **A pinned input does not pin every query result.** The
+  selected evaluator keeps NOW stable inside one query. A second execution
+  can return a different time and fresh generated values. Turnstone's
+  kept validation history rechecks its pinned input. See the
+  [callback controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-shape-function-callback-controls).
 
 ## Decisions
 
@@ -1873,6 +1903,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D44 · amends standards-scale D42 · plans standards-scale S6 · summary Give all consumers the same SHACL edition behavior in Rudof.
 
+- **D58. Transplant the streaming expansion implementation (Mark, 2026-12-30):** "21A" (migration). Retain the surrounding upstream parser, port our expansion and incorporate newer upstream corrections individually. Preserve the independent document processor. Outcome: refines D39 and applies D12.
+
+  Links: area The stack · draws on standards-scale D12, standards-scale D37 · amends standards-scale D39 · plans standards-scale S16 · summary Carry the streaming expansion inside the selected parser and compare upstream corrections individually.
+
+- **D59. Separate flat query length from nesting (Mark, 2026-12-30):** "22A" (migration). Allow longer flat SPARQL queries through bounded iterative processing. Keep configurable nesting and resource limits. Outcome: refines D39 and applies L6.
+
+  Links: area The stack · draws on standards-scale D45 · amends standards-scale D39 · plans standards-scale L6 · summary Bound actual nesting and resources separately from the length of flat SPARQL patterns.
+
+- **D60. Keep calculated whole decimals consistent (Mark, 2026-12-30):** "23A" (migration). Use the spelling `0` rather than `0.0` for a calculated decimal zero, retaining the decimal datatype. Preserve explicitly supplied spellings. Record the duration fixture discrepancy rather than hiding it in numeric comparison. Outcome: refines D34 and applies D47.
+
+  Links: area The stack · draws on standards-scale D47 · amends standards-scale D34 · plans standards-scale S12 · summary Preserve written decimal terms and use the existing whole-number spelling for calculated decimals.
+
+- **D61. Give custom functions their evaluation context (Mark, 2026-12-30):** "24A" (migration). Extend Oxigraph's callback API to support controlled access to the active graph through Mere's index. Keep ordinary callbacks compatible, and preserve cancellation and grants. Outcome: refines D44 and applies D56.
+
+  Links: area The stack · draws on standards-scale D56 · amends standards-scale D44 · plans standards-scale S6 · summary Pass the active graph to context-aware functions without broadening their authority.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1901,6 +1947,8 @@ outside Mere's feature set and the role of upstream canonicalization.
 The selected base already includes the RocksDB prefix correction.
 D54 to D57 settle planner ownership, error ranges, the scope of SERVICE
 refusal in shapes and ownership of the SHACL edition switch.
+D58 to D61 settle the streaming expansion port, flat query length,
+calculated decimal spelling and active graph access in functions.
 
 ## Progress
 
@@ -2007,3 +2055,6 @@ refusal in shapes and ownership of the SHACL edition switch.
 - 2026-12-30: D54 to D57 recorded. The [reader and query probes](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-reader-and-query-probes)
   compare the held and selected implementations. Joint implementation
   and qualification remain open.
+- 2026-12-30: D58 to D61 recorded. The [callback controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-shape-function-callback-controls)
+  distinguish optional arguments, ordinary errors and execution-dependent
+  results. These are probes, not integrated validation results.
