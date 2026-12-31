@@ -1823,6 +1823,26 @@ splits large files into pieces. Each piece goes through the same reader as the w
   and path variables from literal text. Mere must also check query-bearing
   properties the shape compiler does not visit.
 
+- 2026-12-31, **An empty answer can conceal a broken query.** In
+  Rudof's in-memory store a missing query index looked like an empty
+  graph. Index on demand and invalidate both views on mutation. Require
+  an actual match in the selector regression, not just that every returned
+  arc has the expected root.
+- 2026-12-31, **Provisional answers are not cache entries.** The
+  selected SHACL implementation could reuse the answer assumed to break
+  a recursive call. The local candidate checks the assumptions before
+  sharing answers between workers. A caller may supply a verdict when
+  only conformance matters, not as a substitute for a requested result.
+- 2026-12-31, **Check during traversal.** Checking only after collecting
+  reifier violations did not bound work for a focus node with many values.
+  Count results as they accumulate, including their details, and
+  distinguish interruption from a negative answer.
+- 2026-12-31, **Limits are not unbound variables.** The local Rudof
+  candidate returns an incomplete check when a function reaches its
+  limit, even inside BIND, FILTER or COALESCE. `ValidationRun` carries
+  the clock and the whole-check allowance across worker forks and
+  queries. Reuse it for related passes, not for a new validation.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -2305,3 +2325,11 @@ qualification remain open.
   [SHACL editions](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shacl-editions-and-query-scope)
   passed their manifests. D56 and D57 still need Mere document preparation
   and indexed checks. Published pins held.
+- 2026-12-31: S12 local Rudof candidate.
+  [Recursion and value loops](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-recursion-and-value-loops)
+  passed the supplier checks. The Mere index, timed cancellation and
+  full paired qualification are outstanding.
+- 2026-12-31: S12 local Rudof candidate. The
+  [shared validation run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shared-validation-run)
+  passed the supplier controls. D63 and D64 remain open in the indexed
+  caller and the asserted versus inferred comparison.

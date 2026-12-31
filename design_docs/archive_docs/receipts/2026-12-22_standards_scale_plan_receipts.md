@@ -1786,3 +1786,44 @@ are under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
   sparql_service, shacl and shacl_testsuite after the test fixes.
   All 38 runner tests and eight edition tests passed. The reported
   future compatibility warning in proc-macro-error2 remains.
+
+## 2026-12-31 Recursion and value loops
+
+T-PC, local Rudof 16f4cbd4c, Oxigraph 9d6dd552, Rust 1.99.0. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/rudof/`.
+
+- `lazy2-red.log`: the direct SELECT after mutation and all three
+  recursive controls failed. The upstream rule snapshot already passed
+  the condition and aggregate case. `ver1-red.log`: the published stop
+  and verdict APIs were absent. `ver2.log`: 301 checks before the
+  reifier result limit. `ver3.log`: all 18 focused tests passed before
+  the lint failure. Recursion includes 200 generated examples in both
+  engines under both fixed points. The stop suite exercises 26 shapes
+  with 300 values, including early exit at checks 1, 2 and 151.
+- `bash "$V6/edition-gates.sh" ver4`: 120/120 and 609/609 raw manifests,
+  both engines. Each shacl test build passed 331 + 6 + 721 + 6 + 1.
+  Isolated constraints, lean, Wasm and Clippy passed. The library run
+  failed on the previously unevaluated selector with an undeclared
+  prefix. Declaring it revealed a second issue in `ver5-lib.log`: the
+  normalizer wrapped the entire selector as an IRI. `ver6-lib.log`
+  passed 745 tests with two ignored doctests across rudof_lib, rudof_rdf
+  and sparql_service after correcting the selector boundary. Strict
+  all-targets Clippy also covered shacl and shacl_testsuite.
+
+## 2026-12-31 Shared validation run
+
+T-PC, local Rudof 5b7b98302 with Oxigraph 9d6dd552, Rust 1.99.0,
+same evidence directory as the preceding section.
+
+- `run1-red.log` returned a report after exhausting nested calls.
+  `run2-red.log` lacks the configurable API. `run3.log` passed 21
+  focused tests. The deprecated atomic operation was corrected.
+- `bash "$V6/edition-gates.sh" run4` passed the raw manifests, 120 and
+  609, with both engines. Both shacl test builds passed 334 + 6 + 721 +
+  6 + 1. The tests force depth, nested query calls, expression steps,
+  total work, BIND, FILTER, COALESCE and two different fixed clocks
+  shared by constraints and nested calls. The three isolated controls,
+  strict and library Clippy, lean and Wasm checks passed.
+- The same run passed 745 tests with two ignored doctests across
+  rudof_lib, rudof_rdf and sparql_service. This is not yet a check of
+  the application loading the suppliers by Git.
