@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-30. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D61), including the open checks for transfers, durations,
+migration (D38 to D65), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -722,6 +722,25 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   index within their granted scope and cancellation budget. Test calls with
   equal arguments in different graphs, including a variable graph name.
   Never substitute a wider graph or infer access from a graph name.
+
+#### Validation calls and kept reports (D62 to D65)
+
+- The new callback receives a missing optional argument as absence.
+  Test both former sentinel IRIs as ordinary values, including in nested
+  functions. Preserve the existing API for ordinary callbacks.
+- Make depth, nested query calls and expression steps configurable at
+  their existing scopes and defaults. Offer a work limit for the entire
+  validation. Test exhaustion across focus nodes, nested calls and workers.
+  A limit that stops validation must reach the caller as incomplete, even
+  inside COALESCE, FILTER or BIND. Never report a partial pass as conformance.
+- Capture the validation time once. Test NOW across constraints, nested
+  functions and workers, including the asserted and combined passes of
+  one inference check. Ordinary queries retain their own time semantics.
+- Keep the original SHACL or ShEx report with its pinned inputs, settings,
+  time and engine revision in Turnstone. Verify offline after restart that
+  viewing it does not execute the validator. Distinguish a fresh check even
+  when its verdict agrees. Test with a changed clock and changed engine.
+  Preserve profile custody and revision checks on evidence access.
 
 #### Current upstream comparison (D33 to D37)
 
@@ -1671,6 +1690,16 @@ splits large files into pieces. Each piece goes through the same reader as the w
   kept validation history rechecks its pinned input. See the
   [callback controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-shape-function-callback-controls).
 
+- 2026-12-30, **The current history stores inputs, not reports.**
+  Turnstone's `src/trail_memory/kept_validation/history.rs` stores one
+  sealed history value. `kept_validation.rs` reuses an entry when the
+  revision and shapes agree. Its display projection drops fields from
+  `crates/graph/shacl/src/finding.rs`; inference links are built from
+  the running validator. Neither the projection nor a new execution
+  recovers the original report from an older entry. A single large
+  [CLI result](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-kept-validation-history)
+  can exceed the default limit on a history value.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -1919,6 +1948,22 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D56 · amends standards-scale D44 · plans standards-scale S6 · summary Pass the active graph to context-aware functions without broadening their authority.
 
+- **D62. Represent missing arguments directly (Mark, 2026-12-30):** "25A" (migration). In the new callback API an absent argument is distinct from every RDF term. Never reserve a legal IRI for absence. Outcome: refines D61.
+
+  Links: area The stack · amends standards-scale D61 · plans standards-scale S6 · summary Keep optional arguments distinct from all RDF terms.
+
+- **D63. Make validation work limits configurable (Mark, 2026-12-30):** "26A" (migration). Retain upstream defaults for depth, nested calls and expression steps. Offer a budget for the whole validation. Report exhaustion explicitly as incomplete validation. Outcome: refines D61 and applies L9.
+
+  Links: area The stack · amends standards-scale D61 · plans standards-scale L9 · summary Expose the existing limits and an overall budget with explicit exhaustion.
+
+- **D64. Use one time per validation (Mark, 2026-12-30):** "27A" (migration). Share one captured time across constraints, nested functions, workers and the asserted versus inferred comparison. Outcome: applies D61.
+
+  Links: area The stack · draws on standards-scale D61 · plans standards-scale S6 · summary Observe one clock reading throughout a validation.
+
+- **D65. Keep the original report (Mark, 2026-12-30):** "28A" (migration). Preserve the original report with its pinned inputs, execution settings, time and engine revision. Distinguish viewing that report from running the validation again. This covers Turnstone's kept SHACL and ShEx validations. Outcome: refines D4 and applies D64.
+
+  Links: area The stack · draws on standards-scale D64 · amends standards-scale D4 · plans standards-scale S6, standards-scale S11 · summary Keep the report and its execution context separate from any later check.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -1949,6 +1994,9 @@ D54 to D57 settle planner ownership, error ranges, the scope of SERVICE
 refusal in shapes and ownership of the SHACL edition switch.
 D58 to D61 settle the streaming expansion port, flat query length,
 calculated decimal spelling and active graph access in functions.
+D62 to D65 settle missing arguments, validation work limits, the clock
+and preserving the original report. Open: repeated runs, input-only
+history, supporting evidence and full storage.
 
 ## Progress
 
@@ -2058,3 +2106,6 @@ calculated decimal spelling and active graph access in functions.
 - 2026-12-30: D58 to D61 recorded. The [callback controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-shape-function-callback-controls)
   distinguish optional arguments, ordinary errors and execution-dependent
   results. These are probes, not integrated validation results.
+- 2026-12-30: D62 to D65 recorded. Compared the kept report path with
+  [measured CLI output](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-30-kept-validation-history).
+  Callback, validation and history changes remain open.

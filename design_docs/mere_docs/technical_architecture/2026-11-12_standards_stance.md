@@ -1,6 +1,6 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D61 (through 2026-12-30) refine the targets below.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D65 (through 2026-12-30) refine the targets below.
 **Migration (2026-12-30):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
 selects Rudof development and a separate Oxigraph 0.6 line for joint qualification.
 D42 to D45 retain only verified differences, use direct Git dependencies,
@@ -16,6 +16,9 @@ reject SERVICE throughout a shapes document before validation and keep
 SHACL edition selection in Rudof. D58 to D61 carry the streaming JSON-LD
 expansion, bound nesting independently of flat query length, retain
 calculated decimal spelling and support active-graph callbacks.
+D62 to D65 distinguish missing arguments from RDF terms, expose validation
+limits and incomplete outcomes, share one time throughout a validation and
+keep original reports with their inputs and execution settings.
 The current ledger still measures the published builds.
 
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)

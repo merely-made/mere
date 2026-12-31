@@ -1495,3 +1495,32 @@ sources. They do not run the combined validator.
   data in `pinned_shacl.rs`. This was source inspection only.
 - T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/round7/`,
   `callback_cases.rs`, `probe.py` and `probe.log`.
+
+## 2026-12-30 Kept validation history
+
+- Inspected Turnstone main `da440fd54b5a6b2c359c4e60432ba291e63a3efd`
+  and Graphshell main `af1fa233e72724d9c712a6120ffcd93fd836932d` by
+  object on T-PC, separately from their older working checkouts.
+  Turnstone's `src/trail_memory/kept_validation/history.rs` stores id,
+  session, cursor, digest and shapes for each entry. It reads and writes
+  the history as one `validation-reports-v1.json` value. The operation
+  read limit defaults to 64 MiB in `src/research_storage.rs`. A failed
+  history save returns before `report_view` in `kept_validation.rs`.
+- The viewer projects four fields from Mere's eight-field SHACL finding.
+  For ShEx it combines the shape and reasons in a message. The source
+  preview takes up to eight matching claims per block per finding before
+  merging rows. `inference_evidence.rs` reads supports at display time.
+  `evidence.rs` checks custody, selection and journal identity. In Graphshell
+  `pinned_shacl.rs` passes the same options to the asserted and combined
+  validations and compares their findings.
+- Ran the existing T-PC `graphshell/debug/mere validate` on synthetic
+  Turtle. One control person had a name; the other people each lacked the
+  one required name. For 0, 1, 1,000, 10,000 and 300,000 violations the
+  JSON outputs including newline were 71, 303, 233,961, 2,348,961 and
+  70,988,961 bytes. All five exited zero, returned the expected verdict
+  and matched every expected focus node. The last output exceeded
+  67,108,864 bytes without source evidence. These measure CLI JSON,
+  not a proposed storage encoding or a qualification of current main.
+- T-PC: `Code/testing/mere/standards/decisions/impact147/ox06/round8/`,
+  `size.py`, `large.py` and their logs with the binary digest. Inputs
+  and results were temporary; the probe used no personal profile.
