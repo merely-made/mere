@@ -1043,9 +1043,11 @@ None of these is a done-condition of R1 to R9.
 - Murm's pools and privacy tiers aren't a resident setting.
 - Micron sites have no HTML writer.
 - Not run: Knot's gate on several physical devices, and a radio link.
+- 2026-12-30: `murm-i2p` moved to Emissary upstream git (`0928cf3`) on `rustls`, `HolderService::with_signer` gives each carrier its own receipt identity over one shared store, and `mere-resident` (`i2p` feature) now receives, refreshes, serves (`Route::I2p` in `release-gateway`) and publishes (`mi2p1.` tickets, `i2p:` hints) signed releases over I2P beside Tor with zero relays and zero iroh endpoints when configured for I2P alone (`murm/design_docs/2026-12-30_i2p_holder_plan.md`, `graphshell/design_docs/graphshell_docs/implementation_strategy/2026-12-30_i2p_release_holder_plan.md`).
 
 ## Progress
 
+- 2026-12-30: follow-on I2P release holding, web serving and publishing landed in Murm (`murm-i2p` on Emissary `0928cf3`, `HolderService::with_signer`) and Djinn (`mere-resident` `i2p` feature, `release-gateway` `Route::I2p`).
 - 2026-12-22: wave 6. R5 closed; the resident holds, publishes and serves
   releases; Chrome opened one through the local gateway.
 
