@@ -1702,3 +1702,31 @@ Local logs under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
   `rf3-lean.log`, `rf3-wasm.log`, `rf3-lint.log` and
   `rf3-defaultlint.log` cover the standalone no-default check, constraints
   on wasm32-unknown-unknown and both native library Clippy runs.
+
+## 2026-12-31 Errors in skipped rows
+
+T-PC, Rust 1.99.0. Local Oxigraph 3351006f. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/cancellation/`.
+
+- `errors-red.log`: OFFSET lost a read error triggered after zero, one
+  or 500 successful reads. Both OFFSET and ASK read all 1,000 rows
+  after cancellation in the same three cases. The two EXISTS controls
+  already passed. `controls-red.log` lacked the held self-checking token.
+  The token alone still missed a cancellation in `self.log`.
+- `propagate.log` and `final.log`: four error and four limit tests passed
+  in debug and release with all features. They exercise 20 query shapes
+  with injected failures and 17 with cancellation at four points each.
+  The release run followed a Clippy correction in a test. `final-lint.log`
+  passed all features and targets for spareval. `final--lib.log` and
+  `final--doc.log` passed 26 unit tests and 19 doctests. `suite.log` passed
+  41 Oxigraph suite tests and three checker controls.
+- The same eight integration tests passed on wasm32-wasip1 in release
+  with sparql-12 and calendar-ext. This includes LIMIT and OFFSET at
+  2^32 and LIMIT at the maximum unsigned 64-bit value. See
+  `wasip1-build.log` and O-PC Node WASI execution in
+  `testing/mere/standards/decisions/impact147/query-depth/slice-wasi.log`.
+- On the paired Rudof checkout d72c0d016, `rudof/rf3-nosh.log` matched
+  the SHACL counts above. The development dependencies still include
+  the store. The wider `cargo check -p rudof_lib` stopped at
+  `rudof_generate` with 21 errors and 12 warnings in `rudof/rf3-lib.log`
+  under the same ox06 directory. This was not a joint qualification.

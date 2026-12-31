@@ -1785,6 +1785,16 @@ splits large files into pieces. Each piece goes through the same reader as the w
   Optional parameters receive absence directly. An ordinary expression
   failure can count as absence at an explicitly optional position, as in
   upstream Rudof. A cancelled execution must still fail.
+- 2026-12-31, **An error is not a solution to skip.** In Oxigraph's
+  `lib/spareval/src/eval.rs`, a plain iterator skip for OFFSET can
+  consume a read error or a cancellation. Count successful solutions
+  instead. ASK must stop on cancellation even when it is still looking
+  for its first matching row. The slice counters need the full range
+  of a SPARQL limit even when the host has 32-bit pointers.
+- 2026-12-31, **The shape reader and the generator use different paths.**
+  Passing the SHACL suite did not establish that Rudof's main library
+  built. Its generator still passed borrowed strings where Oxigraph
+  requires owned terms in `rudof_generate/src/engine/generator.rs`.
 
 ## Decisions
 
@@ -2250,3 +2260,7 @@ qualification remain open.
   [initial query and shape checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-query-binding-and-service-scope).
   The indexed Mere adapter, prior-patch comparisons, SHACL editions and
   the combined gates remain open. Published suppliers and consumer pins held.
+- 2026-12-31: S12 local candidate. The evaluator passed
+  [read-error and cancellation controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-errors-in-skipped-rows).
+  Timed cancellation on the Mere index remains open. The wider Rudof
+  build stopped in its generator. Consumer pins held.
