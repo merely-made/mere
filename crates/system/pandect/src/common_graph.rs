@@ -5,12 +5,23 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+/// A page occurrence and a resource may coexist, even at the same UUID.
+/// Changing which page shows a resource cannot retarget its links.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Kind {
+    #[default]
+    Surface,
+    Resource,
+}
+
 /// A domain record within a session. Store IDs already distinguish homes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reference {
     pub store: MereId,
     pub session: SessionId,
+    #[serde(default)]
+    pub kind: Kind,
     pub node: Uuid,
 }
 
@@ -153,6 +164,7 @@ mod tests {
         let endpoint = || Reference {
             store: MereId(Uuid::new_v4()),
             session: SessionId::new(),
+            kind: Kind::Surface,
             node: Uuid::new_v4(),
         };
         Assertion {
@@ -164,6 +176,24 @@ mod tests {
             created_at_ms: 1,
         }
     }
+    #[test]
+    fn a_surface_never_substitutes_for_the_resource_it_shows() {
+        let mut value = edge();
+        value.target = Reference {
+            kind: Kind::Resource,
+            ..value.source
+        };
+        let mut ledger = Ledger::empty(HomeId(Uuid::new_v4()));
+        ledger.assert(value.clone()).unwrap();
+        assert_eq!(
+            ledger.project(|r| r == value.source),
+            [Edge::Restricted {
+                source: value.source
+            }]
+        );
+        assert!(ledger.project(|r| r == value.target).is_empty());
+    }
+
     #[test]
     fn visibility_never_traverses_a_grant() {
         let mut ledger = Ledger::empty(HomeId(Uuid::new_v4()));

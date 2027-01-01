@@ -467,6 +467,11 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
   source disappears; a hidden target is an unaddressable stub. Presence
   of a local catalog entry is not proof of remote coverage.
 
+- 2026-12-31. A common reference distinguishes the surface occurrence
+  from the owner's resource record. A selected Set can be linked even
+  when it has no page on a Map. Switching the surface does not repoint
+  a resource assertion, even when the UUIDs coincide.
+
 - 2026-12-31. [Home policy](../../../crates/system/catchment/src/store/homes/policy.rs)
   tracks the live owner choices and retired decision IDs in the sealed
   catalog. The same merge runs for the personal home and additional Meres.
