@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-22
 **Status**: in progress, 2026-12-31. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D73), including the open checks for transfers, durations,
+migration (D38 to D74), including the open checks for transfers, durations,
 diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
@@ -710,9 +710,11 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   lists, null term mappings and context propagation. Exercise graph placement,
   the independent expansion comparison and L17 and L18 on the new reader.
 - Bound nesting and resource use separately from the length of flat
-  SPARQL sequences. Test both sides of the nesting limit and long flat
-  patterns through parsing, planning, evaluation and cleanup on native
-  and Wasm. Preserve cancellation and the bytes of hashed rule text.
+  SPARQL sequences. D74 sets the default to 4,096 operations in one
+  flat sequence. Check 4,096 and 4,097 on native and Wasm, with and without
+  optimization. Test overrides in both directions, queries and updates,
+  and both sides of the nesting limit. Include planning, evaluation and
+  cleanup. Preserve cancellation and the bytes of hashed rule text.
 - A calculated integral decimal has no fractional suffix. Verify datatype,
   spelling, STR and sameTerm as well as numeric equality. Do not normalize
   supplied literal spellings. Keep the duration fixture's spelling
@@ -1768,7 +1770,7 @@ splits large files into pieces. Each piece goes through the same reader as the w
   `lib/spargebra/src/algebra_builder.rs` associative runs can balance.
   OPTIONAL and MINUS must keep their left input. Check combined depth
   across groups as well as nesting before parsing, and test both optimization modes
-  through dropping the result. The separate flat work limit remains open.
+  through dropping the result. D74 sets the separate flat work limit.
 - 2026-12-31, **Check which engine the tests linked.** The selected
   Rudof development suite enables the full store through
   `shacl_testsuite/Cargo.toml` even with the default features off on
@@ -1795,6 +1797,78 @@ splits large files into pieces. Each piece goes through the same reader as the w
   Passing the SHACL suite did not establish that Rudof's main library
   built. Its generator still passed borrowed strings where Oxigraph
   requires owned terms in `rudof_generate/src/engine/generator.rs`.
+- 2026-12-31, **Count the operations that run together.** In the
+  Oxigraph candidate the algebra builder counts the patterns of a
+  property list after expansion. A VALUES table counts once, whatever
+  the number of rows. UNION alternatives, BIND runs and group filters
+  have separate counters. Check the filters lifted out of OPTIONAL too.
+- 2026-12-31, **The generator needs owned terms, the report does not.**
+  The local Rudof generator now owns the strings in generated terms.
+  The graph difference gathers prefixes directly from borrowed triples
+  and mapped terms without allocating a triple term for every row.
+
+- 2026-12-31, **Check the raw suites as well as their regression harness.**
+  Rudof's test harness compares with a list of known failures. The
+  independent runner in `shacl_testsuite` exercises each manifest directly.
+  Its summary matters even when the process exits successfully.
+- 2026-12-31, **The shapes graph is an input, not the default graph.**
+  The 1.0 validator can bind a shapes graph supplied by the caller. The
+  candidate indexes that snapshot separately in
+  `rudof_rdf/src/rdf_impl/oxigraph/in_memory.rs`. Other queries retain
+  the data graph alone. The 1.2 validator treats the two special names
+  of 1.0 as ordinary variables.
+- 2026-12-31, **Check tokens before resolving prefixes.** An unresolved
+  prefix could hide a SERVICE from a parser-only check. The candidate's
+  `shacl/src/ir/prebinding.rs` uses the query lexer to distinguish clauses
+  and path variables from literal text. Mere must also check query-bearing
+  properties the shape compiler does not visit.
+
+- 2026-12-31, **An empty answer can conceal a broken query.** In
+  Rudof's in-memory store a missing query index looked like an empty
+  graph. Index on demand and invalidate both views on mutation. Require
+  an actual match in the selector regression, not just that every returned
+  arc has the expected root.
+- 2026-12-31, **Provisional answers are not cache entries.** The
+  selected SHACL implementation could reuse the answer assumed to break
+  a recursive call. The local candidate checks the assumptions before
+  sharing answers between workers. A caller may supply a verdict when
+  only conformance matters, not as a substitute for a requested result.
+- 2026-12-31, **Check during traversal.** Checking only after collecting
+  reifier violations did not bound work for a focus node with many values.
+  Count results as they accumulate, including their details, and
+  distinguish interruption from a negative answer.
+- 2026-12-31, **Limits are not unbound variables.** The local Rudof
+  candidate returns an incomplete check when a function reaches its
+  limit, even inside BIND, FILTER or COALESCE. `ValidationRun` carries
+  the clock and the whole-check allowance across worker forks and
+  queries. Reuse it for related passes, not for a new validation.
+
+- 2026-12-31, **Check the source before discarding unused shapes.**
+  Rudof's local query guard can check a property and its text before
+  compilation, without a store. The external function adapter must
+  reject missing required arguments, blank arguments and reserved names
+  just as the memory store does. Carry one run into each callback.
+- 2026-12-31, **A single token can exhaust the stack.** A long
+  multibyte literal overflowed in the generated lexer before the flat
+  sequence or nesting limits could help. Use the iterative Logos
+  backend in `spargebra`. In `spareval` keep the result cursor shared,
+  check during concatenation and copying, and reserve space for the
+  string's reference count to avoid a final unchecked copy.
+
+- 2026-12-31, **Charge retained work, not streamed answers.**
+  In Oxigraph 0.6 a path alternative can stream duplicates. Only
+  explicit DISTINCT needs to retain them. In `spareval/src/rows.rs`
+  the byte cost of a join depends on the target's term size. Return the
+  reservation when the operator drops. Value hashes narrow the search;
+  the original condition decides which pairs survive. The hash shortcut
+  does not apply if the caller replaces equality or an operand function.
+  Keep the comparison and the number of calls in that case.
+- 2026-12-31, **A count must describe exactly the graph being read.**
+  In `spareval/src/eval/counting.rs` a named-graph count excludes the
+  default graph. Fall back to reading quads for merged graphs or repeated
+  variables. A projected order can move past DISTINCT only if it depends
+  on the projected value and uses unmodified functions. Check the end
+  of the index iterator for cancellation even when it supplied no terms.
 
 ## Decisions
 
@@ -2092,6 +2166,10 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on standards-scale D72 · amends standards-scale D66 · plans standards-scale S6, standards-scale S11 · summary Reuse unchanged report data across edits.
 
+- **D74. Limit each flat sequence separately (Mark, 2026-12-31):** "Go ahead" (migration 37A, following the 4,096 recommendation). Default to 4,096 operations in one flat SPARQL sequence. Make the limit configurable separately from nesting and recursive algebra depth. Verify the boundary and the first refusal on native and Wasm. Outcome: refines D59 and applies Stack 8.
+
+  Links: area The stack · draws on stack.8 · amends standards-scale D59 · plans standards-scale S12, standards-scale L6 · summary Bound each flat sequence independently of recursive depth.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -2126,8 +2204,9 @@ D62 to D65 settle missing arguments, validation work limits, the clock
 and preserving the original report. D66 to D69 settle repeated checks,
 input-only history, preservation of explanations and full storage.
 D70 to D73 settle references to original facts, compressed pages and
-sharing across edits. As of 2026-12-31 all 36 migration questions
-raised so far (D38 to D73) are answered. Implementation and joint
+sharing across edits. D74 sets the configurable flat sequence limit.
+As of 2026-12-31 all 37 migration questions raised so far (D38 to D74)
+are answered. Implementation and joint
 qualification remain open.
 
 ## Progress
@@ -2264,3 +2343,35 @@ qualification remain open.
   [read-error and cancellation controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-errors-in-skipped-rows).
   Timed cancellation on the Mere index remains open. The wider Rudof
   build stopped in its generator. Consumer pins held.
+- 2026-12-31: D74 records the choice of 4,096 operations as the default
+  for one flat sequence. The nesting and algebra-depth settings stay separate.
+- 2026-12-31: The two local candidates passed the
+  [flat sequence and library checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-flat-sequences-and-the-rudof-library).
+  This clears the generator build failure. Joint consumer checks remain open.
+- 2026-12-31: S12 local supplier checks. Both
+  [SHACL editions](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shacl-editions-and-query-scope)
+  passed their manifests. D56 and D57 still need Mere document preparation
+  and indexed checks. Published pins held.
+- 2026-12-31: S12 local Rudof candidate.
+  [Recursion and value loops](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-recursion-and-value-loops)
+  passed the supplier checks. The Mere index, timed cancellation and
+  full paired qualification are outstanding.
+- 2026-12-31: S12 local Rudof candidate. The
+  [shared validation run](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shared-validation-run)
+  passed the supplier controls. D63 and D64 remain open in the indexed
+  caller and the asserted versus inferred comparison.
+- 2026-12-31: S12 local candidates. The supplier
+  [external function and query guards](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-local-query-guards)
+  passed in Rudof. Mere still needs to use them before preparation and
+  in its indexed query adapter.
+- 2026-12-31: S12 local Oxigraph candidate. The
+  [long token and large binding checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-long-tokens-and-large-bindings)
+  passed. Recheck L6 with the migrated planner, memory limits and index.
+- 2026-12-31: S12 local Oxigraph candidate. Checked
+  [operator limits and value lookups](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-operator-limits-and-value-lookups)
+  on native and Wasm. The timed L6 data and the full comparison of
+  equality plans remain open.
+- 2026-12-31: S12 local suppliers. Checked
+  [exact counts against scans](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-exact-counts-against-scans)
+  and rechecked Rudof. Mere's index must still supply statistics and
+  exact counts to 0.6. Neither supplier has switched for consumers.

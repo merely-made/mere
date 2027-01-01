@@ -1730,3 +1730,198 @@ T-PC, Rust 1.99.0. Local Oxigraph 3351006f. Logs under
   the store. The wider `cargo check -p rudof_lib` stopped at
   `rudof_generate` with 21 errors and 12 warnings in `rudof/rf3-lib.log`
   under the same ox06 directory. This was not a joint qualification.
+
+## 2026-12-31 Flat sequences and the Rudof library
+
+T-PC, Rust 1.99.0. Local supplier commits, consumer pins held. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- Oxigraph 6588f39a: `query-depth/flat-red.log` accepted the 4,097th
+  pattern before the change. The parser now exposes
+  `SparqlParser::with_max_flat_sequence`. The tests include smaller and
+  larger limits and update WHERE groups. `flat37-suite.log` passed 20
+  parser tests including doctests in each of the no-default and all-feature
+  builds, 41 suite tests and three checker controls, then the WASI P1 check.
+  All-targets, all-features Clippy passed in `flat-lint2.log`.
+- `query-depth/flat37-run.log` on a 1 MiB native thread and O-PC
+  `testing/mere/standards/decisions/impact147/query-depth/flat37-wasm.log`
+  on Node WASI each passed 12 executions at 4,096 and 12 expected
+  refusals at 4,097. The release probe ran repeated and distinct-variable
+  patterns, filters, bindings, UNION and VALUES with optimization on and off.
+- Rudof ec1781f10 with local Oxigraph sources. In `rudof/`, `rf4-lib.log`
+  moved the failure from the generator to graph reports. `rf5-lib.log`
+  passed the library check before the test build failed. `rf7-lib.log`
+  passed 316 library tests and six generator unit tests. `rf8-default.log`
+  passed 590 tests across rudof_lib, rudof_generate and shex_testsuite,
+  one ignored doctest. All four ShEx baseline files were empty. This
+  does not replace Mere's ShEx rows. `rf11-lint.log` passed all-targets
+  Clippy for rudof_generate, rudof_lib and rudof_rdf, then 366 RDF
+  tests and 13 doctests, one ignored. Cargo flagged future compatibility
+  in proc-macro-error2 2.0.1.
+
+## 2026-12-31 SHACL editions and query scope
+
+T-PC, Rust 1.99.0, local Oxigraph 9d6dd552 and Rudof 962148103. Paths below
+are under `~/Code/testing/mere/standards/decisions/impact147/ox06/`.
+
+- `query-depth/lex-final.log`: 21 parser tests including doctests, 41 suite
+  tests and three checker tests, plus all-targets all-features Clippy.
+- Under `rudof/`, `ed3-red.log` and `ed4-red.log` cover an unresolved
+  SERVICE, edition restrictions and path tokens. `ed8-raw-data-shapes.log`
+  still had one failure in 120: the runner parsed but discarded the
+  shapes graph. `ed10.log` reported the old known failure now passed.
+- `ed11-raw-*.log`: `cargo run -p shacl_testsuite -- --engine both -s`
+  on the two suite directories. 120/120 (1.0) and 609/609 (1.2),
+  zero untested. `shacl/tests/ignored.toml` is empty of exceptions.
+  `ed11-allsh.log` and `ed11-nosh.log` each passed 321 unit, 6 + 721 + 6
+  integration and one doc test. These include development dependencies.
+- `ed11-isolated.log`: `algebra_gate.py` linked only the constraints
+  feature. All three controls passed with 178 normal dependency entries,
+  one set of query types and without the store or HTTP stack. Native
+  lean and constraints Wasm checks and both library Clippy modes passed.
+- `ed11-lib.log`: 745 passed, two ignored doctests across rudof_lib,
+  rudof_rdf and sparql_service. The ed11 script as a whole **failed**:
+  all-targets Clippy found an outdated test helper in the runner.
+  `ed14-strict.log` passed strict all-targets Clippy on rudof_rdf,
+  sparql_service, shacl and shacl_testsuite after the test fixes.
+  All 38 runner tests and eight edition tests passed. The reported
+  future compatibility warning in proc-macro-error2 remains.
+
+## 2026-12-31 Recursion and value loops
+
+T-PC, local Rudof 16f4cbd4c, Oxigraph 9d6dd552, Rust 1.99.0. Logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/rudof/`.
+
+- `lazy2-red.log`: the direct SELECT after mutation and all three
+  recursive controls failed. The upstream rule snapshot already passed
+  the condition and aggregate case. `ver1-red.log`: the published stop
+  and verdict APIs were absent. `ver2.log`: 301 checks before the
+  reifier result limit. `ver3.log`: all 18 focused tests passed before
+  the lint failure. Recursion includes 200 generated examples in both
+  engines under both fixed points. The stop suite exercises 26 shapes
+  with 300 values, including early exit at checks 1, 2 and 151.
+- `bash "$V6/edition-gates.sh" ver4`: 120/120 and 609/609 raw manifests,
+  both engines. Each shacl test build passed 331 + 6 + 721 + 6 + 1.
+  Isolated constraints, lean, Wasm and Clippy passed. The library run
+  failed on the previously unevaluated selector with an undeclared
+  prefix. Declaring it revealed a second issue in `ver5-lib.log`: the
+  normalizer wrapped the entire selector as an IRI. `ver6-lib.log`
+  passed 745 tests with two ignored doctests across rudof_lib, rudof_rdf
+  and sparql_service after correcting the selector boundary. Strict
+  all-targets Clippy also covered shacl and shacl_testsuite.
+
+## 2026-12-31 Shared validation run
+
+T-PC, local Rudof 5b7b98302 with Oxigraph 9d6dd552, Rust 1.99.0,
+same evidence directory as the preceding section.
+
+- `run1-red.log` returned a report after exhausting nested calls.
+  `run2-red.log` lacks the configurable API. `run3.log` passed 21
+  focused tests. The deprecated atomic operation was corrected.
+- `bash "$V6/edition-gates.sh" run4` passed the raw manifests, 120 and
+  609, with both engines. Both shacl test builds passed 334 + 6 + 721 +
+  6 + 1. The tests force depth, nested query calls, expression steps,
+  total work, BIND, FILTER, COALESCE and two different fixed clocks
+  shared by constraints and nested calls. The three isolated controls,
+  strict and library Clippy, lean and Wasm checks passed.
+- The same run passed 745 tests with two ignored doctests across
+  rudof_lib, rudof_rdf and sparql_service. This is not yet a check of
+  the application loading the suppliers by Git.
+
+## 2026-12-31 Local query guards
+
+T-PC, local Rudof 697b588bd with Oxigraph 60469f4c and 79f0011a. Rust
+1.99.0, logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/rudof/`.
+
+- `ext1-red.log` lacks the external query APIs. The isolated check in
+  `ext3` passed, but `ext4-red.log` then showed a call passing an absent
+  required argument to a constant body. The shared implementation
+  rejects that call, a blank argument and reserved function names.
+- `bash "$V6/edition-gates.sh" ext6`: raw 120/120 and 609/609 with
+  both engines. The two shacl builds each passed 337 + 6 + 721 + 6 + 1.
+  Five isolated controls passed with 178 packages, one set of supplier
+  types, and neither store nor HTTP dependencies. The lean and Wasm
+  checks and all three Clippy invocations passed. The library gate
+  passed 745 tests with two ignored doctests. These runs use local
+  supplier paths, not freshly resolved Git revisions.
+
+## 2026-12-31 Long tokens and large bindings
+
+T-PC, same Oxigraph candidate and Rust, sibling directory `query-depth/`.
+The active upstream head still matched b3b209d7.
+
+- `cell1-red.log`: missing confirmed result and dictionary APIs.
+  `cell2.log` and `cell2-stack.log`: overflow at byte 6,824 of the
+  generated lexer in a debug run. `cell3.log`: all four large-cell
+  controls passed. The separate token test used a literal backslash
+  instead of a newline after a comment. Corrected the fixture. The
+  strict runs in `cell4` and `cell5` found test source lints.
+- `cell6-strict.log`, `cell6-native.log`, `cell6-suite.log`: all-target
+  all-feature Clippy and 91 tests including doctests for spareval and
+  spargebra, then 41 suite tests and three checker tests passed.
+  The controls include mixed cursor reads, unbound values, shared
+  pointer identity, the final buffer, and both a one MiB input and a
+  one MiB separator. This is not the timed L6 run.
+- `cell4-wasm.log`: release wasm32-wasip1, sparql-12 and calendar-ext.
+  On O-PC, Node WASI ran all four large-cell, four read-error and four
+  cancellation tests to exit zero. The log is under
+  `Code/testing/mere/standards/decisions/impact147/query-depth/cells-wasi.log`.
+
+## 2026-12-31 Operator limits and value lookups
+
+T-PC, local Oxigraph 4323f9f0, Rust 1.99.0, logs under
+`~/Code/testing/mere/standards/decisions/impact147/ox06/query-depth/`.
+The Node WASI logs are on O-PC under
+`Code/testing/mere/standards/decisions/impact147/query-depth/`.
+
+- `mem1-red.log` lacked the memory API. `mem2.log` failed reuse of
+  released memory. Propagate the failure from the operator, instead
+  of making it a persistent cancellation of all later allocations.
+- The native debug limits binary took 326.62 s for four tests in
+  `cell6-native.log` and 2.65 s for eleven in `mem2.log` after value
+  lookups returned. Both include the 17-pattern cancellation check.
+  These are individual suite runs, not comparable L6 timings.
+- `mem3-wasi.log` and `mem3-wasi-failure.log`: a Cartesian join
+  succeeded with 4,000 bytes when the test expected refusal. The probe
+  in `mem-bytes.log` found 128 slots at 20 bytes on Wasm. Check the
+  actual boundary and one byte below it. A streamed path alternative
+  gave 8,000 rows with zero bytes reserved. Check DISTINCT separately.
+- `mem4-release.log` and `mem4-wasi.log`: all 22 controls passed on
+  each target, including failure after a successful EXISTS probe.
+
+## 2026-12-31 Exact counts against scans
+
+T-PC, same Rust, local Oxigraph 4365cd83 and 8e4d16d4 and Rudof 697b588b, same
+directories with Rudof logs under the sibling `ox06/rudof/`.
+
+- `cnt1-red.log`: the dataset lacked exact totals and grouped counts.
+  `cntx-red.log`: a cancelled empty lookup succeeded and moving an
+  overridden STR past DISTINCT called it 6 instead of 76 times.
+  `cnt-fix.log`: both controls passed. `cnt-lint2.log` resolved
+  three source lints. Compare answers with counting enabled and
+  disabled in both planning modes: 27 countable patterns, 23 with
+  reads and eight more with the lateral extension.
+- `cnt-final-*.log` and O-PC `cnt-final-wasi.log`: the initial count
+  candidate passed 101 all-feature tests, 95 default and 27 release
+  controls on both native and WASI. `counts7-*.log` passed with Rudof.
+  A separate negative control in `cnt-operator-red.log` then exposed
+  1,900 rather than 8,000 results for a custom equality that accepted
+  all pairs. Avoid pruning in this case. Test optional matches, repeated
+  EXISTS, and the number of calls to an overridden arithmetic function.
+- `cnt-guard-*.log`: `mem-gates.sh` with the counting binary added to
+  both release commands. Rust 1.99.0 spareval passed 103 all-feature
+  and 97 default tests including doctests. Clippy passed with all
+  features, all targets and warnings denied on spargebra and spareval.
+  The Oxigraph suite passed 41 tests and three checker tests. The
+  release controls passed 29 on native and 29 on Node WASI
+  (`cnt-guard-wasi.log`, sparql-12 and calendar-ext).
+- `bash "$V6/edition-gates.sh" counts8`: the raw SHACL suites passed
+  120/120 and 609/609 with both engines and zero untested. Each SHACL
+  test run (default and without defaults) passed 1,071 tests. The
+  isolated build passed five controls without store or HTTP. The three
+  Clippy runs, lean and wasm32-unknown-unknown checks passed, and
+  the library group passed 745 tests with two ignored doctests. Cargo
+  still warns about future compatibility of proc-macro-error2 2.0.1.
+  These supplier runs do not establish Mere's W3C counts, timings,
+  or parity across the remaining optimizer cases.
