@@ -4012,6 +4012,30 @@ summary = "New extra homes start local."
 draws_on = ["reservoir D2", "reservoir D8"]
 plans = ["reservoir"]
 
+[decisions."reservoir D12"]
+title = "Creation and management (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Applications may create local homes but cannot grant access or replication."
+draws_on = ["reservoir D3", "reservoir D8"]
+plans = ["reservoir"]
+
+[decisions."reservoir D13"]
+title = "Concurrent permissions (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Intersect concurrent access choices until the owner resolves them."
+draws_on = ["reservoir D4", "reservoir D12"]
+plans = ["reservoir"]
+
+[decisions."reservoir D14"]
+title = "Replication coverage (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md"
+area = "The stack"
+summary = "Keep the native histories under their own rules and report actual coverage."
+draws_on = ["reservoir D9", "reservoir D11"]
+plans = ["reservoir"]
+
 [decisions."rule-evaluator D1"]
 title = "A fact keeps one proof, and its other routes are found on request (Mark, 2026-12-23)"
 source = "design_docs/mere_docs/implementation_strategy/2026-12-22_rule_evaluator_plan.md"

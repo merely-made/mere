@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+pub(super) mod policy;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct HomeId(pub Uuid);
@@ -78,6 +80,8 @@ pub struct Home {
     pub name: String,
     pub replication: Replication,
     pub access: HomeAccess,
+    #[serde(default, skip_serializing_if = "policy::Policy::empty")]
+    policy: policy::Policy,
 }
 
 impl Home {
@@ -87,9 +91,11 @@ impl Home {
             name: "Personal".into(),
             replication: Replication::Personal,
             access: HomeAccess::default(),
+            policy: policy::Policy::default(),
         }
     }
     fn verify(&self) -> Result<(), ReservoirError> {
+        self.policy.verify(&self.access)?;
         if self.id.0.is_nil()
             || self.name.trim() != self.name
             || self.name.is_empty()
@@ -116,6 +122,7 @@ fn bad(message: &str) -> ReservoirError {
 
 impl<A> ReservoirIndex<A> {
     pub(super) fn verify_homes(&self) -> Result<(), ReservoirError> {
+        self.personal_policy.verify(&self.personal_access)?;
         if !self.personal_access.valid() {
             return Err(bad("invalid personal home policy"));
         }
@@ -150,13 +157,22 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
     pub fn homes(&self) -> impl Iterator<Item = Home> + '_ {
         let mut home = Home::personal(self.persona());
         home.access = self.index.personal_access.clone();
-        std::iter::once(home).chain(self.index.additional.values().map(|a| a.home.clone()))
+        home.policy = self.index.personal_policy.clone();
+        std::iter::once(home.normalized()).chain(
+            self.index
+                .additional
+                .values()
+                .map(|a| a.home.clone().normalized()),
+        )
     }
     pub fn home(&self, id: HomeId) -> Option<Home> {
         if id == self.default_home() {
             self.homes().next()
         } else {
-            self.index.additional.get(&id).map(|a| a.home.clone())
+            self.index
+                .additional
+                .get(&id)
+                .map(|a| a.home.clone().normalized())
         }
     }
     pub fn records_in(&self, id: HomeId) -> Option<&BTreeMap<DomainId, MereRecord>> {
@@ -204,7 +220,9 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
             name,
             replication: Replication::Local,
             access,
-        };
+            policy: Default::default(),
+        }
+        .normalized();
         self.insert_home(home.clone()).await?;
         Ok(home)
     }
@@ -257,19 +275,30 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
         if self.home(expected.id).as_ref() != Some(expected) {
             return Err(bad("home changed since review"));
         }
+        if expected.id == self.default_home() && replication != expected.replication {
+            return Err(bad("personal replication follows the persona"));
+        }
+        let mut home = expected.clone();
+        if home.access != access || home.conflicted() {
+            home.policy.choose(&access);
+            home.access = access;
+        }
+        home.replication = replication;
+        self.save_home(home).await
+    }
+
+    async fn save_home(&mut self, home: Home) -> Result<(), ReservoirError> {
         let mut index = self.index.clone();
-        if expected.id == self.default_home() {
-            if replication != expected.replication {
-                return Err(bad("personal replication follows the persona"));
-            }
-            index.personal_access = access;
+        if home.id == self.default_home() {
+            index.personal_access = home.access;
+            index.personal_policy = home.policy;
         } else {
-            let extra = index
+            let key = home.id;
+            index
                 .additional
-                .get_mut(&expected.id)
-                .ok_or_else(|| bad("unknown home"))?;
-            extra.home.access = access;
-            extra.home.replication = replication;
+                .get_mut(&key)
+                .ok_or_else(|| bad("unknown home"))?
+                .home = home;
         }
         self.publish(index).await
     }

@@ -1,6 +1,6 @@
 # Reservoir: shared meres held by the device resident
 
-**Status: in progress, 2026-12-31.** D5–D11 separate the common graph from domain histories. D2's before-association and pairing handoff and D3–D4's owner controls remain separate from app routing.
+**Status: in progress, 2026-12-31.** D5–D14 separate the common graph from domain histories. D2's before-association and pairing handoff and D3–D4's owner controls remain separate from app routing.
 
 2026-10-28: cut from `2026-09-23_reservoir_plan.md`, archived in `archive_docs/2026-10-28/`. V1 and the native session contract of V2 are landed; V2b steps 1 to 3 are landed; V3 (archive), V4 (access and ambient route enforcement) and V5 (client-first embedded ownership) have integrated resident implementations qualified by route and real-process fixtures. Open: V2's headed browser scenario verdicts, V2b steps 4 and 5, the consumer gates (archive controls, trusted owner controls, daemon and embedded registration with actual startup), product ambient presentation, installed-daemon qualification, the Cleromancy C1 browser wall and the personal-facts domains.
 
@@ -61,6 +61,18 @@ line in Findings.
 
   Links: area The stack · draws on reservoir D2, reservoir D8 · plans reservoir · summary New extra homes start local.
 
+- **D12. Creation and management (Mark, 2026-12-31).** Applies D3 and D8. “Also let admitted apps create a local Mere directly. Reserve permissions and replication for owner controls.”
+
+  Links: area The stack · draws on reservoir D3, reservoir D8 · plans reservoir · summary Applications may create local homes but cannot grant access or replication.
+
+- **D13. Concurrent permissions (Mark, 2026-12-31).** Refines D4. “Apply the narrower access while policies disagree, flag the conflict and require the owner to reconcile it before widening. (Recommended)”
+
+  Links: area The stack · draws on reservoir D4, reservoir D12 · plans reservoir · summary Intersect concurrent access choices until the owner resolves them.
+
+- **D14. Replication coverage (Mark, 2026-12-31).** Applies D9 and D11. “Sync links and each supported history, show which owners are local or unavailable, and keep unsupported records in place. (Recommended)”
+
+  Links: area The stack · draws on reservoir D9, reservoir D11 · plans reservoir · summary Keep the native histories under their own rules and report actual coverage.
+
 D1 describes a home in the personal mesh. D2 settles when an application
 uses it. First use works before association. A person can keep a separate
 mere after pairing, and two applications can use the same one. There is
@@ -81,7 +93,7 @@ mere retains that mere's identity. Device preferences stay local.
 
 ## Phases
 
-### Common graph and explicit homes (D5–D11, 2026-12-31)
+### Common graph and explicit homes (D5–D14, 2026-12-31)
 
 - **Catalog.** Keep the persona's stable default and additional named homes.
   Open previous catalogs without moving records, changing vaults or widening
@@ -94,6 +106,17 @@ mere retains that mere's identity. Device preferences stay local.
   Route by home and domain, check owner validity at use, and keep ordinary
   defaults compatible. Verify local versus mesh choice, independent
   restart and a failed write. Linking never grants a route or transfers a body.
+
+- **Policy.** Initial app creation accepts a name, never a permission list
+  or replication request. Use D3's existing admission rule. Merge access
+  decisions only on the verified personal lane. Keep concurrent choices,
+  intersect allow lists and combine denials. An explicit owner decision on
+  the displayed choices supersedes them. Reject stale previews, preserve
+  the conflict on restart and ignore replay after reconciliation.
+- **Coverage.** Exercise independent devices, a local-only destination and
+  a travelling assertion and withdrawal. Advertise an owner's actual
+  history mode separately from the home's replication preference. Do not
+  promote an unsupported log to a graph or claim receipt at another device.
 
 ### Choose a home at pairing (D1 and D2, design only)
 
@@ -427,7 +450,7 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 
 ## Open questions
 
-- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. D2 settles the app's choice at pairing. D5–D11 settle home identity, domain partitions and disclosure. Which domain pairs support a lossless fold remains open.
+- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. D2 settles the app's choice at pairing. D5–D14 settle home identity, domain partitions and disclosure. Which domain pairs support a lossless fold remains open.
 
 - **Cause of the expanded personal-sync reopen test hang** in the V3 lane (over two minutes); the expanded gate is incomplete until resolved. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:119-120,1057-1060`
 - **Telling extracted, authored and suggested relation kinds apart** waits until a mere holds Knot's catalog (ruling 43); moving Knot's notes into the reservoir is tracked, not scheduled. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:300-303,954-957`
@@ -443,6 +466,11 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
   keeps source assertions and withdrawals apart from owner facts. A hidden
   source disappears; a hidden target is an unaddressable stub. Presence
   of a local catalog entry is not proof of remote coverage.
+
+- 2026-12-31. [Home policy](../../../crates/system/catchment/src/store/homes/policy.rs)
+  tracks the live owner choices and retired decision IDs in the sealed
+  catalog. The same merge runs for the personal home and additional Meres.
+  Device-specific route denials continue to win over a mesh grant.
 
 - 2026-12-31. [MereApplicationAccess](../../../crates/system/catchment/src/store.rs)
   records denial, ambient choice, author and time under mere and app.

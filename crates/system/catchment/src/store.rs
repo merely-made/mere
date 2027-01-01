@@ -23,6 +23,8 @@ pub(crate) struct ReservoirIndex<A> {
     additional: BTreeMap<HomeId, Additional>,
     #[serde(default, skip_serializing_if = "default_access")]
     personal_access: HomeAccess,
+    #[serde(default, skip_serializing_if = "homes::policy::Policy::empty")]
+    personal_policy: homes::policy::Policy,
     #[serde(default = "BTreeMap::new", skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) access: BTreeMap<MereId, BTreeMap<String, MereApplicationAccess<A>>>,
 }
@@ -58,6 +60,7 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
                 meres: BTreeMap::new(),
                 additional: BTreeMap::new(),
                 personal_access: HomeAccess::default(),
+                personal_policy: Default::default(),
                 access: BTreeMap::new(),
             },
             Some(index) => {

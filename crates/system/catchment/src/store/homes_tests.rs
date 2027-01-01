@@ -136,3 +136,74 @@ fn a_failed_write_does_not_publish_a_home() {
         assert_eq!(store.homes().count(), 1);
     });
 }
+
+#[test]
+fn concurrent_access_intersects_until_a_review_supersedes_both_and_survives_replay() {
+    block_on(async {
+        for personal in [false, true] {
+            let db = MemoryBackend::new();
+            let mut a = Store::open(db.clone(), persona(1)).await.unwrap();
+            let mut b = Store::open(MemoryBackend::new(), persona(1)).await.unwrap();
+            let id = if personal {
+                a.default_home()
+            } else {
+                let local = a
+                    .create_home("Extra".into(), HomeAccess::default())
+                    .await
+                    .unwrap();
+                a.configure_home(&local, local.access.clone(), Replication::Personal)
+                    .await
+                    .unwrap();
+                local.id
+            };
+            let initial = a.home(id).unwrap();
+            b.merge_replica(persona(1), initial.clone()).await.unwrap();
+            let names = |s: &[&str]| HomeAccess {
+                named: Some(s.iter().map(|n| n.to_string()).collect()),
+                ..Default::default()
+            };
+            a.configure_home(
+                &initial,
+                names(&["music", "editor", "reader"]),
+                Replication::Personal,
+            )
+            .await
+            .unwrap();
+            let mut less = names(&["editor", "reader", "writer"]);
+            less.denied.insert("reader".into());
+            b.configure_home(&initial, less, Replication::Personal)
+                .await
+                .unwrap();
+            let left = a.home(id).unwrap();
+            let right = b.home(id).unwrap();
+            a.merge_replica(persona(1), right.clone()).await.unwrap();
+            b.merge_replica(persona(1), left.clone()).await.unwrap();
+            let pending = a.home(id).unwrap();
+            assert_eq!(b.home(id).unwrap(), pending);
+            assert!(pending.conflicted());
+            assert!(pending.access.allows("editor"));
+            for app in ["reader", "music", "writer"] {
+                assert!(!pending.access.allows(app))
+            }
+            assert!(
+                a.configure_home(&left, HomeAccess::default(), Replication::Personal)
+                    .await
+                    .is_err()
+            );
+            drop(a);
+            let mut a = Store::open(db, persona(1)).await.unwrap();
+            assert_eq!(a.home(id), Some(pending.clone()));
+            a.configure_home(&pending, HomeAccess::default(), Replication::Personal)
+                .await
+                .unwrap();
+            let resolved = a.home(id).unwrap();
+            assert!(!resolved.conflicted());
+            assert!(resolved.access.allows("reader"));
+            b.merge_replica(persona(1), resolved.clone()).await.unwrap();
+            for old in [right, left, pending, initial] {
+                assert!(!b.merge_replica(persona(1), old).await.unwrap())
+            }
+            assert_eq!(b.home(id), Some(resolved));
+        }
+    })
+}
