@@ -43,3 +43,5 @@ pub use retained_text::{
 pub use sealed::{SealedValues, SharedSealer};
 #[cfg(feature = "store")]
 pub use store::{MereApplicationAccess, ReservoirStore};
+#[cfg(feature = "store")]
+pub use store::homes::{Home, HomeAccess, HomeId, Replication};

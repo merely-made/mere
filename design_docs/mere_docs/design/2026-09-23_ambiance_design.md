@@ -118,6 +118,10 @@ Etc. happy to entertain recontextualizations on the idea that are useful
 improvements for the stack, but it just seems quite obvious to leverage the
 ambient data".
 
+**2026-12-31.** [Reservoir D5–D11](../implementation_strategy/2026-10-28_reservoir_plan.md#decisions)
+replace the domain boundary below. A home can span several domains.
+Explicit opening and ambient access remain distinct.
+
 **One mere per data domain, reachable by every app (2026-09-23).** "each data
 domain deserves its own mere. that isn't the same as every app getting its own
 mere, like two browsers should share a mere if you ask me, but all apps should
@@ -170,7 +174,7 @@ it, the person or the rule, script or engine with its version.
 data domain, Mark said "Reservoir, provided i'm not mangling terms of art".
 Told that IBM defines a data reservoir for a whole organization, he chose that
 scale: an identity's **reservoir** is its whole governed set of meres, and "data
-domain" stays plain prose, one mere per domain.
+domain" stays plain prose. The 2026-12-31 ruling decouples domain from home.
 
 **A mere is a data domain's repository, and Eidetic is its persistence
 (2026-09-23).** Asked where examined memory lives, Mark answered: "Is eidetic not

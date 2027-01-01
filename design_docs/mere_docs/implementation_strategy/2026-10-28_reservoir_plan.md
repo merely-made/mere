@@ -1,6 +1,6 @@
 # Reservoir: shared meres held by the device resident
 
-**Status: 2026-12-31.** D3 and D4 add restricted access and device scope to the plan. Start locally and choose a home at pairing (D2). The current catalog still keys a mere by persona and domain. The choice, local replication and fold below are design work.
+**Status: in progress, 2026-12-31.** D5–D11 separate the common graph from domain histories. D2's before-association and pairing handoff and D3–D4's owner controls remain separate from app routing.
 
 2026-10-28: cut from `2026-09-23_reservoir_plan.md`, archived in `archive_docs/2026-10-28/`. V1 and the native session contract of V2 are landed; V2b steps 1 to 3 are landed; V3 (archive), V4 (access and ambient route enforcement) and V5 (client-first embedded ownership) have integrated resident implementations qualified by route and real-process fixtures. Open: V2's headed browser scenario verdicts, V2b steps 4 and 5, the consumer gates (archive controls, trusted owner controls, daemon and embedded registration with actual startup), product ambient presentation, installed-daemon qualification, the Cleromancy C1 browser wall and the personal-facts domains.
 
@@ -33,6 +33,34 @@ line in Findings.
 
   Links: area The stack · draws on reservoir D3 · plans reservoir V4a · summary Preview and manage a mere's app access on one device or across the persona's devices.
 
+- **D5. Persona graph (Mark, 2026-12-31).** Refines D1 and D2, replacing the 2026-09-23 one-mere-per-domain rule. “yeah, one common graph per persona by default, independent histories and validators, optional additional meres.”
+
+  Links: area The stack · amends reservoir D1 · draws on reservoir D2, domain-adoption D9 · plans reservoir · summary One graph per personal home, with independent domain authorities.
+
+- **D6. What is durable (Mark, 2026-12-31).** Applies D5. “Keep cross-domain links and stable references in the common graph. Include facts disclosed by owners at read time, subject to access. Keep native records and histories in place. (Recommended)”
+
+  Links: area The stack · draws on reservoir D5 · plans reservoir · summary Link stable references and combine current disclosures at read time.
+
+- **D7. Restricted endpoint (Mark, 2026-12-31).** Refines D3. “Show that there is a restricted target, with no identifying details or traversal. A link never grants access. (Recommended)”
+
+  Links: area The stack · draws on reservoir D3, reservoir D6 · plans reservoir · summary Reveal existence at a readable source, never the protected endpoint.
+
+- **D8. Extra meres (Mark, 2026-12-31).** Applies D5. “Give each Mere its own links, domain records, permissions and sync choices. Keep existing records in the default. Choose another Mere explicitly when opening or creating material. (Recommended)”
+
+  Links: area The stack · draws on reservoir D5 · plans reservoir · summary Make independent homes explicit and preserve previous identities.
+
+- **D9. Partial coverage (Mark, 2026-12-31).** Applies D6. “Serve the permitted parts, label coverage incomplete, and refuse writes that require unavailable owners. (Recommended)”
+
+  Links: area The stack · draws on reservoir D6 · plans reservoir · summary Availability is per owner.
+
+- **D10. Cross-mere assertion (Mark, 2026-12-31).** Refines D7. “Keep the assertion with its source. Resolve the target only when independently accessible and never replicate its contents through the link. (Recommended)”
+
+  Links: area The stack · draws on reservoir D7 · plans reservoir · summary Store the assertion only at its source.
+
+- **D11. Replication choice (Mark, 2026-12-31).** Applies D2 and D8. “Start on this device. Offer explicit personal-mesh replication per Mere, leaving existing synced data alone. (Recommended)”
+
+  Links: area The stack · draws on reservoir D2, reservoir D8 · plans reservoir · summary New extra homes start local.
+
 D1 describes a home in the personal mesh. D2 settles when an application
 uses it. First use works before association. A person can keep a separate
 mere after pairing, and two applications can use the same one. There is
@@ -42,7 +70,7 @@ mere retains that mere's identity. Device preferences stay local.
 ## Constraints
 
 - **Shape.** One owner: the reservoir source owns every mere's stores and serializes authoritative mutations per mere, and each attached application gets its own session adapter with its own caches and notice cursor. An admitted first-party application of the identity can open a mere in Default mode unless denied. D3 adds Restricted mode. Explicit denial wins over default and ambient grants. Ambient material crossing into another application's ambient level needs a separate opt-in per mere and per application. No daemon is required: a standalone application embeds the resident library when it owns the whole process, and with djinn running it is a client and never opens the stores itself. App-private settings and caches stay under each application's root. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:337-368`.
-- **Disk and naming as implemented (rulings 1, 2, 30).** The reservoir lives under `<shared root>/personas/<persona>/reservoir/`; a data domain has a stable identifier such as `divination` and exactly one mere; its route is `mere/<domain>`, one route per mere (ruling 20). From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:727-736,800-806,859-862`.
+- **Historical layout retained in the personal default (rulings 1, 2, 30; refined by D5).** The reservoir lives under `<shared root>/personas/<persona>/reservoir/`; a data domain has a stable identifier such as `divination` and exactly one mere; its route is `mere/<domain>`, one route per mere (ruling 20). From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:727-736,800-806,859-862`.
 - **Sessions and the log (rulings 3, 6 to 16).** Turnstone's lifecycle lives in pandect and every application adopts it; sessions persist in Turnstone's layout through muniment's directory backend, one entry per key, the journal as an append-only file; the full Alembic log records graph mutations plus view and projection changes as a parallel stream, never merged into the journal; an entry names a structured author (kind, id, version, application supplied by the resident); view state lives in the session; trash is a manifest flag; checkpoints are written on last detach and every 1,000 entries, the count a setting to be tuned by measured replay cost. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:426-430,731-784`.
 - **Undo, replay and edits (rulings 11, 17 to 19, 31 to 33, 44 to 48).** Undo reverts the undoing author's own latest change, undoes the parts nobody touched since and reports what was kept, and steps back twice on repeat; replay journals what was minted so exact replay needs no clock; edits name nodes by stable id and are accepted at any revision in arrival order; lifecycle steps name the session by id and land only if the card offers them as it now stands; the replay check is clock-free through `Graph::to_snapshot_at`, and visit stamps and every other field keep their exact comparison. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:764-767,785-799,863-890,958-1023`.
 - **Graphshell's mere surface (rulings 5, 34 to 43).** The mere view is a Graphshell component built on Cambium in `graphshell/host/crates/views/mere-view`, host-fed with one route adapter in `graphshell::mere_route` (behind the `mere-route` feature); Graphshell presents it beside the canvas, which stays its editing surface; a switch is not recorded; a relation shows its kernel family as its kind until a mere holds Knot's catalog. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:545-650,737-745,891-957`.
@@ -52,6 +80,20 @@ mere retains that mere's identity. Device preferences stay local.
 - **Dependency boundaries.** V3 to V5 do not wait for retirement of Graphshell's old page; when one is taken up it names its actual session, route, identity or owner dependency and the proof it adds. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:147-154`.
 
 ## Phases
+
+### Common graph and explicit homes (D5–D11, 2026-12-31)
+
+- **Catalog.** Keep the persona's stable default and additional named homes.
+  Open previous catalogs without moving records, changing vaults or widening
+  access. Reopen two stores of the same domain with distinct histories.
+- **Relations.** Keep stable cross-domain references with their source.
+  Project current disclosures only. Verify a denied source disappears and
+  a denied target reveals neither an address nor a traversable identifier.
+  Revoke after open; check locked and missing authorities independently.
+- **Resident.** Exercise explicit creation and choice from the app side.
+  Route by home and domain, check owner validity at use, and keep ordinary
+  defaults compatible. Verify local versus mesh choice, independent
+  restart and a failed write. Linking never grants a route or transfers a body.
 
 ### Choose a home at pairing (D1 and D2, design only)
 
@@ -385,7 +427,7 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 
 ## Open questions
 
-- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. D2 settles the app's choice at pairing. Still open are the physical mapping for a home with several domains, disclosure of protected references by each source and which domain pairs support a lossless fold.
+- Mark, 2026-12-30: “isn't the host what determines what we can do with the data?” and “the accessibility of the data (whether it's linked in a store or not) seems a bit of a separate question)”. Distinguish finding a reference, obtaining the material, interpreting it and committing a change. D2 settles the app's choice at pairing. D5–D11 settle home identity, domain partitions and disclosure. Which domain pairs support a lossless fold remains open.
 
 - **Cause of the expanded personal-sync reopen test hang** in the V3 lane (over two minutes); the expanded gate is incomplete until resolved. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:119-120,1057-1060`
 - **Telling extracted, authored and suggested relation kinds apart** waits until a mere holds Knot's catalog (ruling 43); moving Knot's notes into the reservoir is tracked, not scheduled. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:300-303,954-957`
@@ -393,6 +435,14 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 - **Remote access or cloning of a mere** by identifier and credentials, with clones as codicils (ambiance design section 6), and **the ambient engine registry** and a pack or mod form for engines: tracked, not scheduled. From: `archive_docs/2026-10-28/2026-09-23_reservoir_plan.md:696-701`
 
 ## Findings
+
+- 2026-12-31: [catalog](../../../crates/system/catchment/src/store/homes.rs)
+  separates HomeId from the old physical MereId. The personal home still
+  derives each partition from persona and domain. Extra homes key it by
+  home and that derivation. [Pandect](../../../crates/system/pandect/src/common_graph.rs)
+  keeps source assertions and withdrawals apart from owner facts. A hidden
+  source disappears; a hidden target is an unaddressable stub. Presence
+  of a local catalog entry is not proof of remote coverage.
 
 - 2026-12-31. [MereApplicationAccess](../../../crates/system/catchment/src/store.rs)
   records denial, ambient choice, author and time under mere and app.
@@ -443,3 +493,4 @@ The `personal-facts` domain consumes Dramatis plain birth and association contra
 - 2026-12-30: D2 refines D1. Added pairing choices, replica and fold checks and the reservoir's disclosure to a canvas. Implementation remains open.
 - 2026-12-30: mapped pairing to device, program, transfer and recovery checks. First-party access under V4 remains unchanged.
 - 2026-12-31: recorded D3 and D4. Added V4a for access decisions, device scope, enforcement and confirmation. No live permission changed.
+- 2026-12-31: D5–D11, home catalog and source-owned common graph. Existing domain journals and validator registrations remain authoritative.

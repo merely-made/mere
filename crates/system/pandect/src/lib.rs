@@ -9,6 +9,7 @@ mod test_surface;
 pub mod access;
 pub mod authoring;
 pub mod application_settings_store;
+pub mod common_graph;
 pub use catchment::shared_root;
 pub mod facet_store;
 pub use catchment::slot_guard;

@@ -10,12 +10,19 @@ use crate::catalog::{
     ReservoirError,
 };
 
+pub mod homes;
+use homes::{Additional, HomeAccess, HomeId};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReservoirIndex<A> {
     pub(crate) schema: String,
     pub(crate) persona: PersonaId,
     pub(crate) meres: BTreeMap<DomainId, MereRecord>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    additional: BTreeMap<HomeId, Additional>,
+    #[serde(default, skip_serializing_if = "default_access")]
+    personal_access: HomeAccess,
     #[serde(default = "BTreeMap::new", skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) access: BTreeMap<MereId, BTreeMap<String, MereApplicationAccess<A>>>,
 }
@@ -27,6 +34,10 @@ pub struct MereApplicationAccess<A> {
     pub ambient: bool,
     pub recorded_at_ms: u64,
     pub author: A,
+}
+
+fn default_access(value: &HomeAccess) -> bool {
+    value == &HomeAccess::default()
 }
 
 pub struct ReservoirStore<B, A> {
@@ -45,6 +56,8 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
                 schema: RESERVOIR_INDEX_SCHEMA.to_string(),
                 persona,
                 meres: BTreeMap::new(),
+                additional: BTreeMap::new(),
+                personal_access: HomeAccess::default(),
                 access: BTreeMap::new(),
             },
             Some(index) => {
@@ -68,7 +81,7 @@ impl<B: Backend, A: Clone + Serialize + DeserializeOwned> ReservoirStore<B, A> {
     }
 
     pub fn get_by_id(&self, id: MereId) -> Option<&MereRecord> {
-        self.index.meres.values().find(|record| record.id == id)
+        self.index.records().find(|record| record.id == id)
     }
 
     pub fn access(&self) -> impl Iterator<Item = (MereId, &str, &MereApplicationAccess<A>)> {
@@ -165,8 +178,9 @@ fn verify_index<A>(index: &ReservoirIndex<A>, persona: PersonaId) -> Result<(), 
             )));
         }
     }
+    index.verify_homes()?;
     for (mere, apps) in &index.access {
-        if !index.meres.values().any(|record| record.id == *mere)
+        if !index.records().any(|record| record.id == *mere)
             || apps.keys().any(|app| !valid_application(app))
         {
             return Err(ReservoirError::Corrupt(

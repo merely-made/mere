@@ -17,7 +17,7 @@ and [reference host plan](archive_docs/2026-10-28/2026-07-27_graphshell_referenc
 [persona model brief](mere_docs/research/2026-05-14_persona_model_brief.md),
 [participant gate + packs plan](archive_docs/2026-10-06_completed_plans/2026-07-17_participant_gate_packs_plan.md).
 
-> **Note (2026-09-23): the unit is the data domain, not the application.** Mark
+> **Historical note (2026-09-23), superseded by §8 on 2026-12-31.** Mark
 > ruled that "each data domain deserves its own mere. that isn't the same as
 > every app getting its own mere, like two browsers should share a mere", and
 > that any of an identity's applications can open any of its meres by default.
@@ -907,7 +907,7 @@ arrangements. Graph structure carries meaningful relationships; it does not
 require every byte, document element, event or simulation value to become a
 separate graph node.
 
-The unit remains **one mere per data domain**, as ruled on 2026-09-23. Several
+Under [reservoir D5–D11](mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md#decisions), a persona has one common graph by default and may create additional meres. Domains retain their validators and histories. Several
 applications can work in one mere; one application can work across meres.
 An identity's meres form its reservoir. An application adapter exposes the
 domain's identities, relationships, disclosed state and named operations

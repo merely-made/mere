@@ -58,7 +58,7 @@ This is the payoff, and it is why the substrate was built the way it was.
 > make material and relationships identifiable; interoperable meaning still
 > requires compatible vocabularies or adapters. The paragraph above records
 > an architectural aim, rather than a general proof of cross-vault semantic
-> understanding. The current unit is one mere per data domain, and orrery
+> understanding. As of 2026-12-31 the unit is a common graph per persona by default with optional additional meres, and orrery
 > names a form factor. The
 > [family composition brief §8](../../2026-08-12_family_composition_thesis_brief.md#8-primary-data-model-clips-and-live-entities-2026-10-11)
 > owns the current primary-model direction, clips and live entities, and its

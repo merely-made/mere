@@ -50,7 +50,7 @@ fn derived_ids_are_stable_and_distinct() {
 }
 
 #[test]
-fn a_domain_has_exactly_one_mere() {
+fn default_domain_enrollment_is_idempotent() {
     block_on(async {
         let mut store = Store::open(MemoryBackend::new(), persona(1)).await.unwrap();
         let (first, created) = store.ensure(domain("divination"), 10).await.unwrap();
@@ -231,3 +231,6 @@ fn access_defaults_migrate_and_failed_writes_change_no_decision() {
         );
     });
 }
+
+#[path = "store/homes_tests.rs"]
+mod homes_tests;
