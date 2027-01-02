@@ -1,8 +1,8 @@
 # Linked-data standards: the engine's stance per standard
 
-**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D74 (through 2026-12-31) refine the targets below.
-**Migration (2026-12-31):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
-selects Rudof development and a separate Oxigraph 0.6 line for joint qualification.
+**Status:** ruled, 2026-11-12, engine split D142 (Mark: "Accept with those four changes (Recommended)"); the SHACL, ShEx, credential and pack-rule rows refined by D143 the same day. Standards-scale D16 to D18 and D21 to D83 (through 2027-01-01) refine the targets below.
+**Migration (2027-01-01):** [S12](../implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
+uses Rudof 81cd57eff and the Oxigraph 0.6 development line, tested together at 7c342cdc.
 D42 to D45 retain only verified differences, use direct Git dependencies,
 bind SHACL queries over Mere's index and preserve rule text in Mere.
 D46 to D49 admit independently verified upstream proposals, truncate
@@ -27,6 +27,16 @@ store other values directly and share unchanged compressed pages across
 runs. The default is 1,024 findings with configurable byte limits.
 D74 sets the configurable limit on one flat SPARQL sequence to 4,096
 operations by default. Nesting and recursive depth remain independent.
+D75 and D77 apply the Rust 1.101 minimum to the active family named in the
+[composition brief](../../2026-08-12_family_composition_thesis_brief.md).
+D76 applies ShEx `EXTRA` to unmatched links in both directions without
+relaxing the count of matches or permitting recursion through `EXTRA`.
+D78 keeps resident-dependent comparisons in the application while
+both Cleromancy packages exercise the portable verdicts and snapshots.
+D79 keeps the Woodshed filesystem check separate from the resident.
+D80 requires basic language ranges. D81 preserves a detail per failing
+list position. D82 makes recursive explanations repeatable.
+D83 checks the predicate-only use of `$PATH` before substitution.
 The current ledger still measures the published builds.
 
 **Checkpoint application (2026-12-13):** [D16](../implementation_strategy/2026-12-12_document_checkpoints_plan.md)

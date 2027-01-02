@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 use oxrdf::{NamedNode, Variable};
-use spargebra::algebra::{Expression, Function};
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::algebra::Expression;
+use spargebra::term::{NamedNodePattern, TermPattern, TermTemplate, TriplePattern, TripleTemplate};
+use spargebra::vocab::sparql as op;
 
 use super::super::validate::allocates_blank;
 use super::body::{Item, Result};
@@ -12,7 +13,7 @@ use super::substitute::variables;
 
 pub(super) struct RuleText {
     pub name: Option<NamedNode>,
-    pub heads: Vec<TriplePattern>,
+    pub heads: Vec<TripleTemplate>,
     pub items: Vec<Item>,
     pub ground: bool,
     pub negated: bool,
@@ -64,7 +65,7 @@ fn element(item: &Item) -> String {
 /// the variable unbound and still builds the triples that do not use it.
 pub(super) fn rules(
     name: Option<NamedNode>,
-    heads: Vec<TriplePattern>,
+    heads: Vec<TripleTemplate>,
     items: Vec<Item>,
     ground: bool,
 ) -> Result<Vec<RuleText>> {
@@ -136,8 +137,8 @@ pub(super) fn rules(
 fn total(expr: &Expression, items: &[Item]) -> bool {
     match expr {
         Expression::Literal(_) | Expression::NamedNode(_) => true,
-        Expression::FunctionCall(Function::BNode, args) => args.is_empty(),
-        Expression::FunctionCall(Function::Triple, args) => {
+        Expression::FunctionCall(name, args) if *name == op::BNODE => args.is_empty(),
+        Expression::FunctionCall(name, args) if *name == op::TRIPLE => {
             let [
                 Expression::Variable(subject),
                 Expression::NamedNode(_),
@@ -191,10 +192,25 @@ fn item_variables(item: &Item, names: &mut Names) {
     }
 }
 
-fn names(triple: &TriplePattern) -> Names {
+fn names(triple: &TripleTemplate) -> Names {
     let mut names = Names::new();
-    triple_variables(triple, &mut names);
+    template_variables(triple, &mut names);
     names
+}
+
+fn template_variables(triple: &TripleTemplate, names: &mut Names) {
+    for term in [&triple.subject, &triple.object] {
+        match term {
+            TermTemplate::Variable(name) => {
+                names.insert(name.clone());
+            },
+            TermTemplate::Triple(inner) => template_variables(inner, names),
+            _ => {},
+        }
+    }
+    if let NamedNodePattern::Variable(name) = &triple.predicate {
+        names.insert(name.clone());
+    }
 }
 
 fn triple_variables(triple: &TriplePattern, names: &mut Names) {

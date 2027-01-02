@@ -27,7 +27,9 @@ fn document(cases: &Cases, case: &NamedOrBlankNode, syntax: Syntax, body: &str) 
                     .find(|i| {
                         cases
                             .objects(i, "importedOntologyIRI")
-                            .contains(&Term::from(NamedNode::new_unchecked(address.as_str())))
+                            .contains(&Term::from(NamedNode::new_unchecked(
+                                address.as_str().to_owned(),
+                            )))
                     })
                     .unwrap();
                 let text = cases.text(&import, "rdfXmlInputOntology").unwrap();

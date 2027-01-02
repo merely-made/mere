@@ -1,175 +1,190 @@
-//! What is wrong in a text, and where. Each core counts from the start of its part.
-
-use std::io;
-
+//! Reader coordinates are zero-based. The end of a diagnostic is exclusive.
+use super::LoadError;
 use memchr::memchr2_iter;
 use oxjsonld::JsonLdParseError;
 use oxrdfxml::RdfXmlParseError;
-use oxttl::{TextPosition, TurtleParseError, TurtleSyntaxError};
+use oxttl::{TurtleParseError, TurtleSyntaxError};
+use std::{fmt, io, ops::Range};
 
-use super::LoadError;
-
-/// Line ends, and characters since the last one. JSON's reader counts bytes instead.
+/// A position in the original source, independent of the parser's read buffer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Place {
-    pub(super) lines: u64,
-    pub(super) column: u64,
+pub struct SourcePosition {
+    pub line: u64,
+    /// Unicode scalar values since the last line ending.
+    pub character_column: u64,
+    pub byte_column: u64,
+    /// UTF-8 bytes since the beginning of the input.
+    pub offset: u64,
 }
 
-impl Place {
-    /// Where a text ends, counted from its start.
-    pub(super) fn end_of(text: &[u8], in_bytes: bool) -> Self {
-        let (mut lines, mut last) = (0, 0);
+/// A syntax diagnostic. Some readers (notably RDF/XML) report a message
+/// without identifying any particular source span.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SyntaxError {
+    pub range: Option<Range<SourcePosition>>,
+    pub message: String,
+}
+
+impl fmt::Display for SyntaxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(range) = &self.range {
+            let (a, b) = (range.start, range.end);
+            let (line, column) = (a.line + 1, a.character_column + 1);
+            let (last, end) = (b.line + 1, b.character_column + 1);
+            if a.offset + 1 >= b.offset {
+                write!(f, "Syntax error at line {line} column {column}: ")?;
+            } else if line == last {
+                write!(
+                    f,
+                    "Syntax error at line {line} between columns {column} and {end}: "
+                )?;
+            } else {
+                write!(
+                    f,
+                    "Syntax error between line {line} column {column} and line {last} column {end}: "
+                )?;
+            }
+        }
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for SyntaxError {}
+
+impl SourcePosition {
+    pub(super) fn end_of(text: &[u8]) -> Self {
+        let (mut line, mut last) = (0, 0);
         for at in memchr2_iter(b'\n', b'\r', text) {
-            // `\r\n` is one
-            lines += u64::from(text[at] == b'\r' || at == 0 || text[at - 1] != b'\r');
+            line += u64::from(text[at] == b'\r' || at == 0 || text[at - 1] != b'\r');
             last = at + 1;
         }
-        let counts = |byte: &&u8| in_bytes || **byte & 0xC0 != 0x80;
+        let suffix = &text[last..];
+        let character_column = suffix.iter().filter(|b| **b & 0xc0 != 0x80).count() as u64;
         Self {
-            lines,
-            column: text[last..].iter().filter(counts).count() as u64,
+            line,
+            character_column,
+            byte_column: suffix.len() as u64,
+            offset: text.len() as u64,
         }
     }
 
-    /// A place in the text that follows here.
     pub(super) fn then(self, next: Self) -> Self {
-        let column = if next.lines == 0 { self.column } else { 0 };
+        let join = |left, right| if next.line == 0 { left + right } else { right };
         Self {
-            lines: self.lines + next.lines,
-            column: column + next.column,
+            line: self.line + next.line,
+            character_column: join(self.character_column, next.character_column),
+            byte_column: join(self.byte_column, next.byte_column),
+            offset: self.offset + next.offset,
         }
     }
 
-    /// The same place, counted from this start.
     pub(super) fn since(self, start: Self) -> Self {
-        let lines = self.lines.saturating_sub(start.lines);
-        let column = if lines == 0 { start.column } else { 0 };
+        let line = self.line.saturating_sub(start.line);
+        let trim = |n: u64, prefix| {
+            if line == 0 {
+                n.saturating_sub(prefix)
+            } else {
+                n
+            }
+        };
         Self {
-            lines,
-            column: self.column.saturating_sub(column),
+            line,
+            character_column: trim(self.character_column, start.character_column),
+            byte_column: trim(self.byte_column, start.byte_column),
+            offset: self.offset.saturating_sub(start.offset),
         }
     }
 }
 
-/// Why the rest of a part is missing.
-pub(super) enum Failure {
-    Syntax {
-        from: Place,
-        to: Place,
-        /// Not more than one character is wrong.
-        short: bool,
-        /// Between two columns of a line.
-        and: &'static str,
-        message: String,
-    },
-    Other(LoadError),
+#[cfg(feature = "query")]
+impl From<spargebra::SparqlSyntaxError> for SyntaxError {
+    fn from(error: spargebra::SparqlSyntaxError) -> Self {
+        let pos = |at: spargebra::TextPosition| SourcePosition {
+            line: at.line,
+            character_column: at.character_column,
+            byte_column: at.column,
+            offset: at.offset,
+        };
+        let at = error.location();
+        Self {
+            range: Some(pos(at.start)..pos(at.end)),
+            message: error.message().to_owned(),
+        }
+    }
 }
+
+pub(super) struct Failure(pub(super) LoadError);
 
 impl Failure {
-    pub(super) fn moved(self, by: impl Fn(Place) -> Place) -> Self {
-        match self {
-            Self::Syntax {
-                from,
-                to,
-                short,
-                and,
-                message,
-            } => Self::Syntax {
-                from: by(from),
-                to: by(to),
-                short,
-                and,
-                message,
+    pub(super) fn moved(mut self, by: impl Fn(SourcePosition) -> SourcePosition) -> Self {
+        if let LoadError::Syntax(error) = &mut self.0
+            && let Some(range) = &mut error.range
+        {
+            range.start = by(range.start);
+            range.end = by(range.end);
+        }
+        self
+    }
+
+    fn syntax(range: Option<Range<SourcePosition>>, message: String) -> Self {
+        Self(LoadError::Syntax(Box::new(SyntaxError { range, message })))
+    }
+
+    pub(super) fn json(error: JsonLdParseError, characters: impl Fn(u64, u64) -> u64) -> Self {
+        match error {
+            JsonLdParseError::Syntax(error) => {
+                let pos = |at: oxjsonld::TextPosition| SourcePosition {
+                    line: at.line,
+                    byte_column: at.column,
+                    offset: at.offset,
+                    character_column: characters(at.offset, at.column),
+                };
+                Self::syntax(
+                    error.location().map(|at| pos(at.start)..pos(at.end)),
+                    error.message().to_owned(),
+                )
             },
-            other => other,
+            JsonLdParseError::Io(error) => error.into(),
         }
     }
 }
 
 impl From<Failure> for LoadError {
-    fn from(failure: Failure) -> Self {
-        let (from, to, short, and, message) = match failure {
-            Failure::Syntax {
-                from,
-                to,
-                short,
-                and,
-                message,
-            } => (from, to, short, and, message),
-            Failure::Other(error) => return error,
-        };
-        let (line, column) = (from.lines + 1, from.column + 1);
-        let (last, end) = (to.lines + 1, to.column + 1);
-        let place = if short {
-            format!("at line {line} column {column}")
-        } else if line == last {
-            format!("at line {line} between columns {column} {and} {end}")
-        } else {
-            format!("between line {line} column {column} and line {last} column {end}")
-        };
-        Self::Failed(format!("Parser error {place}: {message}"))
+    fn from(error: Failure) -> Self {
+        error.0
     }
 }
 
 impl From<TurtleSyntaxError> for Failure {
     fn from(error: TurtleSyntaxError) -> Self {
-        let (from, to) = (error.location().start, error.location().end);
-        let place = |at: TextPosition| Place {
-            lines: at.line,
-            column: at.column,
+        let pos = |at: oxttl::TextPosition| SourcePosition {
+            line: at.line,
+            character_column: at.character_column,
+            byte_column: at.column,
+            offset: at.offset,
         };
-        Self::Syntax {
-            from: place(from),
-            to: place(to),
-            short: from.offset + 1 >= to.offset,
-            and: "and",
-            message: error.message().to_owned(),
-        }
+        let at = error.location();
+        Self::syntax(Some(pos(at.start)..pos(at.end)), error.message().to_owned())
     }
 }
 
 impl From<TurtleParseError> for Failure {
     fn from(error: TurtleParseError) -> Self {
         match error {
-            TurtleParseError::Syntax(error) => error.into(),
-            TurtleParseError::Io(error) => error.into(),
+            TurtleParseError::Syntax(e) => e.into(),
+            TurtleParseError::Io(e) => e.into(),
         }
     }
 }
-
-impl From<JsonLdParseError> for Failure {
-    fn from(error: JsonLdParseError) -> Self {
-        let told = error.to_string();
-        let JsonLdParseError::Syntax(error) = error else {
-            return Self::Other(LoadError::Failed(told));
-        };
-        // Only a mistake in the JSON has a place, and it is told before the first colon
-        let (Some(at), Some((_, message))) = (error.location(), told.split_once(": ")) else {
-            return Self::Other(LoadError::Failed(told));
-        };
-        let place = |at: oxjsonld::TextPosition| Place {
-            lines: at.line,
-            column: at.column,
-        };
-        Self::Syntax {
-            short: at.start.offset + 1 >= at.end.offset,
-            from: place(at.start),
-            to: place(at.end),
-            and: "and column",
-            message: message.to_owned(),
-        }
-    }
-}
-
 impl From<RdfXmlParseError> for Failure {
     fn from(error: RdfXmlParseError) -> Self {
-        Self::Other(LoadError::Failed(error.to_string()))
+        match error {
+            RdfXmlParseError::Syntax(e) => Self::syntax(None, e.to_string()),
+            RdfXmlParseError::Io(e) => e.into(),
+        }
     }
 }
-
 impl From<io::Error> for Failure {
     fn from(error: io::Error) -> Self {
-        Self::Other(LoadError::Failed(error.to_string()))
+        Self(LoadError::Failed(error.to_string()))
     }
 }

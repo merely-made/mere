@@ -169,7 +169,7 @@ pub(super) fn term(node: Node) -> Term {
         Some(name) => {
             NamedNode::new_unchecked(format!("{BASE}{}", name.trim_end_matches('>'))).into()
         },
-        None => Literal::new_typed_literal(name, oxrdf::vocab::xsd::INTEGER.into_owned()).into(),
+        None => Literal::new_typed_unchecked(name, oxrdf::vocab::xsd::INTEGER).into(),
     }
 }
 

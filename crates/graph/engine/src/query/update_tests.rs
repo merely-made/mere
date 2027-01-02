@@ -56,6 +56,34 @@ fn changes(quads: &[Quad], update: &str) -> ChangeSet {
 }
 
 #[test]
+fn transfers_check_the_source_before_touching_the_destination() {
+    let held = [quad("a", "p", "b", "dest")];
+    for op in ["COPY", "ADD", "MOVE"] {
+        for dest in ["GRAPH <dest>", "GRAPH <new>", "DEFAULT"] {
+            let pair = format!("GRAPH <absent> TO {dest}");
+            assert_eq!(
+                start(&held, &format!("{op} {pair}")).unwrap_err(),
+                UpdateError::GraphMissing(node("absent"))
+            );
+            assert!(changes(&held, &format!("{op} SILENT {pair}")).is_empty());
+        }
+        assert!(changes(&held, &format!("{op} GRAPH <absent> TO GRAPH <absent>")).is_empty());
+        let set = changes(
+            &held,
+            &format!("CREATE GRAPH <empty>; {op} GRAPH <empty> TO GRAPH <dest>"),
+        );
+        assert_eq!(
+            set.withdrawn.as_slice(),
+            if op == "ADD" { &[][..] } else { &held }
+        );
+        assert_eq!(set.graphs_created.is_empty(), op == "MOVE");
+        assert!(set.graphs_dropped.is_empty());
+        let set = changes(&held, &format!("{op} DEFAULT TO GRAPH <new>"));
+        assert_eq!(set.graphs_created, [NamedOrBlankNode::from(node("new"))]);
+    }
+}
+
+#[test]
 fn each_operation_sees_the_ones_before_it() {
     let set = changes(
         &[quad("a", "p", "b", "")],
@@ -135,7 +163,7 @@ fn a_load_pauses_the_update_and_the_rest_runs_on_what_came_back() {
         }
     );
     let set = ready(step.resume(Ok(vec![held])).unwrap());
-    assert_eq!(set.graphs_created, [node("g").into()]);
+    assert_eq!(set.graphs_created, [NamedOrBlankNode::from(node("g"))]);
     let [loaded, copied] = &set.asserted[..] else {
         panic!("{:?}", set.asserted);
     };
@@ -148,7 +176,7 @@ fn a_load_pauses_the_update_and_the_rest_runs_on_what_came_back() {
     assert_eq!(copied.subject, loaded.subject);
     assert_ne!(
         loaded.subject,
-        label.into(),
+        NamedOrBlankNode::from(label),
         "a document's labels are its own"
     );
 }
@@ -203,12 +231,15 @@ fn a_graph_exists_until_it_is_dropped() {
 
     let cleared = changes(&held, "CLEAR GRAPH <g>; CREATE GRAPH <new>");
     assert_eq!(cleared.withdrawn, held);
-    assert_eq!(cleared.graphs_created, [node("new").into()]);
+    assert_eq!(
+        cleared.graphs_created,
+        [NamedOrBlankNode::from(node("new"))]
+    );
     assert!(cleared.graphs_dropped.is_empty(), "a cleared graph remains");
 
     let dropped = changes(&held, "DROP ALL; INSERT DATA { GRAPH <h> { <a> <p> <b> } }");
-    assert_eq!(dropped.graphs_created, [node("h").into()]);
-    assert_eq!(dropped.graphs_dropped, [node("g").into()]);
+    assert_eq!(dropped.graphs_created, [NamedOrBlankNode::from(node("h"))]);
+    assert_eq!(dropped.graphs_dropped, [NamedOrBlankNode::from(node("g"))]);
 
     let seen = changes(
         &held,
@@ -312,28 +343,33 @@ impl Op {
         }
     }
 
-    fn apply(&self, model: &mut Dataset) {
+    fn apply(&self, model: &mut Dataset, declared: &mut HashSet<GraphName>) {
         match self {
             Self::Insert(quads) => quads.iter().for_each(|q| {
-                model.insert(q);
+                declared.insert(q.graph_name.clone());
+                model.insert(q.clone());
             }),
             Self::Delete(quads) => quads.iter().for_each(|q| {
                 model.remove(q);
             }),
             Self::Clear(g) => {
                 let name = graph(g);
-                let kept = model.iter().filter(|q| q.graph_name != name.as_ref());
-                *model = kept.map(|q| q.into_owned()).collect();
+                let kept = model.iter().filter(|q| q.graph_name != name);
+                *model = kept.collect();
             },
             Self::Copy(from, to) if from != to => {
-                Self::Clear(to).apply(model);
+                if !declared.contains(&graph(from)) {
+                    return;
+                }
+                declared.insert(graph(to));
+                Self::Clear(to).apply(model, declared);
                 let (from, to) = (graph(from), graph(to));
                 let copied: Vec<Quad> = model
                     .iter()
-                    .filter(|q| q.graph_name == from.as_ref())
+                    .filter(|q| q.graph_name == from)
                     .map(|q| Quad {
                         graph_name: to.clone(),
-                        ..q.into_owned()
+                        ..q
                     })
                     .collect();
                 model.extend(copied);
@@ -373,7 +409,7 @@ proptest! {
     ) {
         let before: Dataset = held.iter().cloned().collect();
         let mut expected = before.clone();
-        ops.iter().for_each(|op| op.apply(&mut expected));
+        let mut declared = held.iter().map(|q|q.graph_name.clone()).chain([GraphName::DefaultGraph]).collect(); ops.iter().for_each(|op| op.apply(&mut expected,&mut declared));
         let request: Vec<String> = ops.iter().map(Op::text).collect();
         let set = changes(&held, &request.join(";\n"));
 
@@ -382,7 +418,7 @@ proptest! {
             prop_assert!(after.remove(quad), "withdrew an absent {quad}");
         }
         for quad in &set.asserted {
-            prop_assert!(after.insert(quad), "asserted a present {quad}");
+            prop_assert!(after.insert(quad.clone()), "asserted a present {quad}");
         }
         prop_assert_eq!(after, expected);
     }

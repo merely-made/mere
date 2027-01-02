@@ -125,15 +125,11 @@ impl DiskIndex {
         }
         let parsed = parser
             .for_reader(BufReader::new(&mut reader))
-            .with_document_loader(move |iri| {
+            .with_document_loader(move |iri: &str, _: &[oxrdfio::RdfFormat]| {
                 let bytes = contexts
                     .get(iri)
-                    .ok_or_else(|| format!("missing offline context: {iri}"))?;
-                Ok(oxrdfio::LoadedDocument {
-                    url: iri.to_owned(),
-                    content: bytes.to_vec(),
-                    format,
-                })
+                    .ok_or_else(|| io::Error::other(format!("missing offline context: {iri}")))?;
+                Ok::<_, io::Error>(oxrdfio::LoadedDocument::new(iri, bytes.to_vec(), format))
             });
         build(&db, parsed, options)?;
         if reader.hash.finalize() != fingerprint {

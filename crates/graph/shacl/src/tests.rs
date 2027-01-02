@@ -103,7 +103,7 @@ fn named_live_view_cannot_borrow_required_property_from_other_graphs_or_history(
     assert_eq!(finding.message.as_deref(), Some("Required property"));
     assert!(as_rdf(&live).iter().any(|quad| quad.predicate.as_str()
         == "http://www.w3.org/ns/shacl#conforms"
-        && quad.object == Term::from(Literal::from(false)).as_ref()));
+        && quad.object == Literal::from(false)));
     assert!(
         validate(dataset.clone(), View::History, selected, &shapes)
             .unwrap()
@@ -197,7 +197,7 @@ fn sparql_binds_blank_nodes_and_keeps_shapes_out_of_the_data_union() {
     assert_eq!(report.findings[0].focus_node, Term::from(subject));
     assert!(as_rdf(&report).iter().any(|q| q.predicate.as_str()
         == "http://www.w3.org/ns/shacl#sourceConstraint"
-        && q.object == Term::from(iri("check")).as_ref()));
+        && q.object == iri("check")));
     assert!(validate_1_0(&data, GraphSelector::Default, &shapes).conforms);
     let newer = validate(data, View::Live, GraphSelector::Union, &shapes).unwrap();
     assert!(newer.conforms, "SHACL 1.2 does not show queries the shapes");
@@ -231,7 +231,7 @@ fn only_disallowed_severities_keep_data_from_conforming() {
     assert!(relaxed.conforms);
     assert_eq!(relaxed.findings.len(), 2);
     assert!(as_rdf(&relaxed).iter().any(|quad| {
-        quad.predicate == sh("conformanceDisallows") && quad.object == (&sh("Violation")).into()
+        quad.predicate == sh("conformanceDisallows") && quad.object == sh("Violation")
     }));
     assert!(!run(&["Violation", "Debug"]).conforms);
 }
@@ -273,17 +273,21 @@ fn sparql_path_substitution_preserves_literals_and_works_for_complex_paths() {
 
 #[test]
 fn prohibited_operations_are_rejected_even_when_a_shape_has_no_targets() {
-    let data = IndexedDataset::from_quads([]);
-    let shapes = shapes(
-        r#"
-        @prefix sh: <http://www.w3.org/ns/shacl#> .
-        @prefix ex: <https://example.test/> .
-        ex:unused a sh:NodeShape ;
-            sh:sparql [ sh:select "SELECT $this WHERE { MINUS { $this ?p ?o } }" ] .
-    "#,
-    );
-    let err = validate(data, View::Live, GraphSelector::Union, &shapes).unwrap_err();
-    assert!(err.to_string().contains("MINUS"), "{err}");
+    for (query, expected) in [
+        ("SELECT $this WHERE { MINUS { $this ?p ?o } }", "MINUS"),
+        ("SELECT ?value WHERE { $this <urn:p> ?value }", "project"),
+        ("SELECT $this WHERE { $this ?p $PATH }", "predicate"),
+    ] {
+        let graph = shapes(&format!(
+            r#"
+            @prefix sh: <http://www.w3.org/ns/shacl#> .
+            <urn:unused> a sh:NodeShape ; sh:sparql [ sh:select "{query}" ] .
+        "#
+        ));
+        let data = IndexedDataset::from_quads([]);
+        let err = validate(data, View::Live, GraphSelector::Union, &graph).unwrap_err();
+        assert!(err.to_string().contains(expected), "{query}: {err}");
+    }
 }
 
 #[test]
@@ -313,13 +317,13 @@ fn otherwise_equal_findings_keep_each_constraint_and_its_message_language() {
         sources,
         [Some(iri("first").into()), Some(iri("second").into())]
     );
-    let message = Literal::new_language_tagged_literal("hola", "es").unwrap();
+    let message = Literal::new_language_tagged("hola", "es").unwrap();
     assert_eq!(
         as_rdf(&report)
             .iter()
             .filter(
                 |q| q.predicate.as_str() == "http://www.w3.org/ns/shacl#resultMessage"
-                    && q.object == Term::from(message.clone()).as_ref()
+                    && q.object == message
             )
             .count(),
         2
@@ -385,8 +389,8 @@ fn custom_component_round_trips_through_the_compiled_schema() {
         let [finding] = report.findings.as_slice() else {
             panic!("expected one violation")
         };
-        assert_eq!(finding.constraint_component, iri("match").into());
-        assert_eq!(finding.focus_node, Literal::from("wrong").into());
+        assert_eq!(finding.constraint_component, Term::from(iri("match")));
+        assert_eq!(finding.focus_node, Term::from(Literal::from("wrong")));
         assert_eq!(finding.message.as_deref(), Some("expected yes"));
         assert_eq!(finding.source_constraint, None);
     }
@@ -504,15 +508,18 @@ fn recursive_people_in_both_engines_and_both_directions() {
     let compiled = CompiledShapes::new(&person).unwrap();
     for (tail, closed) in [("alice", true), ("nobody", false)] {
         let data = IndexedRead::asserted(
-            IndexedDataset::from_quads([
-                Quad::new(
-                    iri("alice"),
-                    iri("knows"),
-                    iri("bob"),
-                    GraphName::DefaultGraph,
-                ),
-                Quad::new(iri("bob"), iri("knows"), iri(tail), GraphName::DefaultGraph),
-            ].map(|q| (q, true))),
+            IndexedDataset::from_quads(
+                [
+                    Quad::new(
+                        iri("alice"),
+                        iri("knows"),
+                        iri("bob"),
+                        GraphName::DefaultGraph,
+                    ),
+                    Quad::new(iri("bob"), iri("knows"), iri(tail), GraphName::DefaultGraph),
+                ]
+                .map(|q| (q, true)),
+            ),
             View::Live,
         );
         for recursion in [Recursion::Least, Recursion::Greatest] {
@@ -539,4 +546,47 @@ fn recursive_people_in_both_engines_and_both_directions() {
     }
     let negative = shapes("@prefix sh: <http://www.w3.org/ns/shacl#> . <urn:s> sh:not <urn:s> .");
     assert!(CompiledShapes::new(&negative).is_err());
+}
+
+mod validation_scope;
+
+#[test]
+fn preserves_the_report_details_even_without_an_rdf_copy() {
+    let shapes = shapes(
+        r#"
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        @prefix ex: <https://example.test/> .
+        ex:S sh:targetNode ex:a ; sh:node ex:Inner ;
+             sh:message "outer"@en, "extérieur"@fr .
+        ex:Inner sh:nodeKind sh:Literal ; sh:message "literal"@en, "littéral"@fr .
+    "#,
+    );
+    let data = Arc::new(IndexedDataset::from_quads([]));
+    let report = validate_with(
+        IndexedRead::asserted(data, View::Live),
+        GraphSelector::Default,
+        &shapes,
+        &ValidationOptions {
+            as_rdf: false,
+            ..ValidationOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(report.dataset.is_none());
+    assert_eq!(report.findings.len(), 1);
+    let finding = &report.findings[0];
+    assert_eq!(finding.message.as_deref(), Some("outer"));
+    assert_eq!(
+        finding.messages().collect::<Vec<_>>(),
+        [(Some("en"), "outer"), (Some("fr"), "extérieur")]
+    );
+    assert_eq!(finding.details().len(), 1);
+    let inner = &finding.details()[0];
+    assert_eq!(inner.focus_node, Term::from(iri("a")));
+    assert_eq!(inner.source_shape, Some(iri("Inner").into()));
+    assert_eq!(
+        inner.messages().collect::<Vec<_>>(),
+        [(Some("en"), "literal"), (Some("fr"), "littéral")]
+    );
+    assert!(inner.details().is_empty());
 }

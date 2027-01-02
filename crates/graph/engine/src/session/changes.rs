@@ -168,9 +168,7 @@ impl<'a> Editor<'a> {
                     (PROV_WAS_ATTRIBUTED_TO, Term::NamedNode(owner)) => {
                         owner.as_str() == tag.owner_iri
                     },
-                    (SKOS_PREF_LABEL, Term::Literal(label)) => {
-                        *label == Literal::new_simple_literal(tag.label)
-                    },
+                    (SKOS_PREF_LABEL, Term::Literal(label)) => *label == Literal::from(tag.label),
                     _ => false,
                 }
             })

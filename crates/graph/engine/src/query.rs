@@ -117,7 +117,11 @@ pub fn sparql_resource_members_on<S: RdfSource + ?Sized>(
 /// # Errors
 /// Rejects invalid syntax and queries that do not project the requested SELECT column.
 pub fn check_member_query(text: &str, member_variable: &str) -> Result<(), QueryError> {
-    let spargebra::Query::Select { pattern, .. } = answer::parse(text, None)? else {
+    let spargebra::Query::Select(spargebra::query::SelectQuery {
+        expression: pattern,
+        ..
+    }) = answer::parse(text, None)?
+    else {
         return Err(QueryError::Unsuitable(
             "saved-query membership requires SELECT".into(),
         ));

@@ -69,7 +69,7 @@ impl<'a, M: Markup> Page<'a, M> {
             .filter(|place| page.is_html(*place, "base"))
             .find_map(|place| page.attribute(place, "href"))
             .and_then(|href| resolve(&page.base, href))
-            .and_then(|address| Iri::parse(address.into_string()).ok())
+            .and_then(|address| Iri::parse(address.into_string().to_string()).ok())
             .filter(|address| !matches!(address.scheme(), "data" | "javascript"));
         page.base = without_fragment(declared.unwrap_or(page.base));
         page.language = (0..page.places.len())
@@ -145,6 +145,6 @@ pub(super) fn resolve(base: &Iri<String>, reference: &str) -> Option<NamedNode> 
             .ok()?
             .join(reference)
             .ok()
-            .and_then(|address| NamedNode::new(address).ok()),
+            .and_then(|address| NamedNode::new(address.to_string()).ok()),
     }
 }

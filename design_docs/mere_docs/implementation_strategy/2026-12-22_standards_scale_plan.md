@@ -1,9 +1,11 @@
 # Standards and scale plan: every ruled standard behind a row, and millions of statements without a stall
 
 **Date**: 2026-12-22
-**Status**: in progress, 2026-12-31. S12 covers the joint Rudof and Oxigraph 0.6
-migration (D38 to D74), including the open checks for transfers, durations,
-diagnostics and query plans (D33 to D37). Work through D32 landed. D21 to D32 extend S7, R1 and L6
+**Status**: in progress, 2027-01-01. S12 covers the joint Rudof and Oxigraph 0.6
+migration (D38 to D83). The two suppliers are published. Mere passed
+the [fresh checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-mere-against-the-published-suppliers),
+including transfers, durations, diagnostics and query plans (D33 to D37).
+The downstream switch and full family recheck remain in progress. D21 to D32 extend S7, R1 and L6
 with OWL profile checks, the nine observations outside the RL harness and
 cancellation inside a large result. Graphshell delivers negotiated continuations
 to the CLI and Turnstone. The original work through D20 landed on 2026-12-29.
@@ -556,6 +558,8 @@ faults that ShEx's own suite does not see. Those are corrected in our fork.
   predicate, it looks for a way to divide them.
 - A shape that leads back to itself has ShEx's meaning, the largest typing in which all rules hold. D10
   does not change ShEx. A schema in which such a circle goes through a `NOT` or an `EXTRA` is refused, as ShEx asks.
+- Under D76, `EXTRA` also permits an incoming link that satisfies none of the inverse constraints on
+  that predicate. Matching links still count. Test both directions, other predicates and inherited constraints.
 - Shapes that extend others are checked the same way, as long as each predicate says for which of them a statement is.
   Rudof's engine checks those where the statements of one predicate have to be divided, and shapes with semantic
   actions. It asks the quick check about every other node and shape.
@@ -598,7 +602,13 @@ first comparison seven of Oxigraph's own nine suites failed over the fork.
 
 #### Joint Rudof and Oxigraph migration (D38 to D41)
 
-Open, 2026-12-30. Use the two selected revisions in D38 and D39, not
+Mere uses both published suppliers. Family qualification continues, 2027-01-01. Published
+[Oxigraph 7c342cdc](https://github.com/mark-ik/oxigraph/commit/7c342cdc88f58de0d47f3c35783738c29fc0ad0c)
+and then [Rudof 81cd57eff](https://github.com/mark-ik/rudof/commit/81cd57effb2cf1bd992064583544995294742076).
+The [supplier checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-two-published-suppliers)
+distinguish a difference in column order from a difference in answers.
+
+Use the two selected revisions in D38 and D39, not
 moving upstream heads. Preserve the published fork histories and consumers'
 ability to rebuild older revisions. Test each claimed upstream replacement
 against the held regression cases before removing a local change. Record
@@ -614,7 +624,7 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   selected upstream development build as well as the held family build.
   Verify the serialized bytes for rules, existing pack identities, replay,
   derived results, and the grant boundary. Preserve valid SPARQL 1.1 queries.
-- Family: identify direct dependencies, patch-only roots and independent
+- Family (D75, D77, D78, D79): identify direct dependencies, patch-only roots and independent
   workspaces. Test one coherent set of RDF types with the
   [selected minimum and working Rust](../../2026-08-12_family_composition_thesis_brief.md#shared-rust-toolchain-and-minimum-version-2026-10-13)
   on supported targets. Distinguish a manifest change from a tested build.
@@ -764,6 +774,16 @@ retained differences and their reasons in each fork's `UPSTREAM.md`.
   as unsaved. Retry saving that result without running validation again.
   Test an interrupted write, a full store and a successful retry under
   the proper custody. A failed save is not an incomplete validation.
+
+#### Repeated details and recursive shapes (D81 and D82)
+
+- Keep one top-level member-shape result with a detail for each bad
+  position. Test distinct and repeated members, languages, order,
+  save and restart. Verify compatibility with the first saved format.
+- Exercise overlapping recursive targets and different input orders.
+  Compare the whole explanation on fresh full and accelerated runs,
+  including both recursion modes. Check cancellation during ordering,
+  bounded memory, and the cost on recursive and ordinary checks.
 
 #### Storing the original without copying shared facts (D70 to D73)
 
@@ -1870,6 +1890,296 @@ splits large files into pieces. Each piece goes through the same reader as the w
   on the projected value and uses unmodified functions. Check the end
   of the index iterator for cancellation even when it supplied no terms.
 
+- 2026-12-31, **Rule identity includes the spelling of the root query.**
+  The new CONSTRUCT printer omits the SELECT wrapper and changes how
+  inequality and arithmetic are written. Keep the rule grammar's writer
+  in `engine/src/rules/parse/identity.rs`. Blank nodes in a query body
+  arrive as variables in 0.6. Keep anonymous bindings apart from authored
+  variables and from fresh slots in a later block.
+- 2026-12-31, **A remote evaluation and a local join have different
+  inputs.** In the Oxigraph fork, infer SERVICE with the remote query
+  alone, then merge its answer into the local binding. This preserves
+  the active graph for a following EXISTS without binding a variable
+  inside a request. In Mere, check a transfer's source in the working
+  copy before clearing or creating its destination.
+- 2026-12-31, **Cancellation checks are not a count of source reads.**
+  The evaluator checks each cell as it returns a solution. Measure
+  streaming by counting actual quads in the test read adapter in
+  `query/indexed.rs`. Keep per-cell checks. In `dataset/load/failure.rs`
+  carry both endpoints through the synthetic prefix and the preceding
+  chunks. A diagnostic without a reader location has no invented range.
+
+- 2026-12-31, **A successful harness can still contain failures.**
+  Read the engine rows as well as the result of the test binary.
+  Explicit SELECT * must preserve source order through a chain of BINDs
+  to keep the W3C CSV output. Leave implicit projections sorted.
+  Compare the OWL materialization trace separately from the direct and
+  supplementary proofs.
+- 2026-12-31, **A literal can have several orders.** Retain upstream's
+  converted lexical forms. ShEx and SHACL still need RDF term equality
+  for value sets and promoted numeric and temporal order for range
+  constraints. Keep the latter separate from the order used for sorting.
+
+- 2026-12-31, **Keep report nodes distinct across writers.** Each
+  validation result can be written separately. A counter that starts
+  at one in each writer joins unrelated subjects and can make the report
+  point to itself. Keep upstream's per-document renaming and generate
+  fresh nodes on output.
+- 2026-12-31, **A verdict does not stand in for a report.** The fast
+  check can answer a question about conformance without knowing the
+  findings. A property that inherits this answer cannot then supply a
+  detailed cached report. Mark this dependency in Rudof's recursion
+  state as for an assumed answer.
+- 2026-12-31, **One scope follows the check.** The lightweight graph
+  adapter accepts query setup from the validation language, so ShEx
+  does not need SHACL. SHACL registers its own functions and clock.
+  The nested graph is the selected data or the exposed shapes graph;
+  a callback does not grant access to other graphs or a network.
+
+- 2026-12-31, **Discover data targets once for the selected graph.**
+  Mere enters the engine one shape at a time. This bypasses the step in
+  Rudof's processor that adds targets from `sh:shape` in the data.
+  Use the processor's own helper to extend the schema for that run only.
+  A node named by both graphs is still checked once.
+- 2026-12-31, **Check the last node of a list.** A terminal
+  `rdf:nil` with a value for `rdf:first` or `rdf:rest` invalidates the
+  [SHACL list](https://www.w3.org/TR/shacl12-core/#dfn-shacl-list).
+  The selected upstream reader stopped before that check. The quick
+  comparison found the difference even though both raw suites passed.
+
+- 2026-12-31, **Carry the sign of an extension.** A declaration that
+  extends another and also denies that extension made the supplier
+  assume a positive cycle. The edge into the base inherits the sign
+  of the enclosing expression. A reverse edge belongs to the actual
+  descendant, not every occurrence of an extension in an expression.
+- 2026-12-31, **A triple term has no string length.** The direct check
+  used the combined lengths of the three parts. The selected engine
+  rejects string facets on the term. Match it, and retain its checks
+  of the subject, predicate, object and reifiers.
+
+- 2026-12-31, **Use the address of the schema.** The supplier read
+  relative ShExC references against their file but treated the same
+  names in ShExJ as if the file had no address. Its runner reported
+  success even with failed cases. The shared ShExJ reader now takes
+  an explicit document address. Mere supplies that address instead of
+  rewriting the JSON itself. Imports still come from the host.
+- 2026-12-31, **Keep the two measures distinct.** The selected
+  supplier submodule predates the suite in paredros. Run both.
+  Mere checks forbidden recursion through a direct reference or
+  `EXTRA` separately, so the supplier's two known exceptions do not
+  transfer to the application.
+
+- 2026-12-31, **A graph estimate is not a graph count.** The index
+  summaries count occupied named graphs. This helps plan a join into
+  a bound graph, but it cannot enumerate empty graphs. Use an inexact
+  estimate on both live reads and working copies, never as the result
+  of COUNT. Check the filter around a lateral join as well as the
+  filter inside its right operand. Upstream can move the test there.
+
+- 2026-12-31, **Equal row counts can conceal a different answer.**
+  An extra pair of triples changed the plan for a volatile binding.
+  A lookup then generated an ID for each copy of a row. Compare the
+  groups of rows sharing a generated value, not the spelling of the
+  value or the total alone. Keep the same restriction on repeating
+  a function when choosing a lookup as when lifting a binding.
+- 2026-12-31, **The outer projection belongs to the input.**
+  When the optimized query is written as another SELECT *, the
+  variable order in that text can differ from the input. Compare
+  every operation against the upstream fixture and check column
+  order against the input separately. Do not change expected files.
+
+- 2026-12-31, **A hidden name is absent during optimization too.**
+  A binding outside a subquery can reach the evaluator only if the
+  subquery projects it. Apply this rule before simplifying BOUND and
+  while moving graph patterns. Otherwise a valid federated query can
+  lose every answer even when every host sends exactly the right names.
+- 2026-12-31, **Anonymous variables need their admitted labels in
+  the reference reader.** The newer algebra represents a path step as
+  a variable. `ValidatedRule::anonymous_label` distinguishes it from
+  an authored variable. The reference evaluator now keeps separate
+  anonymous bindings, as it did before the algebra change. Leave the
+  production replay key and rule identity serializer unchanged.
+
+- 2026-12-31, **Statement counts and peak memory tell different
+  stories.** All nine JSON-LD encodings retained the same statement
+  counts in the local migration run. The largest context-first input
+  took less time but slightly more peak memory than the L17 baseline.
+  Repeat with the final resolved suppliers before reporting a rollout.
+
+- 2026-12-31, **An incoming triple can decide a ShEx check.**
+  In `crates/graph/shex/src/check/shapes.rs`, the quick check compares
+  the direction as well as the predicate for `EXTRA`. So does the
+  independent definition in `src/tests/definition.rs`. In
+  [Rudof's correction](https://github.com/rudof-project/rudof/commit/b692a7dcc44ec96664d700565d15cfb71a09cec1)
+  the direction no longer matters. The assertion mark still does.
+  [ShEx 2.1](https://shex.io/shex-semantics/#satisfiesShape) describes
+  the remainder test in terms of outgoing statements. The difference
+  concerns values that fit none of the constraints, not the number
+  of values allowed to fit.
+
+- 2026-12-31, **Ordinary scorecards do not catch the inverse case.**
+  The manifest checks passed with the same code that disagrees in
+  `crates/graph/shex/src/tests/extending.rs`. The fixed
+  `inverse_extra_agrees_with_the_engine` compares both engines
+  independently of the generator. The subquery correction in
+  `lib/sparopt/src/optimizer.rs` preserved the optimizer comparison
+  below the final projection.
+
+- 2026-12-31, **Incoming and outgoing links now use the same exception.**
+  In `crates/graph/shex/src/check/shapes.rs`, the enclosing shape
+  decides whether a link may be left unmatched, including constraints
+  inherited in `check/extended.rs`. Use Rudof's `is_extra`, not an
+  exact comparison of directed predicates. The separate definition
+  derives this from the named predicate. The recursion check stands.
+
+- 2026-12-31 (S12, D75): Cargo's workspace membership includes three
+  imported packages but misses standalone Cleromancy packages when
+  started at the containing roots alone. Count the owned manifests at
+  their own workspace roots. Genet owns its adapter to RTC, not RTC
+  itself. Keep the name claims, imported patches and frozen releases
+  outside the repin.
+
+- 2026-12-31 (S12, D64 to D73): A value from NOW by itself made a
+  finding look inferred in Graphshell. One shared run removes that
+  difference. Turnstone's old history could not establish what an
+  earlier engine had actually reported. Keep the original proof from
+  the pinned view, not a newly enumerated route. Store generated
+  blank labels by run, since anonymous shapes otherwise change
+  whole finding pages even with the same inputs.
+
+- 2026-12-31: The local Graphshell query and non-query builds exposed
+  different uses of borrowed RDF terms. The adapters now consume owned
+  terms, and Inker's offline fixture uses the upstream constructor. The
+  broader Turnstone tests also caught a settings lookup that the focused
+  storage tests missed. Check that changing each limit survives a reload.
+
+- 2026-12-31: A passing local query comparison does not change the
+  raw Oxigraph exit. Match every reported test to the fork ledger and
+  check its operations, requested columns and answers separately. A
+  column-order exception is not permission to lose a column or a row.
+
+- 2026-12-31: The browser reads a SERVICE endpoint into a server
+  list keyed by owned strings. The host also constructs a variable and
+  endpoint from borrowed permission text. Adapt both boundaries to the
+  upstream strings. The same per-request grant requirement applies.
+  Ten initial family graph checks failed on old local resolutions.
+  Refreshing them resolved the existing requirements without new pins.
+
+- 2026-12-31: The selected upstream planner already starts at the
+  single award on the skew control. It does not narrow either join
+  between equivalent names. Retain the value probes and the final
+  comparison. A count from the index need not enumerate intermediate
+  rows. Keep the solution scope even where sharing a blank node
+  across solutions would cost less.
+
+- 2026-12-31: Inker’s default members built at 1.99, but its explicit
+  workspace included the non-default RustPython experiment. The
+  upstream move to Malachite 0.15 raised its minimum. Apply D77 to
+  every owned root rather than omit the experiment. Test D78 at the
+  new minimum. Keep the previous compiler runs as diagnostics only.
+
+- 2026-12-31: Cargo metadata confirms the shared minimum, not whether
+  a root will compile. The Retinue probe still built a receipt from
+  the token bytes instead of taking them as its client does. Two
+  Woodshed ports also resolved Scenograph before the gesture methods
+  Graphshell needs. Refresh those resolutions, keeping their former
+  locks for comparison, rather than changing the gesture code.
+
+- 2026-12-31: Woodshed’s independent relationship check used only
+  `FsBackend::at` but included the entire application storage tree.
+  D79 keeps both boots on the same file implementation. Rudof’s
+  manifest checks did not exercise every report field or sharing:
+  preserve `sh:sourceConstraint` on both findings and details, and
+  share invariant data across findings for the same focus.
+
+- 2027-01-01: In Rudof, passing both SHACL manifests did not establish
+  parity. The held cases also cover parameter cardinality and syntax,
+  class discovery through subclasses, triple terms, overrides, derived
+  values and queries made from expressions. Keep the selected upstream
+  data model and restore the missing checks, including D80. Woodshed’s
+  fixture must name the same three cards each time; normal insertion
+  generates new identities in woodshedding/src/rehearsal/sequence.rs.
+  In Rudof, validation can derive a value from a property shape during
+  a path lookup. Inference instead makes only the expected predicates
+  available to the rule. A rule must not see the other defaults through
+  a second path lookup. A shape's message is the fallback after the
+  validator and constraint component have supplied their messages.
+- 2027-01-01: For [closed shapes](https://www.w3.org/TR/shacl12-core/#ClosedConstraintComponent),
+  finding a shape by its parameters does not imply a declared type.
+  Preserve that distinction when writing the graph. A declaration on
+  sh:reificationRequired applies across the constraints using it, while
+  a declaration on sh:reifierShape belongs to one such constraint.
+  Evaluate a node target with its declaring shape as the focus in the
+  data graph. Keep the spelling of literal arguments for STR and sameTerm
+  even when the SPARQL store indexes their numeric values.
+- 2027-01-01: A shape may depend on itself through a chain of calls
+  inside SPARQL. Follow the parsed calls in both feature selections
+  (Rudof rudof_rdf/src/rdf_core/query/calls.rs). End the expression
+  line before wrapping it in a projection. Otherwise a trailing comment
+  can hide a validation failure.
+- 2027-01-01: Preserving only the selected message in
+  [Finding](../../../crates/graph/shacl/src/finding.rs) lost other
+  languages and nested results before a report could be kept.
+  Preserve both, including a list's order. In the
+  [shortcut](../../../crates/graph/shacl/src/quick.rs), a known clean
+  result can avoid a check. A failure needs the original target group
+  to explain it. For recursive shapes even two full validations can
+  produce different details with identical top-level findings. Sorting
+  the finished results cannot restore a branch cut earlier in a cycle.
+
+- 2027-01-01: The order of focus and value nodes decides which path
+  returns to an unfinished call. Visit terms by RDF spelling in a
+  shape that can reach a cycle, including the callers outside the
+  cycle. Leave ordinary shapes and singleton checks alone. Watch for
+  cancellation during ordering. A list keeps its own sequence, even
+  when two bad members have the same value.
+
+- 2027-01-01: Inference can add an explicit target. Read sh:shape
+  again on the next rule snapshot, just as for a new data graph.
+  An intervening class need not be a shape for its own superclass
+  to act as a condition. Reuse the shape condition compiler for
+  rules and write only declared conditions.
+- 2027-01-01: Turnstone can resolve two versions of the same trait
+  inside spareval when an independent dependency changes. Keep the
+  upstream 0.11 requirements before the ranges were widened for
+  Debian. Test with both versions present elsewhere in the graph.
+  See Oxigraph UPSTREAM.md and engine split D137.
+
+- 2027-01-01: A constraint SELECT is not a node expression. The
+  [1.0](https://www.w3.org/TR/shacl/#sparql-constraints-syntax)
+  and [1.2](https://www.w3.org/TR/shacl12-sparql/#sparql-constraints-syntax)
+  constraints require the focus in the projection. Check the
+  predicate position of PATH before substitution; an IRI could
+  otherwise become a subject or object. Include unused shapes.
+
+- 2027-01-01: A successful host check can hide failed guest builds.
+  Graphshell's builder clears the parent's Rust selection. Make the
+  selected compiler the first executable on the build path and
+  inspect each nested result. Count actual guest builds, not the
+  host's status. Check hooks with Git as well as the hooks directory:
+  Git can register a hook in the repository's configuration.
+
+- 2027-01-01: The current consumer manifests have 151 Oxigraph 0.5
+  patches in 23 generated blocks and five more hand-written entries
+  in Woodshed's Redshank workspace. At the switch use house for the
+  generated blocks, account for Redshank separately and inspect actual
+  sources. Preserve Soothsayer's separate Mora revision.
+
+- 2027-01-01: Converting an owned Oxigraph string to text by
+  formatting it lost the interruptible transfer of D24. Move unique
+  storage and copy a shared value at UTF-8 boundaries with a stop
+  check per block. Charge only complete values. Allocate the final
+  string directly when reading packed terms for an answer or sort.
+- 2027-01-01: Passing a source override to a parent Cargo invocation
+  does not set it for a guest built by an integration test. Check
+  the guest's own resolution after running the parent.
+
+- 2027-01-01: The [query syntax](https://www.w3.org/TR/shacl12-sparql/#sparql-constraints-syntax)
+  allows PATH only as a triple predicate. Substitution can turn an
+  invalid template into valid SPARQL. Check the unmodified query too.
+  Rudof checks the template; Mere checks every query literal in the
+  shapes graph for SERVICE before preparing any shape.
+
 ## Decisions
 
 - **D1. Fix graph placement and rerun qualification (Mark, 2026-12-28):** The broad seed-14 comparison found 12 differences in 90,000 inputs. An isolated graph wrapped in a root set was assigned a blank-node graph, although the expansion algorithm puts its statements in the default graph. Mark answered "Fix graph placement, add regression tests and rerun qualification before publishing (Recommended)". The follow-up directed regression tests and requalification for all graph placement errors. The same correction covers an isolated graph introduced by a nest and graphs whose sibling values disappear in expansion. Arrays and expanded objects with other entries retain their named graphs. Outcome: applies engine-split D142.
@@ -2170,6 +2480,42 @@ splits large files into pieces. Each piece goes through the same reader as the w
 
   Links: area The stack · draws on stack.8 · amends standards-scale D59 · plans standards-scale S12, standards-scale L6 · summary Bound each flat sequence independently of recursive depth.
 
+- **D75. Apply the Rust minimum to the active family (Mark, 2026-12-31):** "A. Include all 27 plus Soothsayer. Exclude RTC, vendor code and historical releases." (migration 38A). Include owned declarations, required source adaptations and checks. Leave active work intact. The family composition brief names the cohort. Outcome: refines D40.
+
+  Links: area The stack · draws on standards-scale D40 · plans standards-scale S12 · summary Include the 27 family roots and Soothsayer in the Rust 1.99 qualification.
+
+- **D76. Apply ShEx EXTRA to incoming links (Mark, 2026-12-31):** "39A" (migration). Use Rudof's rule for both directions of the named predicate. Only unmatched links with the same assertion mark may be left out. Count all matching links and keep the refusals of recursion through EXTRA. Outcome: refines S11 and applies D37 and D42.
+
+  Links: area The stack · draws on standards-scale D37, standards-scale D42 · plans standards-scale S11, standards-scale S12 · summary Permit unmatched incoming links under EXTRA while counting every match.
+
+- **D77. Move the entire cohort to the latest stable Rust (Mark, 2026-12-31):** “C. Move all 28 repositories to Rust 1.100 and repeat minimum-version qualification.” Then “or the latest one, if cool” and “might be a 1.100.1 or something” (migration 40C). [Rust 1.101.0](https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/) is the stable release at this decision. Use 1.101 as the minimum for D75, including Inker’s experimental Python engine. Qualify all 28 at this minimum. This is a selection, not a permanent policy to advance the minimum at each release. Outcome: refines D40 and D75.
+
+  Links: area The stack · amends standards-scale D40, standards-scale D75 · plans standards-scale S12 · summary Set the shared minimum to Rust 1.101 across the 28 owned repositories and repeat qualification.
+
+- **D78. Keep resident authority checks in the application (Mark, 2026-12-31):** “Run the two portable checks in both packages and keep all four in the application. Test both configurations.” (migration 41A). Cleromancy’s divination-mere D8 owns the boundary: the portable package checks verdicts and snapshot fidelity, while only the application installs the signed guest and compares the two validators. Outcome: applies D75.
+
+  Links: area The stack · draws on standards-scale D75 · plans standards-scale S12 · summary Check the portable cases in both Cleromancy targets and the resident cases in the application.
+
+- **D79. Share the filesystem separately from the host (Mark, 2026-12-31):** “Share the real filesystem module alone. Keep the standalone seed/reopen commands and test the native storage tree in the application.” (migration 42A). Woodshed’s preservation-input-admission D2 owns the boundary: validate the relationship in a separate directory through the real file backend, not a second resident. Outcome: applies D75.
+
+  Links: area The stack · draws on standards-scale D75 · plans standards-scale S12 · summary Keep Woodshed’s independent filesystem check separate from native admission.
+
+- **D80. Check basic language ranges (Mark, 2027-01-01):** “Preserve the fork’s refusal of malformed ranges. Check the basic range grammar rather than demanding a full language tag, so valid partial ranges work.” (migration 43A). In either SHACL edition require strings and [RFC 4647 §2.1](https://www.rfc-editor.org/rfc/rfc4647.html#section-2.1) in sh:languageIn. Preserve the wildcard and partial ranges. Outcome: refines D42.
+
+  Links: area The stack · draws on standards-scale D42 · plans standards-scale S12 · summary Refuse malformed ranges and accept valid partial ranges in SHACL language lists.
+
+- **D81. Keep a detail for each failing list position (Mark, 2027-01-01):** “44A” (migration). Preserve upstream's per-member details for sh:memberShape, even if the same value fails at several positions. Keep the order and multiplicity in saved reports. This does not change the separate uniqueness constraint. Outcome: refines D68 and applies D42.
+
+  Links: area The stack · draws on standards-scale D42 · amends standards-scale D68 · plans standards-scale S12 · summary Keep every failing list position in the original explanation.
+
+- **D82. Make recursive explanations repeatable (Mark, 2027-01-01):** “45A” (migration). Use deterministic traversal where the order of visiting nodes can change a recursive explanation. Compare full and accelerated results, including nested detail, under repeated checks. Retest memory, cancellation and performance. Reopening still uses the saved report. Outcome: refines D68 and applies D10, D63 and Stack 8.
+
+  Links: area The stack · draws on standards-scale D10, standards-scale D63 · amends standards-scale D68 · plans standards-scale S12 · summary Require repeatable recursive explanations on fresh validation.
+
+- **D83. Use PATH only as a predicate (Mark, 2027-01-01):** “Time to proceed.” (migration, following the 47A recommendation). In both SHACL editions, check the original query before substituting a property path. Reverse the endpoints for incoming matches: `?value $PATH $this`, not `$this ^$PATH ?value`. Detect SERVICE independently of that check, even in a malformed template. Outcome: refines D42 and applies D56 and D57.
+
+  Links: area The stack · draws on standards-scale D56, standards-scale D57 · amends standards-scale D42 · plans standards-scale S12 · summary Check PATH as the predicate of a triple pattern before substitution.
+
 ## Questions for Mark
 
 Asked together, with the evidence above.
@@ -2205,9 +2551,14 @@ and preserving the original report. D66 to D69 settle repeated checks,
 input-only history, preservation of explanations and full storage.
 D70 to D73 settle references to original facts, compressed pages and
 sharing across edits. D74 sets the configurable flat sequence limit.
-As of 2026-12-31 all 37 migration questions raised so far (D38 to D74)
-are answered. Implementation and joint
-qualification remain open.
+D75 names the family cohort. D76 settles the inverse ShEx constraint.
+D77 selects Rust 1.101 for that cohort and D78 separates guest and
+portable checks. D79 separates the filesystem check from native custody.
+D80 selects basic language ranges for both SHACL editions.
+D81 keeps every failing list position. D82 requires deterministic
+recursive explanations. D83 settles the predicate restriction in
+migration question 47. Questions 46, 48 and 49 concern local checks.
+Joint qualification remains open.
 
 ## Progress
 
@@ -2375,3 +2726,162 @@ qualification remain open.
   [exact counts against scans](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-exact-counts-against-scans)
   and rechecked Rudof. Mere's index must still supply statistics and
   exact counts to 0.6. Neither supplier has switched for consumers.
+- 2026-12-31: S12 local integration. Checked
+  [rule identity, SERVICE and source coordinates](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-rule-identity-service-and-source-coordinates).
+  Indexed reads now distinguish planning estimates from exact counts.
+  The full value-lookup and family gates remain open.
+- 2026-12-31: S12 [engine W3C and Rudof value comparisons](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-engine-w3c-and-rudof-value-comparisons).
+  CSV order restored in the candidate. Work continues on the indexed
+  validation adapters and both languages' regression suites.
+- 2026-12-31: S12 [indexed validation and matcher comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-indexed-validation-and-matcher-comparison).
+  Both SHACL editions checked through the indexed store. The retained
+  ShEx cases now exercise the selected base. Full qualification remains
+  open.
+- 2026-12-31: S12 [indexed reports and list termination](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-indexed-reports-and-list-termination).
+  Restored the data targets, nested findings and list checks. Both
+  SHACL editions passed locally. ShEx still prevents the combined
+  library build. D41 publication remains pending.
+- 2026-12-31: S12 [ShEx recursion and triple terms](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shex-recursion-and-triple-terms).
+  Retained the parser and validator controls alongside the selected
+  RDF 1.2 implementation. A generated case exposed a recursion error.
+  All Mere manifest rows passed. The separate value comparison and
+  the supplier's relative ShExJ checks require another run.
+- 2026-12-31: S12 [ShEx document addresses](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-shex-document-addresses).
+  The selected and held ShEx fixtures passed in both validation
+  syntaxes. Mere rejected all forbidden structures. The value
+  comparison also passed. Joint qualification remains open.
+- 2026-12-31: S12 [Value probes and named graphs](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-value-probes-and-named-graphs).
+  Batched index lookups survived filter movement. A named graph
+  estimate restored the plan for the supplied graph fixture. The
+  comparison of generated values on additional data remains open.
+- 2026-12-31: S12 [Optimizer controls and scorecard](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-optimizer-controls-and-scorecard).
+  Preserved repeated IDs across joins. The 37 raw optimizer
+  discrepancies were all column order, with IDs in the fork ledger.
+  The local 28-specification scorecard and five further observations
+  held. Large inputs, downstream checks and fresh resolution remain.
+- 2026-12-31: S12 [Projection scope and replay slots](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-projection-scope-and-replay-slots).
+  A local control reproduced the subquery failure without SERVICE.
+  Restored its projection boundary and the reference reader's
+  anonymous bindings. Full retesting remains open.
+- 2026-12-31: S12 [JSON-LD migration timings](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-json-ld-migration-timings).
+  Measured all nine load inputs on Y-PC. The generated comparison
+  and the final supplier resolution still need full runs.
+- 2026-12-31: S12 [Inverse ShEx constraints](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-inverse-shex-constraints).
+  The Pandect reopen and update tests passed with owned terms. A
+  generated comparison exposed different treatment of an incoming
+  triple by the quick check and the new supplier.
+- 2026-12-31: S12 [Subquery recheck and inverse control](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-subquery-recheck-and-inverse-control).
+  Both query modes and the scorecard held. The raw optimizer
+  discrepancies matched the ledger and the release comparison.
+  The deterministic inverse example reproduces the workspace failure.
+  Neither supplier has been published.
+- 2026-12-31: S12 [Inverse EXTRA agreement](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-inverse-extra-agreement).
+  D76 is applied to the quick check and independent definition.
+  The workspace and scorecard passed locally. Joint qualification
+  with consumers remains open.
+- 2026-12-31: S12 [Family minimum declarations](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-family-minimum-declarations).
+  The owned declarations now cover the family and the independent roots.
+  Supplier and consumer builds and the fresh-resolution gates remain open.
+- 2026-12-31: S12 [Original validation reports](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-original-validation-reports).
+  D64 to D73 have focused local coverage, including native readback.
+  Wider consumer and supplier qualification remains open.
+- 2026-12-31: S12 [Cross checks on the paired libraries](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-cross-checks-on-the-paired-libraries).
+  L17 comparisons and direct integration checks passed locally after
+  corrections. The wider gates and the published-source repeats remain open.
+- 2026-12-31: S12 [Paired validation and comparison reruns](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-paired-validation-and-comparison-reruns).
+  The current reader sweep and Turnstone native library rerun passed.
+  The raw optimizer IDs match the separate audit. The large-data,
+  family and fresh-resolution checks remain open.
+- 2026-12-31: S12 [Minimum compiler and loader rerun](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-minimum-compiler-and-loader-rerun).
+  The local Mere minimum-compiler and scorecard checks held.
+  The browser build and the host grant controls passed. The Y-PC
+  loader rerun matched the counts. Family qualification remains open.
+- 2026-12-31: S12 [Join and solution controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-join-and-solution-controls).
+  The four-engine controls compared skew, exact counting, equivalent
+  numbers and computed joins. The scope control reproduced upstream's
+  cross-row sharing and verified the correction.
+- 2026-12-31: S12 [Superseded compiler checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-superseded-compiler-checks).
+  The RustPython dependency and Cleromancy test boundary exposed
+  two choices. D77 and D78 settle them. Repeat the gates at 1.101.
+- 2026-12-31: S12 [Family minimum and authority tests](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-family-minimum-and-authority-tests).
+  D77 declarations cover all 491 owned packages. D78 passed both
+  configurations at the new minimum. Supplier and remaining consumer
+  qualification continues before the publication and fresh-source checks.
+- 2026-12-31: S12 [Additional regression controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2026-12-31-additional-regression-controls).
+  D79 separates Woodshed’s filesystem check. Added Rudof controls
+  for report fidelity and shared allocations. Repeat both gates.
+- 2027-01-01: S12 [Retained checks](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-retained-checks).
+  Restored Rudof report sharing and tested the native and Wasm query
+  boundaries. The held SHACL comparison exposed further differences.
+  D80 settles the language grammar. Supplier qualification remains open.
+- 2027-01-01: S12 [Paired minimum](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-paired-minimum).
+  Woodshed's two configurations and Inker's Python engine passed.
+  Mere's workspace passed. Repeat the W3C check on a stable pair.
+- 2027-01-01: S12 [Shape and query controls](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-shape-and-query-controls).
+  The raw manifests passed with the rule and reifier repairs.
+  Running the retained queries through the new function interface
+  separated missing behavior from calls the old helper did not register.
+- 2027-01-01: S12 [Report detail and comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-report-detail-and-comparison).
+  The minimum compiler reproduced the W3C scorecard and the optimizer
+  audit. Both Rudof feature configurations passed the query repairs.
+  Retaining nested messages exposed a recursive discrepancy in Mere.
+  The saved-report path and repeat checks remain open.
+- 2027-01-01: S12 [Completed reader and family runs](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-completed-reader-and-family-runs).
+  D81 and D82 settle list details and recursive explanations. The
+  reader comparison held. Two independent build roots need retesting.
+- 2027-01-01: S12 [Recursive traversal](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-recursive-traversal).
+  The overlapping-target example held in both recursion modes. The
+  graphics demo built on its supported platform. Genet remains open.
+- 2027-01-01: S12 [Comparison without exclusions](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-comparison-without-exclusions).
+  Full and accelerated findings matched without the circular exceptions.
+  More retained cases exposed class and rule differences. The targeted
+  tests passed after repairs. The joint run remains open.
+- 2027-01-01: S12 [Saved detail and pre-binding](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-saved-detail-and-pre-binding).
+  Reopened reports retained three identical failures and their tagged
+  messages. The host preserved asserted findings. The held SPARQL
+  comparison found two more missing restrictions. Continue joint tests.
+- 2027-01-01: S12 [Nested checks and traversal cost](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-nested-checks-and-traversal-cost).
+  The native report and ten guest builds passed. Two feature runs
+  reject an upstream path example before its service check. The
+  local pair is still under test.
+- 2027-01-01: S12 [Rust 1.101 paired gate](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-rust-1101-paired-gate).
+  The 28 counts and five supplementary rows held. Native, browser
+  and standalone checks passed in Mere. Two keyboard cases on
+  refreshed Turnstone main failed. Supplier publication is still open.
+- 2027-01-01: S12 [Guest sources and large results](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-guest-sources-and-large-results).
+  Found and corrected an uninterruptible copy. The 10-million-quad
+  run met the query checks. Two authority guests now ran with the
+  local pair. Other publication gates remain open.
+- 2027-01-01: S12 [Checks after the transfer fix](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-checks-after-the-transfer-fix).
+  Local Mere and affected consumer builds passed with the current
+  Eidetic API. Genet, the Rudof query restriction and Turnstone's
+  three keyboard tests still stand between the pair and publication.
+- 2027-01-01: S12 [Predicate checks in both SHACL editions](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-predicate-checks-in-both-shacl-editions).
+  Rudof now checks the predicate position of PATH before substitution.
+  Mere tested incoming matches and the refusal of a service in a malformed
+  query. The local pair and consumers remain under qualification.
+- 2027-01-01: S12 [Local checks after correcting PATH](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-local-checks-after-correcting-path).
+  The local pair held the scorecard and the rule and pack identities.
+  Turnstone's full keyboard suite passed. Genet reached the Unix
+  display adapter with the installed GStreamer runtime.
+- 2027-01-01: S12 [Family minimum and fork comparison](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-family-minimum-and-fork-comparison).
+  Genet now imports the native display type for each Unix GL backend.
+  Each family build root has passed at the new minimum. The Rudof
+  comparison recovered the Windows manifest and stack protections
+  and removed duplicate versions from Mere. Repeat the affected
+  checks before integration and the full checks on fresh resolution.
+- 2027-01-01: S12 [Repeat local gates with the shared dependencies](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-repeat-local-gates-with-the-shared-dependencies).
+  Both SHACL editions and the engine still agree after the dependency
+  changes. The signed application guests used the new RDF crates.
+  The raw ShEx reader and the independent expansion comparison retain
+  the differences described in the receipts.
+- 2027-01-01: S12 [Consumer and load checks for the local pair](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-consumer-and-load-checks-for-the-local-pair).
+  The family now includes Woodshed's independent export guest.
+  All the original JSON-LD load counts held. See the [measurements](../technical_architecture/2026-11-09_indexed_dataset_brief.md#2027-01-01-the-oxigraph-06-development-reader-s12-and-l18).
+  The load and query stop checks held at ten million inputs.
+- 2027-01-01: [Mere against the published suppliers](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-mere-against-the-published-suppliers).
+  S12 retained the 28 primary W3C counts. All 171 plan comparisons
+  are explained. L6 passed on all 18 long queries. The S16 and L17
+  sweeps matched their controls and the L18 load comparison repeated
+  with the published resolution. These checks apply to the recorded
+  resolution; see the joint migration for remaining consumer checks.

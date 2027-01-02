@@ -139,7 +139,7 @@ impl<'a> Found<'a> {
                     found.top.push(place);
                 }
                 let types = types.split_ascii_whitespace();
-                let types = types.filter_map(|address| NamedNode::new(address).ok());
+                let types = types.filter_map(|address| NamedNode::new(address.to_owned()).ok());
                 let item = Item {
                     id,
                     types: types.collect(),
@@ -205,7 +205,7 @@ impl<M: Markup> Reader<'_, '_, M> {
         // Steps 3 to 5
         let types = &found.items[&item].types;
         for kind in &**types {
-            let (predicate, kind) = (rdf::TYPE.into_owned(), kind.clone().into());
+            let (predicate, kind) = (rdf::TYPE, kind.clone().into());
             self.out.add(item, subject.clone(), predicate, kind);
         }
         let kind = types.first().map(|kind| Rc::from(kind.as_str())).or(outer);
@@ -290,10 +290,12 @@ impl<M: Markup> Reader<'_, '_, M> {
     /// The properties that names stand for. Names that give no address are left out.
     fn predicates(&self, names: &str, vocabulary: Option<&Vocabulary<'_>>) -> Vec<NamedNode> {
         let predicate = |name: &str| {
-            NamedNode::new(name).ok().or_else(|| match vocabulary {
-                Some(vocabulary) => vocabulary.property(name, &self.out.work),
-                None => self.resolve(&format!("#{name}")),
-            })
+            NamedNode::new(name.to_owned())
+                .ok()
+                .or_else(|| match vocabulary {
+                    Some(vocabulary) => vocabulary.property(name, &self.out.work),
+                    None => self.resolve(&format!("#{name}")),
+                })
         };
         names
             .split_ascii_whitespace()
@@ -313,7 +315,7 @@ impl<M: Markup> Reader<'_, '_, M> {
             Value::Time(written) => {
                 let value = written.unwrap_or_else(|| self.page.text(place));
                 match time_datatype(value) {
-                    Some(datatype) => Literal::new_typed_literal(value, datatype),
+                    Some(datatype) => Literal::new_typed_unchecked(value.to_owned(), datatype),
                     None => plain(value, language),
                 }
             },
@@ -328,7 +330,7 @@ fn number(value: &str) -> Literal {
     let unsigned = |text| str::strip_prefix(text, ['+', '-']).unwrap_or(text);
     let written = unsigned(value);
     if !written.is_empty() && digits(written) {
-        return Literal::new_typed_literal(value, xsd::INTEGER);
+        return Literal::new_typed_unchecked(value.to_owned(), xsd::INTEGER);
     }
     let (mantissa, exponent) = match written.split_once(['e', 'E']) {
         Some((mantissa, exponent)) => (mantissa, unsigned(exponent)),
@@ -339,9 +341,9 @@ fn number(value: &str) -> Literal {
         && !(whole.is_empty() && fraction.is_empty())
         && !exponent.is_empty();
     if is_double || written == "INF" || value == "NaN" {
-        Literal::new_typed_literal(value, xsd::DOUBLE)
+        Literal::new_typed_unchecked(value.to_owned(), xsd::DOUBLE)
     } else {
-        Literal::new_simple_literal(value)
+        Literal::from(value.to_owned())
     }
 }
 

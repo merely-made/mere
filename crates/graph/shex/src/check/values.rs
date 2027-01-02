@@ -50,11 +50,12 @@ impl<'a> Rule<'a> {
         data: &Data,
     ) -> Option<Self> {
         let range = |limit: &NumericLiteral, accepts| Test::Range {
-            limit: Value::new(Literal::from(limit.clone()).as_ref()),
+            limit: Value::new((&Literal::from(limit.clone())).into()),
             accepts,
         };
         let test = match source {
             CondKind::Any | CondKind::SemAct { .. } => return None,
+            CondKind::Reifiers(_) => unreachable!("reifiers are checked by the graph engine"),
             CondKind::NodeKind(kind) => Test::Kind(kind),
             CondKind::Datatype { iri, .. } => Test::Datatype(Datatype::new(iri, Checked::Times)),
             CondKind::Length(length) => Test::Length(*length, *length),
@@ -93,7 +94,21 @@ impl<'a> Rule<'a> {
             Test::Datatype(datatype) => {
                 matches!(parts, TermParts::Literal(literal) if datatype.has(literal))
             },
-            Test::Length(least, most) => (*least..=*most).contains(&length(data, node)),
+            Test::Length(least, most) => {
+                let length = match parts {
+                    TermParts::Iri([first, second]) => {
+                        first.chars().count() + second.chars().count()
+                    },
+                    TermParts::Literal(literal) => literal.value().chars().count(),
+                    TermParts::Blank => match data.read.term(node) {
+                        Some(Term::BlankNode(label)) => label.as_str().chars().count(),
+                        _ => return false,
+                    },
+                    // A triple term has no lexical form for a string facet.
+                    TermParts::Triple(_) => return false,
+                };
+                (*least..=*most).contains(&length)
+            },
             Test::Pattern(pattern) => match parts {
                 TermParts::Iri(pieces) => {
                     text.clear();
@@ -118,30 +133,6 @@ impl<'a> Rule<'a> {
             Test::OneOf(values) => values.have(node, &parts),
         }
     }
-}
-
-/// The characters of an IRI, of the text of a literal, of the label of a blank node, or of all parts of a triple term.
-fn length(data: &Data, node: TermId) -> usize {
-    let count = |text: &str| text.chars().count();
-    let mut length = 0;
-    let mut left = Vec::new();
-    let mut next = Some(node);
-    while let Some(node) = next {
-        length += match data.parts(node) {
-            TermParts::Iri([first, second]) => count(first) + count(second),
-            TermParts::Literal(literal) => count(literal.value()),
-            TermParts::Blank => match data.read.term(node) {
-                Some(Term::BlankNode(label)) => count(label.as_str()),
-                _ => 0,
-            },
-            TermParts::Triple(parts) => {
-                left.extend(parts);
-                0
-            },
-        };
-        next = left.pop();
-    }
-    length
 }
 
 /// A value set.
@@ -173,8 +164,13 @@ impl<'a> Values<'a> {
                     if mixed && literal.language().is_some() {
                         values.tagged.push(literal);
                     } else {
-                        values.terms.extend(data.read.number(&literal));
+                        values.terms.extend(data.read.number(literal));
                     }
+                },
+                ValueSetValue::ObjectValue(ObjectValue::TripleTerm(term)) => {
+                    values
+                        .terms
+                        .extend(data.read.number(Term::from((**term).clone())));
                 },
                 other => values.others.push(other),
             }
@@ -209,7 +205,18 @@ fn fits(value: &ValueSetValue, node: &TermParts<'_>) -> bool {
         _ => None,
     };
     let text = literal.map(|it| it.value());
-    let language = literal.and_then(|it| it.language());
+    let direction = literal.and_then(|it| it.direction()).map(Into::into);
+    let language = |wanted: Option<rudof_rdf::rdf_core::term::literal::BaseDirection>| {
+        literal
+            .filter(|_| wanted.is_none() || direction == wanted)
+            .and_then(|it| it.language())
+    };
+    let matches = |stem: &LangOrWildcard, wanted| {
+        language(wanted).is_some_and(|tag| match stem {
+            LangOrWildcard::Lang(stem) => is_below(tag, stem.as_str()),
+            LangOrWildcard::AnyLang | LangOrWildcard::Wildcard { .. } => true,
+        })
+    };
     match value {
         ValueSetValue::IriStem { stem } => iri.is_some_and(|iri| begins(iri, stem.as_str())),
         ValueSetValue::IriStemRange { stem, exclusions } => {
@@ -239,28 +246,35 @@ fn fits(value: &ValueSetValue, node: &TermParts<'_>) -> bool {
             };
             in_range && !text.is_some_and(excluded)
         },
-        ValueSetValue::Language { language_tag } => {
-            language.is_some_and(|it| it.eq_ignore_ascii_case(language_tag.as_str()))
-        },
-        ValueSetValue::LanguageStem { stem } => language.is_some_and(|it| match stem {
-            LangOrWildcard::Lang(stem) => is_below(it, stem.as_str()),
-            LangOrWildcard::AnyLang | LangOrWildcard::Wildcard { .. } => true,
-        }),
-        ValueSetValue::LanguageStemRange { stem, exclusions } => {
-            let in_range = match stem {
-                LangOrWildcard::Lang(stem) => {
-                    language.is_some_and(|it| is_below(it, stem.as_str()))
-                },
-                LangOrWildcard::AnyLang => language.is_some(),
-                LangOrWildcard::Wildcard { .. } => true,
-            };
-            let excluded = |language: &str| {
-                exclusions.iter().flatten().any(|it| match it {
-                    LanguageExclusion::Language(it) => language.eq_ignore_ascii_case(it.as_str()),
-                    LanguageExclusion::LanguageStem(stem) => is_below(language, stem.as_str()),
+        ValueSetValue::Language {
+            language_tag,
+            base_direction,
+        } => language(*base_direction)
+            .is_some_and(|it| it.eq_ignore_ascii_case(language_tag.as_str())),
+        ValueSetValue::LanguageStem {
+            stem,
+            base_direction,
+        } => matches(stem, *base_direction),
+        ValueSetValue::LanguageStemRange {
+            stem,
+            base_direction,
+            exclusions,
+        } => {
+            let in_range = (matches!(stem, LangOrWildcard::Wildcard { .. })
+                && base_direction.is_none())
+                || matches(stem, *base_direction);
+            in_range
+                && !exclusions.iter().flatten().any(|it| match it {
+                    LanguageExclusion::Language {
+                        language_tag,
+                        base_direction,
+                    } => language(*base_direction)
+                        .is_some_and(|tag| tag.eq_ignore_ascii_case(language_tag.as_str())),
+                    LanguageExclusion::LanguageStem {
+                        stem,
+                        base_direction,
+                    } => matches(stem, *base_direction),
                 })
-            };
-            in_range && !language.is_some_and(excluded)
         },
         ValueSetValue::ObjectValue(_) => false,
     }

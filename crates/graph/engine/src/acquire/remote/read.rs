@@ -69,7 +69,8 @@ fn results(media_type: &str, body: &[u8]) -> Result<Answer, RemoteError> {
         .map(|solution| {
             let values = solution.map_err(|error| unreadable(error.to_string()))?;
             Ok(values
-                .into_values()
+                .values()
+                .to_vec()
                 .into_iter()
                 .map(|value| Some(relabel(value?, &mut labels)))
                 .collect())

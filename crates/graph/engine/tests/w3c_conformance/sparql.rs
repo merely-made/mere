@@ -25,7 +25,7 @@ pub(crate) fn run_sparql(root: &Path, entries: &[Entry], report: &mut Report) {
                 Some(Ok(bytes)) => {
                     let text = String::from_utf8_lossy(&bytes).into_owned();
                     let base = test_base(root, e.action.as_ref().unwrap());
-                    let parser = SparqlParser::new().with_base_iri(base).unwrap();
+                    let parser = SparqlParser::new().with_base_iri(&base).unwrap();
                     let r = if update {
                         parser.parse_update(&text).map(|_| ())
                     } else {
@@ -123,13 +123,13 @@ fn load_with(
     let file = FILES.fetch_add(1, Ordering::Relaxed);
     let mut out = oxrdf::Dataset::new();
     for q in ds.iter() {
-        let name = match (&graph, q.graph_name) {
+        let name = match (&graph, q.graph_name.clone()) {
             (Some(graph), _) => graph.clone().into(),
-            (None, oxrdf::GraphNameRef::BlankNode(node)) => of_file(node, file).into(),
-            (None, name) => name.into_owned(),
+            (None, oxrdf::GraphName::BlankNode(node)) => of_file(node, file).into(),
+            (None, name) => name,
         };
-        let q = triple_of_file(oxrdf::TripleRef::from(q), file).in_graph(name);
-        out.insert(&q);
+        let q = triple_of_file(oxrdf::Triple::from(q), file).in_graph(name);
+        out.insert(q);
     }
     Ok(out)
 }
@@ -137,47 +137,41 @@ fn load_with(
 /// How many files were loaded. No two of them have a blank node in common, whatever its label is.
 static FILES: AtomicUsize = AtomicUsize::new(0);
 
-fn of_file(node: oxrdf::BlankNodeRef<'_>, file: usize) -> oxrdf::BlankNode {
+fn of_file(node: oxrdf::BlankNode, file: usize) -> oxrdf::BlankNode {
     oxrdf::BlankNode::new(format!("f{file}.{}", node.as_str())).unwrap()
 }
 
-fn triple_of_file(triple: oxrdf::TripleRef<'_>, file: usize) -> oxrdf::Triple {
-    use oxrdf::{NamedOrBlankNodeRef, TermRef};
+fn triple_of_file(triple: oxrdf::Triple, file: usize) -> oxrdf::Triple {
+    use oxrdf::{NamedOrBlankNode, Term};
     let subject = match triple.subject {
-        NamedOrBlankNodeRef::BlankNode(node) => of_file(node, file).into(),
-        subject => subject.into_owned(),
+        NamedOrBlankNode::BlankNode(node) => of_file(node, file).into(),
+        subject => subject,
     };
     let object = match triple.object {
-        TermRef::BlankNode(node) => of_file(node, file).into(),
-        TermRef::Triple(triple) => triple_of_file(triple.as_ref(), file).into(),
-        object => object.into_owned(),
+        Term::BlankNode(node) => of_file(node, file).into(),
+        Term::Triple(triple) => triple_of_file(*triple, file).into(),
+        object => object,
     };
     oxrdf::Triple::new(subject, triple.predicate, object)
 }
 
 fn from_iris(text: &str, base: &str) -> Vec<oxrdf::NamedNode> {
-    use spargebra::Query;
     let Ok(parser) = spargebra::SparqlParser::new().with_base_iri(base) else {
         return Vec::new();
     };
     let Ok(query) = parser.parse_query(text) else {
         return Vec::new();
     };
-    let dataset = match &query {
-        Query::Select { dataset, .. }
-        | Query::Construct { dataset, .. }
-        | Query::Describe { dataset, .. }
-        | Query::Ask { dataset, .. } => dataset,
-    };
-    dataset
-        .iter()
+    query
+        .dataset()
+        .into_iter()
         .flat_map(|d| d.default.iter().chain(d.named.iter().flatten()))
         .cloned()
         .collect()
 }
 
 pub(crate) fn held(data: &oxrdf::Dataset) -> mere::query::IndexedDataset {
-    let rows = data.iter().map(|quad| (quad.into_owned(), true));
+    let rows = data.iter().map(|quad| (quad, true));
     mere::query::IndexedDataset::from_quads(rows)
 }
 
@@ -240,9 +234,9 @@ pub(crate) fn query_case(root: &Path, e: &Entry, load: Loader) -> Result<Case, O
         return Err(Outcome::Fail("query file unreadable".into()));
     };
     for iri in from_iris(&text, &test_base(root, q)) {
-        let held = data.iter().any(
-            |d| matches!(d.graph_name, oxrdf::GraphNameRef::NamedNode(n) if n == iri.as_ref()),
-        );
+        let held = data
+            .iter()
+            .any(|d| matches!(d.graph_name, oxrdf::GraphName::NamedNode(n) if n == iri));
         if held {
             continue;
         }
@@ -274,7 +268,7 @@ fn evaluate<'a>(root: &Path, case: &Case, dataset: impl spareval::QueryableDatas
 
     outcome(|| {
         let parser = SparqlParser::new()
-            .with_base_iri(test_base(root, &case.query))
+            .with_base_iri(&test_base(root, &case.query))
             .map_err(|e| e.to_string())?;
         let query = parser
             .parse_query(&case.text)
@@ -291,7 +285,7 @@ fn evaluate<'a>(root: &Path, case: &Case, dataset: impl spareval::QueryableDatas
                 let mut rows = Vec::new();
                 for s in sols {
                     let s = s.map_err(|e| format!("evaluation: {e}"))?;
-                    rows.push(s.into_values());
+                    rows.push(s.values().to_vec());
                 }
                 Got::Rows(Table { variables, rows })
             },
@@ -299,7 +293,7 @@ fn evaluate<'a>(root: &Path, case: &Case, dataset: impl spareval::QueryableDatas
                 let mut graph = oxrdf::Dataset::new();
                 for t in triples {
                     let t = t.map_err(|e| format!("evaluation: {e}"))?;
-                    graph.insert(&t.in_graph(oxrdf::GraphName::DefaultGraph));
+                    graph.insert(t.in_graph(oxrdf::GraphName::DefaultGraph));
                 }
                 Got::Graph(graph)
             },

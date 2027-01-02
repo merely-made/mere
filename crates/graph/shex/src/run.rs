@@ -76,7 +76,9 @@ impl<'a> Run<'a> {
         if missing.iter().any(|nodes| !nodes.is_empty()) && !self.is_enough(&found) {
             let alone = self.alone(missing.iter().flatten());
             for (wanted, nodes) in wanted.iter_mut().zip(&missing) {
-                let numbers = nodes.iter().filter_map(|node| alone.data.read.number(node));
+                let numbers = nodes
+                    .iter()
+                    .filter_map(|node| alone.data.read.number(node.clone()));
                 wanted.known = numbers.collect();
             }
             alone.check(&wanted, failed.as_ref(), &mut found)?;
@@ -142,12 +144,12 @@ impl<'a> Run<'a> {
         let read = &self.data.read;
         // `None` if the dataset does not have a term, and `Some(None)` if any will do.
         let number = |term: Option<Term>| match term {
-            Some(term) => read.number(&term).map(Some),
+            Some(term) => read.number(term).map(Some),
             None => Some(None),
         };
         let (subject, predicate, object) = match nodes {
             Nodes::Node(node) => {
-                match read.number(node) {
+                match read.number(node.clone()) {
                     Some(node) => to.known.push(node),
                     None => to.missing.push(node.clone()),
                 }
@@ -163,7 +165,7 @@ impl<'a> Run<'a> {
             ),
         };
         let (Some(subject), Some(predicate), Some(object)) =
-            (subject, read.number(predicate), object)
+            (subject, read.number(predicate.clone()), object)
         else {
             return;
         };
@@ -184,7 +186,9 @@ impl<'a> Run<'a> {
             let code = action.code().map(String::as_str);
             registry.run_action(action.name(), code, &context).is_err()
         });
-        failed.map(|action| Reason::StartAction(NamedNode::new_unchecked(action.name().as_str())))
+        failed.map(|action| {
+            Reason::StartAction(NamedNode::new_unchecked(action.name().as_str().to_owned()))
+        })
     }
 
     fn check(

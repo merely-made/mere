@@ -79,7 +79,7 @@ impl Suite {
         let text = self.read(&action(entry, "data").unwrap());
         let base = format!("{ROOT}validation/");
         // Some languages have a part that is too long.
-        let parser = TurtleParser::new().lenient().with_base_iri(base).unwrap();
+        let parser = TurtleParser::new().lenient().with_base_iri(&base).unwrap();
         let triples = parser.for_slice(text.as_bytes());
         let quads = triples.map(|it| (it.unwrap().in_graph(GraphName::DefaultGraph), true));
         read(IndexedDataset::from_quads(quads))
@@ -99,9 +99,10 @@ impl Suite {
             let focus = match focus.as_str() {
                 Some(name) => node(name).into(),
                 None => {
-                    let datatype = NamedNode::new_unchecked(focus["@type"].as_str().unwrap());
+                    let datatype =
+                        NamedNode::new_unchecked(focus["@type"].as_str().unwrap().to_owned());
                     let text = focus["@value"].as_str().unwrap();
-                    Literal::new_typed_literal(text, datatype).into()
+                    Literal::new_typed_unchecked(text.to_owned(), datatype).into()
                 },
             };
             let shape = action["shape"].as_str();
@@ -145,8 +146,8 @@ impl SemanticActionExtension for Test {
         let node = |node: Option<shex_ast::Node>| {
             let node = node.expect("the action is about a triple");
             match Term::from(node.as_object().clone()) {
-                Term::NamedNode(name) => name.into_string(),
-                Term::Literal(it) if it.datatype() == xsd::STRING => it.value().to_owned(),
+                Term::NamedNode(name) => name.as_str().to_owned(),
+                Term::Literal(it) if it.datatype() == &xsd::STRING => it.value().to_owned(),
                 Term::Literal(it) => format!("\"{}\"^^{}", it.value(), it.datatype().as_str()),
                 other => other.to_string(),
             }
@@ -176,8 +177,8 @@ impl SemanticActionExtension for Test {
 /// A node or a shape as the manifest names it.
 fn node(text: &str) -> NamedOrBlankNode {
     match text.strip_prefix("_:") {
-        Some(label) => BlankNode::new_unchecked(label).into(),
-        None if text.starts_with("http") => NamedNode::new_unchecked(text).into(),
+        Some(label) => BlankNode::new_unchecked(label.to_owned()).into(),
+        None if text.starts_with("http") => NamedNode::new_unchecked(text.to_owned()).into(),
         None => NamedNode::new_unchecked(format!("{ROOT}validation/{text}")).into(),
     }
 }

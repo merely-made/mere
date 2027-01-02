@@ -4,8 +4,9 @@ use oxiri::Iri;
 use oxrdf::{NamedNode, Term, Variable};
 use spareval::{CancellationToken, QueryEvaluationError, QueryEvaluator};
 use spargebra::Query;
-use spargebra::algebra::{Expression, GraphPattern};
+use spargebra::algebra::{Expression, QueryExpression};
 use spargebra::term::NamedNodePattern;
+use spargebra::vocab::sparql as op;
 use web_time::Instant;
 
 use super::algebra::{settle, visible};
@@ -23,7 +24,7 @@ pub(super) struct Work {
     pub read: IndexedRead,
     pub query: Query,
     /// The one that the text of the query declares. That of the host stays here.
-    pub base: Option<Iri<String>>,
+    pub base: Option<Iri<oxstr::OxString>>,
     pub clauses: Vec<Clause>,
     pub grants: Vec<Grant>,
     pub limits: ServiceLimits,
@@ -34,7 +35,7 @@ pub(super) struct Work {
     pub coverage: CoverageNote,
     pub tables: Tables,
     /// Parts that would give other rows each time, with too many rows to keep them.
-    pub unsettled: Vec<GraphPattern>,
+    pub unsettled: Vec<QueryExpression>,
     /// Bytes
     pub received: usize,
     pub calls: Vec<Call>,
@@ -83,8 +84,7 @@ impl Work {
     }
 
     /// The next clause to ask about, with each of its servers and what is known about the rows there.
-    #[expect(clippy::type_complexity, reason = "it is taken apart at once")]
-    pub fn next(&self) -> Result<(usize, Vec<(Term, GraphPattern)>), FederatedError> {
+    pub fn next(&self) -> Result<(usize, Vec<(Term, QueryExpression)>), FederatedError> {
         for (index, known) in candidates(pattern(&self.query), &self.clauses) {
             let server = match &self.clauses[index].endpoint {
                 NamedNodePattern::NamedNode(name) => {
@@ -99,14 +99,14 @@ impl Work {
             let Some(values) = values else { continue };
             let servers = values.into_iter().map(|value| {
                 let known = match &value {
-                    Term::NamedNode(name) => GraphPattern::Filter {
-                        expr: Expression::SameTerm(
-                            Box::new(server.clone().into()),
-                            Box::new(name.clone().into()),
+                    Term::NamedNode(name) => QueryExpression::Filter {
+                        expr: Expression::FunctionCall(
+                            op::SAME_TERM,
+                            vec![server.clone().into(), name.clone().into()],
                         ),
                         inner: Box::new(known.clone()),
                     },
-                    _ => GraphPattern::default(),
+                    _ => QueryExpression::default(),
                 };
                 (value, known)
             });
@@ -119,7 +119,7 @@ impl Work {
     pub fn ask(
         &mut self,
         clause: usize,
-        servers: Vec<(Term, GraphPattern)>,
+        servers: Vec<(Term, QueryExpression)>,
     ) -> Result<(Vec<Question>, Vec<Row>), FederatedError> {
         self.check_granted(servers.iter().filter_map(|(server, _)| match server {
             Term::NamedNode(name) => Some(name),
@@ -180,15 +180,15 @@ impl Work {
 
     pub fn distinct(
         &self,
-        pattern: GraphPattern,
+        pattern: QueryExpression,
         columns: Vec<Variable>,
         limit: usize,
     ) -> Result<Vec<Row>, QueryError> {
-        let pattern = GraphPattern::Project {
+        let pattern = QueryExpression::Project {
             inner: Box::new(pattern),
             variables: columns.clone(),
         };
-        let pattern = GraphPattern::Distinct {
+        let pattern = QueryExpression::Distinct {
             inner: Box::new(pattern),
         };
         self.rows(pattern, columns, limit)
@@ -197,23 +197,23 @@ impl Work {
     /// The first rows of a pattern about the graph here.
     pub fn rows(
         &self,
-        pattern: GraphPattern,
+        pattern: QueryExpression,
         columns: Vec<Variable>,
         limit: usize,
     ) -> Result<Vec<Row>, QueryError> {
-        let pattern = GraphPattern::Project {
+        let pattern = QueryExpression::Project {
             inner: Box::new(pattern),
             variables: columns,
         };
-        let query = Query::Select {
+        let query = Query::Select(spargebra::query::SelectQuery {
             dataset: self.query.dataset().cloned(),
-            pattern: GraphPattern::Slice {
+            expression: QueryExpression::Slice {
                 inner: Box::new(pattern),
-                start: 0,
-                length: Some(limit),
+                offset: 0,
+                limit: Some(limit as u64),
             },
             base_iri: self.query.base_iri().cloned(),
-        };
+        });
         // The query's limit on rows is for its own answer.
         let limits = QueryLimits {
             rows: None,
@@ -254,20 +254,20 @@ pub(super) fn no_answer(server: &Term, reason: &str) -> CoverageLimit {
     CoverageLimit::new(CoverageLayer::Residency, reason)
 }
 
-pub(super) fn pattern(query: &Query) -> &GraphPattern {
+pub(super) fn pattern(query: &Query) -> &QueryExpression {
     match query {
-        Query::Select { pattern, .. }
-        | Query::Construct { pattern, .. }
-        | Query::Describe { pattern, .. }
-        | Query::Ask { pattern, .. } => pattern,
+        Query::Select(q) => &q.expression,
+        Query::Construct(q) => &q.expression,
+        Query::Describe(q) => &q.pattern,
+        Query::Ask(q) => &q.expression,
     }
 }
 
-pub(super) fn pattern_mut(query: &mut Query) -> &mut GraphPattern {
+pub(super) fn pattern_mut(query: &mut Query) -> &mut QueryExpression {
     match query {
-        Query::Select { pattern, .. }
-        | Query::Construct { pattern, .. }
-        | Query::Describe { pattern, .. }
-        | Query::Ask { pattern, .. } => pattern,
+        Query::Select(q) => &mut q.expression,
+        Query::Construct(q) => &mut q.expression,
+        Query::Describe(q) => &mut q.pattern,
+        Query::Ask(q) => &mut q.expression,
     }
 }

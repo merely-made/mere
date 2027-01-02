@@ -7,7 +7,9 @@ mod texts;
 
 use std::collections::BTreeMap;
 
-pub use line::{write_canonical_iri, write_canonical_quad, write_canonical_term};
+pub use line::{
+    write_canonical_iri, write_canonical_literal, write_canonical_quad, write_canonical_term,
+};
 pub use lines::Lines;
 pub use numbers::Terms;
 use oxrdf::Quad;

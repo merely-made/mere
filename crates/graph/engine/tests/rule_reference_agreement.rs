@@ -293,6 +293,19 @@ fn check(dataset: &IndexedDataset, rules: &ValidatedRuleSet) -> Result<(), TestC
         .map_err(TestCaseError::fail)
 }
 
+#[test]
+fn path_intermediates_are_anonymous_in_the_replay_key() {
+    let data = graph(&[(0, 0, 1), (1, 1, 2)], &THINGS, &LINKS);
+    for source in [
+        VOLATILE,
+        "RULE { ?__mere_blank0 <urn:ticket> ?id } WHERE {
+            ?__mere_blank0 <urn:t:p>/<urn:t:q> ?y SET(?id := UUID())
+        }",
+    ] {
+        check(&data, &admit(source, None).unwrap()).unwrap();
+    }
+}
+
 fn rows(most: usize) -> impl Strategy<Value = Vec<(u8, u8, u8)>> {
     prop::collection::vec((any::<u8>(), any::<u8>(), any::<u8>()), 0..most)
 }

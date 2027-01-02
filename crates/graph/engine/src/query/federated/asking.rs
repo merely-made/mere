@@ -6,7 +6,8 @@ use std::iter;
 
 use oxiri::Iri;
 use oxrdf::{Term, Variable};
-use spargebra::algebra::{Expression, Function, GraphPattern};
+use spargebra::algebra::{Expression, QueryExpression};
+use spargebra::vocab::sparql as op;
 
 use super::algebra::{Names, Part, any_there, certain, steady_there, visible};
 use super::clauses::Clause;
@@ -36,7 +37,7 @@ impl Question {
 impl Clause {
     /// The variables whose values from here make the question smaller. Each row of the server has a value for all
     /// of them.
-    pub(super) fn shared(&self, known: &GraphPattern) -> Names {
+    pub(super) fn shared(&self, known: &QueryExpression) -> Names {
         &certain(&self.pattern) & &visible(known)
     }
 }
@@ -47,7 +48,7 @@ impl Work {
         &self,
         clause: &Clause,
         grant: &Grant,
-        known: GraphPattern,
+        known: QueryExpression,
     ) -> Result<Option<Question>, FederatedError> {
         let further = clause.further.iter().map(|further| self.grant(further));
         let grants: Vec<_> = iter::once(Some(grant)).chain(further).collect();
@@ -225,12 +226,12 @@ impl Asked {
 }
 
 /// Leaves out each row that has a blank node where the server has a value: it can't be the same node.
-fn without_nodes(known: GraphPattern, shared: &Names) -> GraphPattern {
+fn without_nodes(known: QueryExpression, shared: &Names) -> QueryExpression {
     shared.iter().fold(known, |inner, name| {
-        let open = Expression::Not(Box::new(Expression::Bound(name.clone())));
-        let node = Expression::FunctionCall(Function::IsBlank, vec![name.clone().into()]);
-        let other = Expression::Not(Box::new(node));
-        GraphPattern::Filter {
+        let open = Expression::FunctionCall(op::LOGICAL_NOT, vec![Expression::Bound(name.clone())]);
+        let node = Expression::FunctionCall(op::IS_BLANK, vec![name.clone().into()]);
+        let other = Expression::FunctionCall(op::LOGICAL_NOT, vec![node]);
+        QueryExpression::Filter {
             expr: Expression::Or(Box::new(open), Box::new(other)),
             inner: Box::new(inner),
         }
@@ -262,8 +263,8 @@ fn sendable(value: Option<&Term>) -> bool {
 
 /// The query for one request.
 struct Text<'a> {
-    base: Option<&'a Iri<String>>,
-    pattern: &'a GraphPattern,
+    base: Option<&'a Iri<oxstr::OxString>>,
+    pattern: &'a QueryExpression,
     names: &'a [Variable],
     rows: &'a [Vec<Term>],
     /// Whether it only matters that there is an answer.
@@ -275,7 +276,7 @@ impl fmt::Display for Text<'_> {
         let makes_names = any_there(self.pattern, &mut |part| {
             matches!(
                 part,
-                Part::Expression(Expression::FunctionCall(Function::Iri, _))
+                Part::Expression(Expression::FunctionCall(name, _)) if *name==op::IRI
             )
         });
         if let Some(base) = self.base.filter(|_| makes_names) {

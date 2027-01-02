@@ -5,7 +5,7 @@ use std::ops::Deref;
 
 use mere::dataset::{IndexedRead, TermId};
 use mere_shapes::{GraphSelector, Ticks};
-use oxrdf::NamedNodeRef;
+use oxrdf::NamedNode;
 use oxrdf::vocab::{rdf, rdfs};
 
 #[derive(Debug)]
@@ -36,7 +36,7 @@ impl Deref for Data {
 
 impl Data {
     pub(crate) fn new(read: IndexedRead, selector: &GraphSelector) -> Self {
-        let shape = NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#shape");
+        let shape = NamedNode::new_unchecked("http://www.w3.org/ns/shacl#shape");
         let names = Names {
             a: read.number(rdf::TYPE),
             subclass_of: read.number(rdfs::SUB_CLASS_OF),
@@ -50,6 +50,10 @@ impl Data {
             data: mere_shapes::Data::new(read, selector),
             names,
         }
+    }
+
+    pub(crate) fn may_have_explicit_targets(&self) -> bool {
+        self.names.shape.is_some()
     }
 
     /// These classes and all below them, in order.

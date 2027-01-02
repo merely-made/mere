@@ -21,12 +21,12 @@ impl Goal {
     fn members(&mut self, root: &Term, link: &str) -> Result<Vec<Term>, Verdict> {
         let mut at = self.take(root, owl(link))?;
         let mut items = vec![];
-        while at != Term::from(rdf::NIL) {
+        while at != rdf::NIL {
             if at == *root || !matches!(at, Term::BlankNode(_)) {
                 return Err(Verdict::Unsupported);
             }
             if self.0.iter().any(|q| subject(q) == at && pred(q) == ty())
-                && self.take(&at, ty())? != Term::from(rdf::LIST)
+                && self.take(&at, ty())? != rdf::LIST
             {
                 return Err(Verdict::Unsupported);
             }

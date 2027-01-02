@@ -10,7 +10,7 @@ const PREFIX: &str = "http://example.org/";
 fn eval(data: &str, query: &str) -> Result<Vec<String>, String> {
     let mut ds = Dataset::new();
     for q in TriGParser::new().for_slice(data) {
-        ds.insert(&q.map_err(|e| e.to_string())?);
+        ds.insert(q.map_err(|e| e.to_string())?);
     }
     let query = SparqlParser::new()
         .parse_query(query)
@@ -277,9 +277,7 @@ fn engine_controls_from_files() {
         let literal_of = |d: &Dataset| {
             d.iter()
                 .filter_map(|q| match q.object {
-                    oxrdf::TermRef::Literal(l)
-                        if l.datatype().as_str().ends_with("#XMLLiteral") =>
-                    {
+                    oxrdf::Term::Literal(l) if l.datatype().as_str().ends_with("#XMLLiteral") => {
                         Some(l.value().to_string())
                     },
                     _ => None,
@@ -289,7 +287,7 @@ fn engine_controls_from_files() {
         fn blank_term(t: oxrdf::Term) -> oxrdf::Term {
             match t {
                 oxrdf::Term::Literal(l) if l.datatype().as_str().ends_with("#XMLLiteral") => {
-                    oxrdf::Literal::new_typed_literal("", l.datatype().into_owned()).into()
+                    oxrdf::Literal::new_typed_unchecked("", l.datatype().clone()).into()
                 },
                 oxrdf::Term::Triple(t) => {
                     let mut t = *t;
@@ -302,7 +300,7 @@ fn engine_controls_from_files() {
         let blank = |d: &Dataset| -> Dataset {
             d.iter()
                 .map(|q| {
-                    let mut q = q.into_owned();
+                    let mut q = q;
                     q.object = blank_term(q.object);
                     q
                 })

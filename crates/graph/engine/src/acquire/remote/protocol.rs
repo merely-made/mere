@@ -2,7 +2,8 @@
 
 use oxrdf::NamedNode;
 use oxrdfio::JsonLdProfileSet;
-use spargebra::{GraphUpdateOperation, SparqlParser};
+use spargebra::SparqlParser;
+use spargebra::update::UpdateOperation;
 use url::form_urlencoded::byte_serialize;
 
 use super::{Grant, Method, RemoteError, Request, Wants};
@@ -188,7 +189,7 @@ fn names_graphs(update: &str) -> bool {
             update.operations.iter().any(|operation| {
                 matches!(
                     operation,
-                    GraphUpdateOperation::DeleteInsert { using: Some(_), .. }
+                    UpdateOperation::DeleteInsert(op) if op.using.is_some()
                 )
             })
         })

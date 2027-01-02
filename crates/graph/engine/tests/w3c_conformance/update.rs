@@ -3,7 +3,7 @@ use std::path::Path;
 
 use mere::query::{IndexedDataset, UpdateOptions, UpdateStep, sparql_update_on};
 use mere::session::ChangeSet;
-use oxrdf::{Dataset, NamedNode, QuadRef};
+use oxrdf::{Dataset, NamedNode, Quad};
 
 use crate::manifest::{Entry, Store, test_base};
 use crate::rdf::isomorphic;
@@ -21,9 +21,9 @@ fn load_store(root: &Path, store: &Store, load: Loader) -> Result<State, String>
         });
     }
     for (name, path) in &store.graphs {
-        let graph = NamedNode::new(name).map_err(|e| e.to_string())?;
+        let graph = NamedNode::new(name.to_owned()).map_err(|e| e.to_string())?;
         for quad in load(root, path, false)?.iter() {
-            let moved = QuadRef::new(quad.subject, quad.predicate, quad.object, graph.as_ref());
+            let moved = Quad::new(quad.subject, quad.predicate, quad.object, graph.clone());
             all.insert(moved);
         }
         names.insert(graph.to_string());
@@ -40,7 +40,7 @@ fn run(root: &Path, e: &Entry, load: Loader) -> Result<(), String> {
     let text = std::fs::read_to_string(request).map_err(|err| err.to_string())?;
     let before = load_store(root, &e.before, load)?;
     let after = load_store(root, &e.after, load)?;
-    let rows = before.0.iter().map(|quad| (quad.into_owned(), true));
+    let rows = before.0.iter().map(|quad| (quad, true));
     let options = UpdateOptions {
         base_iri: Some(test_base(root, request)),
         ..UpdateOptions::default()
@@ -68,7 +68,7 @@ fn judge(before: State, set: &ChangeSet, after: State) -> Result<(), String> {
         }
     }
     for quad in &set.asserted {
-        if !state.insert(quad) {
+        if !state.insert(quad.clone()) {
             return Err(format!("asserted a statement twice: {quad}"));
         }
     }

@@ -12,19 +12,19 @@ use mere::profile::load::{
 use mere::profile::resolve::{PackRef, PackSource};
 use mere::profile::{ActiveRuleSet, RuleShapeSelection, load_local_rule_shape_selection};
 use mere::rules::shacl::{LowerError, Program, compile};
-use oxrdf::{Graph, GraphName, NamedNode, NamedNodeRef, Quad, TermRef, Triple};
+use oxrdf::{Graph, GraphName, NamedNode, Quad, Term, Triple};
 
 use crate::{CompiledShapes, GraphSelector, ValidationError, ValidationOptions, ValidationReport};
 
 const META_SHAPES: &str = include_str!("../assets/shacl12-shacl.ttl");
-const OWL_IMPORTS: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/2002/07/owl#imports");
-const SH_ENTAILMENT: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#entailment");
-const SH_RULES: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#RulesEntailment");
-const SH_VIOLATION: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#Violation");
+const OWL_IMPORTS: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/2002/07/owl#imports");
+const SH_ENTAILMENT: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/ns/shacl#entailment");
+const SH_RULES: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/ns/shacl#RulesEntailment");
+const SH_VIOLATION: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/ns/shacl#Violation");
 
 #[derive(Debug, Clone)]
 pub struct PackedShape {
@@ -66,6 +66,10 @@ pub struct RuleShapeProfile {
 }
 
 impl RuleShapeProfile {
+    /// Read the rules and shapes selected by a local pack.
+    ///
+    /// # Errors
+    /// Propagates selection, limit and shape preparation errors.
     pub fn load_local(bytes: &[u8], limits: &Limits) -> Result<Self, ShapeLoadError> {
         let selected =
             load_local_rule_shape_selection(bytes, limits).map_err(ShapeLoadError::Load)?;
@@ -136,7 +140,7 @@ pub enum ShapeSetError {
     NamedGraph,
     Canonicalization(CanonError),
     NonCanonical,
-    UnsupportedDirective(NamedNodeRef<'static>),
+    UnsupportedDirective(NamedNode),
     Rules(LowerError),
     InvalidShape(ValidationError),
     MetaReport(Box<ValidationReport>),
@@ -185,6 +189,10 @@ impl fmt::Display for ShapeSetError {
 
 impl std::error::Error for ShapeLoadError {}
 
+/// Load and prepare the shapes named by the lens.
+///
+/// # Errors
+/// Returns an error if loading, trust checks or shape preparation fail.
 pub fn load_shape_profile<R: SignerReview>(
     lens: &PackRef,
     source: &dyn PackSource,
@@ -194,6 +202,10 @@ pub fn load_shape_profile<R: SignerReview>(
     interpret(load_shape_selection(lens, source, policy, limits).map_err(ShapeLoadError::Load)?)
 }
 
+/// Prepare the active sets of a local shape pack.
+///
+/// # Errors
+/// Rejects an empty selection and propagates loading and preparation errors.
 pub fn load_local_shape_pack(
     bytes: &[u8],
     limits: &Limits,
@@ -207,10 +219,14 @@ pub fn load_local_shape_pack(
     interpret(selected)
 }
 
+/// Canonicalize the shapes as a single default graph.
+///
+/// # Errors
+/// Propagates canonicalization errors, including work limits.
 pub fn canonical_shape_nquads(graph: &Graph) -> Result<String, CanonError> {
     let quads: Vec<Quad> = graph
         .iter()
-        .map(|triple| triple.into_owned().in_graph(GraphName::DefaultGraph))
+        .map(|triple| triple.in_graph(GraphName::DefaultGraph))
         .collect();
     Ok(canonicalize_quads(&quads, &CanonOptions::default())?.nquads)
 }
@@ -277,7 +293,7 @@ fn check_set(
     value: &BodyValue,
     meta: &CompiledShapes,
 ) -> Result<(Graph, Option<Program>), ShapeSetError> {
-    NamedNodeRef::new(iri).map_err(|_| ShapeSetError::InvalidIri)?;
+    NamedNode::new(iri.to_owned()).map_err(|_| ShapeSetError::InvalidIri)?;
     if !pack
         .provides
         .iter()
@@ -301,7 +317,7 @@ fn check_set(
     if canonical != *text {
         return Err(ShapeSetError::NonCanonical);
     }
-    if graph.triples_for_predicate(OWL_IMPORTS).next().is_some() {
+    if graph.triples_for_predicate(&OWL_IMPORTS).next().is_some() {
         return Err(ShapeSetError::UnsupportedDirective(OWL_IMPORTS));
     }
     let rules = entailed_rules(&graph)?;
@@ -324,7 +340,7 @@ fn check_syntax(
     meta: &CompiledShapes,
 ) -> Result<ValidationReport, ValidationError> {
     let options = ValidationOptions {
-        conformance_disallows: Some(vec![SH_VIOLATION.into_owned()]),
+        conformance_disallows: Some(vec![SH_VIOLATION]),
         ..ValidationOptions::default()
     };
     let shapes = IndexedRead::asserted(shapes, View::Live);
@@ -333,12 +349,16 @@ fn check_syntax(
 
 fn entailed_rules(graph: &Graph) -> Result<Option<Program>, ShapeSetError> {
     let sets = graph
-        .triples_for_predicate(SH_ENTAILMENT)
+        .triples_for_predicate(&SH_ENTAILMENT)
         .map(|triple| match triple.object {
-            TermRef::NamedNode(regime)
-                if regime == SH_RULES || graph.triples_for_subject(regime).next().is_some() =>
+            Term::NamedNode(regime)
+                if regime == SH_RULES
+                    || graph
+                        .triples_for_subject(&regime.clone().into())
+                        .next()
+                        .is_some() =>
             {
-                Ok(regime.into_owned())
+                Ok(regime)
             },
             _ => Err(ShapeSetError::UnsupportedDirective(SH_ENTAILMENT)),
         })

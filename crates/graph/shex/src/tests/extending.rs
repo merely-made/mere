@@ -154,6 +154,49 @@ impl<'a> Alone<'a> {
     }
 }
 
+#[test]
+fn inverse_extra_agrees_with_the_engine() {
+    let incoming = [(0, 'p', 0), (1, 'p', 0)];
+    for (text, triples, expected) in [
+        ("<S0> { ^<p> LITERAL ? }", &incoming[..1], false),
+        ("<S0> EXTRA <q> { ^<p> LITERAL ? }", &incoming[..1], false),
+        ("<S0> EXTRA <p> { ^<p> IRI ? }", &incoming[..], false),
+        ("<S0> EXTRA <p> { ^<p> LITERAL }", &incoming[..1], false),
+        (
+            "<S0> EXTRA <p> { ( ^<p> LITERAL {0,1} ) }",
+            &incoming[..1],
+            true,
+        ),
+        ("<S0> EXTRA <p> { ^<p> [ <x> ] }", &incoming[..], true),
+        (
+            "<S0> EXTRA <p> { <p> LITERAL ? ; ^<p> IRI }",
+            &incoming[..1],
+            true,
+        ),
+        (
+            "<S0> EXTENDS @<T> EXTRA <p> { } <T> { ^<p> LITERAL ? }",
+            &incoming[..1],
+            true,
+        ),
+    ] {
+        let schema = schema(text).unwrap();
+        let read = read(dataset(triples));
+        let options = ValidationOptions::default();
+        let report = schema
+            .validate(
+                read.clone(),
+                GraphSelector::Default,
+                &all_pairs(1),
+                &options,
+            )
+            .unwrap();
+        let mut engine = Alone::new(&schema, &read);
+        let conforms = engine.conforms(term(0), &label(0)).unwrap();
+        assert_eq!(conforms, expected, "{text}");
+        assert_eq!(finding(&report, 0, &label(0)).is_none(), expected, "{text}");
+    }
+}
+
 proptest! {
     #![proptest_config(config(512))]
 

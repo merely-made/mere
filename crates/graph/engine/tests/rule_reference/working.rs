@@ -6,7 +6,9 @@ use mere::rules::WORKING;
 
 pub(super) fn with_names(evaluator: QueryEvaluator) -> QueryEvaluator {
     let function = NamedNode::new_unchecked(format!("{WORKING}name"));
-    evaluator.with_custom_function(function, name)
+    evaluator.with_custom_function(function, |args| {
+        name(&args.iter().cloned().map(Term::from).collect::<Vec<_>>()).map(Into::into)
+    })
 }
 
 /// Tests that read a literal's written form, which `spareval` normalizes away.
@@ -14,7 +16,7 @@ pub(super) fn test(function: &NamedNode, terms: &[Term]) -> Option<bool> {
     match (function.as_str().strip_prefix(WORKING)?, terms) {
         ("ill-typed", [term]) => Some(ill_typed(term)),
         ("datatype", [term, Term::NamedNode(datatype)]) => Some(
-            matches!(term, Term::Literal(literal) if literal.datatype() == datatype.as_ref())
+            matches!(term, Term::Literal(literal) if literal.datatype() == datatype)
                 && !ill_typed(term),
         ),
         _ => None,

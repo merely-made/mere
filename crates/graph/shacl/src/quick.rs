@@ -99,10 +99,10 @@ impl<'a> Quick<'a> {
     }
 
     /// Whether one rudof has to check all nodes of the shape, as what it finds for one helps with the others.
-    /// `details` says whether a result has to come with those that it follows from.
-    pub(crate) fn at_once(&self, shape: usize, details: bool) -> bool {
+    /// A structured finding needs its supporting details even without an RDF copy.
+    pub(crate) fn at_once(&self, shape: usize) -> bool {
         let shape = &self.shapes[shape];
-        shape.entangled || (shape.circular && (shape.unknown || details))
+        shape.entangled || shape.circular
     }
 
     /// `None` if rudof has to find them, and to check them all at once.
@@ -116,13 +116,6 @@ impl<'a> Quick<'a> {
         for target in shape.targets() {
             self.target(target, &mut known, &mut missing, &mut ticks)?;
         }
-        let names = &self.data.names;
-        if let (Object::Iri(id), Some(of_shape)) = (shape.id(), names.shape)
-            && let Some(id) = self.data.iri(id)
-        {
-            let rows = self.data.rows(None, Some(of_shape), Some(id));
-            known.extend(rows.take_while(|_| ticks.tick()).map(|row| row.subject));
-        }
         once(&mut known, self.data.read.term_count(), self.watch);
         Some(Targets { known, missing })
     }
@@ -135,6 +128,13 @@ impl<'a> Quick<'a> {
         ticks: &mut Ticks<'_>,
     ) -> Option<()> {
         match target {
+            Target::Shape(id) => {
+                let predicate = self.data.names.shape?;
+                let rows = self
+                    .data
+                    .rows(None, Some(predicate), Some(self.data.iri(id)?));
+                known.extend(rows.take_while(|_| ticks.tick()).map(|row| row.subject));
+            },
             Target::Node(node) => {
                 let node = node.as_constant()?;
                 match self.data.object(&node) {

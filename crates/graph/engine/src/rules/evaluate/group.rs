@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Variable};
 use spareval::{QueryEvaluator, QueryResults};
-use spargebra::algebra::{AggregateExpression, GraphPattern};
+use spargebra::algebra::{AggregateExpression, QueryExpression};
 use spargebra::term::TriplePattern;
 
 use super::algebra::{Rows, select};
@@ -121,7 +121,7 @@ fn aggregate(
         }
     }
     let table = IndexedDataset::from_quads(quads);
-    let mut pattern = GraphPattern::Bgp {
+    let mut pattern = QueryExpression::Bgp {
         patterns: vec![TriplePattern {
             subject: row_variable.clone().into(),
             predicate: tag.into(),
@@ -129,10 +129,10 @@ fn aggregate(
         }],
     };
     for variable in &variables {
-        pattern = GraphPattern::LeftJoin {
+        pattern = QueryExpression::LeftJoin {
             left: Box::new(pattern),
             expression: None,
-            right: Box::new(GraphPattern::Bgp {
+            right: Box::new(QueryExpression::Bgp {
                 patterns: vec![TriplePattern {
                     subject: row_variable.clone().into(),
                     predicate: row_predicate(variable).into(),
@@ -141,8 +141,8 @@ fn aggregate(
             }),
         };
     }
-    let grouped = GraphPattern::Group {
-        inner: Box::new(GraphPattern::Project {
+    let grouped = QueryExpression::Group {
+        inner: Box::new(QueryExpression::Project {
             inner: Box::new(pattern),
             variables: variables.into_iter().collect(),
         }),

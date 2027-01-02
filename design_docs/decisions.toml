@@ -4711,6 +4711,81 @@ draws_on = ["stack.8"]
 amends = ["standards-scale D59"]
 plans = ["standards-scale"]
 
+[decisions."standards-scale D75"]
+title = "Apply the Rust minimum to the active family (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Include the 27 family roots and Soothsayer in the Rust 1.99 qualification."
+draws_on = ["standards-scale D40"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D76"]
+title = "Apply ShEx EXTRA to incoming links (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Permit unmatched incoming links under EXTRA while counting every match."
+draws_on = ["standards-scale D37", "standards-scale D42"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D77"]
+title = "Move the entire cohort to the latest stable Rust (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Set the shared minimum to Rust 1.101 across the 28 owned repositories and repeat qualification."
+amends = ["standards-scale D40", "standards-scale D75"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D78"]
+title = "Keep resident authority checks in the application (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Check the portable cases in both Cleromancy targets and the resident cases in the application."
+draws_on = ["standards-scale D75"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D79"]
+title = "Share the filesystem separately from the host (Mark, 2026-12-31)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Keep Woodshed’s independent filesystem check separate from native admission."
+draws_on = ["standards-scale D75"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D80"]
+title = "Check basic language ranges (Mark, 2027-01-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Refuse malformed ranges and accept valid partial ranges in SHACL language lists."
+draws_on = ["standards-scale D42"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D81"]
+title = "Keep a detail for each failing list position (Mark, 2027-01-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Keep every failing list position in the original explanation."
+draws_on = ["standards-scale D42"]
+amends = ["standards-scale D68"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D82"]
+title = "Make recursive explanations repeatable (Mark, 2027-01-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Require repeatable recursive explanations on fresh validation."
+draws_on = ["standards-scale D10", "standards-scale D63"]
+amends = ["standards-scale D68"]
+plans = ["standards-scale"]
+
+[decisions."standards-scale D83"]
+title = "Use PATH only as a predicate (Mark, 2027-01-01)"
+source = "design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md"
+area = "The stack"
+summary = "Check PATH as the predicate of a triple pattern before substitution."
+draws_on = ["standards-scale D56", "standards-scale D57"]
+amends = ["standards-scale D42"]
+plans = ["standards-scale"]
+
 [statements."stack.1"]
 title = "Build on the stack we have"
 source = "design_docs/doctrine.md"

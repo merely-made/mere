@@ -120,9 +120,9 @@ fn lists_nested_past_the_limit_stay_as_statements() {
     state(node("holder".into()), predicate, node("l0".into()).into());
     for at in 0..20_000 {
         let next = node(format!("l{}", at + 1)).into();
-        state(node(format!("l{at}")), rdf::FIRST.into_owned(), next);
-        let end = rdf::NIL.into_owned().into();
-        state(node(format!("l{at}")), rdf::REST.into_owned(), end);
+        state(node(format!("l{at}")), rdf::FIRST, next);
+        let end = rdf::NIL.into();
+        state(node(format!("l{at}")), rdf::REST, end);
     }
     let options = Options::default();
     let document = from_rdf(&quads, &options).unwrap();

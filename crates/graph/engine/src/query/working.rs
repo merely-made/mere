@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use oxrdf::{NamedOrBlankNode, Term, TermRef};
+use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
 use quadstore::{Graphs, Quad, QuadIndex, QuadMeta, TermId, View};
-use spareval::{ExpressionTerm, InternalQuad, QuadsEstimate, QueryableDataset};
+use spareval::{ExpressionTerm, InternalQuad, Precision, QueryableDataset};
 
-use super::indexed::{ExtraTerms, estimated, graphs, internal};
+use super::indexed::{ExtraTerms, Statistics, graphs, internal};
 use crate::dataset::{self, IndexedDataset, ReadView, external_quad, internal_quad};
 use crate::session::ChangeSet;
 
@@ -32,7 +32,7 @@ impl WorkingCopy {
         }
     }
 
-    pub(super) fn id<'a>(&self, term: impl Into<TermRef<'a>>) -> TermId {
+    pub(super) fn id(&self, term: impl Into<Term>) -> TermId {
         self.terms.id(&self.base, term)
     }
 
@@ -93,6 +93,15 @@ impl WorkingCopy {
             }
         }
         self.added.apply([], [], gone);
+    }
+
+    pub(super) fn graph_rows(&self, graph: Option<TermId>) -> impl Iterator<Item = Quad> {
+        self.rows(
+            None,
+            None,
+            None,
+            Graphs::One(graph.unwrap_or(TermId::DEFAULT_GRAPH)),
+        )
     }
 
     pub(super) fn clear(&mut self, graph: Option<TermId>) {
@@ -164,6 +173,15 @@ impl WorkingCopy {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct WorkingRead<'a>(pub(super) &'a WorkingCopy);
 
+impl WorkingRead<'_> {
+    fn statistics(&self) -> Statistics<'_> {
+        Statistics {
+            base: &self.0.base,
+            overlay: Some((&self.0.terms, &self.0.added)),
+        }
+    }
+}
+
 impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
     type InternalTerm = TermId;
     type Error = Infallible;
@@ -186,18 +204,39 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
     }
 
     /// It still counts what the update has removed.
-    fn estimate_internal_quads(
+    fn quad_count(
         &self,
-        subject: Option<&TermId>,
-        predicate: Option<&TermId>,
-        object: Option<&TermId>,
-        graph_name: Option<Option<&TermId>>,
-    ) -> Option<QuadsEstimate> {
-        let (subject, predicate, object) = (subject.copied(), predicate.copied(), object.copied());
-        let graphs = graphs(graph_name);
-        let base = self.0.base.estimate(subject, predicate, object, graphs);
-        let added = self.0.added.estimate(subject, predicate, object, graphs);
-        Some(estimated(base) + estimated(added))
+        subject: Option<&Term>,
+        predicate: Option<&NamedNode>,
+        object: Option<&Term>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(subject, predicate, object, graph_name, |e| e.rows)
+    }
+    fn distinct_subject_count(
+        &self,
+        predicate: Option<&NamedNode>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, predicate, None, graph_name, |e| e.subjects.different)
+    }
+    fn distinct_object_count(
+        &self,
+        predicate: Option<&NamedNode>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, predicate, None, graph_name, |e| e.objects.different)
+    }
+    fn named_graph_count(&self) -> Precision<u64> {
+        self.statistics().named_graph_count()
+    }
+
+    fn distinct_predicate_count(&self, graph_name: Option<&GraphName>) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, None, None, graph_name, |e| e.predicates.different)
     }
 
     fn internal_named_graphs(&self) -> impl Iterator<Item = Result<TermId, Infallible>> + use<'a> {
@@ -210,7 +249,7 @@ impl<'a> QueryableDataset<'a> for WorkingRead<'a> {
     }
 
     fn internalize_term(&self, term: Term) -> Result<TermId, Infallible> {
-        Ok(self.0.id(&term))
+        Ok(self.0.id(term.clone()))
     }
 
     fn externalize_term(&self, term: TermId) -> Result<Term, Infallible> {

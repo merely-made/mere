@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use oxrdf::vocab::{rdf, rdfs};
 use oxrdf::{NamedNode, NamedOrBlankNode, Term, Variable};
-use spargebra::algebra::{Expression, Function, PropertyPathExpression};
+use spargebra::algebra::{Expression, PropertyPathExpression};
 use spargebra::term::TermPattern;
+use spargebra::vocab::sparql as op;
 
 use super::super::WORKING;
 use super::body::{Branch, Branches, Item, Lowering, Result, cross, item, triple};
@@ -84,10 +85,10 @@ impl Lowering {
 
     /// The SHACL instances of a class: its direct type or any subclass of it in the data.
     pub fn instances(&mut self, node: Variable, class: &Term) -> Result<Branches> {
-        let above = PropertyPathExpression::from(NamedNode::from(rdfs::SUB_CLASS_OF));
-        let path = PropertyPathExpression::Sequence(
-            Box::new(NamedNode::from(rdf::TYPE).into()),
-            Box::new(PropertyPathExpression::ZeroOrMore(Box::new(above))),
+        let above = PropertyPathExpression::from(rdfs::SUB_CLASS_OF);
+        let path = PropertyPathExpression::Seq(
+            Box::new(rdf::TYPE.into()),
+            Box::new(PropertyPathExpression::ZeroOrMorePath(Box::new(above))),
         );
         self.path(node.into(), &path, constant(class)?)
     }
@@ -100,7 +101,7 @@ impl Lowering {
     ) -> Result<Branches> {
         let node_shape = sh("NodeShape");
         let is_both = |node: &NamedOrBlankNode| {
-            shapes.is_a(node, node_shape.as_ref()) && shapes.is_a(node, rdfs::CLASS)
+            shapes.is_a(node, node_shape.clone()) && shapes.is_a(node, rdfs::CLASS)
         };
         let mut required = vec![condition.clone()];
         if is_both(condition) {
@@ -240,11 +241,11 @@ impl Lowering {
             let this = Variable::new_unchecked("this");
             let next = self.path(this.into(), path, value.clone().into())?;
             let apart = values.iter().map(|other| {
-                let same = Expression::SameTerm(
-                    Box::new(other.clone().into()),
-                    Box::new(value.clone().into()),
+                let same = Expression::FunctionCall(
+                    op::SAME_TERM,
+                    vec![other.clone().into(), value.clone().into()],
                 );
-                Item::Filter(Expression::Not(Box::new(same)))
+                Item::Filter(Expression::FunctionCall(op::LOGICAL_NOT, vec![same]))
             });
             branches = cross(cross(branches, &next), &[item(apart)]);
             values.push(value);
@@ -265,7 +266,7 @@ fn parameters(shapes: &Shapes<'_>, shape: &NamedOrBlankNode) -> Vec<(String, Ter
         .triples_for_subject(shape)
         .filter_map(|triple| {
             let name = triple.predicate.as_str().strip_prefix(SH)?;
-            (!DESCRIPTIVE.contains(&name)).then(|| (name.to_owned(), triple.object.into_owned()))
+            (!DESCRIPTIVE.contains(&name)).then(|| (name.to_owned(), triple.object))
         })
         .collect();
     found.sort_by_cached_key(|(name, value)| (name.clone(), value.to_string()));
@@ -281,7 +282,7 @@ fn count(value: &Term) -> Result<usize> {
     .ok_or_else(|| format!("a count above {MAX_COUNT}, or one that is not a number"))
 }
 
-fn call(function: Function, value: &Variable) -> Expression {
+fn call(function: NamedNode, value: &Variable) -> Expression {
     Expression::FunctionCall(function, vec![value.clone().into()])
 }
 
@@ -301,10 +302,13 @@ fn other_datatype(
                 return Err("sh:datatype without an IRI".into());
             };
             let test = NamedNode::new_unchecked(format!("{WORKING}datatype"));
-            Ok(Expression::Not(Box::new(Expression::FunctionCall(
-                Function::Custom(test),
-                vec![value.clone().into(), datatype.into()],
-            ))))
+            Ok(Expression::FunctionCall(
+                op::LOGICAL_NOT,
+                vec![Expression::FunctionCall(
+                    test,
+                    vec![value.clone().into(), datatype.into()],
+                )],
+            ))
         })
         .collect()
 }
@@ -314,17 +318,17 @@ fn other_kind(value: &Variable, kind: &Term) -> Result<Vec<Expression>> {
         return Err("sh:nodeKind without an IRI".into());
     };
     let allowed = match kind.as_str().strip_prefix(SH) {
-        Some("IRI") => vec![Function::IsIri],
-        Some("BlankNode") => vec![Function::IsBlank],
-        Some("Literal") => vec![Function::IsLiteral],
-        Some("BlankNodeOrIRI") => vec![Function::IsBlank, Function::IsIri],
-        Some("BlankNodeOrLiteral") => vec![Function::IsBlank, Function::IsLiteral],
-        Some("IRIOrLiteral") => vec![Function::IsIri, Function::IsLiteral],
+        Some("IRI") => vec![op::IS_IRI],
+        Some("BlankNode") => vec![op::IS_BLANK],
+        Some("Literal") => vec![op::IS_LITERAL],
+        Some("BlankNodeOrIRI") => vec![op::IS_BLANK, op::IS_IRI],
+        Some("BlankNodeOrLiteral") => vec![op::IS_BLANK, op::IS_LITERAL],
+        Some("IRIOrLiteral") => vec![op::IS_IRI, op::IS_LITERAL],
         _ => return Err(format!("sh:nodeKind {kind}")),
     };
     Ok(allowed
         .into_iter()
-        .map(|kind| Expression::Not(Box::new(call(kind, value))))
+        .map(|kind| Expression::FunctionCall(op::LOGICAL_NOT, vec![call(kind, value)]))
         .collect())
 }
 
@@ -351,20 +355,17 @@ pub(super) fn property_path(shapes: &Shapes<'_>, path: &Term) -> Result<Property
             .ok_or_else(|| "an empty property path".to_owned())
     };
     if let Some(list) = shapes.objects(&node, &sh("alternativePath")).first() {
-        return chain(list, Alternative);
+        return chain(list, Alt);
     }
     for (name, wrap) in [
-        (
-            "inversePath",
-            Reverse as fn(Box<PropertyPathExpression>) -> _,
-        ),
-        ("zeroOrMorePath", ZeroOrMore),
-        ("oneOrMorePath", OneOrMore),
-        ("zeroOrOnePath", ZeroOrOne),
+        ("inversePath", Inv as fn(Box<PropertyPathExpression>) -> _),
+        ("zeroOrMorePath", ZeroOrMorePath),
+        ("oneOrMorePath", OneOrMorePath),
+        ("zeroOrOnePath", ZeroOrOnePath),
     ] {
         if let Some(inner) = shapes.objects(&node, &sh(name)).first() {
             return Ok(wrap(Box::new(property_path(shapes, inner)?)));
         }
     }
-    chain(path, Sequence)
+    chain(path, Seq)
 }

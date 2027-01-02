@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 use oxrdf::vocab::{rdf, rdfs};
-use oxrdf::{BlankNode, GraphName, Literal, NamedNode, NamedNodeRef, Quad, Term, TermRef, Triple};
+use oxrdf::{BlankNode, GraphName, Literal, NamedNode, Quad, Term, Triple};
 
 use super::{Regime, Run};
 use crate::dataset::IndexedDataset;
@@ -11,19 +11,19 @@ use crate::values::{Datatypes, Reading, Value, samples};
 const OURS: &str = "urn:mere:";
 
 /// The parts of a triple term. The rules do not see statements with these.
-pub(super) const PARTS: [NamedNodeRef<'_>; 3] = [
-    NamedNodeRef::new_unchecked("urn:mere:sparql-rl:working:subject"),
-    NamedNodeRef::new_unchecked("urn:mere:sparql-rl:working:predicate"),
-    NamedNodeRef::new_unchecked("urn:mere:sparql-rl:working:object"),
+pub(super) const PARTS: [NamedNode; 3] = [
+    NamedNode::new_const_unchecked("urn:mere:sparql-rl:working:subject"),
+    NamedNode::new_const_unchecked("urn:mere:sparql-rl:working:predicate"),
+    NamedNode::new_const_unchecked("urn:mere:sparql-rl:working:object"),
 ];
 
 /// Between two datatypes, if the second has all values of the first.
-const PART_OF: NamedNodeRef<'_> = NamedNodeRef::new_unchecked("urn:mere:entailment:part-of");
+const PART_OF: NamedNode = NamedNode::new_const_unchecked("urn:mere:entailment:part-of");
 
-const PROPOSITION: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/2000/01/rdf-schema#Proposition");
-const REIFIES: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies");
+const PROPOSITION: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/2000/01/rdf-schema#Proposition");
+const REIFIES: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies");
 const MEMBERSHIP: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#_";
 
 pub(super) type Statement = [NamedNode; 3];
@@ -110,7 +110,7 @@ impl Names {
             (None, PROPOSITION, Term::from(proposition)),
         ] {
             let name = name.unwrap_or_else(|| self.made_up());
-            self.state([name.as_ref(), rdf::TYPE, class]);
+            self.state([name.clone(), rdf::TYPE, class]);
             self.general.push((name, example));
         }
     }
@@ -121,7 +121,7 @@ impl Names {
             |literal: &Literal| self.datatypes.read(literal) == Reading::Value(value.clone());
         let text = sample.value().to_owned();
         let others = self.datatypes.iter();
-        let others = others.map(|other| Literal::new_typed_literal(text.as_str(), other.iri()));
+        let others = others.map(|other| Literal::new_typed_unchecked(text.clone(), other.iri()));
         std::iter::once(sample).chain(others).find(same)
     }
 
@@ -130,8 +130,7 @@ impl Names {
         NamedNode::new_unchecked(format!("{OURS}entailment:{}", self.count))
     }
 
-    pub(super) fn state(&mut self, statement: [NamedNodeRef<'_>; 3]) {
-        let statement = statement.map(NamedNodeRef::into_owned);
+    pub(super) fn state(&mut self, statement: [NamedNode; 3]) {
         self.statements.push((statement, self.row));
     }
 
@@ -144,13 +143,13 @@ impl Names {
     ) -> Statement {
         self.row = Some(row);
         let subject = self.made_up();
-        let predicate = self.name(run.term(row.predicate).as_ref());
+        let predicate = self.name(run.term(row.predicate).clone());
         let object = if same_object {
-            self.name(run.term(row.object).as_ref())
+            self.name(run.term(row.object).clone())
         } else {
             self.made_up()
         };
-        self.state([subject.as_ref(), predicate.as_ref(), object.as_ref()]);
+        self.state([subject.clone(), predicate.clone(), object.clone()]);
         self.row = None;
         [subject, predicate, object]
     }
@@ -158,28 +157,28 @@ impl Names {
     pub(super) fn state_row(&mut self, run: &Run<'_>, row: quadstore::Quad) -> Statement {
         self.row = Some(row);
         let terms = [row.subject, row.predicate, row.object].map(|id| run.term(id));
-        let statement = terms.map(|term| self.name(term.as_ref()));
-        self.state(statement.each_ref().map(NamedNode::as_ref));
+        let statement = terms.map(|term| self.name(term.clone()));
+        self.state(statement.each_ref().map(Clone::clone));
         self.row = None;
         statement
     }
 
-    pub(super) fn name(&mut self, term: TermRef<'_>) -> NamedNode {
+    pub(super) fn name(&mut self, term: Term) -> NamedNode {
         let thing = match term {
-            TermRef::NamedNode(iri) if is_ours(iri) => Thing::Iri(iri.into_owned()),
-            TermRef::NamedNode(iri) => {
-                if self.regime == Regime::Rdf && is_membership(iri) {
-                    self.state([iri, rdf::TYPE, rdf::PROPERTY]);
+            Term::NamedNode(iri) if is_ours(iri.clone()) => Thing::Iri(iri.clone()),
+            Term::NamedNode(iri) => {
+                if self.regime == Regime::Rdf && is_membership(iri.clone()) {
+                    self.state([iri.clone(), rdf::TYPE, rdf::PROPERTY]);
                 }
-                return iri.into_owned();
+                return iri.clone();
             },
-            TermRef::BlankNode(node) => Thing::Blank(node.into_owned()),
-            TermRef::Literal(literal) => match self.datatypes.read(literal) {
+            Term::BlankNode(node) => Thing::Blank(node.clone()),
+            Term::Literal(literal) => match self.datatypes.read(&literal) {
                 Reading::Value(value) => Thing::Value(value),
-                Reading::IllTyped | Reading::Unknown => Thing::Literal(literal.into_owned()),
+                Reading::IllTyped | Reading::Unknown => Thing::Literal(literal.clone()),
             },
-            TermRef::Triple(triple) => {
-                let triple = triple.as_ref();
+            Term::Triple(triple) => {
+                let triple = *triple;
                 let parts = [
                     triple.subject.into(),
                     triple.predicate.into(),
@@ -203,35 +202,33 @@ impl Names {
         };
         self.count += 1;
         let name = NamedNode::new_unchecked(format!("{OURS}entailment:{}", self.count));
-        let mut facts: Vec<[NamedNodeRef<'_>; 3]> = Vec::new();
-        let is = name.as_ref();
+        let mut facts: Vec<[NamedNode; 3]> = Vec::new();
+        let is = name.clone();
         if let Thing::Triple(parts) = slot.key() {
             let parts = PARTS.into_iter().zip(parts);
-            facts.extend(parts.map(|(place, part)| [is, place, part.as_ref()]));
+            facts.extend(parts.map(|(place, part)| [is.clone(), place, part.clone()]));
         }
         match slot.key() {
             _ if self.regime == Regime::Simple => {},
             Thing::Value(value) => {
                 let its = self.datatypes.iter().filter(|datatype| datatype.has(value));
-                facts.extend(its.map(|datatype| [is, rdf::TYPE, datatype.iri()]));
+                facts.extend(its.map(|datatype| [is.clone(), rdf::TYPE, datatype.iri()]));
             },
             Thing::Literal(literal) => {
                 let own = self.datatypes.of_unknown(literal);
-                facts.extend(own.map(|datatype| [is, rdf::TYPE, datatype.iri()]));
+                facts.extend(own.map(|datatype| [is.clone(), rdf::TYPE, datatype.iri()]));
             },
             Thing::Triple([subject, predicate, object]) => {
-                facts.push([predicate.as_ref(), rdf::TYPE, rdf::PROPERTY]);
+                facts.push([predicate.clone(), rdf::TYPE, rdf::PROPERTY]);
                 if self.regime == Regime::Rdfs {
-                    facts.push([is, rdf::TYPE, PROPOSITION]);
-                    facts.push([subject.as_ref(), rdf::TYPE, rdfs::RESOURCE]);
-                    facts.push([object.as_ref(), rdf::TYPE, rdfs::RESOURCE]);
+                    facts.push([is.clone(), rdf::TYPE, PROPOSITION]);
+                    facts.push([subject.clone(), rdf::TYPE, rdfs::RESOURCE]);
+                    facts.push([object.clone(), rdf::TYPE, rdfs::RESOURCE]);
                 }
             },
             Thing::Iri(_) | Thing::Blank(_) => {},
         }
-        let facts = facts
-            .into_iter()
-            .map(|fact| fact.map(NamedNodeRef::into_owned));
+        let facts = facts.into_iter();
         let row = self.row;
         self.statements.extend(facts.map(|fact| (fact, row)));
         slot.insert(name).clone()
@@ -253,12 +250,12 @@ impl Names {
 }
 
 /// Whether it can be a name from here.
-pub(super) fn is_ours(iri: NamedNodeRef<'_>) -> bool {
+pub(super) fn is_ours(iri: NamedNode) -> bool {
     iri.as_str().starts_with(OURS)
 }
 
 /// Whether it is `rdf:_1`, `rdf:_2` or another of these.
-pub(super) fn is_membership(iri: NamedNodeRef<'_>) -> bool {
+pub(super) fn is_membership(iri: NamedNode) -> bool {
     let number = iri.as_str().strip_prefix(MEMBERSHIP);
     number.is_some_and(|number| {
         let digits = number.bytes().all(|byte| byte.is_ascii_digit());

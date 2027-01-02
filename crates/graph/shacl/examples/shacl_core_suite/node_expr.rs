@@ -12,7 +12,8 @@ use oxrdf::vocab::xsd;
 use oxrdf::{Graph, NamedOrBlankNode, Term};
 use rudof_rdf::rdf_core::BuildRDF;
 use rudof_rdf::rdf_impl::OxigraphInMemory;
-use shacl::ir::{IRNodeExpr, IRSchema, Scope};
+use shacl::ir::{IRNodeExpr, IRSchema};
+use shacl::node_functions::Scope;
 use shacl::rdf::ShaclParser;
 use shacl::validator::engine::NativeEngine;
 
@@ -32,13 +33,15 @@ pub(crate) fn compare(
     let of_scope = format!("{SHT}scope-");
     let variables = file.triples_for_subject(&action).filter_map(|triple| {
         let name = triple.predicate.as_str().strip_prefix(&of_scope)?;
-        Some((name.to_owned(), triple.object.into_owned()))
+        Some((name.to_owned(), triple.object))
     });
-    let scope = Scope::Variables(variables.collect::<HashMap<_, _>>());
+    let scope = Scope::from(variables.collect::<HashMap<_, _>>());
 
     let mut shapes = OxigraphInMemory::empty();
     for triple in file {
-        let triple = triple.into_owned();
+        if let Term::Literal(text) = &triple.object {
+            IRSchema::check_local_query(triple.predicate.as_str(), text.value())?;
+        }
         shapes.add_triple(triple.subject, triple.predicate, triple.object)?;
     }
     let mut parser = ShaclParser::new(shapes);
@@ -46,6 +49,7 @@ pub(crate) fn compare(
     let expression = parser.parse_node_expr(&one(file, &action, &iri(SHT, "nodeExpr"))?)?;
     let mut schema = IRSchema::compile(&parsed)?;
     let expression = IRNodeExpr::compile(&expression, &parsed, &mut schema)?;
+    schema.check_service(false)?;
     let graph = IndexedGraph::new(
         IndexedRead::asserted(data, View::Live),
         &GraphSelector::Default,
@@ -56,7 +60,7 @@ pub(crate) fn compare(
     let got = expression.evaluate(&graph, focus.as_ref(), &scope, &mut engine, &schema);
 
     let wanted = match objects(file, case, &iri(MF, "result")).pop() {
-        Some(failure) if failure == Term::from(iri(SHT, "Failure")) => {
+        Some(failure) if failure == iri(SHT, "Failure") => {
             return Ok(got
                 .ok()
                 .map(|nodes| format!("wanted a failure, got {nodes:?}")));
@@ -77,7 +81,7 @@ pub(crate) fn compare(
 /// `node` as text. A decimal can be written in several ways, such as `4`, `4.0` and `04`.
 fn value(node: &Term) -> String {
     match node {
-        Term::Literal(literal) if literal.datatype() == xsd::DECIMAL => {
+        Term::Literal(literal) if literal.datatype() == &xsd::DECIMAL => {
             let number = literal.value();
             let (whole, rest) = number.split_once('.').unwrap_or((number, ""));
             let whole = whole.trim_start_matches('0');

@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxrdf::{NamedNode, Triple, Variable};
-use spargebra::algebra::{AggregateExpression, AggregateFunction, Expression, GraphPattern};
-use spargebra::term::TermPattern;
+use spargebra::algebra::{AggregateExpression, Expression, QueryExpression};
+use spargebra::term::TermTemplate;
+use spargebra::vocab::sparql as op;
 use spargebra::{Query, SparqlParser};
 
 use super::validate::{Element, Group};
 use super::{BASE_GRAPH, RuleError, ValidatedRule};
 
-mod canonical;
+pub(super) mod canonical;
+mod identity;
 mod lex;
 
 use self::canonical::{RuleBlanks, stable_identifiers};
@@ -114,14 +116,14 @@ impl<'a> Tokens<'a> {
                 self.expect(":=")?;
                 let function = self.next()?.to_ascii_uppercase();
                 let function = match function.as_str() {
-                    "COUNT" => AggregateFunction::Count,
-                    "MIN" => AggregateFunction::Min,
-                    "MAX" => AggregateFunction::Max,
-                    "SUM" => AggregateFunction::Sum,
+                    "COUNT" => op::AGG_COUNT,
+                    "MIN" => op::AGG_MIN,
+                    "MAX" => op::AGG_MAX,
+                    "SUM" => op::AGG_SUM,
                     _ => return Err(syntax("unknown aggregation function")),
                 };
                 self.expect("(")?;
-                let count = function == AggregateFunction::Count;
+                let count = function == op::AGG_COUNT;
                 let distinct = count && self.take("DISTINCT");
                 let argument = self.next()?;
                 let aggregation = if count && argument == "*" {
@@ -129,6 +131,7 @@ impl<'a> Tokens<'a> {
                 } else {
                     AggregateExpression::FunctionCall {
                         name: function,
+                        scalarvals: BTreeMap::new(),
                         expr: Expression::Variable(parse_variable(argument)?),
                         distinct,
                     }
@@ -254,12 +257,12 @@ fn parse_variable(token: &str) -> Result<Variable, RuleError> {
     if !variable(token) {
         return Err(syntax("expected a variable"));
     }
-    Variable::new(&token[1..]).map_err(syntax)
+    Variable::new(token[1..].to_owned()).map_err(syntax)
 }
 
-fn ground_pattern(ground: bool, body: GraphPattern) -> GraphPattern {
+fn ground_pattern(ground: bool, body: QueryExpression) -> QueryExpression {
     if ground {
-        GraphPattern::Graph {
+        QueryExpression::Graph {
             name: NamedNode::new_unchecked(BASE_GRAPH).into(),
             inner: Box::new(body),
         }
@@ -272,12 +275,16 @@ pub(super) fn query_pattern(
     prologue: &str,
     body: &str,
     base: Option<&str>,
-) -> Result<GraphPattern, RuleError> {
+) -> Result<QueryExpression, RuleError> {
     let (_, query) = construct(prologue, "", body, base)?;
-    let Query::Construct { pattern, .. } = query else {
+    let Query::Construct(spargebra::query::ConstructQuery {
+        expression: pattern,
+        ..
+    }) = query
+    else {
         unreachable!("construct query")
     };
-    if let GraphPattern::Project { inner, .. } = pattern {
+    if let QueryExpression::Project { inner, .. } = pattern {
         Ok(*inner)
     } else {
         Ok(pattern)
@@ -296,19 +303,19 @@ pub(super) fn expression(
         format!("FILTER {expression}")
     };
     match query_pattern(prologue, &text, base)? {
-        GraphPattern::Extend { expression, .. }
-        | GraphPattern::Filter {
+        QueryExpression::Extend { expression, .. }
+        | QueryExpression::Filter {
             expr: expression, ..
         } => Ok(expression),
         _ => Err(syntax("expected expression")),
     }
 }
 
-fn join(left: GraphPattern, right: GraphPattern) -> GraphPattern {
-    if matches!(&left, GraphPattern::Bgp { patterns } if patterns.is_empty()) {
+fn join(left: QueryExpression, right: QueryExpression) -> QueryExpression {
+    if matches!(&left, QueryExpression::Bgp { patterns } if patterns.is_empty()) {
         right
     } else {
-        GraphPattern::Join {
+        QueryExpression::Join {
             left: Box::new(left),
             right: Box::new(right),
         }
@@ -317,33 +324,43 @@ fn join(left: GraphPattern, right: GraphPattern) -> GraphPattern {
 
 fn lower(
     elements: &[Element],
+    blanks: &mut RuleBlanks,
+    authored: &BTreeSet<&str>,
     prologue: &str,
     base: Option<&str>,
-) -> Result<GraphPattern, RuleError> {
-    let mut pattern = GraphPattern::default();
+) -> Result<QueryExpression, RuleError> {
+    let mut pattern = QueryExpression::default();
     for element in elements {
         pattern = match element {
-            Element::Triples(text) => join(pattern, query_pattern(prologue, text, base)?),
-            Element::Filter(text) => GraphPattern::Filter {
+            Element::Triples(text) => {
+                let mut part = query_pattern(prologue, text, base)?;
+                blanks.body(&mut part, text, authored);
+                join(pattern, part)
+            },
+            Element::Filter(text) => QueryExpression::Filter {
                 expr: expression(None, text, prologue, base)?,
                 inner: Box::new(pattern),
             },
-            Element::Assignment(variable, text) => GraphPattern::Extend {
+            Element::Assignment(variable, text) => QueryExpression::Extend {
                 expression: expression(Some(variable), text, prologue, base)?,
                 variable: variable.clone(),
                 inner: Box::new(pattern),
             },
             Element::Negation { ground, elements } => {
-                let negation = ground_pattern(*ground, lower(elements, prologue, base)?);
-                GraphPattern::Filter {
-                    expr: Expression::Not(Box::new(Expression::Exists(Box::new(negation)))),
+                let negation =
+                    ground_pattern(*ground, lower(elements, blanks, authored, prologue, base)?);
+                QueryExpression::Filter {
+                    expr: Expression::FunctionCall(
+                        op::LOGICAL_NOT,
+                        vec![Expression::Exists(Box::new(negation))],
+                    ),
                     inner: Box::new(pattern),
                 }
             },
             Element::Group(group) => join(
                 pattern,
-                GraphPattern::Group {
-                    inner: Box::new(lower(&group.elements, prologue, base)?),
+                QueryExpression::Group {
+                    inner: Box::new(lower(&group.elements, blanks, authored, prologue, base)?),
                     variables: group.keys.clone(),
                     aggregates: group.aggregations.clone(),
                 },
@@ -364,7 +381,7 @@ fn parser(base: Option<&str>) -> Result<SparqlParser, RuleError> {
 fn resolve_iri(prologue: &str, iri: &str, base: Option<&str>) -> Result<NamedNode, RuleError> {
     let (head, _) = construct(prologue, iri, "", base)?;
     match head.first().map(|pattern| &pattern.subject) {
-        Some(spargebra::term::TermPattern::NamedNode(node)) => Ok(node.clone()),
+        Some(spargebra::term::TermTemplate::NamedNode(node)) => Ok(node.clone()),
         _ => Err(syntax("expected rule or import IRI")),
     }
 }
@@ -374,13 +391,13 @@ pub(super) fn construct(
     head: &str,
     body: &str,
     base: Option<&str>,
-) -> Result<(Vec<spargebra::term::TriplePattern>, Query), RuleError> {
+) -> Result<(Vec<spargebra::term::TripleTemplate>, Query), RuleError> {
     let query = parser(base)?
         .parse_query(&format!(
             "{prologue} CONSTRUCT {{ {head} }} WHERE {{ {body} }}"
         ))
         .map_err(syntax)?;
-    let Query::Construct { template, .. } = &query else {
+    let Query::Construct(spargebra::query::ConstructQuery { template, .. }) = &query else {
         unreachable!("construct query")
     };
     Ok((template.clone(), query))
@@ -446,7 +463,7 @@ pub(super) fn parse(
             "DATA" => {
                 let inner = input.inner("{", "}")?;
                 let text = input.text(inner);
-                let mut data = match parser(base)?
+                let data = match parser(base)?
                     .parse_update(&format!("{prologue} INSERT DATA {{ {text} }}"))
                 {
                     Ok(data) => data,
@@ -455,7 +472,7 @@ pub(super) fn parse(
                         if template.iter().any(|triple| {
                             matches!(
                                 triple.subject,
-                                TermPattern::Literal(_) | TermPattern::Triple(_)
+                                TermTemplate::Literal(_) | TermTemplate::Triple(_)
                             )
                         }) && template
                             .iter()
@@ -467,14 +484,17 @@ pub(super) fn parse(
                         return Err(syntax(error));
                     },
                 };
-                data.base_iri = None;
-                let canonical = stable_identifiers(&data.to_string(), &authored, &mut data_blanks);
+                let canonical =
+                    stable_identifiers(&identity::data(&data)?, &authored, &mut data_blanks);
                 rendered.push_str(&canonical);
                 let data = SparqlParser::new()
                     .parse_update(&canonical)
                     .map_err(syntax)?;
-                let [spargebra::GraphUpdateOperation::InsertData { data }] =
-                    data.operations.as_slice()
+                let [
+                    spargebra::update::UpdateOperation::InsertData(
+                        spargebra::update::InsertDataOperation { data },
+                    ),
+                ] = data.operations.as_slice()
                 else {
                     return Err(syntax("expected inline data"));
                 };
@@ -507,24 +527,27 @@ pub(super) fn parse(
                 input.expect("WHERE")?;
                 let ground = input.take("GROUND");
                 let elements = input.pattern(Mode::Body)?;
-                let mut pattern = ground_pattern(ground, lower(&elements, &prologue, base)?);
                 let (mut head, query) = construct(&prologue, input.text(head), "", base)?;
-                let Query::Construct { base_iri, .. } = query else {
+                let Query::Construct(spargebra::query::ConstructQuery { base_iri, .. }) = query
+                else {
                     unreachable!("construct query")
                 };
                 let mut blanks = RuleBlanks::default();
                 for triple in &mut head {
                     blanks.triple(triple);
                 }
-                blanks.pattern(&mut pattern);
-                let query = Query::Construct {
-                    template: head.clone(),
-                    pattern: pattern.clone(),
-                    base_iri: base_iri.clone(),
-                    dataset: None,
-                };
+
+                let pattern = ground_pattern(
+                    ground,
+                    lower(&elements, &mut blanks, &authored, &prologue, base)?,
+                );
+                let written = identity::construct(
+                    base_iri.as_ref().map(|iri| iri.as_str()),
+                    &head,
+                    &pattern,
+                )?;
                 let canonical =
-                    stable_identifiers(&query.to_string(), &authored, &mut BTreeMap::new());
+                    stable_identifiers(&blanks.restore(&written), &authored, &mut BTreeMap::new());
                 if let Some(name) = &name {
                     rendered.push_str(&format!("{name}\n"));
                 }
@@ -540,8 +563,9 @@ pub(super) fn parse(
                     || head.iter().any(super::validate::allocates_head);
                 parsed.rules.push(ValidatedRule {
                     name,
-                    base_iri: base_iri.map(|iri| iri.into_inner()),
+                    base_iri: base_iri.map(|iri| iri.into_inner().to_string()),
                     head,
+                    anonymous: blanks.anonymous,
                     body: pattern,
                     canonical,
                     stratum: 0,

@@ -2,9 +2,9 @@
 
 use std::cmp::Ordering;
 
-use mere::dataset::{Graphs, IndexedRead, Quad, TermId, TermParts};
+use mere::dataset::{Graphs, IndexedRead, LiteralParts, Quad, TermId, TermParts};
 use oxrdf::vocab::xsd;
-use oxrdf::{GraphName, Literal, LiteralRef, NamedNode, NamedNodeRef, Term};
+use oxrdf::{GraphName, Literal, NamedNode, Term};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::term::Object;
 use rudof_rdf::rdf_core::term::literal::{ConcreteLiteral, Lang};
@@ -12,7 +12,7 @@ use rudof_rdf::rdf_core::term::literal::{ConcreteLiteral, Lang};
 use crate::GraphSelector;
 
 /// One graph of a dataset, or all of its graphs as one.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Data {
     pub read: IndexedRead,
     /// `None` if the dataset does not have the graph.
@@ -62,11 +62,12 @@ impl Data {
     }
 
     pub fn iri(&self, iri: &IriS) -> Option<TermId> {
-        self.read.number(NamedNodeRef::new_unchecked(iri.as_str()))
+        self.read
+            .number(NamedNode::new_unchecked(iri.as_str().to_owned()))
     }
 
     pub fn object(&self, object: &Object) -> Option<TermId> {
-        self.read.number(&Term::from(object.clone()))
+        self.read.number(Term::from(object.clone()))
     }
 
     /// # Panics
@@ -77,7 +78,7 @@ impl Data {
         parts.expect("a row has the numbers of terms")
     }
 
-    pub fn literal(&self, node: TermId) -> Option<LiteralRef<'_>> {
+    pub fn literal(&self, node: TermId) -> Option<LiteralParts<'_>> {
         match self.parts(node) {
             TermParts::Literal(literal) => Some(literal),
             _ => None,
@@ -94,12 +95,12 @@ pub struct Value {
 
 impl From<ConcreteLiteral> for Value {
     fn from(literal: ConcreteLiteral) -> Self {
-        Self::new(Literal::from(literal).as_ref())
+        Self::new((&Literal::from(literal)).into())
     }
 }
 
 impl Value {
-    pub fn new(literal: LiteralRef<'_>) -> Self {
+    pub fn new(literal: LiteralParts<'_>) -> Self {
         let whole = whole(literal);
         let other = whole.is_none().then(|| concrete(literal)).flatten();
         Self { whole, other }
@@ -122,16 +123,16 @@ impl Value {
 }
 
 /// The value of a short `xsd:integer` in its usual form, which most numbers are.
-fn whole(literal: LiteralRef<'_>) -> Option<i64> {
+fn whole(literal: LiteralParts<'_>) -> Option<i64> {
     let text = literal.value();
     let digits = text.strip_prefix('-').unwrap_or(text);
     let usual = (1..=18).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit());
-    let whole = usual && literal.datatype() == xsd::INTEGER;
+    let whole = usual && literal.datatype() == xsd::INTEGER.as_str();
     whole.then(|| text.parse().ok()).flatten()
 }
 
 /// What rudof takes a literal for. `None` if it cannot read the language.
-pub fn concrete(literal: LiteralRef<'_>) -> Option<ConcreteLiteral> {
+pub fn concrete(literal: LiteralParts<'_>) -> Option<ConcreteLiteral> {
     ConcreteLiteral::try_from(literal.into_owned()).ok()
 }
 
@@ -154,21 +155,24 @@ pub struct Datatype {
 
 impl Datatype {
     pub fn new(iri: &IriS, checked: Checked) -> Self {
-        let iri = NamedNode::new_unchecked(iri.as_str());
-        let wrong = !is_right(LiteralRef::new_typed_literal("\0", &iri), checked);
+        let iri = NamedNode::new_unchecked(iri.as_str().to_owned());
+        let wrong = !is_right(
+            (&Literal::new_typed_unchecked("\0", iri.clone())).into(),
+            checked,
+        );
         Self {
             iri,
             checked: wrong.then_some(checked),
         }
     }
 
-    pub fn has(&self, literal: LiteralRef<'_>) -> bool {
+    pub fn has(&self, literal: LiteralParts<'_>) -> bool {
         let is_right = |checked| whole(literal).is_some() || is_right(literal, checked);
-        literal.datatype() == self.iri && self.checked.is_none_or(is_right)
+        literal.datatype() == self.iri.as_str() && self.checked.is_none_or(is_right)
     }
 }
 
-fn is_right(literal: LiteralRef<'_>, checked: Checked) -> bool {
+fn is_right(literal: LiteralParts<'_>, checked: Checked) -> bool {
     concrete(literal).is_some_and(|it| match it {
         ConcreteLiteral::WrongDatatypeLiteral { .. } => false,
         _ => checked == Checked::Operands || !it.is_ill_formed_time(),

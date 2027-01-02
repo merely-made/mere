@@ -28,11 +28,11 @@ pub fn processor_graph(diagnostics: &[PageClaimDiagnostic], read_at: OffsetDateT
             quads.push(Quad::new(node.clone(), predicate, object, graph));
         };
         let class = NamedNode::new_unchecked(format!("http://www.w3.org/ns/rdfa#{class}"));
-        let about = Literal::new_simple_literal(&issue.message);
-        let at = Literal::new_typed_literal(&date, xsd::DATE_TIME);
+        let about = Literal::from(issue.message.clone());
+        let at = Literal::new_typed_unchecked(date.to_owned(), xsd::DATE_TIME);
         let terms =
             |name: &str| NamedNode::new_unchecked(format!("http://purl.org/dc/terms/{name}"));
-        state(rdf::TYPE.into_owned(), class.into());
+        state(rdf::TYPE, class.into());
         state(terms("description"), about.into());
         state(terms("date"), at.into());
     }

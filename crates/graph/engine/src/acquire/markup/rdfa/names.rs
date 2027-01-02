@@ -106,7 +106,7 @@ impl Names {
         };
         let address = self.join(address, rest)?;
         // A prefix can stand for a relative address. That is relative to the page, not to its base.
-        NamedNode::new(address.as_str())
+        NamedNode::new(address.as_str().to_owned())
             .ok()
             .or_else(|| resolve(&self.page, &address))
             .map(Name::Address)
@@ -128,7 +128,7 @@ impl Names {
         if value.contains(':') {
             return self
                 .compact(value)
-                .or_else(|| NamedNode::new(value).ok().map(Name::Address))
+                .or_else(|| NamedNode::new(value.to_owned()).ok().map(Name::Address))
                 .unwrap_or(Name::UnknownPrefix);
         }
         let address = if !is_term(value) {

@@ -59,20 +59,18 @@ impl Object {
         Ok(match self {
             Self::Node(n) => n.checked()?.into(),
             Self::Typed(text, datatype) => {
-                Literal::new_typed_literal(text, NamedNode::new(datatype).map_err(err)?).into()
+                Literal::new_typed_unchecked(text, NamedNode::new(datatype).map_err(err)?).into()
             },
             Self::Language(text, tag, direction) => {
                 if direction.is_empty() {
-                    Literal::new_language_tagged_literal(text, tag)
-                        .map_err(err)?
-                        .into()
+                    Literal::new_language_tagged(text, tag).map_err(err)?.into()
                 } else {
                     let dir = match direction.as_str() {
                         "ltr" => BaseDirection::Ltr,
                         "rtl" => BaseDirection::Rtl,
                         _ => return Err("invalid language direction".into()),
                     };
-                    Literal::new_directional_language_tagged_literal(text, tag, dir)
+                    Literal::new_directional_language_tagged(text, tag, dir)
                         .map_err(err)?
                         .into()
                 }

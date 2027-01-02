@@ -43,7 +43,10 @@ fn local(node: &NamedNode) -> String {
 }
 
 fn canonical(mut dataset: Dataset) -> String {
-    dataset.canonicalize(oxrdf::dataset::CanonicalizationAlgorithm::Unstable);
+    dataset = oxrdfcanon::RdfCanonicalizer::new(oxrdfcanon::CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(dataset.iter())
+        .expect("unstable canonicalization")
+        .collect();
     let mut lines: Vec<_> = dataset.iter().map(|quad| quad.to_string()).collect();
     lines.sort_unstable();
     lines.join("\n")

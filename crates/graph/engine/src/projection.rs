@@ -32,13 +32,15 @@ pub fn resource_source_quads(resources: &ResourceGraph, id: Uuid) -> Option<Sour
     let resource = resources.node(key)?;
     let mut held = crate::resource_metadata::quads(resources, resource);
     let mut withdrawn = Vec::new();
-    let subject = NamedNode::new(resource.canonical_iri()).ok();
+    let subject = NamedNode::new(resource.canonical_iri().to_owned()).ok();
     for edge in resources.inner().edges_directed(key, Direction::Outgoing) {
         let Some(to) = resources.node(edge.target()) else {
             continue;
         };
         held.extend(resource_edge_quads(resource, to, edge.weight()));
-        if let (Some(subject), Ok(target)) = (&subject, NamedNode::new(to.canonical_iri())) {
+        if let (Some(subject), Ok(target)) =
+            (&subject, NamedNode::new(to.canonical_iri().to_owned()))
+        {
             push_withdrawn_reifiers(&mut withdrawn, subject, &target, edge.weight());
         }
     }
@@ -128,8 +130,8 @@ pub fn resource_quads(resources: &ResourceGraph) -> impl Iterator<Item = Quad> +
 fn resource_edge_quads(from: &ResourceNode, to: &ResourceNode, payload: &EdgePayload) -> Vec<Quad> {
     let mut quads = Vec::new();
     let (Ok(subject), Ok(target)) = (
-        NamedNode::new(from.canonical_iri()),
-        NamedNode::new(to.canonical_iri()),
+        NamedNode::new(from.canonical_iri().to_owned()),
+        NamedNode::new(to.canonical_iri().to_owned()),
     ) else {
         return quads;
     };
@@ -189,8 +191,8 @@ pub fn resource_withdrawn_reifier_quads(resources: &ResourceGraph) -> Vec<Quad> 
     let mut quads = Vec::new();
     for (from, to, payload) in resources.resource_edges() {
         let (Ok(subject), Ok(target)) = (
-            NamedNode::new(from.canonical_iri()),
-            NamedNode::new(to.canonical_iri()),
+            NamedNode::new(from.canonical_iri().to_owned()),
+            NamedNode::new(to.canonical_iri().to_owned()),
         ) else {
             continue;
         };

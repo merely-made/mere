@@ -96,21 +96,17 @@ impl<'a> Worker<'a> {
     }
 
     /// Whether a node conforms to a shape. `None` if only rudof can say so, or if it has to say why.
-    pub(crate) fn answer(
-        &mut self,
-        node: &Object,
-        shape: ShapeLabelIdx,
-        why: bool,
-    ) -> Option<bool> {
+    pub(crate) fn answer(&mut self, node: &Object, shape: ShapeLabelIdx) -> Option<bool> {
         let quick = self.quick;
         let shape = *quick.places.get(&shape)?;
-        if quick.malformed || quick.shapes[shape].unknown {
+        if quick.malformed || quick.shapes[shape].unknown || quick.at_once(shape) {
             return None;
         }
         let node = quick.data.object(node)?;
         let verdict = self.settled(|it| it.nested(shape, node));
-        let enough = verdict == Verdict::Clean || !why;
-        enough.then_some(verdict != Verdict::Fails)
+        // A negative verdict cannot supply the nested findings. Nor does
+        // conformance at a permitted severity mean there was no result.
+        (verdict == Verdict::Clean).then_some(true)
     }
 
     /// Everything but the property shapes that can be checked alone. `None` if the shape leaves the node alone.

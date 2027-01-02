@@ -8,7 +8,7 @@ use crate::query::{
 const ENDPOINT: &str = "https://example.org/sparql";
 
 fn iri(text: &str) -> NamedNode {
-    NamedNode::new(text).unwrap()
+    NamedNode::new(text.to_owned()).unwrap()
 }
 
 fn grant() -> Grant {
@@ -200,11 +200,7 @@ fn rows_keep_their_types_in_each_format() {
             vec![Some(node.clone().into()), Some(Literal::from(5).into())],
             vec![
                 Some(node.into()),
-                Some(
-                    Literal::new_language_tagged_literal("é", "de")
-                        .unwrap()
-                        .into(),
-                ),
+                Some(Literal::new_language_tagged("é", "de").unwrap().into()),
             ],
         ],
     };
@@ -290,7 +286,10 @@ fn a_graph_is_read_against_its_address() {
         graph.quads(View::Live).next().unwrap()
     };
     let quad = graph(&grant.read_graph(&StoredGraph::Direct));
-    assert_eq!(quad.subject, iri("http://example.org/a/c").into());
+    assert_eq!(
+        quad.subject,
+        oxrdf::NamedOrBlankNode::from(iri("http://example.org/a/c"))
+    );
     assert_eq!(quad.predicate, iri("http://example.org/a/b#p"));
     let object: Term = iri("http://example.org/a/b").into();
     assert_eq!(quad.object, object);

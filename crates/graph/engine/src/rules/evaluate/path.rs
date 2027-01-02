@@ -15,8 +15,8 @@ pub(super) fn path_edges(
     ground: bool,
 ) -> Result<PathEdges, RuleEvalError> {
     Ok(match path {
-        PropertyPathExpression::NamedNode(predicate) => {
-            let Some(predicate) = context.terms.get(predicate) else {
+        PropertyPathExpression::Link(predicate) => {
+            let Some(predicate) = context.terms.get(predicate.clone()) else {
                 return Ok(Vec::new());
             };
             let reach = Reach {
@@ -33,11 +33,11 @@ pub(super) fn path_edges(
                 })
                 .collect()
         },
-        PropertyPathExpression::Reverse(inner) => path_edges(inner, context, ground)?
+        PropertyPathExpression::Inv(inner) => path_edges(inner, context, ground)?
             .into_iter()
             .map(|(from, to, premises)| (to, from, premises))
             .collect(),
-        PropertyPathExpression::Sequence(left, right) => {
+        PropertyPathExpression::Seq(left, right) => {
             let mut by_subject = HashMap::<_, Vec<_>>::new();
             for (from, to, premises) in path_edges(right, context, ground)? {
                 by_subject.entry(from).or_default().push((to, premises));
@@ -55,11 +55,11 @@ pub(super) fn path_edges(
                 })
                 .collect()
         },
-        PropertyPathExpression::OneOrMore(inner)
-        | PropertyPathExpression::ZeroOrMore(inner)
-        | PropertyPathExpression::ZeroOrOne(inner) => {
-            let zero = !matches!(path, PropertyPathExpression::OneOrMore(_));
-            let repeat = !matches!(path, PropertyPathExpression::ZeroOrOne(_));
+        PropertyPathExpression::OneOrMorePath(inner)
+        | PropertyPathExpression::ZeroOrMorePath(inner)
+        | PropertyPathExpression::ZeroOrOnePath(inner) => {
+            let zero = !matches!(path, PropertyPathExpression::OneOrMorePath(_));
+            let repeat = !matches!(path, PropertyPathExpression::ZeroOrOnePath(_));
             let mut next = std::collections::BTreeMap::<_, Vec<_>>::new();
             for (from, to, proof) in path_edges(inner, context, ground)? {
                 next.entry(from).or_default().push((to, proof));

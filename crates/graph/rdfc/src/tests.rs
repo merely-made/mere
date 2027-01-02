@@ -1,9 +1,9 @@
 //! Random quads, and what they are compared with.
 
-use oxrdf::dataset::{CanonicalizationAlgorithm, CanonicalizationHashAlgorithm};
 use oxrdf::{
     BlankNode, Dataset, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term, Triple,
 };
+use oxrdfcanon::{CanonicalizationAlgorithm, CanonicalizationHashAlgorithm};
 
 use crate::{HashAlgorithm, Options, canonicalize};
 
@@ -36,10 +36,10 @@ impl Random {
     fn literal(&mut self) -> Literal {
         let text = ["a", "", "\"", "a\t\n", "\u{7F}\0", "日本"][self.below(6) as usize];
         match self.below(5) {
-            0 => Literal::new_typed_literal(text, self.iri()),
-            1 => Literal::new_language_tagged_literal_unchecked(text, "en"),
-            2 => Literal::new_language_tagged_literal_unchecked(text, "en-gb"),
-            _ => Literal::new_simple_literal(text),
+            0 => Literal::new_typed_unchecked(text, self.iri()),
+            1 => Literal::new_language_tagged_unchecked(text, "en"),
+            2 => Literal::new_language_tagged_unchecked(text, "en-gb"),
+            _ => Literal::from(text),
         }
     }
 
@@ -115,8 +115,8 @@ fn a_language_in_capitals_is_the_same() {
                 && let Some(language) = literal.language()
             {
                 let language = language.to_uppercase();
-                let value = literal.value();
-                let object = Literal::new_language_tagged_literal_unchecked(value, language).into();
+                let value = literal.value().to_owned();
+                let object = Literal::new_language_tagged_unchecked(value, language).into();
                 both.push(Quad {
                     object,
                     ..quad.clone()
@@ -132,9 +132,9 @@ fn a_language_in_capitals_is_the_same() {
     }
 }
 
-/// `oxrdf` works in another way: over texts, and one after the other.
+/// `oxrdfcanon` works in another way: over texts, and one after the other.
 #[test]
-fn it_is_what_oxrdf_makes_of_it() {
+fn it_is_what_oxrdfcanon_makes_of_it() {
     for seed in 1..=600 {
         let mut random = Random::new(seed);
         let mut quads = match random.below(2) {
@@ -154,12 +154,15 @@ fn it_is_what_oxrdf_makes_of_it() {
         let Ok(found) = canonicalize(&quads, &options) else {
             continue;
         };
-        let mut dataset: Dataset = quads.iter().cloned().collect();
-        dataset.canonicalize(CanonicalizationAlgorithm::Rdfc10 { hash_algorithm });
+        let dataset: Dataset = quads.iter().cloned().collect();
+        let canonicalizer = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Rdfc1_0 {
+            hash_algorithm,
+        });
+        let dataset = canonicalizer.canonicalize_dataset(dataset.iter()).unwrap();
         let mut wanted = Vec::new();
-        for quad in &dataset {
+        for quad in dataset {
             let mut line = String::new();
-            crate::write_canonical_quad(quad, &mut line);
+            crate::write_canonical_quad(&quad, &mut line);
             wanted.push(line);
         }
         wanted.sort_unstable();

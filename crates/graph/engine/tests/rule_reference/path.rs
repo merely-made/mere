@@ -12,7 +12,7 @@ pub(super) fn path_edges(
     relation: &Relation,
 ) -> Result<PathEdges, RuleEvalError> {
     Ok(match path {
-        PropertyPathExpression::NamedNode(predicate) => relation
+        PropertyPathExpression::Link(predicate) => relation
             .matching(None, Some(predicate), None)
             .map(|(triple, supports)| {
                 (
@@ -22,11 +22,11 @@ pub(super) fn path_edges(
                 )
             })
             .collect(),
-        PropertyPathExpression::Reverse(inner) => path_edges(inner, relation)?
+        PropertyPathExpression::Inv(inner) => path_edges(inner, relation)?
             .into_iter()
             .map(|(from, to, supports)| (to, from, supports))
             .collect(),
-        PropertyPathExpression::Sequence(left, right) => {
+        PropertyPathExpression::Seq(left, right) => {
             let mut by_subject = HashMap::<_, Vec<_>>::new();
             for (from, to, supports) in path_edges(right, relation)? {
                 by_subject.entry(from).or_default().push((to, supports));

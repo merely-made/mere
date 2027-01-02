@@ -15,7 +15,8 @@ use oxjsonld::JsonLdParser;
 use oxrdfxml::RdfXmlParser;
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
-use super::failure::{Failure, Place};
+use super::failure::{Failure, SourcePosition as Place};
+mod columns;
 use super::{Part, Source, Watch, in_default_graph};
 use crate::acquire::ingest::{ContextCache, offline_loader};
 
@@ -70,7 +71,7 @@ impl Reader {
 
     /// Where a text ends, as this reader counts.
     fn end_of(&self, text: &[u8]) -> Place {
-        Place::end_of(text, matches!(self, Self::JsonLd(..)))
+        Place::end_of(text)
     }
 }
 
@@ -207,7 +208,7 @@ type Statements<'a> = Box<dyn Iterator<Item = Result<oxrdf::Quad, Failure>> + Se
 /// One core reads all of these pieces. The text before them has used these `ids`.
 pub(super) fn one_core<'a>(
     mut pieces: impl Iterator<Item = io::Result<Piece>> + Send + 'a,
-    ids: HashSet<String>,
+    ids: HashSet<oxstr::OxString>,
     watch: &'a Watch<'_>,
 ) -> Statements<'a> {
     let mut first = match pieces.next() {
@@ -248,10 +249,14 @@ pub(super) fn one_core<'a>(
             )
         },
         Reader::JsonLd(parser, contexts) => {
-            let quads = parser.for_reader(from);
-            read!(
-                quads.with_load_document_callback(offline_loader(contexts)),
-                |quad| quad
+            let (from, columns) = columns::tracked(from, watch);
+            let quads = parser
+                .for_reader(from)
+                .with_load_document_callback(offline_loader(contexts));
+            Box::new(
+                quads.map(move |quad| {
+                    quad.map_err(|e| columns.failure(e).moved(|p| p.since(begin)))
+                }),
             )
         },
     }

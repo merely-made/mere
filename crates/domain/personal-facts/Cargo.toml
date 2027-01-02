@@ -2,7 +2,7 @@
 name = "mere-facts"
 version = "0.1.0"
 edition.workspace = true
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Resident-admitted, revision-addressed biographical facts and subject/resource associations."

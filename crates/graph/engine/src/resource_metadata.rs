@@ -9,7 +9,7 @@ pub const SKOS_PREF_LABEL: &str = "http://www.w3.org/2004/02/skos/core#prefLabel
 
 pub(crate) fn quads(graph: &ResourceGraph, resource: &ResourceNode) -> Vec<Quad> {
     let mut quads = Vec::new();
-    let Ok(subject) = NamedNode::new(resource.canonical_iri()) else {
+    let Ok(subject) = NamedNode::new(resource.canonical_iri().to_owned()) else {
         return quads;
     };
     if let Some(concept) = graph.resource_tag_concept(resource.id()) {
@@ -24,7 +24,7 @@ pub(crate) fn quads(graph: &ResourceGraph, resource: &ResourceNode) -> Vec<Quad>
             &mut quads,
             &subject,
             SKOS_PREF_LABEL,
-            Literal::new_simple_literal(concept.label).into(),
+            Literal::from(concept.label).into(),
             &GraphScope::Default,
         );
         if let Ok(owner) = NamedNode::new(concept.owner_iri) {

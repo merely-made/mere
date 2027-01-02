@@ -125,6 +125,11 @@ pub enum ContextError {
 }
 
 pub trait ContextSource {
+    /// Look up a context in the caller's source.
+    ///
+    /// # Errors
+    /// Return [`ContextError::NotSupplied`] for an absent document or
+    /// [`ContextError::Unreadable`] if it could not be read.
     fn context(&self, iri: &str) -> Result<RemoteDocument, ContextError>;
 }
 
@@ -164,6 +169,11 @@ impl<'d> From<&'d Value> for Document<'d> {
     }
 }
 
+/// Expand a JSON-LD document with the supplied contexts.
+///
+/// # Errors
+/// Returns an error for invalid input, an unavailable context, a nesting
+/// limit or cancellation.
 pub fn expand<'d>(
     document: impl Into<Document<'d>>,
     options: &Options,
@@ -173,6 +183,11 @@ pub fn expand<'d>(
     processor.expand_document(document.into())
 }
 
+/// Expand the document and express it in the requested context.
+///
+/// # Errors
+/// Returns the [`expand`] error or an error interpreting the output context
+/// or compacting a value.
 pub fn compact<'d>(
     document: impl Into<Document<'d>>,
     context: &Value,
@@ -188,6 +203,9 @@ pub fn compact<'d>(
 
 /// With a context, `@graph` holds the nodes even when there is only one. JSON-LD 1.0 says so and
 /// W3C's tests of 1.1 expect it, though the text of 1.1 no longer has the sentence.
+///
+/// # Errors
+/// Returns an error if expansion, collecting the nodes or optional compaction fails.
 pub fn flatten<'d>(
     document: impl Into<Document<'d>>,
     context: Option<&Value>,
@@ -206,6 +224,10 @@ pub fn flatten<'d>(
 }
 
 /// Lays the nodes of a document out as the frame asks, in the frame's own context.
+///
+/// # Errors
+/// Returns an error if the document or frame is invalid, a required context
+/// is unavailable, processing is cancelled or the result exceeds its limits.
 pub fn frame<'d, 'f>(
     document: impl Into<Document<'d>>,
     frame: impl Into<Document<'f>>,

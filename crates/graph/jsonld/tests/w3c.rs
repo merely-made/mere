@@ -5,8 +5,8 @@ use mere_jsonld::{
     ContextError, ContextSource, Document, Error, Framing, Options, ProcessingMode, RdfDirection,
     RemoteDocument, compact, expand, flatten, frame, from_rdf,
 };
-use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::{Dataset, Literal, Quad, Term};
+use oxrdfcanon::CanonicalizationAlgorithm;
 use serde_json::Value;
 
 const BASE: &str = "https://w3c.github.io/json-ld-api/tests/";
@@ -170,7 +170,7 @@ fn undirected(quads: Vec<Quad>) -> Dataset {
             && let (Some(_), Some(language)) = (literal.direction(), literal.language())
         {
             let text = literal.value().to_owned();
-            quad.object = Literal::new_language_tagged_literal_unchecked(text, language).into();
+            quad.object = Literal::new_language_tagged_unchecked(text, language.to_owned()).into();
         }
         quad
     }))
@@ -184,7 +184,10 @@ fn statements(document: &Value) -> Result<Dataset, String> {
 
 fn canonical(quads: impl IntoIterator<Item = Quad>) -> Dataset {
     let mut dataset: Dataset = quads.into_iter().collect();
-    dataset.canonicalize(CanonicalizationAlgorithm::Unstable);
+    dataset = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(dataset.iter())
+        .expect("unstable canonicalization")
+        .collect();
     dataset
 }
 

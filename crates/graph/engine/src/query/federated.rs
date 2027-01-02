@@ -9,8 +9,9 @@ use std::fmt;
 
 use oxrdf::{NamedNode, Variable};
 use oxsdatatypes::DateTime;
-use spargebra::algebra::{Expression, Function};
+use spargebra::algebra::Expression;
 use spargebra::term::NamedNodePattern;
+use spargebra::vocab::sparql as op;
 use web_time::Instant;
 
 use super::Row;
@@ -212,7 +213,7 @@ pub fn sparql_federated_on(
     // It has to be the same moment in each step.
     let now = DateTime::now();
     each_expression_mut(pattern, &mut |expression| {
-        if matches!(expression, Expression::FunctionCall(Function::Now, _)) {
+        if matches!(expression, Expression::FunctionCall(name, _) if *name==op::NOW) {
             *expression = Expression::Literal(now.into());
         }
     });

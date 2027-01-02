@@ -1,15 +1,17 @@
 //! SPARQL graph patterns rewritten as rule bodies. A rule body has no UNION, OPTIONAL, path
 //! repetition or nested SELECT, so a pattern becomes a list of alternative branches, one rule each.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
-use oxrdf::{BlankNode, NamedNode, Variable};
-use spargebra::algebra::{Expression, GraphPattern, PropertyPathExpression};
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use oxrdf::{NamedNode, Variable};
+use spargebra::algebra::{Expression, PropertyPathExpression, QueryExpression};
+use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern, TripleTemplate};
+use spargebra::vocab::sparql as op;
 
 use super::super::WORKING;
 use super::substitute::{
-    Substitution, substitute, substitute_items, substitute_pattern, term, value, variables, visit,
+    Substitution, substitute_items, substitute_pattern, substitute_template, term, value,
+    variables, visit,
 };
 
 #[derive(Clone, Debug)]
@@ -39,7 +41,7 @@ pub(super) type Result<T> = std::result::Result<T, String>;
 
 /// A generated rule whose conclusion only the rule that asked for it reads.
 pub(super) struct Helper {
-    pub head: TriplePattern,
+    pub head: TripleTemplate,
     pub items: Vec<Item>,
     pub negated: bool,
 }
@@ -50,7 +52,6 @@ pub(super) struct Lowering {
     pub unit: usize,
     pub allocates: bool,
     fresh: usize,
-    blanks: HashMap<BlankNode, Variable>,
     negated: bool,
 }
 
@@ -107,7 +108,7 @@ impl Lowering {
     /// Adds one generated rule for each branch.
     pub fn derive(&mut self, head: &TriplePattern, branches: Branches) -> Result<()> {
         for branch in branches {
-            if let Some((heads, items)) = branch.settle(vec![head.clone()])?
+            if let Some((heads, items)) = branch.settle(vec![head.clone().into()])?
                 && let Some(head) = heads.into_iter().next()
             {
                 self.helpers.push(Helper {
@@ -150,38 +151,28 @@ impl Lowering {
 
     pub fn pattern(
         &mut self,
-        pattern: &GraphPattern,
+        pattern: &QueryExpression,
         outer: &BTreeSet<Variable>,
     ) -> Result<Branches> {
         Ok(match pattern {
-            GraphPattern::Bgp { patterns } => {
-                let mut patterns = patterns.clone();
-                for triple in &mut patterns {
-                    self.unblank(&mut triple.subject);
-                    self.unblank(&mut triple.object);
-                }
-                vec![item(patterns.into_iter().map(Item::Triple))]
+            QueryExpression::Bgp { patterns } => {
+                vec![item(patterns.iter().cloned().map(Item::Triple))]
             },
-            GraphPattern::Path {
+            QueryExpression::Path {
                 subject,
                 path,
                 object,
-            } => {
-                let (mut subject, mut object) = (subject.clone(), object.clone());
-                self.unblank(&mut subject);
-                self.unblank(&mut object);
-                self.path(subject, path, object)?
-            },
-            GraphPattern::Join { left, right } => {
+            } => self.path(subject.clone(), path, object.clone())?,
+            QueryExpression::Join { left, right } => {
                 let left = self.pattern(left, outer)?;
                 cross(left, &self.pattern(right, outer)?)
             },
-            GraphPattern::Union { left, right } => {
+            QueryExpression::Union { left, right } => {
                 let mut branches = self.pattern(left, outer)?;
                 branches.extend(self.pattern(right, outer)?);
                 branches
             },
-            GraphPattern::Filter { expr, inner } => {
+            QueryExpression::Filter { expr, inner } => {
                 let mut visible = outer.clone();
                 inner.on_in_scope_variable(|variable| {
                     visible.insert(variable.clone());
@@ -189,7 +180,7 @@ impl Lowering {
                 let branches = self.pattern(inner, outer)?;
                 cross(branches, &self.condition(expr, &visible)?)
             },
-            GraphPattern::Extend {
+            QueryExpression::Extend {
                 inner,
                 variable,
                 expression,
@@ -199,25 +190,25 @@ impl Lowering {
                 let set = Item::Set(variable.clone(), expression.clone());
                 cross(branches, &[item([set])])
             },
-            GraphPattern::Project { inner, variables } => {
+            QueryExpression::Project { inner, variables } => {
                 let mut kept = outer.clone();
                 kept.extend(variables.iter().cloned());
                 let inner = self.localize(inner, &kept)?;
                 self.pattern(&inner, outer)?
             },
-            GraphPattern::Distinct { inner } | GraphPattern::Reduced { inner }
+            QueryExpression::Distinct { inner } | QueryExpression::Reduced { inner }
                 if !self.allocates =>
             {
                 self.pattern(inner, outer)?
             },
-            GraphPattern::LeftJoin { .. } => return Err("OPTIONAL".into()),
-            GraphPattern::Minus { .. } => return Err("MINUS".into()),
-            GraphPattern::Values { .. } => return Err("VALUES".into()),
-            GraphPattern::Slice { .. } | GraphPattern::OrderBy { .. } => {
+            QueryExpression::LeftJoin { .. } => return Err("OPTIONAL".into()),
+            QueryExpression::Minus { .. } => return Err("MINUS".into()),
+            QueryExpression::Values { .. } => return Err("VALUES".into()),
+            QueryExpression::Slice { .. } | QueryExpression::OrderBy { .. } => {
                 return Err("ORDER BY, LIMIT or OFFSET".into());
             },
-            GraphPattern::Group { .. } => return Err("a SPARQL aggregate".into()),
-            GraphPattern::Graph { .. } => return Err("GRAPH around part of a query".into()),
+            QueryExpression::Group { .. } => return Err("a SPARQL aggregate".into()),
+            QueryExpression::Graph { .. } => return Err("GRAPH around part of a query".into()),
             _ => return Err("this SPARQL pattern".into()),
         })
     }
@@ -228,8 +219,11 @@ impl Lowering {
                 let left = self.condition(left, visible)?;
                 cross(left, &self.condition(right, visible)?)
             },
-            Expression::Not(inner) if matches!(inner.as_ref(), Expression::Exists(_)) => {
-                let Expression::Exists(pattern) = inner.as_ref() else {
+            Expression::FunctionCall(name, args)
+                if *name == op::LOGICAL_NOT
+                    && matches!(args.as_slice(), [Expression::Exists(_)]) =>
+            {
+                let [Expression::Exists(pattern)] = args.as_slice() else {
                     unreachable!()
                 };
                 let pattern = &self.localize(pattern, visible)?;
@@ -257,9 +251,9 @@ impl Lowering {
     /// Gives every variable outside `kept` a name nothing else uses.
     fn localize(
         &mut self,
-        pattern: &GraphPattern,
+        pattern: &QueryExpression,
         kept: &BTreeSet<Variable>,
-    ) -> Result<GraphPattern> {
+    ) -> Result<QueryExpression> {
         let mut names = BTreeSet::new();
         pattern.on_in_scope_variable(|variable| {
             names.insert(variable.clone());
@@ -269,22 +263,6 @@ impl Lowering {
             .map(|name| (name.clone(), self.fresh().into()))
             .collect();
         substitute_pattern(pattern, &local)
-    }
-
-    fn unblank(&mut self, term: &mut TermPattern) {
-        match term {
-            TermPattern::BlankNode(label) => {
-                let known = self.blanks.get(label).cloned();
-                let name = known.unwrap_or_else(|| self.fresh());
-                self.blanks.insert(label.clone(), name.clone());
-                *term = name.into();
-            },
-            TermPattern::Triple(inner) => {
-                self.unblank(&mut inner.subject);
-                self.unblank(&mut inner.object);
-            },
-            _ => {},
-        }
     }
 
     fn scalar(&self, expr: &Expression) -> Result<()> {
@@ -306,19 +284,19 @@ impl Lowering {
     ) -> Result<Branches> {
         use PropertyPathExpression::*;
         Ok(match path {
-            NamedNode(name) => vec![item([Item::Triple(triple(subject, name.clone(), object))])],
-            Reverse(inner) => self.path(object, inner, subject)?,
-            Sequence(first, second) => {
+            Link(name) => vec![item([Item::Triple(triple(subject, name.clone(), object))])],
+            Inv(inner) => self.path(object, inner, subject)?,
+            Seq(first, second) => {
                 let middle = self.fresh();
                 let first = self.path(subject, first, middle.clone().into())?;
                 cross(first, &self.path(middle.into(), second, object)?)
             },
-            Alternative(first, second) => {
+            Alt(first, second) => {
                 let mut branches = self.path(subject.clone(), first, object.clone())?;
                 branches.extend(self.path(subject, second, object)?);
                 branches
             },
-            ZeroOrOne(inner) => {
+            ZeroOrOnePath(inner) => {
                 if self.allocates {
                     return Err("an optional path in a rule that creates nodes".into());
                 }
@@ -329,11 +307,11 @@ impl Lowering {
                 branches.extend(self.path(subject, inner, object)?);
                 branches
             },
-            ZeroOrMore(inner) => {
-                let repeated = OneOrMore(inner.clone());
-                self.path(subject, &ZeroOrOne(Box::new(repeated)), object)?
+            ZeroOrMorePath(inner) => {
+                let repeated = OneOrMorePath(inner.clone());
+                self.path(subject, &ZeroOrOnePath(Box::new(repeated)), object)?
             },
-            OneOrMore(inner) => {
+            OneOrMorePath(inner) => {
                 let name = self.working("path");
                 let [from, over, to] = [self.fresh(), self.fresh(), self.fresh()];
                 let start = self.path(from.clone().into(), inner, to.clone().into())?;
@@ -351,13 +329,13 @@ impl Lowering {
                 self.derive(&head, cross(vec![reached], &step))?;
                 vec![item([Item::Triple(triple(subject, name, object))])]
             },
-            NegatedPropertySet(names) => {
+            Nps(names) => {
                 let predicate = self.fresh();
                 let names = names.iter().cloned().map(Expression::NamedNode).collect();
                 let listed = Expression::In(Box::new(predicate.clone().into()), names);
                 vec![item([
                     Item::Triple(triple(subject, predicate, object)),
-                    Item::Filter(Expression::Not(Box::new(listed))),
+                    Item::Filter(Expression::FunctionCall(op::LOGICAL_NOT, vec![listed])),
                 ])]
             },
         })
@@ -368,8 +346,8 @@ impl Branch {
     /// Applies the merges, or drops the branch when two different constants are equated.
     pub fn settle(
         self,
-        heads: Vec<TriplePattern>,
-    ) -> Result<Option<(Vec<TriplePattern>, Vec<Item>)>> {
+        heads: Vec<TripleTemplate>,
+    ) -> Result<Option<(Vec<TripleTemplate>, Vec<Item>)>> {
         self.settle_around(heads, &BTreeSet::new())
     }
 
@@ -381,9 +359,9 @@ impl Branch {
 
     fn settle_around(
         self,
-        mut heads: Vec<TriplePattern>,
+        mut heads: Vec<TripleTemplate>,
         outer: &BTreeSet<Variable>,
-    ) -> Result<Option<(Vec<TriplePattern>, Vec<Item>)>> {
+    ) -> Result<Option<(Vec<TripleTemplate>, Vec<Item>)>> {
         let this = Variable::new_unchecked("this");
         let kept = |term: &TermPattern| match term {
             TermPattern::Variable(name) => *name == this || outer.contains(name),
@@ -401,9 +379,9 @@ impl Branch {
                     let (Some(left), Some(right)) = (value(&left), value(&right)) else {
                         return Err("a path between triple terms".into());
                     };
-                    items.push(Item::Filter(Expression::SameTerm(
-                        Box::new(left),
-                        Box::new(right),
+                    items.push(Item::Filter(Expression::FunctionCall(
+                        op::SAME_TERM,
+                        vec![left, right],
                     )));
                     continue;
                 },
@@ -421,7 +399,7 @@ impl Branch {
             }
             heads = heads
                 .iter()
-                .filter_map(|head| substitute(head, &map))
+                .filter_map(|head| substitute_template(head, &map))
                 .collect();
             let Some(replaced) = substitute_items(&items, &map)? else {
                 return Ok(None);

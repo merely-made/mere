@@ -53,7 +53,7 @@ fn state((subject, predicate, object): (Term, Term, Term)) -> Triple {
 }
 
 fn blank(name: &str) -> Term {
-    BlankNode::new_unchecked(name).into()
+    BlankNode::new_unchecked(name.to_owned()).into()
 }
 
 #[derive(Clone, Debug)]

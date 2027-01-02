@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 
-use oxrdf::{GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term, vocab::rdf};
+use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, vocab::rdf};
 use serde_json::{Map, Value};
 
 use super::{ProofError, ProofOptions, Suite};
@@ -99,7 +99,10 @@ impl Stated {
             }
         };
         let previous = strings("previousProof")?;
-        if previous.iter().any(|id| NamedNode::new(id).is_err()) {
+        if previous
+            .iter()
+            .any(|id| NamedNode::new(id.to_owned()).is_err())
+        {
             return Err(ProofError::InvalidProofOption("previousProof"));
         }
         Ok(Self {
@@ -162,7 +165,7 @@ impl Stated {
             return false;
         };
         let subject_fits = match &self.id {
-            Some(id) => first.subject == NamedOrBlankNode::from(id.clone()),
+            Some(id) => first.subject == *id,
             None => first.subject.is_blank_node(),
         };
         let found: HashSet<(NamedNode, Term)> = quads
@@ -179,11 +182,11 @@ impl Stated {
     fn statements(&self) -> HashSet<(NamedNode, Term)> {
         let security =
             |term: &str| NamedNode::new_unchecked(format!("https://w3id.org/security#{term}"));
-        let plain = |text: &str| Term::from(Literal::new_simple_literal(text));
+        let plain = |text: &str| Term::from(Literal::from(text.to_owned()));
         let moment = |text: &str| {
-            Literal::new_typed_literal(text, NamedNode::new_unchecked(DATETIME)).into()
+            Literal::new_typed_unchecked(text.to_owned(), NamedNode::new_unchecked(DATETIME)).into()
         };
-        let suite = Literal::new_typed_literal(self.suite.name(), security("cryptosuiteString"));
+        let suite = Literal::new_typed_unchecked(self.suite.name(), security("cryptosuiteString"));
         let purpose = match self.purpose {
             VerificationRelationship::AssertionMethod => "assertionMethod",
             VerificationRelationship::Authentication => "authenticationMethod",
@@ -192,7 +195,7 @@ impl Stated {
             VerificationRelationship::KeyAgreement => "keyAgreementMethod",
         };
         let mut statements = HashSet::from([
-            (rdf::TYPE.into_owned(), security(TYPE).into()),
+            (rdf::TYPE, security(TYPE).into()),
             (security("cryptosuite"), suite.into()),
             (security("proofPurpose"), security(purpose).into()),
             (security("verificationMethod"), self.method.clone().into()),
@@ -218,7 +221,7 @@ impl Stated {
         for id in &self.previous {
             say(
                 security("previousProof"),
-                NamedNode::new_unchecked(id).into(),
+                NamedNode::new_unchecked(id.to_owned()).into(),
             );
         }
         statements

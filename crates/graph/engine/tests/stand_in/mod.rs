@@ -12,7 +12,7 @@ use oxrdf::NamedNode;
 use oxrdfio::{RdfFormat, RdfSerializer};
 use sparesults::{QueryResultsFormat, QueryResultsSerializer};
 use spareval::{DefaultServiceHandler, QueryEvaluator, QueryResults, QuerySolutionIter};
-use spargebra::algebra::{GraphPattern, QueryDataset};
+use spargebra::algebra::{QueryDatasetSpecification, QueryExpression};
 use spargebra::{Query, SparqlParser};
 use url::Url;
 
@@ -99,7 +99,7 @@ pub struct Operation {
     pub updates: bool,
     pub text: String,
     /// The graphs that the request names.
-    pub dataset: Option<QueryDataset>,
+    pub dataset: Option<QueryDatasetSpecification>,
 }
 
 impl Operation {
@@ -135,12 +135,14 @@ impl Operation {
             true => ["using-graph-uri", "using-named-graph-uri"],
         };
         let [default, named] = names.map(|name| {
-            let names = values(name).into_iter().map(NamedNode::new);
+            let names = values(name)
+                .into_iter()
+                .map(|n| NamedNode::new(n.to_owned()));
             names.collect::<Result<Vec<_>, _>>()
         });
         let default = default.map_err(|error| (400, error.to_string()))?;
         let named = named.map_err(|error| (400, error.to_string()))?;
-        let dataset = QueryDataset {
+        let dataset = QueryDatasetSpecification {
             default,
             named: Some(named),
         };
@@ -157,10 +159,12 @@ impl Operation {
         let query = parser.parse_query(&self.text);
         let mut query = query.map_err(|error| (400, error.to_string()))?;
         if self.dataset.is_some() {
-            let (Query::Select { dataset, .. }
-            | Query::Construct { dataset, .. }
-            | Query::Describe { dataset, .. }
-            | Query::Ask { dataset, .. }) = &mut query;
+            let dataset = match &mut query {
+                Query::Select(q) => &mut q.dataset,
+                Query::Construct(q) => &mut q.dataset,
+                Query::Ask(q) => &mut q.dataset,
+                Query::Describe(q) => &mut q.dataset,
+            };
             dataset.clone_from(&self.dataset);
         }
         Ok(query)
@@ -199,7 +203,7 @@ pub fn answered(results: QueryResults<'_>, format: QueryResultsFormat) -> Respon
             }
             return response(
                 200,
-                RdfFormat::Turtle.media_type(),
+                &RdfFormat::Turtle.media_type(),
                 writer.finish().unwrap(),
             );
         },
@@ -264,17 +268,17 @@ impl DefaultServiceHandler for World {
     fn handle(
         &self,
         server: &NamedNode,
-        pattern: &GraphPattern,
-        base_iri: Option<&Iri<String>>,
+        pattern: &QueryExpression,
+        base_iri: Option<&Iri<oxstr::OxString>>,
     ) -> io::Result<QuerySolutionIter<'static>> {
         let Some(dataset) = self.servers.get(server.as_str()) else {
             return Err(io::Error::other("no such host"));
         };
-        let query = Query::Select {
+        let query = Query::Select(spargebra::query::SelectQuery {
             dataset: None,
-            pattern: pattern.clone(),
+            expression: pattern.clone(),
             base_iri: base_iri.cloned(),
-        };
+        });
         let results = self
             .evaluator()
             .prepare(&query)

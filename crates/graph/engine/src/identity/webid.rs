@@ -19,8 +19,9 @@ pub fn verify_reciprocal_also_known_as(
 ) -> Result<(), IdentityError> {
     validate_did_document(did_document, did)?;
 
-    let webid_node = NamedNode::new(webid).map_err(|_| IdentityError::WebIdSubjectMismatch)?;
-    let did_node = NamedNode::new(did).map_err(|_| IdentityError::DidSubjectMismatch)?;
+    let webid_node =
+        NamedNode::new(webid.to_owned()).map_err(|_| IdentityError::WebIdSubjectMismatch)?;
+    let did_node = NamedNode::new(did.to_owned()).map_err(|_| IdentityError::DidSubjectMismatch)?;
     let predicate = NamedNode::new_unchecked(ALSO_KNOWN_AS_IRI);
     let did_to_webid = did_document
         .get("alsoKnownAs")

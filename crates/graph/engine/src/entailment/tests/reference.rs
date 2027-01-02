@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use oxrdf::{BlankNode, Literal, Term, TermRef, Triple};
+use oxrdf::{BlankNode, Literal, Term, Triple};
 use oxttl::TurtleParser;
 
 use super::super::Regime;
@@ -96,11 +96,11 @@ pub fn words(list: &str) -> Vec<Term> {
     terms(&Vec::from_iter(list.split_whitespace()).join(", "))
 }
 
-fn parts(triple: &Triple) -> [TermRef<'_>; 3] {
+fn parts(triple: &Triple) -> [Term; 3] {
     [
-        triple.subject.as_ref().into(),
-        triple.predicate.as_ref().into(),
-        triple.object.as_ref(),
+        triple.subject.clone().into(),
+        triple.predicate.clone().into(),
+        triple.object.clone(),
     ]
 }
 
@@ -138,7 +138,7 @@ impl Reference {
             is_ill_typed: false,
         };
         for word in words(WORDS) {
-            all.number(word.as_ref());
+            all.number(word.clone());
         }
         for triple in all.axioms(graph.iter().chain(claim)).iter().chain(graph) {
             let fact = parts(triple).map(|part| all.number(part));
@@ -202,13 +202,14 @@ impl Reference {
             unreachable!("examples are literals");
         };
         let others = self.datatypes.iter();
-        let others = others.map(|other| Literal::new_typed_literal(value.value(), other.iri()));
+        let others =
+            others.map(|other| Literal::new_typed_unchecked(value.value().to_owned(), other.iri()));
         let same = std::iter::once(value.clone()).chain(others).find(|other| {
             let same = Datatypes::ALL.read(other) == Datatypes::ALL.read(value);
             same && matches!(self.datatypes.read(other), Reading::Value(_))
         });
         if let Some(literal) = same {
-            self.number(literal.as_ref().into());
+            self.number(literal.clone().into());
         }
     }
 
@@ -216,9 +217,9 @@ impl Reference {
     fn mention(&mut self, triple: &Triple) {
         for part in parts(triple) {
             match part {
-                TermRef::BlankNode(_) => {},
-                TermRef::Triple(triple) => self.mention(triple),
-                TermRef::NamedNode(_) | TermRef::Literal(_) => {
+                Term::BlankNode(_) => {},
+                Term::Triple(triple) => self.mention(&triple),
+                Term::NamedNode(_) | Term::Literal(_) => {
                     let number = self.number(part);
                     if self.regime == Regime::Rdfs {
                         self.facts.insert([number, TYPE, RESOURCE]);
@@ -240,40 +241,40 @@ impl Reference {
 
     fn has_ill_typed(&self, triple: &Triple) -> bool {
         parts(triple).into_iter().any(|part| match part {
-            TermRef::Literal(literal) => self.read(&literal.into_owned()) == Reading::IllTyped,
-            TermRef::Triple(triple) => self.has_ill_typed(triple),
-            TermRef::NamedNode(_) | TermRef::BlankNode(_) => false,
+            Term::Literal(literal) => self.read(&literal) == Reading::IllTyped,
+            Term::Triple(triple) => self.has_ill_typed(&triple),
+            Term::NamedNode(_) | Term::BlankNode(_) => false,
         })
     }
 
-    fn known(&self, term: TermRef<'_>) -> Option<usize> {
-        if let TermRef::Literal(literal) = term
-            && let Reading::Value(value) = self.read(&literal.into_owned())
+    fn known(&self, term: Term) -> Option<usize> {
+        if let Term::Literal(ref literal) = term
+            && let Reading::Value(value) = self.read(literal)
         {
             return self.values.get(&value).copied();
         }
-        if let TermRef::Triple(triple) = term {
+        if let Term::Triple(ref triple) = term {
             let [subject, predicate, object] = parts(triple).map(|part| self.known(part));
             let parts = [subject?, predicate?, object?];
             let mut all = self.parts.iter();
             return all.find_map(|(number, others)| (*others == parts).then_some(*number));
         }
-        self.numbers.get(&term.into_owned()).copied()
+        self.numbers.get(&term.clone()).copied()
     }
 
-    fn number(&mut self, term: TermRef<'_>) -> usize {
-        if let TermRef::Triple(triple) = term {
+    fn number(&mut self, term: Term) -> usize {
+        if let Term::Triple(ref triple) = term {
             let _ = parts(triple).map(|part| self.number(part));
         }
-        if let Some(known) = self.known(term) {
+        if let Some(known) = self.known(term.clone()) {
             return known;
         }
         let new = self.terms.len();
-        self.terms.push(term.into_owned());
-        self.numbers.insert(term.into_owned(), new);
+        self.terms.push(term.clone());
+        self.numbers.insert(term.clone(), new);
         match term {
-            TermRef::Literal(literal) => {
-                let literal = literal.into_owned();
+            Term::Literal(literal) => {
+                let literal = literal.clone();
                 let of = if let Reading::Value(value) = self.read(&literal) {
                     let all = self
                         .datatypes
@@ -294,8 +295,8 @@ impl Reference {
                     }
                 }
             },
-            TermRef::Triple(triple) => {
-                let parts = parts(triple).map(|part| self.number(part));
+            Term::Triple(triple) => {
+                let parts = parts(&triple).map(|part| self.number(part));
                 self.parts.insert(new, parts);
                 if self.regime != Regime::Simple {
                     self.facts.insert([parts[1], TYPE, PROPERTY]);
@@ -306,7 +307,7 @@ impl Reference {
                     self.facts.insert([parts[2], TYPE, RESOURCE]);
                 }
             },
-            TermRef::NamedNode(_) | TermRef::BlankNode(_) => {},
+            Term::NamedNode(_) | Term::BlankNode(_) => {},
         }
         new
     }
@@ -438,12 +439,10 @@ impl Reference {
     ) -> bool {
         let mut pairs = parts(triple).into_iter().zip(fact);
         pairs.all(|(part, &number)| match part {
-            TermRef::BlankNode(node) => {
-                *blanks.entry(node.into_owned()).or_insert(number) == number
-            },
-            TermRef::Triple(triple) => {
+            Term::BlankNode(node) => *blanks.entry(node.clone()).or_insert(number) == number,
+            Term::Triple(triple) => {
                 let parts = self.parts.get(&number);
-                parts.is_some_and(|parts| self.matches(triple, parts, blanks))
+                parts.is_some_and(|parts| self.matches(&triple, parts, blanks))
             },
             _ => self.known(part) == Some(number),
         })

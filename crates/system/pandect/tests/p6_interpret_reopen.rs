@@ -85,7 +85,7 @@ fn local_pack() -> Vec<u8> {
     .unwrap()
 }
 
-fn page_quad(predicate: &str) -> Quad {
+fn page_quad(predicate: &'static str) -> Quad {
     Quad::new(
         NamedNode::new(PAGE).unwrap(),
         NamedNode::new(predicate).unwrap(),
@@ -257,7 +257,7 @@ fn interpret(pin: &PinnedView<Surface>, bytes: &[u8]) -> Observed {
         "urn:p6:title"
     );
     let dataset = report.dataset.unwrap();
-    let quads: Vec<_> = dataset.iter().map(|q| q.into_owned()).collect();
+    let quads: Vec<_> = dataset.iter().collect();
     Observed {
         selection: loaded.shapes.selection().to_canonical().unwrap(),
         key,

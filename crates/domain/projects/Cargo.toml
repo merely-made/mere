@@ -2,7 +2,7 @@
 name = "mere-projects"
 version = "0.1.0"
 edition.workspace = true
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Project references and private draft revisions against a named Git base, as validated Mere records."

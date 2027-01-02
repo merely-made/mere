@@ -26,6 +26,16 @@ fn whole(text: &[u8]) -> Said {
     let quads = parser()
         .for_reader(text)
         .with_load_document_callback(offline_loader(contexts()));
+    let quads = quads.map(|q| {
+        q.map_err(|e| {
+            Failure::json(e, |offset, column| {
+                text[(offset - column) as usize..offset as usize]
+                    .iter()
+                    .filter(|b| **b & 0xc0 != 0x80)
+                    .count() as u64
+            })
+        })
+    });
     said(load_statements(quads, &Watch::new(LoadOptions::default())))
 }
 

@@ -5,7 +5,8 @@ use std::collections::HashSet;
 
 use mere::dataset::{TermId, TermParts};
 use mere_shapes::Value;
-use rudof_rdf::rdf_core::term::TermKind;
+use shacl::ir::components::Pattern;
+use shacl::types::NodeKind;
 
 use super::path::Path;
 use super::shapes::Rule;
@@ -33,69 +34,21 @@ impl<'a> Worker<'a> {
                 };
                 datatypes.iter().any(|datatype| datatype.has(literal))
             }),
-            Rule::Kind(kinds) => each(&|value| {
-                let kind = match value {
-                    TermParts::Iri(_) => TermKind::Iri,
-                    TermParts::Blank => TermKind::BlankNode,
-                    TermParts::Literal(_) => TermKind::Literal,
-                    TermParts::Triple(_) => TermKind::Triple,
-                };
-                kinds.iter().any(|it| it.includes(&kind))
-            }),
+            Rule::Kind(kinds) => each(&|value| has_kind(value, kinds)),
             Rule::Range { limit, accepts } => each(&|value| {
                 let TermParts::Literal(literal) = value else {
                     return false;
                 };
                 Value::new(literal).compare(limit).is_some_and(accepts)
             }),
-            Rule::Length { least, most } => each(&|value| {
-                let length = match value {
-                    TermParts::Iri(pieces) => pieces.iter().map(|it| it.chars().count()).sum(),
-                    TermParts::Literal(literal) => literal.value().chars().count(),
-                    TermParts::Blank | TermParts::Triple(_) => return false,
-                };
-                (*least..=*most).contains(&length)
-            }),
-            Rule::Pattern(pattern) => {
-                for &value in values {
-                    if !self.ticks.tick() {
-                        return false;
-                    }
-                    let matches = match data.parts(value) {
-                        TermParts::Iri(pieces) => {
-                            self.text.clear();
-                            self.text.extend(pieces);
-                            pattern.match_str(&self.text)
-                        },
-                        TermParts::Literal(literal) => pattern.match_str(literal.value()),
-                        TermParts::Blank | TermParts::Triple(_) => false,
-                    };
-                    if !matches {
-                        return false;
-                    }
-                }
-                true
-            },
+            Rule::Length { least, most } => each(&|value| has_length(value, *least, *most)),
+            Rule::Pattern(pattern) => self.all_match(values, pattern),
             Rule::SingleLine => each(&|value| {
                 let breaks = |c| matches!(c, '\u{A}'..='\u{D}');
                 !matches!(value, TermParts::Literal(literal) if literal.value().contains(breaks))
             }),
-            Rule::LanguageIn(ranges) => each(&|value| {
-                let TermParts::Literal(literal) = value else {
-                    return false;
-                };
-                let language = literal.language().map(str::to_lowercase);
-                language.is_some_and(|language| ranges.iter().any(|it| in_range(&language, it)))
-            }),
-            Rule::UniqueLanguage => {
-                let mut seen = HashSet::new();
-                let values = values.iter().take_while(|_| self.ticks.tick());
-                let mut literals = values.filter_map(|&value| data.literal(value));
-                literals.all(|literal| {
-                    let language = literal.language().map(str::to_lowercase);
-                    language.is_none_or(|language| seen.insert((language, literal.direction())))
-                })
-            },
+            Rule::LanguageIn(ranges) => each(&|value| language_in(value, ranges)),
+            Rule::UniqueLanguage => self.unique_languages(values),
             Rule::In(allowed) => self.are_within(values, allowed),
             Rule::Has(wanted) => wanted.is_some_and(|it| values.binary_search(&it).is_ok()),
             Rule::ClassBelow(classes) => {
@@ -131,15 +84,7 @@ impl<'a> Worker<'a> {
                 others,
                 least,
                 most,
-            } => {
-                let counts = |value: &&TermId| {
-                    self.ticks.tick()
-                        && self.conforms(*shape, **value)
-                        && !self.any_conforms(others, **value)
-                };
-                let count = values.iter().filter(counts).count() as isize;
-                (*least..=*most).contains(&count)
-            },
+            } => (*least..=*most).contains(&self.qualified_count(values, *shape, others)),
             Rule::Members(shape) => self.every(values, |it, value| {
                 let members = it.members(value);
                 members.is_some_and(|all| it.every(&all, |it, one| it.conforms(*shape, one)))
@@ -166,6 +111,49 @@ impl<'a> Worker<'a> {
                     && it.every(&reifiers, |it, reifier| it.conforms(*shape, reifier))
             }),
         }
+    }
+
+    fn all_match(&mut self, values: &[TermId], pattern: &Pattern) -> bool {
+        let data = self.quick.data;
+
+        for &value in values {
+            if !self.ticks.tick() {
+                return false;
+            }
+            let matches = match data.parts(value) {
+                TermParts::Iri(pieces) => {
+                    self.text.clear();
+                    self.text.extend(pieces);
+                    pattern.match_str(&self.text)
+                },
+                TermParts::Literal(literal) => pattern.match_str(literal.value()),
+                TermParts::Blank | TermParts::Triple(_) => false,
+            };
+            if !matches {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn unique_languages(&mut self, values: &[TermId]) -> bool {
+        let data = self.quick.data;
+        let mut seen = HashSet::new();
+        let values = values.iter().take_while(|_| self.ticks.tick());
+        let mut literals = values.filter_map(|&value| data.literal(value));
+        literals.all(|literal| {
+            let language = literal.language().map(str::to_lowercase);
+            language.is_none_or(|language| seen.insert((language, literal.direction())))
+        })
+    }
+
+    fn qualified_count(&mut self, values: &[TermId], shape: usize, others: &[usize]) -> isize {
+        let counts = |value: &&TermId| {
+            self.ticks.tick()
+                && self.conforms(shape, **value)
+                && !self.any_conforms(others, **value)
+        };
+        values.iter().filter(counts).count() as isize
     }
 
     fn any_conforms(&mut self, shapes: &[usize], node: TermId) -> bool {
@@ -263,6 +251,33 @@ impl<'a> Worker<'a> {
         }
         found
     }
+}
+
+fn has_kind(value: TermParts<'_>, kinds: &[NodeKind]) -> bool {
+    use NodeKind::{BNode, BNodeOrIri, BNodeOrLit, Iri, IriOrLit, Lit, TripleTerm};
+    kinds.iter().any(|kind| match value {
+        TermParts::Iri(_) => matches!(kind, Iri | BNodeOrIri | IriOrLit),
+        TermParts::Blank => matches!(kind, BNode | BNodeOrIri | BNodeOrLit),
+        TermParts::Literal(_) => matches!(kind, Lit | BNodeOrLit | IriOrLit),
+        TermParts::Triple(_) => *kind == TripleTerm,
+    })
+}
+
+fn has_length(value: TermParts<'_>, least: usize, most: usize) -> bool {
+    let length = match value {
+        TermParts::Iri(pieces) => pieces.iter().map(|it| it.chars().count()).sum(),
+        TermParts::Literal(literal) => literal.value().chars().count(),
+        TermParts::Blank | TermParts::Triple(_) => return false,
+    };
+    (least..=most).contains(&length)
+}
+
+fn language_in(value: TermParts<'_>, ranges: &[String]) -> bool {
+    let TermParts::Literal(literal) = value else {
+        return false;
+    };
+    let language = literal.language().map(str::to_lowercase);
+    language.is_some_and(|language| ranges.iter().any(|it| in_range(&language, it)))
 }
 
 fn in_range(language: &str, range: &str) -> bool {

@@ -2,8 +2,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use oxrdf::dataset::{CanonicalizationAlgorithm, CanonicalizationHashAlgorithm};
 use oxrdf::{Dataset, Quad};
+use oxrdfcanon::{
+    CanonicalizationAlgorithm, CanonicalizationError, CanonicalizationHashAlgorithm,
+    RdfCanonicalizer,
+};
 use oxttl::NQuadsParser;
 
 use crate::manifest::{Entry, Index, local, rel};
@@ -20,24 +23,34 @@ fn read_quads(path: &Path) -> Result<Vec<Quad>, String> {
         .collect()
 }
 
-fn library(quads: &[Quad], sha384: bool) -> (String, BTreeMap<String, String>) {
+fn library(
+    quads: &[Quad],
+    sha384: bool,
+    negative: bool,
+) -> Result<(String, BTreeMap<String, String>), CanonicalizationError> {
     let dataset: Dataset = quads.iter().cloned().collect();
     let hash_algorithm = if sha384 {
         CanonicalizationHashAlgorithm::Sha384
     } else {
         CanonicalizationHashAlgorithm::Sha256
     };
-    let algorithm = CanonicalizationAlgorithm::Rdfc10 { hash_algorithm };
-    let issued = dataset
-        .canonicalize_blank_nodes(algorithm)
+    let algorithm = CanonicalizationAlgorithm::Rdfc1_0 { hash_algorithm };
+    let mut processor = RdfCanonicalizer::new(algorithm);
+    if negative {
+        // Use the same budget as the upstream test runner, only for the poison input.
+        processor = processor.with_complexity_limit(1_000);
+    }
+    let issued = processor
+        .canonicalize_dataset_blank_nodes(quads.iter())?
         .iter()
         .map(|(a, b)| (a.as_str().to_owned(), b.as_str().to_owned()))
         .collect();
-    let mut canonical = dataset.clone();
-    canonical.canonicalize(algorithm);
-    let mut lines: Vec<String> = canonical.iter().map(|q| format!("{q} .\n")).collect();
+    let mut lines: Vec<String> = processor
+        .canonicalize_dataset(dataset.iter())?
+        .map(|q| format!("{q} .\n"))
+        .collect();
     lines.sort_unstable();
-    (lines.concat(), issued)
+    Ok((lines.concat(), issued))
 }
 
 fn engine(quads: &[Quad], sha384: bool) -> Result<mere::Canonical, mere::CanonError> {
@@ -94,37 +107,44 @@ pub(crate) fn run_rdfc(root: &Path, entries: &[Entry], report: &mut Report) -> R
                 continue;
             },
         };
-        let want = e
-            .result
-            .as_ref()
-            .map(|r| {
-                std::fs::read_to_string(r)
-                    .map(|t| t.replace("\r\n", "\n"))
-                    .map_err(|e| e.to_string())
-            });
+        let want = e.result.as_ref().map(|r| {
+            std::fs::read_to_string(r)
+                .map(|t| t.replace("\r\n", "\n"))
+                .map_err(|e| e.to_string())
+        });
         let (lib, eng) = match (category, want) {
             ("negative", _) => {
-                let boxed = |run: fn(&[Quad], bool) -> Result<(), String>| {
+                let boxed = |run: fn(&[Quad], bool) -> Outcome| {
                     let owned = quads.clone();
                     let (tx, rx) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
                         let _ = tx.send(run(&owned, sha384));
                     });
                     match rx.recv_timeout(POISON_BOX) {
-                        Ok(Err(_)) => Outcome::Pass,
-                        Ok(Ok(())) => Outcome::Fail("completed: not refused".into()),
-                        Err(_) => Outcome::Fail(format!(
+                        Ok(outcome) => outcome,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Outcome::Fail(format!(
                             "not refused: still running after {}s",
                             POISON_BOX.as_secs()
                         )),
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            Outcome::Fail("canonicalizer did not return".into())
+                        },
                     }
                 };
-                let lib = boxed(|q, h| {
-                    library(q, h);
-                    Ok(())
+                let lib = boxed(|q, h| match library(q, h, true) {
+                    Err(CanonicalizationError::TooComplex) => Outcome::Pass,
+                    Err(e) => Outcome::Fail(e.to_string()),
+                    Ok(_) => Outcome::Fail("completed: not refused".into()),
                 });
                 let started = std::time::Instant::now();
-                let eng = boxed(|q, h| engine(q, h).map(|_| ()).map_err(|e| e.to_string()));
+                let eng = boxed(|q, h| match engine(q, h) {
+                    Err(
+                        mere::CanonError::HndqCallLimitExceeded(_)
+                        | mere::CanonError::PermutationLimitExceeded(_),
+                    ) => Outcome::Pass,
+                    Err(e) => Outcome::Fail(e.to_string()),
+                    Ok(_) => Outcome::Fail("completed: not refused".into()),
+                });
                 if matches!(eng, Outcome::Pass) {
                     refusal = Some(started.elapsed());
                 }
@@ -132,7 +152,9 @@ pub(crate) fn run_rdfc(root: &Path, entries: &[Entry], report: &mut Report) -> R
             },
             ("eval", Some(Ok(want))) => (
                 score(
-                    Ok(library(&quads, sha384).0),
+                    library(&quads, sha384, false)
+                        .map(|v| v.0)
+                        .map_err(|e| e.to_string()),
                     |g| *g == want,
                     "canonical N-Quads differ",
                 ),
@@ -156,7 +178,9 @@ pub(crate) fn run_rdfc(root: &Path, entries: &[Entry], report: &mut Report) -> R
                 };
                 (
                     score(
-                        Ok(library(&quads, sha384).1),
+                        library(&quads, sha384, false)
+                            .map(|v| v.1)
+                            .map_err(|e| e.to_string()),
                         |g| *g == want,
                         "issued identifiers differ",
                     ),

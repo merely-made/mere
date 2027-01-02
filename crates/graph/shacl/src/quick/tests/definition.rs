@@ -142,7 +142,7 @@ fn dataset(smalls: &[Small]) -> (IndexedRead, Vec<Vec<TermId>>) {
     }
     let data = Arc::new(IndexedDataset::from_quads(quads));
     let read = IndexedRead::asserted(data, View::Live);
-    let number = |graph, at| read.number(&node(graph, at)).unwrap();
+    let number = |graph, at| read.number(node(graph, at)).unwrap();
     let numbers = smalls.iter().enumerate().map(|(graph, small)| {
         let nodes = 0..small.ends.len();
         nodes.map(|at| number(graph, at)).collect()

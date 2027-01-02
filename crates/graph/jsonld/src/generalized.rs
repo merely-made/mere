@@ -105,9 +105,9 @@ pub fn generalized_rdf<'d>(
 
 fn node(s: &str) -> Option<Node> {
     if let Some(id) = s.strip_prefix("_:") {
-        BlankNode::new(id).ok().map(Node::from)
+        BlankNode::new(id.to_owned()).ok().map(Node::from)
     } else {
-        NamedNode::new(s).ok().map(Node::from)
+        NamedNode::new(s.to_owned()).ok().map(Node::from)
     }
 }
 
@@ -157,9 +157,11 @@ impl Writer<'_> {
             let text = serde_json_canonicalizer::to_string(value)
                 .map_err(|e| invalid(ErrorCode::InvalidJsonLiteral, e.to_string()))?;
             return Ok(Some(
-                Literal::new_typed_literal(
+                Literal::new_typed_unchecked(
                     text,
-                    NamedNode::new_unchecked("http://www.w3.org/1999/02/22-rdf-syntax-ns#JSON"),
+                    NamedNode::new_const_unchecked(
+                        "http://www.w3.org/1999/02/22-rdf-syntax-ns#JSON",
+                    ),
                 )
                 .into(),
             ));
@@ -177,7 +179,7 @@ impl Writer<'_> {
                     let datatype = NamedNode::new_unchecked(format!(
                         "https://www.w3.org/ns/i18n#{lang}_{direction}"
                     ));
-                    Literal::new_typed_literal(lex, datatype).into()
+                    Literal::new_typed_unchecked(lex, datatype).into()
                 },
                 RdfDirection::CompoundLiteral => {
                     let id = self.blank();
@@ -193,7 +195,7 @@ impl Writer<'_> {
                             self.emit(
                                 id.clone(),
                                 predicate.into(),
-                                Literal::new_simple_literal(text).into(),
+                                Literal::from(text.to_owned()).into(),
                             );
                         }
                     }
@@ -202,22 +204,26 @@ impl Writer<'_> {
             }));
         }
         if let Some(language) = language {
-            return Ok(Literal::new_language_tagged_literal(lex, language)
+            return Ok(Literal::new_language_tagged(lex, language.to_owned())
                 .ok()
                 .map(Term::from));
         }
         let datatype = match kind {
-            Some(iri) => match NamedNode::new(iri) {
+            Some(iri) => match NamedNode::new(iri.to_owned()) {
                 Ok(n) => n,
                 Err(_) => return Ok(None),
             },
-            None => datatype.into(),
+            None => datatype,
         };
-        Ok(Some(Literal::new_typed_literal(lex, datatype).into()))
+        Ok(Some(
+            Literal::new_typed(lex.clone(), datatype)
+                .unwrap_or_else(|_| Literal::from(lex))
+                .into(),
+        ))
     }
 }
 
-fn lexical(value: &Value, kind: Option<&str>) -> Option<(String, oxrdf::NamedNodeRef<'static>)> {
+fn lexical(value: &Value, kind: Option<&str>) -> Option<(String, NamedNode)> {
     Some(match value {
         Value::String(s) => (s.clone(), xsd::STRING),
         Value::Bool(b) => (b.to_string(), xsd::BOOLEAN),

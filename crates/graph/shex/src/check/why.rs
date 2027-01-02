@@ -295,7 +295,7 @@ fn either(mut ways: Vec<Vec<Reason>>) -> Vec<Reason> {
 
 fn name(property: &Property<'_>) -> report::Property {
     report::Property {
-        predicate: NamedNode::new_unchecked(property.name.iri().as_str()),
+        predicate: NamedNode::new_unchecked(property.name.iri().as_str().to_owned()),
         inverse: !property.name.is_direct(),
     }
 }
@@ -305,6 +305,11 @@ fn rule(source: &CondKind) -> String {
     let number = |name: &str, number: &dyn std::fmt::Display| format!("{name} {number}");
     match source {
         CondKind::Any => ".".to_owned(),
+        CondKind::Reifiers(blocks) => blocks
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" "),
         CondKind::NodeKind(kind) => match kind {
             NodeKind::Iri => "IRI",
             NodeKind::BNode => "BNODE",
@@ -343,8 +348,26 @@ fn value_set(set: &ValueSet) -> String {
     text
 }
 
+fn language_stem(
+    stem: &LangOrWildcard,
+    direction: Option<rudof_rdf::rdf_core::term::literal::BaseDirection>,
+) -> String {
+    let dir = direction.map(|d| format!("--{d}")).unwrap_or_default();
+    match stem {
+        LangOrWildcard::Lang(stem) => format!("@{stem}{dir}~"),
+        LangOrWildcard::AnyLang => {
+            if dir.is_empty() {
+                "@~".to_owned()
+            } else {
+                format!("@{dir}")
+            }
+        },
+        LangOrWildcard::Wildcard { .. } => ".".to_owned(),
+    }
+}
+
 fn of_set(value: &ValueSetValue) -> String {
-    let string = |text: &str| Literal::new_simple_literal(text).to_string();
+    let string = |text: &str| Literal::from(text.to_owned()).to_string();
     let (mut text, exclusions): (_, Vec<_>) = match value {
         ValueSetValue::ObjectValue(ObjectValue::IriRef(iri)) => {
             (format!("<{}>", iri.as_str()), Vec::new())
@@ -354,13 +377,14 @@ fn of_set(value: &ValueSetValue) -> String {
         },
         ValueSetValue::IriStem { stem } => (format!("<{}>~", stem.as_str()), Vec::new()),
         ValueSetValue::LiteralStem { stem } => (format!("{}~", string(stem)), Vec::new()),
-        ValueSetValue::Language { language_tag } => (format!("@{language_tag}"), Vec::new()),
-        ValueSetValue::LanguageStem { stem } => match stem {
-            LangOrWildcard::Lang(stem) => (format!("@{stem}~"), Vec::new()),
-            LangOrWildcard::AnyLang | LangOrWildcard::Wildcard { .. } => {
-                ("@~".to_owned(), Vec::new())
-            },
+        ValueSetValue::ObjectValue(ObjectValue::TripleTerm(term)) => {
+            (Term::from((**term).clone()).to_string(), Vec::new())
         },
+        ValueSetValue::Language { .. } => (value.to_string(), Vec::new()),
+        ValueSetValue::LanguageStem {
+            stem,
+            base_direction,
+        } => (language_stem(stem, *base_direction), Vec::new()),
         ValueSetValue::IriStemRange { stem, exclusions } => {
             let text = match stem {
                 IriOrWildcard::Iri(stem) => format!("<{}>~", stem.as_str()),
@@ -383,15 +407,18 @@ fn of_set(value: &ValueSetValue) -> String {
             });
             (text, exclusions.collect())
         },
-        ValueSetValue::LanguageStemRange { stem, exclusions } => {
-            let text = match stem {
-                LangOrWildcard::Lang(stem) => format!("@{stem}~"),
-                LangOrWildcard::AnyLang => "@~".to_owned(),
-                LangOrWildcard::Wildcard { .. } => ".".to_owned(),
-            };
+        ValueSetValue::LanguageStemRange {
+            stem,
+            base_direction,
+            exclusions,
+        } => {
+            let text = language_stem(stem, *base_direction);
             let exclusions = exclusions.iter().flatten().map(|it| match it {
-                LanguageExclusion::Language(it) => format!("@{it}"),
-                LanguageExclusion::LanguageStem(it) => format!("@{it}~"),
+                LanguageExclusion::Language { .. } => it.to_string(),
+                LanguageExclusion::LanguageStem {
+                    stem,
+                    base_direction,
+                } => language_stem(stem, *base_direction),
             });
             (text, exclusions.collect())
         },

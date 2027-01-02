@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use oxiri::Iri;
 use oxrdf::vocab::rdf;
-use oxrdf::{BlankNode, Literal, NamedNode, NamedNodeRef, NamedOrBlankNode, Term};
+use oxrdf::{BlankNode, Literal, NamedNode, NamedOrBlankNode, Term};
 
 pub use processor::processor_graph;
 pub use vocabulary::vocabulary_expansion;
@@ -25,10 +25,9 @@ use crate::acquire::page_claims::{ClaimIssue, text_of_term};
 use attributes::Attributes;
 use names::{Name, Names, prefix_pairs};
 
-const USES_VOCABULARY: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/ns/rdfa#usesVocabulary");
-const ROLE: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/1999/xhtml/vocab#role");
+const USES_VOCABULARY: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/ns/rdfa#usesVocabulary");
+const ROLE: NamedNode = NamedNode::new_const_unchecked("http://www.w3.org/1999/xhtml/vocab#role");
 
 type Node = Rc<NamedOrBlankNode>;
 
@@ -165,7 +164,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             for kind in types.split_ascii_whitespace() {
                 let kind_name = element.names.term(kind);
                 if let Some(kind) = self.node(place, kind, kind_name) {
-                    self.add(place, typed, rdf::TYPE.into_owned(), term(&kind));
+                    self.add(place, typed, rdf::TYPE, term(&kind));
                 }
             }
         }
@@ -230,7 +229,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
     fn declare(&mut self, place: usize, found: &Attributes<'a>, names: &mut Names) {
         if self.language == HostLanguage::Xml
             && let Some(base) = found.xml_base.and_then(|base| names.resolve(base))
-            && let Ok(base) = Iri::parse(base.into_string())
+            && let Ok(base) = Iri::parse(base.into_string().to_string())
         {
             names.base = Rc::new(without_fragment(base));
         }
@@ -241,7 +240,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             {
                 names.vocabulary = Some(vocabulary.as_str().into());
                 let base = address(&names.base);
-                let predicate = USES_VOCABULARY.into_owned();
+                let predicate = USES_VOCABULARY;
                 self.add(place, &base, predicate, vocabulary.into());
             }
         }
@@ -391,7 +390,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
                 plain(content, language)
             } else if let Some(date) = date() {
                 match time_datatype(date) {
-                    Some(datatype) => Literal::new_typed_literal(date, datatype),
+                    Some(datatype) => Literal::new_typed_unchecked(date.to_owned(), datatype),
                     None => plain(date, language),
                 }
             } else if let Some(resource) = resource {
@@ -405,7 +404,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             Name::Address(datatype) => Some(datatype),
             _ => None,
         };
-        let is = |wanted: NamedNodeRef<'_>| datatype.as_ref().is_some_and(|d| *d == wanted);
+        let is = |wanted: NamedNode| datatype.as_ref().is_some_and(|d| *d == wanted);
         if is(rdf::XML_LITERAL) {
             let mut inner = place + 1..self.page.end(place);
             let prefixes = if inner.any(|inner| self.page.is_element(inner)) {
@@ -414,10 +413,10 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
                 Vec::new()
             };
             let value = xml(self.page, place, &prefixes, self.out.limits.text);
-            return Literal::new_typed_literal(value, rdf::XML_LITERAL).into();
+            return Literal::new_typed_unchecked(value, rdf::XML_LITERAL).into();
         }
         if is_html && is(rdf::HTML) {
-            return Literal::new_typed_literal(html(self.page, place), rdf::HTML).into();
+            return Literal::new_typed_unchecked(html(self.page, place), rdf::HTML).into();
         }
         let text = found.content.or_else(date);
         let text = text.unwrap_or_else(|| self.page.text(place));
@@ -425,7 +424,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             return plain(text, language).into();
         }
         match datatype {
-            Some(datatype) => Literal::new_typed_literal(text, datatype).into(),
+            Some(datatype) => Literal::new_typed_unchecked(text.to_owned(), datatype).into(),
             None => plain(text, language).into(),
         }
     }
@@ -475,8 +474,8 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             self.add(list.place, subject, predicate, from(0));
             for (index, (place, item)) in list.items.into_iter().enumerate() {
                 let (node, rest) = (node(index), from(index + 1));
-                self.add(place, &node, rdf::FIRST.into_owned(), item);
-                self.add(place, &node, rdf::REST.into_owned(), rest);
+                self.add(place, &node, rdf::FIRST, item);
+                self.add(place, &node, rdf::REST, rest);
             }
         }
     }
@@ -496,7 +495,7 @@ impl<'a, M: Markup> Reader<'_, 'a, M> {
             .split_ascii_whitespace()
         {
             if let Name::Address(role) = names.role(role) {
-                self.add(place, &subject, ROLE.into_owned(), role.into());
+                self.add(place, &subject, ROLE, role.into());
             }
         }
     }
@@ -564,7 +563,7 @@ fn term(node: &Node) -> Term {
 }
 
 fn address(address: &Iri<String>) -> Node {
-    Rc::new(NamedNode::new_unchecked(address.as_str()).into())
+    Rc::new(NamedNode::new_unchecked(address.as_str().to_owned()).into())
 }
 
 /// The blank node of an element.

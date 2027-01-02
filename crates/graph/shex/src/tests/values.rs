@@ -93,6 +93,12 @@ NONLITERAL
 [ . - :a - :b~ ]
 [ . - "a" - "b"~ ]
 [ @en ]
+[ @en--ltr ]
+[ @en--rtl ]
+[ @en--ltr~ ]
+[ @--ltr ]
+[ @~ - @en--ltr ]
+[ @~ - @en--rtl~ ]
 [ @en-GB ]
 [ @en~ ]
 [ @en-GB~ ]
@@ -147,7 +153,7 @@ fn values() -> Vec<Term> {
         .collect();
     // No reader of Mere keeps upper case in a language, but a dataset can have it.
     for language in ["EN", "en-gb", "FR", "en-US"] {
-        all.push(Literal::new_language_tagged_literal_unchecked("a", language).into());
+        all.push(Literal::new_language_tagged_unchecked("a", language).into());
     }
     all
 }

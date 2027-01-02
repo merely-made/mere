@@ -2,11 +2,10 @@ use std::cell::{Cell, RefCell};
 use std::fmt;
 
 use crate::dataset::{self, DerivedView, IndexedDataset, Kept, Kind, ReadView, Terms, View};
-use oxrdf::{NamedNodeRef, Term, TermRef};
-use quadstore::{Estimate, Graphs, Place, Quad, TermId, Terms as InPlace};
-use spareval::{
-    ExpressionTerm, InternalQuad, QuadPlace, QuadsEstimate, QueryableDataset, TermsEstimate,
-};
+use oxrdf::{GraphName, NamedNode, Term};
+use oxstr::OxString;
+use quadstore::{Estimate, Graphs, Place, Quad, TermId};
+use spareval::{ExpressionTerm, InternalQuad, Precision, QuadPlace, QueryableDataset};
 
 impl IndexedDataset {
     pub fn read(&self, view: View) -> IndexedRead<'_> {
@@ -16,6 +15,8 @@ impl IndexedDataset {
             transient: ExtraTerms::default(),
             memory: None,
             stop: Stop::default(),
+            #[cfg(test)]
+            reads: Default::default(),
         }
     }
 }
@@ -28,6 +29,8 @@ impl<'a> DerivedView<'a> {
             transient: ExtraTerms::default(),
             memory: None,
             stop: Stop::default(),
+            #[cfg(test)]
+            reads: Default::default(),
         }
     }
 }
@@ -42,6 +45,8 @@ impl dataset::IndexedRead {
             transient: ExtraTerms::default(),
             memory: None,
             stop: Stop::default(),
+            #[cfg(test)]
+            reads: Default::default(),
         }
     }
 }
@@ -54,6 +59,8 @@ pub struct IndexedRead<'a> {
     /// The most bytes for the transient terms.
     memory: Option<usize>,
     pub(super) stop: Stop,
+    #[cfg(test)]
+    pub(super) reads: std::rc::Rc<Cell<usize>>,
 }
 
 #[derive(Default)]
@@ -69,7 +76,7 @@ impl IndexedRead<'_> {
     }
 }
 
-/// A query computes more terms than it has memory for.
+/// The query stopped while recording a computed term.
 #[derive(Debug)]
 pub enum TooManyTerms {
     Memory,
@@ -78,7 +85,10 @@ pub enum TooManyTerms {
 
 impl fmt::Display for TooManyTerms {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the terms that the query computes take too much memory")
+        match self {
+            Self::Memory => f.write_str("the terms that the query computes take too much memory"),
+            Self::Interrupted => f.write_str("the query was cancelled while recording a term"),
+        }
     }
 }
 
@@ -96,14 +106,14 @@ impl ExtraTerms {
         u32::try_from(dataset.terms.len()).expect("dictionary ids are u32")
     }
 
-    pub(super) fn id<'a>(&self, dataset: &IndexedDataset, term: impl Into<TermRef<'a>>) -> TermId {
+    pub(super) fn id(&self, dataset: &IndexedDataset, term: impl Into<Term>) -> TermId {
         let term = term.into();
-        if let Some(id) = dataset.terms.lookup(term) {
+        if let Some(id) = dataset.terms.lookup(term.clone()) {
             return id;
         }
         let mut terms = self.terms.borrow_mut();
         let known = terms.len();
-        let local = terms.intern(term);
+        let local = terms.intern(term.clone());
         if terms.len() > known {
             // Beside its text, each term has 8 bytes for where it is and as many for finding it.
             self.bytes.set(self.bytes.get() + text_length(term) + 16);
@@ -138,12 +148,12 @@ impl ExtraTerms {
     }
 }
 
-fn text_length(term: TermRef<'_>) -> usize {
+fn text_length(term: Term) -> usize {
     match term {
-        TermRef::NamedNode(node) => node.as_str().len(),
-        TermRef::BlankNode(node) => node.as_str().len(),
-        TermRef::Literal(literal) => literal.value().len(),
-        TermRef::Triple(_) => 15,
+        Term::NamedNode(node) => node.as_str().len(),
+        Term::BlankNode(node) => node.as_str().len(),
+        Term::Literal(literal) => literal.value().len(),
+        Term::Triple(_) => 15,
     }
 }
 
@@ -151,11 +161,10 @@ fn text_length(term: TermRef<'_>) -> usize {
 fn value(terms: &Terms, id: TermId) -> Option<ExpressionTerm> {
     let Kept { kind, name, text } = terms.kept(id)?;
     Some(match kind {
-        Kind::Simple => ExpressionTerm::StringLiteral(text.to_owned()),
-        Kind::Typed => ExpressionTerm::from_typed_literal(text, NamedNodeRef::new_unchecked(name)),
+        Kind::Simple => ExpressionTerm::StringLiteral(OxString::new_owned(text)),
         Kind::Language => ExpressionTerm::LangStringLiteral {
-            value: text.to_owned(),
-            language: name.to_owned(),
+            value: OxString::new_owned(text),
+            language: OxString::new_owned(name),
         },
         _ => terms.term(id)?.into(),
     })
@@ -178,14 +187,81 @@ pub(super) fn graphs(name: Option<Option<&TermId>>) -> Graphs {
     }
 }
 
-pub(super) fn estimated(found: Estimate) -> QuadsEstimate {
-    let terms = |InPlace { different, alike }| TermsEstimate { different, alike };
-    QuadsEstimate {
-        quads: found.rows,
-        subjects: terms(found.subjects),
-        predicates: terms(found.predicates),
-        objects: terms(found.objects),
-        graph_names: terms(found.graphs),
+// Index spans include withdrawn rows. The sampled distinct counts and the sums across
+// a working copy are planning hints only. Never answer COUNT from these estimates.
+pub(super) struct Statistics<'a> {
+    pub base: &'a IndexedDataset,
+    pub overlay: Option<(&'a ExtraTerms, &'a quadstore::QuadIndex)>,
+}
+
+impl Statistics<'_> {
+    fn lookup(&self, term: Term) -> Option<TermId> {
+        self.base.terms.lookup(term.clone()).or_else(|| {
+            let local = self.overlay?.0.terms.borrow().lookup(term)?;
+            TermId::from_u32(ExtraTerms::base(self.base).checked_add(local.as_u32())?)
+        })
+    }
+    pub(super) fn named_graph_count(&self) -> Precision<u64> {
+        // The quad index sees occupied graphs, not empty declared graphs.
+        // An empty span is not evidence that no named graph exists.
+        match self.estimate(None, None, None, None, |e| e.graphs.different) {
+            Precision::Inexact(n) => Precision::Inexact(n),
+            _ => Precision::Absent,
+        }
+    }
+
+    pub fn estimate(
+        &self,
+        subject: Option<&Term>,
+        predicate: Option<&NamedNode>,
+        object: Option<&Term>,
+        graph: Option<&GraphName>,
+        field: fn(Estimate) -> usize,
+    ) -> Precision<u64> {
+        // A large literal needs the interruptible lookup in internalize_term.
+        if [subject, object]
+            .into_iter()
+            .flatten()
+            .any(|t| matches!(t,Term::Literal(l) if l.value().len()>65536))
+        {
+            return Precision::Absent;
+        }
+        let find = |term: Option<Term>| match term {
+            Some(t) => self.lookup(t).map(Some),
+            None => Some(None),
+        };
+        let (Some(s), Some(p), Some(o)) = (
+            find(subject.cloned()),
+            find(predicate.cloned().map(Into::into)),
+            find(object.cloned()),
+        ) else {
+            return Precision::Exact(0);
+        };
+        let graphs = match graph {
+            None => Graphs::Named,
+            Some(name) => match dataset::graph_id(name, |t| self.lookup(t)) {
+                Some(id) => Graphs::One(id),
+                None => return Precision::Exact(0),
+            },
+        };
+        let mut n = field(self.base.estimate(s, p, o, graphs));
+        if let Some((_, extra)) = self.overlay {
+            n = n.saturating_add(field(extra.estimate(s, p, o, graphs)));
+        }
+        if n == 0 {
+            Precision::Exact(0)
+        } else {
+            Precision::Inexact(n as u64)
+        }
+    }
+}
+
+impl IndexedRead<'_> {
+    fn statistics(&self) -> Statistics<'_> {
+        Statistics {
+            base: self.dataset,
+            overlay: None,
+        }
     }
 }
 
@@ -204,30 +280,54 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
         graph_name: Option<Option<&TermId>>,
     ) -> impl Iterator<Item = Result<InternalQuad<TermId>, TooManyTerms>> + use<'a> {
         let dataset: &'a IndexedDataset = self.dataset;
-        dataset
-            .pattern(
-                subject.copied(),
-                predicate.copied(),
-                object.copied(),
-                graphs(graph_name),
-                self.view,
-            )
-            .map(|quad| Ok(internal(&quad)))
-    }
-
-    fn estimate_internal_quads(
-        &self,
-        subject: Option<&TermId>,
-        predicate: Option<&TermId>,
-        object: Option<&TermId>,
-        graph_name: Option<Option<&TermId>>,
-    ) -> Option<QuadsEstimate> {
-        Some(estimated(self.dataset.estimate(
+        let rows = dataset.pattern(
             subject.copied(),
             predicate.copied(),
             object.copied(),
             graphs(graph_name),
-        )))
+            self.view,
+        );
+        #[cfg(test)]
+        let rows = {
+            let reads = std::rc::Rc::clone(&self.reads);
+            rows.inspect(move |_| reads.set(reads.get() + 1))
+        };
+        rows.map(|quad| Ok(internal(&quad)))
+    }
+
+    fn quad_count(
+        &self,
+        subject: Option<&Term>,
+        predicate: Option<&NamedNode>,
+        object: Option<&Term>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(subject, predicate, object, graph_name, |e| e.rows)
+    }
+    fn distinct_subject_count(
+        &self,
+        predicate: Option<&NamedNode>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, predicate, None, graph_name, |e| e.subjects.different)
+    }
+    fn distinct_object_count(
+        &self,
+        predicate: Option<&NamedNode>,
+        graph_name: Option<&GraphName>,
+    ) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, predicate, None, graph_name, |e| e.objects.different)
+    }
+    fn named_graph_count(&self) -> Precision<u64> {
+        self.statistics().named_graph_count()
+    }
+
+    fn distinct_predicate_count(&self, graph_name: Option<&GraphName>) -> Precision<u64> {
+        self.statistics()
+            .estimate(None, None, None, graph_name, |e| e.predicates.different)
     }
 
     fn count_internal_quads(
@@ -285,7 +385,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
 
     fn internalize_term(&self, term: Term) -> Result<TermId, TooManyTerms> {
         if let Term::Literal(literal) = &term
-            && literal.datatype() == oxrdf::vocab::xsd::STRING
+            && literal.datatype() == &oxrdf::vocab::xsd::STRING
             && literal.value().len() > 65536
         {
             let stop = || self.stop.0.is_cancelled();
@@ -307,11 +407,33 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
                 if self.memory.is_some_and(|max| used > max) {
                     return Err(TooManyTerms::Memory);
                 }
-                self.transient.bytes.set(used);
                 let Term::Literal(lit) = term else {
                     unreachable!()
                 };
-                terms.add_large(hash, lit.destruct().0)
+                // OxStr transfers a uniquely owned allocation into String.
+                // With another owner (or static text), that conversion would
+                // copy the entire cell without checking for cancellation.
+                let mut value = lit.destruct().0;
+                let owned = if value.get_mut().is_some() {
+                    String::from(value)
+                } else {
+                    let mut copy = String::with_capacity(value.len());
+                    let mut tail = value.as_str();
+                    while !tail.is_empty() {
+                        if stop() {
+                            return Err(TooManyTerms::Interrupted);
+                        }
+                        let n = tail.floor_char_boundary(1 << 16);
+                        copy.push_str(&tail[..n]);
+                        tail = &tail[n..];
+                    }
+                    copy
+                };
+                if stop() {
+                    return Err(TooManyTerms::Interrupted);
+                }
+                self.transient.bytes.set(used);
+                terms.add_large(hash, owned)
             };
             return ExtraTerms::base(self.dataset)
                 .checked_add(local.as_u32())
@@ -319,7 +441,7 @@ impl<'a> QueryableDataset<'a> for IndexedRead<'a> {
                 .and_then(TermId::from_u32)
                 .ok_or(TooManyTerms::Memory);
         }
-        let id = self.transient.id(self.dataset, &term);
+        let id = self.transient.id(self.dataset, term);
         let used = self.transient.bytes.get();
         if self.memory.is_some_and(|most| used > most) {
             return Err(TooManyTerms::Memory);

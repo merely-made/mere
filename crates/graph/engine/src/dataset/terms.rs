@@ -2,12 +2,11 @@
 
 use std::hash::{BuildHasher, Hasher, RandomState};
 
+use crate::dataset::LiteralParts;
 use mere_rdfc::{write_canonical_iri, write_canonical_term};
 use oxrdf::vocab::xsd;
-use oxrdf::{
-    BaseDirection, BlankNode, LiteralRef, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef,
-    Triple,
-};
+use oxrdf::{BaseDirection, BlankNode, NamedNode, NamedOrBlankNode, Term, Triple};
+use oxstr::OxString;
 use quadstore::{HashIndex, TermId};
 use texts::Texts;
 
@@ -84,16 +83,32 @@ impl<'a> Kept<'a> {
         [0, 5, 10].map(|at| digits(&self.text[at..at + 5]) as u32)
     }
 
-    pub(crate) fn literal(&self) -> Option<LiteralRef<'a>> {
+    pub(crate) fn literal(&self) -> Option<LiteralParts<'a>> {
         let Self { kind, name, text } = *self;
-        let directed = LiteralRef::new_directional_language_tagged_literal_unchecked;
-        Some(match kind {
-            Kind::Simple => LiteralRef::new_simple_literal(text),
-            Kind::Typed => LiteralRef::new_typed_literal(text, NamedNodeRef::new_unchecked(name)),
-            Kind::Language => LiteralRef::new_language_tagged_literal_unchecked(text, name),
-            Kind::LeftToRight => directed(text, name, BaseDirection::Ltr),
-            Kind::RightToLeft => directed(text, name, BaseDirection::Rtl),
-            Kind::Iri | Kind::Blank | Kind::Numbered | Kind::Triple => return None,
+        let (datatype, language, direction) = match kind {
+            Kind::Simple => ("http://www.w3.org/2001/XMLSchema#string", None, None),
+            Kind::Typed => (name, None, None),
+            Kind::Language => (
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+                Some(name),
+                None,
+            ),
+            Kind::LeftToRight | Kind::RightToLeft => (
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString",
+                Some(name),
+                Some(if kind == Kind::LeftToRight {
+                    BaseDirection::Ltr
+                } else {
+                    BaseDirection::Rtl
+                }),
+            ),
+            _ => return None,
+        };
+        Some(LiteralParts {
+            value: text,
+            datatype,
+            language,
+            direction,
         })
     }
 }
@@ -125,9 +140,10 @@ impl Terms {
             + hashes * size_of::<u64>()
     }
 
-    pub(crate) fn intern<'a>(&mut self, term: impl Into<TermRef<'a>>) -> TermId {
+    pub(crate) fn intern(&mut self, term: impl Into<Term>) -> TermId {
         let mut numbers = String::new();
-        let kept = kept_form(term.into(), &mut numbers, |term| Some(self.intern(term)));
+        let term = term.into();
+        let kept = kept_form(&term, &mut numbers, |term| Some(self.intern(term)));
         let kept = kept.expect("every term gets a number");
         self.add(self.kept.hash(&kept), &kept)
     }
@@ -173,9 +189,10 @@ impl Terms {
         id
     }
 
-    pub(crate) fn lookup<'a>(&self, term: impl Into<TermRef<'a>>) -> Option<TermId> {
+    pub(crate) fn lookup(&self, term: impl Into<Term>) -> Option<TermId> {
         let mut numbers = String::new();
-        let kept = kept_form(term.into(), &mut numbers, |term| self.lookup(term))?;
+        let term = term.into();
+        let kept = kept_form(&term, &mut numbers, |term| self.lookup(term))?;
         self.find(self.kept.hash(&kept), &kept)
     }
 
@@ -275,9 +292,9 @@ impl Terms {
         let kept = self.kept(id)?;
         let Kept { kind, name, text } = kept;
         Some(match kind {
-            Kind::Iri => NamedNode::new_unchecked([name, text].concat()).into(),
-            Kind::Blank => BlankNode::new_unchecked(text).into(),
-            Kind::Numbered => BlankNode::new_from_unique_id(digits(text)).into(),
+            Kind::Iri => NamedNode::new_unchecked(OxString::concat([name, text])).into(),
+            Kind::Blank => BlankNode::new_unchecked(OxString::new_owned(text)).into(),
+            Kind::Numbered => BlankNode::new_unchecked(format!("{:x}", digits(text))).into(),
             Kind::Triple => {
                 let [subject, property, object] = kept.parts().map(TermId::from_u32);
                 Term::Triple(Box::new(Triple {
@@ -339,11 +356,11 @@ impl mere_rdfc::Terms for Terms {
         let id = TermId::from_u32(number).expect("numbers begin at 1");
         let kept = self.kept(id).expect("it has a number");
         match kept.literal() {
-            Some(literal) => write_canonical_term(literal.into(), text),
+            Some(literal) => literal.write_canonical(text),
             None if kept.kind == Kind::Iri => write_canonical_iri([kept.name, kept.text], text),
             None => {
                 let term = self.term(id).expect("it has a number");
-                write_canonical_term(term.as_ref(), text);
+                write_canonical_term(&term, text);
             },
         }
     }
@@ -366,28 +383,28 @@ pub(crate) fn predicate(term: Term) -> NamedNode {
 /// `id` gives the numbers of the terms in a triple. If one has none, the triple has none. `numbers` is empty and
 /// holds what has to be written for the text.
 fn kept_form<'a>(
-    term: TermRef<'a>,
+    term: &'a Term,
     numbers: &'a mut String,
-    mut id: impl FnMut(TermRef<'a>) -> Option<TermId>,
+    mut id: impl FnMut(Term) -> Option<TermId>,
 ) -> Option<Kept<'a>> {
     let (kind, name, text) = match term {
-        TermRef::NamedNode(node) => {
+        Term::NamedNode(node) => {
             let (namespace, local) = split(node.as_str());
             (Kind::Iri, namespace, local)
         },
-        TermRef::BlankNode(node) => match node.unique_id() {
+        Term::BlankNode(node) => match numbered(node.as_str()) {
             Some(number) => {
                 push_digits(numbers, number, 19);
                 (Kind::Numbered, "", numbers.as_str())
             },
             None => (Kind::Blank, "", node.as_str()),
         },
-        TermRef::Literal(literal) => {
+        Term::Literal(literal) => {
             let kind = match (literal.language(), literal.direction()) {
                 (Some(_), Some(BaseDirection::Ltr)) => Kind::LeftToRight,
                 (Some(_), Some(BaseDirection::Rtl)) => Kind::RightToLeft,
                 (Some(_), None) => Kind::Language,
-                (None, _) if literal.datatype() == xsd::STRING => Kind::Simple,
+                (None, _) if *literal.datatype() == xsd::STRING => Kind::Simple,
                 (None, _) => Kind::Typed,
             };
             let name = match kind {
@@ -397,11 +414,11 @@ fn kept_form<'a>(
             };
             (kind, name, literal.value())
         },
-        TermRef::Triple(triple) => {
+        Term::Triple(triple) => {
             let parts = [
-                triple.subject.as_ref().into(),
-                triple.predicate.as_ref().into(),
-                triple.object.as_ref(),
+                triple.subject.clone().into(),
+                triple.predicate.clone().into(),
+                triple.object.clone(),
             ];
             for part in parts {
                 push_digits(numbers, id(part)?.as_u32().into(), 5);
@@ -410,6 +427,15 @@ fn kept_form<'a>(
         },
     };
     Some(Kept { kind, name, text })
+}
+
+// Preserve the 0.5 dictionary encoding. Only unpadded lowercase
+// hexadecimal labels were encoded as numbers.
+fn numbered(label: &str) -> Option<u128> {
+    if label.starts_with('0') || !label.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f')) {
+        return None;
+    }
+    u128::from_str_radix(label, 16).ok()
 }
 
 /// The namespace goes up to the last `/`, `#` or `:` that is not the end of the IRI.

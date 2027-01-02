@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::{Dataset, GraphName};
+use oxrdfcanon::CanonicalizationAlgorithm;
 use oxttl::{NQuadsParser, NTriplesParser, TriGParser, TurtleParser};
 
 use crate::manifest::{Entry, local, rel, test_base};
@@ -36,14 +36,14 @@ pub(crate) fn parse_rdf(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, S
         Fmt::NTriples => {
             for t in NTriplesParser::new().for_slice(bytes) {
                 ds.insert(
-                    &t.map_err(|e| e.to_string())?
+                    t.map_err(|e| e.to_string())?
                         .in_graph(GraphName::DefaultGraph),
                 );
             }
         },
         Fmt::NQuads => {
             for q in NQuadsParser::new().for_slice(bytes) {
-                ds.insert(&q.map_err(|e| e.to_string())?);
+                ds.insert(q.map_err(|e| e.to_string())?);
             }
         },
         Fmt::Turtle => {
@@ -52,7 +52,7 @@ pub(crate) fn parse_rdf(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, S
                 .map_err(|e| e.to_string())?;
             for t in p.for_slice(bytes) {
                 ds.insert(
-                    &t.map_err(|e| e.to_string())?
+                    t.map_err(|e| e.to_string())?
                         .in_graph(GraphName::DefaultGraph),
                 );
             }
@@ -62,7 +62,7 @@ pub(crate) fn parse_rdf(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, S
                 .with_base_iri(base)
                 .map_err(|e| e.to_string())?;
             for q in p.for_slice(bytes) {
-                ds.insert(&q.map_err(|e| e.to_string())?);
+                ds.insert(q.map_err(|e| e.to_string())?);
             }
         },
         Fmt::Xml => {
@@ -71,7 +71,7 @@ pub(crate) fn parse_rdf(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, S
                 .map_err(|e| e.to_string())?;
             for t in p.for_slice(bytes) {
                 ds.insert(
-                    &t.map_err(|e| e.to_string())?
+                    t.map_err(|e| e.to_string())?
                         .in_graph(GraphName::DefaultGraph),
                 );
             }
@@ -81,8 +81,14 @@ pub(crate) fn parse_rdf(fmt: Fmt, bytes: &[u8], base: &str) -> Result<Dataset, S
 }
 
 pub(crate) fn isomorphic(mut a: Dataset, mut b: Dataset) -> bool {
-    a.canonicalize(CanonicalizationAlgorithm::Unstable);
-    b.canonicalize(CanonicalizationAlgorithm::Unstable);
+    a = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(a.iter())
+        .expect("unstable canonicalization")
+        .collect();
+    b = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(b.iter())
+        .expect("unstable canonicalization")
+        .collect();
     a == b
 }
 
@@ -274,9 +280,10 @@ pub(crate) fn run_rdf(root: &Path, entries: &[Entry], report: &mut Report) {
                 &manifest,
                 category,
                 &id,
-                outcome(engine_parse(fmt, &bytes, &base).map(|dataset| {
-                    mere::canonical_nquads(dataset.iter().map(|quad| quad.into_owned()))
-                })),
+                outcome(
+                    engine_parse(fmt, &bytes, &base)
+                        .map(|dataset| mere::canonical_nquads(dataset.iter())),
+                ),
             );
             continue;
         }

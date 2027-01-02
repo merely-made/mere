@@ -306,7 +306,7 @@ fn label_block(block: &mut PageClaimBlock, shared: &HashSet<BlankNode>) -> Resul
                 Quad::new(
                     n.clone(),
                     marker.clone(),
-                    Literal::new_simple_literal(n.as_str()),
+                    Literal::from(n.as_str().to_owned()),
                     GraphName::DefaultGraph,
                 )
             }));

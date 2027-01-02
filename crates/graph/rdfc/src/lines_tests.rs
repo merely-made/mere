@@ -18,7 +18,7 @@ fn lines_come_once_and_in_the_order_of_their_texts() {
                 0 => quad.object = random.triple_term(),
                 1 => {
                     let language = ["en", "EN", "En"][random.below(3) as usize];
-                    let literal = Literal::new_language_tagged_literal_unchecked("a", language);
+                    let literal = Literal::new_language_tagged_unchecked("a", language);
                     quad.object = literal.into();
                 },
                 _ => {},
@@ -28,7 +28,7 @@ fn lines_come_once_and_in_the_order_of_their_texts() {
         let mut wanted = BTreeSet::new();
         for quad in &quads {
             let mut line = String::new();
-            write_canonical_quad(quad.as_ref(), &mut line);
+            write_canonical_quad(quad, &mut line);
             wanted.insert(line);
         }
         let mut terms = Numbers::default();

@@ -248,7 +248,7 @@ fn nothing_conforms_to_an_or_of_nothing() {
 #[test]
 fn what_rudof_cannot_read_is_an_error() {
     // The parsers refuse such a language, but a dataset can have it.
-    let text = oxrdf::Literal::new_language_tagged_literal_unchecked("a", "x_y");
+    let text = oxrdf::Literal::new_language_tagged_unchecked("a", "x_y");
     let statement = Quad::new(name("x"), name("p"), text.clone(), GraphName::DefaultGraph);
     let data = IndexedDataset::from_quads([(statement, true)]);
     let data = IndexedRead::asserted(data, View::Live);

@@ -1,4 +1,5 @@
 [package]
+rust-version.workspace = true
 name = "mere-shacl"
 version = "0.1.0"
 edition.workspace = true
@@ -10,13 +11,15 @@ description = "SHACL validation over Mere's indexed RDF dataset"
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 mere = { version = "0.1.0", path = "../engine", default-features = false, features = ["query"] }
 mere-shapes = { version = "0.1.0", path = "../shapes" }
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxrdf = { workspace = true, features = ["rdf-12"] }
 prefixmap.workspace = true
 rudof_iri.workspace = true
 rudof_rdf.workspace = true
 shacl.workspace = true
+spareval = { workspace = true, features = ["sparql-12"] }
 
 [dev-dependencies]
+oxrdfcanon = { workspace = true, features = ["rdf-12"] }
 mere-test-suites = { path = "../test-suites" }
 identity.workspace = true
 proptest = { version = "1.11", default-features = false, features = ["std"] }

@@ -6,7 +6,7 @@ license.workspace = true
 edition = "2024"
 publish = false
 
-rust-version = "1.97.1"
+rust-version = "1.101"
 description = "Finds the W3C test suites that Mere's tests read, in the paredros repository beside Mere."
 
 [lints]

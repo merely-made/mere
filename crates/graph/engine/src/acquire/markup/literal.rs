@@ -4,7 +4,7 @@ use std::fmt::Write;
 use std::str::FromStr;
 
 use oxrdf::vocab::xsd;
-use oxrdf::{Literal, NamedNodeRef};
+use oxrdf::{Literal, NamedNode};
 use oxsdatatypes::{Date, DateTime, Duration, GYear, GYearMonth, Time};
 
 use super::tree::Page;
@@ -14,15 +14,15 @@ use super::{Content, Markup};
 pub(super) fn plain(value: impl Into<String>, language: Option<&str>) -> Literal {
     let value = value.into();
     if let Some(language) = language
-        && let Ok(literal) = Literal::new_language_tagged_literal(value.clone(), language)
+        && let Ok(literal) = Literal::new_language_tagged(value.clone(), language.to_owned())
     {
         return literal;
     }
-    Literal::new_simple_literal(value)
+    Literal::from(value)
 }
 
 /// The datatype whose lexical form a `time` element or a `datetime` attribute has.
-pub(super) fn time_datatype(value: &str) -> Option<NamedNodeRef<'static>> {
+pub(super) fn time_datatype(value: &str) -> Option<NamedNode> {
     fn is<T: FromStr>(value: &str) -> bool {
         value.parse::<T>().is_ok()
     }

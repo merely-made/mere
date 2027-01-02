@@ -1,6 +1,6 @@
 use std::fmt;
 
-use oxrdf::NamedNodeRef;
+use oxrdf::NamedNode;
 
 use super::{Reading, Value, json, numbers, text, times, xml};
 
@@ -59,8 +59,8 @@ macro_rules! datatypes {
                 }
             }
 
-            pub fn iri(self) -> NamedNodeRef<'static> {
-                NamedNodeRef::new_unchecked(match self {
+            pub fn iri(self) -> NamedNode {
+                NamedNode::new_const_unchecked(match self {
                     $($(Self::$name => $namespace!($local),)*)*
                 })
             }

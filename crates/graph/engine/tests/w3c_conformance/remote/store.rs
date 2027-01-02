@@ -8,7 +8,10 @@ use oxrdf::{Dataset, GraphName, NamedNode, Quad};
 use oxrdfio::{RdfFormat, RdfParser, RdfSerializer};
 use sparesults::QueryResultsFormat;
 use spareval::QueryEvaluator;
-use spargebra::{GraphUpdateOperation, SparqlParser};
+use spargebra::{
+    SparqlParser,
+    update::{DeleteInsertOperation, UpdateOperation},
+};
 use url::Url;
 
 use crate::stand_in::{Operation, Refused, Wire, answered, refused, response};
@@ -32,7 +35,7 @@ fn done(status: u16) -> Response {
 }
 
 fn node(iri: &str) -> Result<NamedNode, Refused> {
-    NamedNode::new(iri).map_err(|error| (400, error.to_string()))
+    NamedNode::new(iri.to_owned()).map_err(|error| (400, error.to_string()))
 }
 
 /// Whether the client reads this. One that says nothing about it reads everything.
@@ -48,7 +51,7 @@ fn accepts(wire: &Wire, media_type: &str) -> Result<(), Refused> {
 
 impl Store {
     pub(super) fn new(quads: Dataset, format: QueryResultsFormat) -> Self {
-        let graphs = quads.iter().map(|quad| quad.graph_name.into_owned());
+        let graphs = quads.iter().map(|quad| quad.graph_name);
         Self {
             graphs: graphs.collect(),
             quads,
@@ -58,7 +61,7 @@ impl Store {
     }
 
     fn held(&self) -> IndexedDataset {
-        IndexedDataset::from_quads(self.quads.iter().map(|quad| (quad.into_owned(), true)))
+        IndexedDataset::from_quads(self.quads.iter().map(|quad| (quad, true)))
     }
 
     /// The SPARQL Protocol
@@ -86,7 +89,7 @@ impl Store {
         let update = parser.parse_update(&operation.text);
         let mut update = update.map_err(|error| (400, error.to_string()))?;
         for part in &mut update.operations {
-            if let (GraphUpdateOperation::DeleteInsert { using, .. }, Some(_)) =
+            if let (UpdateOperation::DeleteInsert(DeleteInsertOperation { using, .. }), Some(_)) =
                 (part, &operation.dataset)
             {
                 if using.is_some() {
@@ -103,7 +106,7 @@ impl Store {
         for quad in &changes.withdrawn {
             self.quads.remove(quad);
         }
-        self.quads.extend(&changes.asserted);
+        self.quads.extend(changes.asserted);
         let created = changes.graphs_created.into_iter();
         self.graphs.extend(created.map(GraphName::from));
         for name in changes.graphs_dropped {
@@ -121,7 +124,7 @@ impl Store {
                 let name = node(&format!("{address}/new/{}", self.made))?;
                 self.change(wire, &name.clone().into())?;
                 return Ok(Response {
-                    location: Some(name.into_string()),
+                    location: Some(name.into_string().to_string()),
                     ..done(201)
                 });
             },
@@ -139,9 +142,7 @@ impl Store {
                 if wire.method == "GET" {
                     let mut writer = RdfSerializer::from_format(RdfFormat::Turtle).for_writer(body);
                     for quad in self.quads.quads_for_graph_name(&graph) {
-                        writer
-                            .serialize_triple(oxrdf::TripleRef::from(quad))
-                            .unwrap();
+                        writer.serialize_triple(&oxrdf::Triple::from(quad)).unwrap();
                     }
                     body = writer.finish().unwrap();
                 }
@@ -172,7 +173,7 @@ impl Store {
 
     fn clear(&mut self, graph: &GraphName) {
         let quads = self.quads.iter();
-        let rest = quads.filter(|quad| quad.graph_name != graph.as_ref());
+        let rest = quads.filter(|quad| &quad.graph_name != graph);
         self.quads = rest.collect();
     }
 }

@@ -6,11 +6,11 @@ mod made_up;
 use made_up::{Json, Random};
 use mere_jsonld::{ContextError, Options, RemoteDocument, expand};
 use oxjsonld::JsonLdParser;
-use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::vocab::{rdf, xsd};
 use oxrdf::{
     BaseDirection, BlankNode, Dataset, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term,
 };
+use oxrdfcanon::CanonicalizationAlgorithm;
 use serde_json::Value;
 
 #[derive(Debug, PartialEq)]
@@ -30,8 +30,8 @@ fn items(value: &Value) -> &[Value] {
 fn name(id: &Value) -> Option<NamedOrBlankNode> {
     let id = id.as_str()?;
     match id.strip_prefix("_:") {
-        Some(label) => BlankNode::new(label).ok().map(Into::into),
-        None => NamedNode::new(id).ok().map(Into::into),
+        Some(label) => BlankNode::new(label.to_owned()).ok().map(Into::into),
+        None => NamedNode::new(id.to_owned()).ok().map(Into::into),
     }
 }
 
@@ -44,7 +44,7 @@ impl Statements {
         graph: Option<&GraphName>,
     ) {
         if let (Some(subject), Ok(predicate), Some(object), Some(graph)) =
-            (subject, NamedNode::new(predicate), object, graph)
+            (subject, NamedNode::new(predicate.to_owned()), object, graph)
         {
             let (subject, graph) = (subject.clone(), graph.clone());
             self.0.push(Quad::new(subject, predicate, object, graph));
@@ -122,7 +122,7 @@ impl Statements {
             return Ok(self.node(value, graph)?.map(Into::into));
         };
         has_only(value, &["@list", "@index"])?;
-        let mut rest: Term = rdf::NIL.into_owned().into();
+        let mut rest: Term = rdf::NIL.into();
         for item in items(list).iter().rev() {
             let place = BlankNode::default().into();
             let first = self.object(item, graph)?;
@@ -160,9 +160,9 @@ fn literal(value: &Value) -> Result<Option<Term>, Mistake> {
     )?;
     let content = &value["@value"];
     if kinds == ["@json"] {
-        let json = rdf::JSON.into_owned();
+        let json = rdf::JSON;
         return Ok(Some(
-            Literal::new_typed_literal(content.to_string(), json).into(),
+            Literal::new_typed_unchecked(content.to_string(), json).into(),
         ));
     }
     let (text, datatype) = match content {
@@ -177,7 +177,7 @@ fn literal(value: &Value) -> Result<Option<Term>, Mistake> {
     Ok(match (kinds, value.get("@language")) {
         ([kind], _) => match name(kind) {
             Some(NamedOrBlankNode::NamedNode(kind)) => {
-                Some(Literal::new_typed_literal(text, kind).into())
+                Some(Literal::new_typed_unchecked(text, kind).into())
             },
             _ => None,
         },
@@ -191,19 +191,22 @@ fn literal(value: &Value) -> Result<Option<Term>, Mistake> {
             };
             let literal = match direction {
                 Some(direction) => {
-                    Literal::new_directional_language_tagged_literal(text, language, direction)
+                    Literal::new_directional_language_tagged(text, language, direction)
                 },
-                None => Literal::new_language_tagged_literal(text, language),
+                None => Literal::new_language_tagged(text, language),
             };
             literal.ok().map(Into::into)
         },
-        _ => Some(Literal::new_typed_literal(text, datatype).into()),
+        _ => Some(Literal::new_typed_unchecked(text, datatype).into()),
     })
 }
 
 fn canonical(quads: Vec<Quad>) -> Dataset {
     let mut dataset: Dataset = quads.into_iter().collect();
-    dataset.canonicalize(CanonicalizationAlgorithm::Unstable);
+    dataset = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(dataset.iter())
+        .expect("unstable canonicalization")
+        .collect();
     dataset
 }
 
@@ -265,19 +268,10 @@ fn number(name: &str, other: u64) -> u64 {
 fn documents_that_differed_once() {
     for (document, count) in [
         // Expansion unwraps the root set, then unwraps an isolated graph.
-        (
-            r#"{"@set":{"@graph":{"http://v/d":1}}}"#,
-            Some(1),
-        ),
+        (r#"{"@set":{"@graph":{"http://v/d":1}}}"#, Some(1)),
         // An array around the same object keeps the named graph.
-        (
-            r#"{"@set":[{"@graph":{"http://v/d":1}}]}"#,
-            Some(1),
-        ),
-        (
-            r#"{"@nest":{"@graph":{"http://v/d":1}}}"#,
-            Some(1),
-        ),
+        (r#"{"@set":[{"@graph":{"http://v/d":1}}]}"#, Some(1)),
+        (r#"{"@nest":{"@graph":{"http://v/d":1}}}"#, Some(1)),
         (
             r#"{"@graph":{"http://v/d":1},"@reverse":{"unknown":1}}"#,
             Some(1),

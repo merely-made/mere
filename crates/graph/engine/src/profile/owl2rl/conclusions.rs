@@ -71,7 +71,7 @@ struct Search<'a> {
     left: usize,
 }
 fn iri(iri: &str) -> Term {
-    NamedNode::new_unchecked(iri).into()
+    NamedNode::new_unchecked(iri.to_owned()).into()
 }
 fn owl(local: &str) -> Term {
     iri(&format!("http://www.w3.org/2002/07/owl#{local}"))
@@ -228,7 +228,7 @@ impl Search<'_> {
         let mut items = vec![];
         let mut proof = vec![];
         let mut seen = HashSet::new();
-        while at != Term::from(rdf::NIL) {
+        while at != rdf::NIL {
             if !seen.insert(at.clone()) {
                 return Ok(None);
             }

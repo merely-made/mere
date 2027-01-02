@@ -4,12 +4,12 @@
 use std::collections::{HashMap, HashSet};
 
 use oxrdf::vocab::rdf;
-use oxrdf::{NamedNodeRef, NamedOrBlankNode, Quad, Term};
+use oxrdf::{NamedNode, NamedOrBlankNode, Quad, Term};
 
 use super::super::statements::Statements;
 
-const COPY: NamedNodeRef<'_> = NamedNodeRef::new_unchecked("http://www.w3.org/ns/rdfa#copy");
-const PATTERN: NamedNodeRef<'_> = NamedNodeRef::new_unchecked("http://www.w3.org/ns/rdfa#Pattern");
+const COPY: NamedNode = NamedNode::new_const_unchecked("http://www.w3.org/ns/rdfa#copy");
+const PATTERN: NamedNode = NamedNode::new_const_unchecked("http://www.w3.org/ns/rdfa#Pattern");
 
 pub(super) fn patterns(out: &mut Statements) {
     if !out.quads.iter().any(|(_, quad)| quad.predicate == COPY) {

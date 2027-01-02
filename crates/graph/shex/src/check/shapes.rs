@@ -186,6 +186,7 @@ impl<'a> Form<'a> {
         let numbers = |shapes: &[ShapeLabelIdx]| shapes.iter().map(number).collect();
         match schema.expression(at) {
             ShapeExpr::Empty => Self::Any,
+            ShapeExpr::TripleTerm(_) => Self::Unknown,
             ShapeExpr::External {} => Self::Never,
             ShapeExpr::ShapeAnd { exprs } => Self::All(numbers(exprs)),
             ShapeExpr::ShapeOr { exprs } => Self::Some(numbers(exprs)),
@@ -200,9 +201,9 @@ impl<'a> Form<'a> {
                 add(cond, schema, data, &mut rules, &mut Vec::new());
                 Self::Value(rules)
             },
-            ShapeExpr::Shape(shape) if schema.shape_acts(shape) => Self::Unknown,
+            ShapeExpr::Shape(shape) if schema.needs_engine(shape) => Self::Unknown,
             ShapeExpr::Shape(shape) if shape.extends().is_empty() => {
-                let mut arcs = Arcs::new(schema, data, shape, shape.extra());
+                let mut arcs = Arcs::new(schema, data, shape, shape);
                 if shape.is_closed() {
                     arcs.closed = Some(Arcs::named(slice::from_ref(&arcs)));
                 }
@@ -221,7 +222,7 @@ impl<'a> Arcs<'a> {
         schema: &'a CompiledSchema,
         data: &Data,
         shape: &'a shape::Shape,
-        extra: &[Pred],
+        enclosing: &shape::Shape,
     ) -> Self {
         let table = shape.triple_expr();
         let mut components: Vec<_> = table.components().collect();
@@ -235,7 +236,7 @@ impl<'a> Arcs<'a> {
                 None => properties.push(Property {
                     name,
                     predicate: data.iri(name.iri()),
-                    extra: extra.contains(name),
+                    extra: enclosing.is_extra(name),
                     constraints: at..at + 1,
                 }),
             }

@@ -259,7 +259,7 @@ fn in_order(mut noted: Vec<Action>, read: &IndexedRead) -> Vec<Action> {
 
 fn number(read: &IndexedRead, node: &Node) -> Option<TermId> {
     match node.as_object() {
-        Object::Literal(value) => read.number(&literal(value.clone())),
-        other => read.number(&Term::from(other.clone())),
+        Object::Literal(value) => read.number(literal(value.clone())),
+        other => read.number(Term::from(other.clone())),
     }
 }

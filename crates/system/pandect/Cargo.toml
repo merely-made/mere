@@ -6,7 +6,7 @@ license.workspace = true
 edition = "2024"
 publish = true
 
-rust-version = "1.97.1"
+rust-version = "1.101"
 readme = "README.md"
 keywords = ["session", "state", "manifest", "graph", "mere"]
 categories = ["data-structures"]
@@ -32,7 +32,7 @@ hex = "0.4"
 catchment = { workspace = true, features = ["store"] }
 muniment.workspace = true
 mere = { version = "0.1.0", path = "../../graph/engine", default-features = false }
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxrdf = { workspace = true, features = ["rdf-12"] }
 identity.workspace = true
 sporran.workspace = true
 blake3 = "1.5"

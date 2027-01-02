@@ -301,7 +301,7 @@ fn a_map_names_nodes_and_shapes() {
         subject: subject.map(|it| name(it).into()),
         predicate: name("n/p"),
     };
-    let blank = |name: &str| oxrdf::BlankNode::new_unchecked(name);
+    let blank = |name: &str| oxrdf::BlankNode::new_unchecked(name.to_owned());
     let t = shape(NamedNode::new_unchecked("http://s.example/T"));
     let one = |text: &str| Nodes::Node(text.parse().unwrap());
     let rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -449,4 +449,29 @@ fn each_node_is_checked_once_for_a_shape() {
         result.unwrap_err().to_string(),
         "the schema does not have the shape <http://a.example/U>"
     );
+}
+
+#[test]
+fn triple_terms_select_their_own_focus_and_check_their_parts() {
+    let shapes = schema("<S> TRIPLE(IRI <p> IRI)").unwrap();
+    for (predicate, count) in [("p", 0), ("q", 1)] {
+        let focus = format!("<<( <s> <{predicate}> <o> )>>");
+        let data = format!("<a> <v> {focus} .");
+        assert_eq!(
+            failing(&shapes, &data, &format!("{focus}@<S>")).len(),
+            count
+        );
+    }
+}
+
+#[test]
+fn a_reifier_is_not_an_assertion() {
+    let plain = schema("<S> { <p> . }").unwrap();
+    let unasserted = schema("<S> { NONASSERTED <p> . }").unwrap();
+    let requires = schema("<S> { <p> . {| <by> . |} }").unwrap();
+    let data = "<r> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <a> <p> <b> )>> .";
+    assert_eq!(failing(&plain, data, "<a>@<S>").len(), 1);
+    assert!(failing(&unasserted, data, "<a>@<S>").is_empty());
+    assert_eq!(failing(&requires, "<a> <p> <b> .", "<a>@<S>").len(), 1);
+    assert!(failing(&requires, "<a> <p> <b> {| <by> <c> |} .", "<a>@<S>").is_empty());
 }

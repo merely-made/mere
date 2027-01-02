@@ -194,7 +194,7 @@ impl<'a> Proofs<'a> {
         }
         Ok(VerifiedProof {
             place,
-            id: stated.id.map(|id| id.into_string()),
+            id: stated.id.map(|id| id.into_string().to_string()),
             suite: stated.suite,
             purpose: stated.purpose,
             controller: resolved.controller,

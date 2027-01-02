@@ -1,7 +1,7 @@
 //! The `SERVICE` clauses of a query.
 
 use oxrdf::{NamedNode, Term, Variable};
-use spargebra::algebra::GraphPattern;
+use spargebra::algebra::QueryExpression;
 use spargebra::term::NamedNodePattern;
 
 use super::FederatedError;
@@ -15,7 +15,7 @@ pub(super) struct Clause {
     /// What it is called in the query until it has an answer.
     pub name: NamedNode,
     pub endpoint: NamedNodePattern,
-    pub pattern: GraphPattern,
+    pub pattern: QueryExpression,
     pub silent: bool,
     /// The servers that this one would ask.
     pub further: Vec<NamedNode>,
@@ -45,11 +45,11 @@ impl Clause {
 }
 
 /// Takes the clauses out of a query, in the order of its text, and leaves a name in the place of each.
-pub(super) fn number(query: &mut GraphPattern) -> Result<Vec<Clause>, FederatedError> {
+pub(super) fn number(query: &mut QueryExpression) -> Result<Vec<Clause>, FederatedError> {
     let mut clauses = Vec::new();
     let mut unknown = None;
     each_pattern_mut(query, &mut |pattern| {
-        let GraphPattern::Service {
+        let QueryExpression::Service {
             name,
             inner,
             silent,
@@ -60,11 +60,11 @@ pub(super) fn number(query: &mut GraphPattern) -> Result<Vec<Clause>, FederatedE
         let mut further = Vec::new();
         any_there(inner, &mut |part| {
             match part {
-                Part::Pattern(GraphPattern::Service {
+                Part::Pattern(QueryExpression::Service {
                     name: NamedNodePattern::NamedNode(name),
                     ..
                 }) if !further.contains(name) => further.push(name.clone()),
-                Part::Pattern(GraphPattern::Service {
+                Part::Pattern(QueryExpression::Service {
                     name: NamedNodePattern::Variable(name),
                     ..
                 }) => unknown = Some(name.clone()),
@@ -82,10 +82,10 @@ pub(super) fn number(query: &mut GraphPattern) -> Result<Vec<Clause>, FederatedE
         });
         if let NamedNodePattern::Variable(server) = &*name {
             let server = any_terms([server]);
-            *inner = Box::new(GraphPattern::Join {
+            **inner = QueryExpression::Join {
                 left: Box::new(server),
                 right: std::mem::take(inner),
-            });
+            };
         }
         *name = asking(clauses.len() - 1).into();
     });
@@ -99,9 +99,9 @@ pub(super) fn number(query: &mut GraphPattern) -> Result<Vec<Clause>, FederatedE
 
 /// The clauses that may be asked about next, each with what is known about its rows.
 pub(super) fn candidates<'a>(
-    query: &'a GraphPattern,
+    query: &'a QueryExpression,
     clauses: &'a [Clause],
-) -> impl Iterator<Item = (usize, GraphPattern)> + 'a {
+) -> impl Iterator<Item = (usize, QueryExpression)> + 'a {
     let waiting = clauses.iter().enumerate();
     let waiting = waiting.filter(|(_, clause)| !clause.answered);
     waiting.filter_map(|(index, clause)| {
@@ -114,12 +114,12 @@ pub(super) fn candidates<'a>(
     })
 }
 
-pub(super) fn put(query: &mut GraphPattern, clause: &NamedNode, answer: GraphPattern) {
+pub(super) fn put(query: &mut QueryExpression, clause: &NamedNode, answer: QueryExpression) {
     let mut answer = Some(answer);
     each_pattern_mut(query, &mut |pattern| {
         let found = matches!(
             pattern,
-            GraphPattern::Service { name: NamedNodePattern::NamedNode(name), .. } if name == clause
+            QueryExpression::Service { name: NamedNodePattern::NamedNode(name), .. } if name == clause
         );
         if found && let Some(answer) = answer.take() {
             *pattern = answer;

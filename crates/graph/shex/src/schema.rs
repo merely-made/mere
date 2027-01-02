@@ -10,7 +10,6 @@ use prefixmap::{IriRef, PrefixMap};
 use rbe::{Component, MatchCond};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::utils::RDFRegex;
-use serde_json::Value;
 use shex_ast::ast::{self, SemAct, ShapeExpr, TripleExpr};
 use shex_ast::cond_kind::CondKind;
 use shex_ast::ir::ast2ir::AST2IR;
@@ -25,24 +24,6 @@ use shex_ast::ir::{shape, shape_expr};
 use shex_ast::{Cond, ResolveMethod, ShExParser, ShapeLabelIdx};
 
 use crate::forbidden;
-
-/// The fields of ShExJ that have addresses, by <http://www.w3.org/ns/shex.jsonld>.
-const ADDRESSES: [&str; 14] = [
-    "datatype",
-    "expression",
-    "expressions",
-    "extends",
-    "extra",
-    "id",
-    "name",
-    "object",
-    "predicate",
-    "shapeExpr",
-    "shapeExprs",
-    "start",
-    "valueExpr",
-    "values",
-];
 
 /// How a schema is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,31 +72,6 @@ fn iri(address: &NamedNode) -> IriS {
     IriS::new_unchecked(address.as_str())
 }
 
-/// Makes the relative addresses of a field in ShExJ absolute, and says whether it had some.
-fn resolve(field: &str, value: &mut Value, base: &IriS) -> bool {
-    match value {
-        Value::String(text) if ADDRESSES.contains(&field) => {
-            // The label of a blank node is neither whole nor relative.
-            if IriS::new(text).is_err()
-                && let Ok(whole) = base.resolve_str(text)
-            {
-                whole.as_str().clone_into(text);
-                return true;
-            }
-            false
-        },
-        Value::Array(items) => {
-            let resolved = items.iter_mut().map(|it| resolve(field, it, base));
-            resolved.fold(false, |any, it| any | it)
-        },
-        Value::Object(fields) => {
-            let resolved = fields.iter_mut().map(|(name, it)| resolve(name, it, base));
-            resolved.fold(false, |any, it| any | it)
-        },
-        _ => false,
-    }
-}
-
 impl Schema {
     /// Reads a schema. Its relative addresses start from `address`, by which others can import it.
     ///
@@ -133,16 +89,13 @@ impl Schema {
                 ShExParser::parse(text, Some(base.clone()), &base).map_err(invalid)
             },
             SchemaFormat::ShExJ => {
-                // What can't be read here gets its error below.
-                let mut value = serde_json::from_str(text).unwrap_or_default();
-                let whole = resolve("", &mut value, &base).then(|| value.to_string());
-                ast::Schema::from_json_str(whole.as_deref().unwrap_or(text)).map_err(invalid)
+                ast::Schema::from_json_str_with_base(text, &base).map_err(invalid)
             },
         }?;
         let imports = ast.imports_resolved(&Some(base)).map_err(invalid)?;
         let imports = imports
             .iter()
-            .map(|it| NamedNode::new_unchecked(it.as_str()));
+            .map(|it| NamedNode::new_unchecked(it.as_str().to_owned()));
         Ok(Self {
             imports: imports.collect(),
             ast,
@@ -286,7 +239,7 @@ impl CompiledSchema {
             actions,
             ignored: ignored
                 .iter()
-                .map(|it| NamedNode::new_unchecked(it.as_str()))
+                .map(|it| NamedNode::new_unchecked(it.as_str().to_owned()))
                 .collect(),
             constraints,
             patterns,
@@ -321,9 +274,17 @@ impl CompiledSchema {
         }
     }
 
-    /// Whether something runs one of the actions of a shape with triple constraints.
-    pub(crate) fn shape_acts(&self, shape: &shape::Shape) -> bool {
+    /// Non-asserted arcs and reifiers need the engine's graph view. Semantic
+    /// actions also need the actual match, not just counts of matching arcs.
+    pub(crate) fn needs_engine(&self, shape: &shape::Shape) -> bool {
         let table = shape.triple_expr();
+        if shape.is_closed_non_asserted()
+            || table.components().any(|(_, pred, cond)| {
+                pred.is_non_asserted() || shape::cond_reifier_blocks(cond).is_some()
+            })
+        {
+            return true;
+        }
         let all: Vec<Component> = table
             .components()
             .map(|(component, ..)| component)
@@ -430,6 +391,12 @@ impl Actions {
                     .iter()
                     .for_each(|it| self.of_triples(&it.te));
             },
+            ShapeExpr::TripleTermConstraint(triple) => {
+                self.add(&triple.sem_acts);
+                for part in [triple.subject(), triple.object()].into_iter().flatten() {
+                    self.of_shape(part);
+                }
+            },
             ShapeExpr::External | ShapeExpr::Ref(_) => {},
         }
     }
@@ -451,11 +418,19 @@ impl Actions {
             },
             TripleExpr::TripleConstraint {
                 value_expr,
+                reifiers,
                 sem_acts,
                 ..
             } => {
                 self.add(sem_acts);
                 value_expr.iter().for_each(|it| self.of_shape(it));
+                for shape in reifiers
+                    .iter()
+                    .flatten()
+                    .filter_map(|it| it.shape_expr.as_deref())
+                {
+                    self.of_shape(shape);
+                }
             },
             TripleExpr::Ref(_) => {},
         }

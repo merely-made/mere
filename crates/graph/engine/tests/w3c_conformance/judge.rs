@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use spargebra::Query;
-use spargebra::algebra::GraphPattern;
+use spargebra::algebra::QueryExpression;
 
 use crate::manifest::test_base;
 use crate::rdf::{Fmt, isomorphic, parse_rdf};
@@ -33,18 +33,18 @@ pub(crate) enum Rows {
 
 impl Rows {
     pub(crate) fn of(query: &Query, reduced: bool) -> Self {
-        fn is_sorted(pattern: &GraphPattern) -> bool {
+        fn is_sorted(pattern: &QueryExpression) -> bool {
             match pattern {
-                GraphPattern::OrderBy { .. } => true,
-                GraphPattern::Project { inner, .. }
-                | GraphPattern::Distinct { inner }
-                | GraphPattern::Slice { inner, .. } => is_sorted(inner),
+                QueryExpression::OrderBy { .. } => true,
+                QueryExpression::Project { inner, .. }
+                | QueryExpression::Distinct { inner }
+                | QueryExpression::Slice { inner, .. } => is_sorted(inner),
                 _ => false,
             }
         }
         match query {
             _ if reduced => Self::Reduced,
-            Query::Select { pattern, .. } if is_sorted(pattern) => Self::InOrder,
+            Query::Select(q) if is_sorted(&q.expression) => Self::InOrder,
             _ => Self::AnyOrder,
         }
     }
@@ -69,9 +69,9 @@ fn norm(term: oxrdf::Term) -> oxrdf::Term {
             && matches!(local, "integer" | "decimal" | "double" | "float")
             && let Ok(v) = l.value().trim_start_matches('+').parse::<f64>()
         {
-            return Term::Literal(oxrdf::Literal::new_typed_literal(
+            return Term::Literal(oxrdf::Literal::new_typed_unchecked(
                 format!("{v:?}"),
-                l.datatype().into_owned(),
+                l.datatype().clone(),
             ));
         }
     }
@@ -89,7 +89,7 @@ fn rows_dataset(
         for (var, value) in vars.iter().zip(row) {
             if let Some(value) = value.map(norm) {
                 let pred = oxrdf::NamedNode::new(format!("urn:var:{var}")).unwrap();
-                ds.insert(&oxrdf::Quad::new(
+                ds.insert(oxrdf::Quad::new(
                     subject.clone(),
                     pred,
                     value,
@@ -102,7 +102,7 @@ fn rows_dataset(
         } else {
             String::new()
         };
-        ds.insert(&oxrdf::Quad::new(
+        ds.insert(oxrdf::Quad::new(
             subject,
             oxrdf::NamedNode::new("urn:row").unwrap(),
             oxrdf::Literal::from(place),
@@ -173,11 +173,11 @@ pub(crate) fn judge(root: &Path, res: &Path, got: &Got, rows: Rows) -> Result<()
 
 const RESULT_SET: &str = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 
-fn objects<'a>(
-    graph: &'a oxrdf::Dataset,
-    subject: oxrdf::NamedOrBlankNodeRef<'_>,
+fn objects(
+    graph: &oxrdf::Dataset,
+    subject: &oxrdf::NamedOrBlankNode,
     local: &str,
-) -> Vec<oxrdf::TermRef<'a>> {
+) -> Vec<oxrdf::Term> {
     let predicate = format!("{RESULT_SET}{local}");
     graph
         .quads_for_subject(subject)
@@ -188,42 +188,42 @@ fn objects<'a>(
 
 /// Reads a table or a yes or no that is written as a graph, as the first SPARQL tests did.
 fn result_set(graph: &oxrdf::Dataset) -> Option<Got> {
-    use oxrdf::TermRef;
-    let nodes = |subject, local| {
+    use oxrdf::Term;
+    let nodes = |subject: &oxrdf::NamedOrBlankNode, local: &str| {
         objects(graph, subject, local)
             .into_iter()
             .filter_map(|object| match object {
-                TermRef::NamedNode(node) => Some(node.into()),
-                TermRef::BlankNode(node) => Some(node.into()),
+                Term::NamedNode(node) => Some(node.into()),
+                Term::BlankNode(node) => Some(node.into()),
                 _ => None,
             })
-            .collect::<Vec<oxrdf::NamedOrBlankNodeRef<'_>>>()
+            .collect::<Vec<oxrdf::NamedOrBlankNode>>()
     };
-    let text = |term: &TermRef<'_>| match term {
-        TermRef::Literal(name) => Some(name.value().to_owned()),
+    let text = |term: &Term| match term {
+        Term::Literal(name) => Some(name.value().to_owned()),
         _ => None,
     };
     let table = graph
         .iter()
         .find(|quad| quad.object.to_string() == format!("<{RESULT_SET}ResultSet>"))?
         .subject;
-    if let Some(value) = objects(graph, table, "boolean").first().and_then(text) {
+    if let Some(value) = objects(graph, &table, "boolean").first().and_then(text) {
         return Some(Got::Boolean(value == "true"));
     }
-    let variables: Vec<String> = objects(graph, table, "resultVariable")
+    let variables: Vec<String> = objects(graph, &table, "resultVariable")
         .iter()
         .filter_map(text)
         .collect();
-    let mut rows = nodes(table, "solution")
+    let mut rows = nodes(&table, "solution")
         .into_iter()
         .map(|solution| {
             let mut row = vec![None; variables.len()];
-            for binding in nodes(solution, "binding") {
-                let name = text(objects(graph, binding, "variable").first()?)?;
+            for binding in nodes(&solution, "binding") {
+                let name = text(objects(graph, &binding, "variable").first()?)?;
                 let at = variables.iter().position(|v| *v == name)?;
-                row[at] = Some(objects(graph, binding, "value").first()?.into_owned());
+                row[at] = Some(objects(graph, &binding, "value").first()?.clone());
             }
-            let place = objects(graph, solution, "index");
+            let place = objects(graph, &solution, "index");
             let place = place.first().and_then(text);
             Some((place.and_then(|place| place.parse::<usize>().ok()), row))
         })
@@ -303,7 +303,7 @@ pub(crate) fn outcome(run: impl FnOnce() -> Result<(), String>) -> Outcome {
 #[test]
 fn rows_are_compared_as_the_query_asks() {
     let table = |rows: &[&str]| {
-        let row = |value: &&str| vec![Some(oxrdf::Literal::from(*value).into())];
+        let row = |value: &&str| vec![Some(oxrdf::Literal::from((*value).to_owned()).into())];
         Table {
             variables: vec!["x".into()],
             rows: rows.iter().map(row).collect(),

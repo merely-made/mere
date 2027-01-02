@@ -69,7 +69,7 @@ impl Cases {
         self.objects(subject, name)
             .into_iter()
             .find_map(|term| match term {
-                Term::Literal(literal) => Some(Literal::destruct(literal).0),
+                Term::Literal(literal) => Some(Literal::destruct(literal).0.to_string()),
                 _ => None,
             })
     }
@@ -102,7 +102,6 @@ fn parse(text: &str) -> Vec<Quad> {
     engine_parse(Fmt::Xml, text.as_bytes(), "http://example.org/")
         .unwrap()
         .into_iter()
-        .map(oxrdf::QuadRef::into_owned)
         .collect()
 }
 

@@ -8,6 +8,24 @@ use super::super::{Answer, Ended, QueryOptions};
 use super::IndexedRead;
 use crate::dataset::{DerivedFact, DerivedKey, DerivedSupport, IndexedDataset, View};
 
+#[test]
+fn named_graph_estimates_exclude_the_default_graph() {
+    use spareval::Precision;
+    let data=crate::parse_trig(
+        "@prefix : <urn:> . :x :p :y . :a { :x :p :y, :z } :b { :x :p :y } :c { :x :p :y } :d { :x :p :y }", None,
+    ).unwrap();
+    let indexed = data.read(View::Live);
+    assert_eq!(indexed.named_graph_count(), Precision::Inexact(4));
+    let copy = super::super::working::WorkingCopy::new(std::sync::Arc::new(data));
+    let working = super::super::working::WorkingRead(&copy);
+    assert_eq!(working.named_graph_count(), Precision::Inexact(4));
+    let empty = IndexedDataset::from_quads([]);
+    assert_eq!(
+        empty.read(View::Live).named_graph_count(),
+        Precision::Absent
+    );
+}
+
 /// Numbers of quads answer these.
 const QUERIES: [&str; 12] = [
     "SELECT (COUNT(*) AS ?n) { ?s ?p ?o }",
@@ -118,4 +136,56 @@ fn counts_from_the_index_change_no_answer() {
     compare(|| layer().read(), layer().quads());
     let derived = layer().quads().count() - data.quads(View::Live).count();
     assert!((1..200).contains(&derived));
+}
+
+#[test]
+fn large_literal_keeps_the_unique_buffer() {
+    let data = IndexedDataset::from_quads([]);
+    let read = data.read(View::Live);
+    let literal = Literal::from("界".repeat(100_000));
+    let start = literal.value().as_ptr();
+    let id = read.internalize_term(literal.into()).unwrap();
+    let spareval::SolutionCell::Text(value) = read.externalize_solution_term(id).unwrap() else {
+        panic!("large text should stay in its own block")
+    };
+    assert_eq!(value.as_ptr(), start);
+    assert_eq!(value.as_str(), "界".repeat(100_000));
+}
+
+#[test]
+fn large_literal_can_stop_while_copying_shared_utf8() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let data = IndexedDataset::from_quads([]);
+    let checks = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&checks);
+    let mut unique = data.read(View::Live);
+    unique.set_cancellation_token(spareval::CancellationToken::with_check(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        false
+    }));
+    let text = "界".repeat(100_000);
+    unique
+        .internalize_term(Literal::from(text.clone()).into())
+        .unwrap();
+    // Permit the two dictionary lookups, then interrupt the extra work
+    // needed only if the caller has retained a copy of the literal.
+    let before = checks.swap(0, Ordering::Relaxed);
+    let mut read = data.read(View::Live);
+    read.limit_terms(Some(text.len() + 64));
+    let term = Term::from(Literal::from(text.clone()));
+    read.set_cancellation_token(spareval::CancellationToken::with_check(move || {
+        checks.fetch_add(1, Ordering::Relaxed) > before
+    }));
+    let error = read.internalize_term(term.clone()).unwrap_err();
+    assert!(matches!(error, super::TooManyTerms::Interrupted));
+    assert!(error.to_string().contains("cancelled"));
+    assert_eq!(read.transient.bytes.get(), 0);
+    read.set_cancellation_token(spareval::CancellationToken::new());
+    let id = read.internalize_term(term.clone()).unwrap();
+    assert_eq!(read.internalize_term(term).unwrap(), id);
+    let spareval::SolutionCell::Text(saved) = read.externalize_solution_term(id).unwrap() else {
+        panic!("shared input should supply a complete block")
+    };
+    assert_eq!(saved.as_str(), text);
 }

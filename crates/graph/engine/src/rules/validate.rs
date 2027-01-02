@@ -1,8 +1,11 @@
 use std::collections::BTreeSet;
 
 use oxrdf::Variable;
-use spargebra::algebra::{AggregateExpression, Expression, GraphPattern, PropertyPathExpression};
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::algebra::{
+    AggregateExpression, Expression, PropertyPathExpression, QueryExpression,
+};
+use spargebra::term::{NamedNodePattern, TermTemplate, TripleTemplate};
+use spargebra::vocab::sparql as op;
 
 use super::{
     RuleError, ValidatedRule,
@@ -38,18 +41,7 @@ pub(super) fn express_variables(expr: &Expression, names: &mut Names) {
         Variable(var) | Bound(var) => {
             names.insert(var.as_str().to_owned());
         },
-        Or(a, b)
-        | And(a, b)
-        | Equal(a, b)
-        | SameTerm(a, b)
-        | Greater(a, b)
-        | GreaterOrEqual(a, b)
-        | Less(a, b)
-        | LessOrEqual(a, b)
-        | Add(a, b)
-        | Subtract(a, b)
-        | Multiply(a, b)
-        | Divide(a, b) => {
+        Or(a, b) | And(a, b) => {
             express_variables(a, names);
             express_variables(b, names);
         },
@@ -69,18 +61,17 @@ pub(super) fn express_variables(expr: &Expression, names: &mut Names) {
                 express_variables(arg, names);
             }
         },
-        UnaryPlus(arg) | UnaryMinus(arg) | Not(arg) => express_variables(arg, names),
         NamedNode(_) | Literal(_) | Exists(_) => {},
     }
 }
 
-fn triple_variables(triple: &TriplePattern, names: &mut Names) {
+fn triple_variables(triple: &TripleTemplate, names: &mut Names) {
     for term in [&triple.subject, &triple.object] {
         match term {
-            TermPattern::Variable(var) => {
+            TermTemplate::Variable(var) => {
                 names.insert(var.as_str().to_owned());
             },
-            TermPattern::Triple(triple) => triple_variables(triple, names),
+            TermTemplate::Triple(triple) => triple_variables(triple, names),
             _ => {},
         }
     }
@@ -89,28 +80,28 @@ fn triple_variables(triple: &TriplePattern, names: &mut Names) {
     }
 }
 
-pub(super) fn contains_variable(triple: &TriplePattern) -> bool {
+pub(super) fn contains_variable(triple: &TripleTemplate) -> bool {
     let mut names = Names::new();
     triple_variables(triple, &mut names);
     !names.is_empty()
 }
 
-pub(super) fn allocates_blank(triple: &TriplePattern) -> bool {
+pub(super) fn allocates_blank(triple: &TripleTemplate) -> bool {
     [&triple.subject, &triple.object]
         .iter()
         .any(|term| match term {
-            TermPattern::BlankNode(_) => true,
-            TermPattern::Triple(triple) => allocates_blank(triple),
+            TermTemplate::BlankNode(_) => true,
+            TermTemplate::Triple(triple) => allocates_blank(triple),
             _ => false,
         })
 }
 
-pub(super) fn allocates_head(triple: &TriplePattern) -> bool {
+pub(super) fn allocates_head(triple: &TripleTemplate) -> bool {
     [&triple.subject, &triple.object]
         .iter()
         .any(|term| match term {
-            TermPattern::BlankNode(_) => true,
-            TermPattern::Triple(triple) => {
+            TermTemplate::BlankNode(_) => true,
+            TermTemplate::Triple(triple) => {
                 let mut names = Names::new();
                 triple_variables(triple, &mut names);
                 !names.is_empty() || allocates_head(triple)
@@ -131,9 +122,12 @@ fn scope(
         match element {
             Triples(text) => {
                 let pattern = query_pattern(prologue, text, base)?;
+                let visible_in_text = super::parse::canonical::variables(text);
                 let mut vars = Names::new();
                 pattern.on_in_scope_variable(|var| {
-                    vars.insert(var.as_str().to_owned());
+                    if visible_in_text.contains(var.as_str()) {
+                        vars.insert(var.as_str().to_owned());
+                    }
                 });
                 if let Some(var) = vars.intersection(&used).next() {
                     return Err(ill_formed(format!(
@@ -228,7 +222,7 @@ fn scope(
 }
 
 pub(super) fn well_formed(
-    head: &[TriplePattern],
+    head: &[TripleTemplate],
     elements: &[Element],
     prologue: &str,
     base: Option<&str>,
@@ -250,14 +244,14 @@ fn path_matches(path: &PropertyPathExpression, predicate: &NamedNodePattern) -> 
         return true;
     };
     match path {
-        NamedNode(node) => predicate == node,
-        Reverse(path) | ZeroOrMore(path) | OneOrMore(path) | ZeroOrOne(path) => {
+        Link(node) => predicate == node,
+        Inv(path) | ZeroOrMorePath(path) | OneOrMorePath(path) | ZeroOrOnePath(path) => {
             path_matches(path, &predicate.clone().into())
         },
-        Sequence(a, b) | Alternative(a, b) => {
+        Seq(a, b) | Alt(a, b) => {
             path_matches(a, &predicate.clone().into()) || path_matches(b, &predicate.clone().into())
         },
-        NegatedPropertySet(excluded) => !excluded.contains(predicate),
+        Nps(excluded) => !excluded.contains(predicate),
     }
 }
 
@@ -268,7 +262,7 @@ enum Operand {
     Triple(Box<[Operand; 3]>),
 }
 
-fn operands(triple: &TriplePattern, head: bool) -> [Operand; 3] {
+fn operands(triple: &TripleTemplate, head: bool) -> [Operand; 3] {
     let predicate = match &triple.predicate {
         NamedNodePattern::Variable(var) => Operand::Variable(head, var.to_string()),
         NamedNodePattern::NamedNode(node) => Operand::Constant(node.to_string()),
@@ -280,11 +274,11 @@ fn operands(triple: &TriplePattern, head: bool) -> [Operand; 3] {
     ]
 }
 
-fn operand(term: &TermPattern, head: bool) -> Operand {
+fn operand(term: &TermTemplate, head: bool) -> Operand {
     match term {
-        TermPattern::Variable(var) => Operand::Variable(head, var.to_string()),
-        TermPattern::BlankNode(node) if !head => Operand::Variable(head, node.to_string()),
-        TermPattern::Triple(triple) => Operand::Triple(Box::new(operands(triple, head))),
+        TermTemplate::Variable(var) => Operand::Variable(head, var.to_string()),
+        TermTemplate::BlankNode(node) if !head => Operand::Variable(head, node.to_string()),
+        TermTemplate::Triple(triple) => Operand::Triple(Box::new(operands(triple, head))),
         term => Operand::Constant(term.to_string()),
     }
 }
@@ -304,14 +298,14 @@ fn contains(operand: &Operand, variable: &Operand) -> bool {
         || matches!(operand, Operand::Triple(terms) if terms.iter().any(|term| contains(term, variable)))
 }
 
-fn triples_match(body: &TriplePattern, head: &TriplePattern) -> bool {
+fn triples_match(body: &spargebra::term::TriplePattern, head: &TripleTemplate) -> bool {
     if let (NamedNodePattern::Variable(_), NamedNodePattern::NamedNode(name)) =
         (&body.predicate, &head.predicate)
         && name.as_str().starts_with(super::WORKING)
     {
         return false;
     }
-    let mut pending: Vec<_> = operands(body, false)
+    let mut pending: Vec<_> = operands(&body.clone().into(), false)
         .into_iter()
         .zip(operands(head, true))
         .collect();
@@ -336,13 +330,13 @@ fn triples_match(body: &TriplePattern, head: &TriplePattern) -> bool {
     true
 }
 
-fn negative_dependencies(expression: &Expression, head: &[TriplePattern]) -> Option<usize> {
+fn negative_dependencies(expression: &Expression, head: &[TripleTemplate]) -> Option<usize> {
     match expression {
         Expression::And(left, right) => {
             negative_dependencies(left, head).max(negative_dependencies(right, head))
         },
-        Expression::Not(expression) => match expression.as_ref() {
-            Expression::Exists(pattern) => dependency(pattern, head, true),
+        Expression::FunctionCall(name, args) if *name == op::LOGICAL_NOT => match args.as_slice() {
+            [Expression::Exists(pattern)] => dependency(pattern, head, true),
             _ => None,
         },
         _ => None,
@@ -350,11 +344,11 @@ fn negative_dependencies(expression: &Expression, head: &[TriplePattern]) -> Opt
 }
 
 pub(super) fn dependency(
-    body: &GraphPattern,
-    head: &[TriplePattern],
+    body: &QueryExpression,
+    head: &[TripleTemplate],
     closed: bool,
 ) -> Option<usize> {
-    use GraphPattern::*;
+    use QueryExpression::*;
     match body {
         Bgp { patterns } => patterns
             .iter()

@@ -18,8 +18,8 @@ use mere::rules::{
 };
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Term, Triple, Variable};
 use relation::Relation;
-use spargebra::algebra::GraphPattern;
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::algebra::QueryExpression;
+use spargebra::term::{NamedNodePattern, TermTemplate, TripleTemplate};
 
 pub fn evaluate(
     dataset: &IndexedDataset,
@@ -94,6 +94,7 @@ pub fn evaluate(
                     continue;
                 }
                 let context = algebra::Context {
+                    rule,
                     current: &working,
                     base: &base,
                     replay: clock.as_ref().zip(volatile_blanks.as_ref()).map(
@@ -101,9 +102,9 @@ pub fn evaluate(
                             replay::Site::new(*seed, now, blanks, &rule_digest, *index)
                         },
                     ),
-                    base_iri: rule
-                        .base_iri()
-                        .map(|base| oxiri::Iri::parse(base.to_owned()).expect("admitted base IRI")),
+                    base_iri: rule.base_iri().map(|base| {
+                        oxiri::Iri::parse(base.to_owned().into()).expect("admitted base IRI")
+                    }),
                 };
                 let mut solutions = context.run(rule.body(), false, &Bindings::default())?;
                 if rule.run_once() {
@@ -179,10 +180,10 @@ pub fn evaluate(
         .collect())
 }
 
-fn reads_base_only(pattern: &GraphPattern) -> bool {
+fn reads_base_only(pattern: &QueryExpression) -> bool {
     match pattern {
-        GraphPattern::Graph { .. } => true,
-        GraphPattern::Filter { inner, expr } => {
+        QueryExpression::Graph { .. } => true,
+        QueryExpression::Filter { inner, expr } => {
             reads_base_only(inner) && !algebra::has_negation(expr)
         },
         _ => false,
@@ -323,7 +324,7 @@ impl Solution {
 }
 
 fn instantiate(
-    triple: &TriplePattern,
+    triple: &TripleTemplate,
     bindings: &Bindings,
     blank: &mut impl FnMut(&BlankNode) -> BlankNode,
 ) -> Option<Triple> {
@@ -339,15 +340,15 @@ fn instantiate(
 }
 
 fn bound_term(
-    pattern: &TermPattern,
+    pattern: &TermTemplate,
     bindings: &Bindings,
     blank: &mut impl FnMut(&BlankNode) -> BlankNode,
 ) -> Option<Term> {
     Some(match pattern {
-        TermPattern::Variable(variable) => bindings.variables.get(variable)?.clone(),
-        TermPattern::BlankNode(node) => blank(node).into(),
-        TermPattern::NamedNode(node) => node.clone().into(),
-        TermPattern::Literal(literal) => literal.clone().into(),
-        TermPattern::Triple(triple) => instantiate(triple, bindings, blank)?.into(),
+        TermTemplate::Variable(variable) => bindings.variables.get(variable)?.clone(),
+        TermTemplate::BlankNode(node) => blank(node).into(),
+        TermTemplate::NamedNode(node) => node.clone().into(),
+        TermTemplate::Literal(literal) => literal.clone().into(),
+        TermTemplate::Triple(triple) => instantiate(triple, bindings, blank)?.into(),
     })
 }

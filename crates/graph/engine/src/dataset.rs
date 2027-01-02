@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::projection::{ProjectionSource, SourceQuads};
 use crate::{ProjectionKey, RdfSource};
 use muniment::journal::Seq;
-use oxrdf::{GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, TermRef};
+use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Term};
 pub use quadstore::{Graphs, Quad, TermId};
 use quadstore::{QuadIndex, QuadMeta};
 
@@ -22,8 +22,10 @@ pub use derived::{
 };
 #[cfg(feature = "query")]
 pub(crate) use derived::{Earlier, Evidence};
-pub use load::{LoadError, LoadLimits, LoadOptions, Progress};
+pub use load::{LoadError, LoadLimits, LoadOptions, Progress, SourcePosition, SyntaxError};
 pub use numbers::TermParts;
+mod literal;
+pub use literal::LiteralParts;
 pub use promotion::PromotionError;
 pub use refresh::Refresh;
 pub(crate) use terms::Terms;
@@ -137,24 +139,24 @@ struct Contribution {
 
 pub(crate) fn internal_quad(
     quad: &oxrdf::Quad,
-    mut id: impl FnMut(TermRef<'_>) -> Option<TermId>,
+    mut id: impl FnMut(Term) -> Option<TermId>,
 ) -> Option<Quad> {
     Some(Quad {
         graph: graph_id(&quad.graph_name, &mut id)?,
-        subject: id(quad.subject.as_ref().into())?,
-        predicate: id(quad.predicate.as_ref().into())?,
-        object: id(quad.object.as_ref())?,
+        subject: id(quad.subject.clone().into())?,
+        predicate: id(quad.predicate.clone().into())?,
+        object: id(quad.object.clone())?,
     })
 }
 
 pub(crate) fn graph_id(
     name: &GraphName,
-    id: impl FnOnce(TermRef<'_>) -> Option<TermId>,
+    id: impl FnOnce(Term) -> Option<TermId>,
 ) -> Option<TermId> {
     match name {
         GraphName::DefaultGraph => Some(TermId::DEFAULT_GRAPH),
-        GraphName::NamedNode(name) => id(name.as_ref().into()),
-        GraphName::BlankNode(name) => id(name.as_ref().into()),
+        GraphName::NamedNode(name) => id(name.clone().into()),
+        GraphName::BlankNode(name) => id(name.clone().into()),
     }
 }
 
@@ -194,8 +196,8 @@ fn meta(held: bool) -> QuadMeta {
     if held { QuadMeta::HELD } else { WITHDRAWN }
 }
 
-fn subject_term(subject: &str) -> Option<NamedNodeRef<'_>> {
-    NamedNodeRef::new(subject).ok()
+fn subject_term(subject: &str) -> Option<NamedNode> {
+    NamedNode::new(subject.to_owned()).ok()
 }
 
 impl Contribution {
@@ -290,9 +292,9 @@ impl IndexedDataset {
         object: Option<&Term>,
         graph: Option<&GraphName>,
     ) -> impl Iterator<Item = oxrdf::Quad> + use<'a> {
-        let s = subject.map(|v| self.terms.lookup(v));
-        let p = predicate.map(|v| self.terms.lookup(v));
-        let o = object.map(|v| self.terms.lookup(v));
+        let s = subject.map(|v| self.terms.lookup(v.clone()));
+        let p = predicate.map(|v| self.terms.lookup(v.clone()));
+        let o = object.map(|v| self.terms.lookup(v.clone()));
         let graphs = match graph {
             None => Some(Graphs::All),
             Some(name) => graph_id(name, |term| self.terms.lookup(term)).map(Graphs::One),

@@ -510,6 +510,31 @@ All nine loads were faster by 18–27%. The largest context-first input took 24.
 instead of 31.93 s, and its peak rose from 1,317 MB to 1,424 MB. The list and
 context-last layouts at that size used slightly less memory.
 
+### 2027-01-01: the Oxigraph 0.6 development reader (S12 and L18)
+
+The same nine files on Y-PC, alternating L17 with the reader built
+on T-PC against the published Oxigraph 7c342cdc. All 42 statement
+counts matched. No other Cargo build was active at the start of any
+trial. The earlier comparison during a concurrent build is recorded
+separately in the [checks for the local pair](../../archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-consumer-and-load-checks-for-the-local-pair).
+
+The table gives the fastest of three trials for each smaller file,
+and one trial each at ten million. Peak memory is for the same trial.
+At ten million the reader took 5.05 to 8.14 seconds less. The list
+used 9 MB more. The two other layouts used 32 and 3 MB less.
+
+| Input | L17 | 0.6 | Peak L17 | Peak 0.6 |
+|---|---:|---:|---:|---:|
+| 1 million, list | 2.42 s | 2.05 s | 75 MB | 74 MB |
+| 1 million, context first | 3.02 s | 2.24 s | 146 MB | 138 MB |
+| 1 million, context last | 3.03 s | 2.29 s | 109 MB | 105 MB |
+| dblp, list | 3.99 s | 3.67 s | 117 MB | 115 MB |
+| dblp, context first | 5.06 s | 3.57 s | 288 MB | 292 MB |
+| dblp, context last | 5.10 s | 3.71 s | 198 MB | 196 MB |
+| 10 million, list | 25.84 s | 20.79 s | 592 MB | 601 MB |
+| 10 million, context first | 31.14 s | 23.00 s | 1,423 MB | 1,391 MB |
+| 10 million, context last | 31.83 s | 24.24 s | 893 MB | 890 MB |
+
 ### 2026-12-26: Rules over large data (standards and scale plan, L13)
 
 The packs for RDFS and OWL 2 RL over the data of L11 and L12, on Y-PC as above. The time goes from the loaded dataset

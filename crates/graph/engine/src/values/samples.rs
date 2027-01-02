@@ -99,9 +99,9 @@ impl Datatypes {
 pub(crate) fn samples() -> impl Iterator<Item = Literal> {
     let plain = SAMPLES
         .iter()
-        .map(|(datatype, text)| Literal::new_typed_literal(*text, datatype.iri()));
+        .map(|(datatype, text)| Literal::new_typed_unchecked(*text, datatype.iri()));
     plain.chain([
-        Literal::new_language_tagged_literal_unchecked("a", "en"),
-        Literal::new_directional_language_tagged_literal_unchecked("a", "en", BaseDirection::Ltr),
+        Literal::new_language_tagged_unchecked("a", "en"),
+        Literal::new_directional_language_tagged_unchecked("a", "en", BaseDirection::Ltr),
     ])
 }

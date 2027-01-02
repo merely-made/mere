@@ -354,7 +354,7 @@ impl<'a> Place<'a> {
                         .all(|(key, value)| match (key.as_str(), value) {
                             ("@value", _) => true,
                             ("@language", Value::String(tag)) => {
-                                Literal::new_language_tagged_literal("", tag).is_ok()
+                                Literal::new_language_tagged("", tag.to_owned()).is_ok()
                             },
                             ("@direction", value) => value == "ltr" || value == "rtl",
                             _ => false,
@@ -390,7 +390,7 @@ impl<'a> Place<'a> {
 }
 
 fn is_address(text: &str) -> bool {
-    NamedNode::new(text).is_ok()
+    NamedNode::new(text.to_owned()).is_ok()
 }
 
 #[cfg(test)]

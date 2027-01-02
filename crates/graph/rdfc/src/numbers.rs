@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use oxrdf::{GraphNameRef, Quad, TermRef};
+use oxrdf::{GraphName, Quad, Term};
 
 use crate::write_canonical_term;
 
@@ -14,23 +14,23 @@ pub trait Terms: Sync {
 
 /// The terms of quads, in the order in which they come.
 #[derive(Default)]
-pub(crate) struct Numbers<'a> {
-    terms: Vec<TermRef<'a>>,
-    numbers: HashMap<TermRef<'a>, u32>,
+pub(crate) struct Numbers {
+    terms: Vec<Term>,
+    numbers: HashMap<Term, u32>,
 }
 
-impl<'a> Numbers<'a> {
+impl Numbers {
     /// Each quad once.
-    pub(crate) fn rows(&mut self, quads: &'a [Quad]) -> Vec<[u32; 4]> {
-        let row = |quad: &'a Quad| {
+    pub(crate) fn rows(&mut self, quads: &[Quad]) -> Vec<[u32; 4]> {
+        let row = |quad: &Quad| {
             [
-                self.number(quad.subject.as_ref().into()),
-                self.number(quad.predicate.as_ref().into()),
-                self.number(quad.object.as_ref()),
-                match quad.graph_name.as_ref() {
-                    GraphNameRef::DefaultGraph => 0,
-                    GraphNameRef::NamedNode(node) => self.number(node.into()),
-                    GraphNameRef::BlankNode(node) => self.number(node.into()),
+                self.number(quad.subject.clone().into()),
+                self.number(quad.predicate.clone().into()),
+                self.number(quad.object.clone()),
+                match quad.graph_name.clone() {
+                    GraphName::DefaultGraph => 0,
+                    GraphName::NamedNode(node) => self.number(node.into()),
+                    GraphName::BlankNode(node) => self.number(node.into()),
                 },
             ]
         };
@@ -40,20 +40,20 @@ impl<'a> Numbers<'a> {
         rows
     }
 
-    fn number(&mut self, term: TermRef<'a>) -> u32 {
-        *self.numbers.entry(term).or_insert_with(|| {
+    fn number(&mut self, term: Term) -> u32 {
+        *self.numbers.entry(term.clone()).or_insert_with(|| {
             self.terms.push(term);
             u32::try_from(self.terms.len()).expect("no more than four billion terms")
         })
     }
 }
 
-impl Terms for Numbers<'_> {
+impl Terms for Numbers {
     fn count(&self) -> usize {
         self.terms.len()
     }
 
     fn write(&self, number: u32, text: &mut String) {
-        write_canonical_term(self.terms[number as usize - 1], text);
+        write_canonical_term(&self.terms[number as usize - 1], text);
     }
 }

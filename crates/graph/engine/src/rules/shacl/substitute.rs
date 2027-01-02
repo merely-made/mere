@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxrdf::Variable;
-use spargebra::algebra::{Expression, GraphPattern};
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::algebra::{Expression, QueryExpression};
+use spargebra::term::{NamedNodePattern, TermPattern, TermTemplate, TriplePattern, TripleTemplate};
 
 use super::body::{Item, Result, triple};
 
@@ -51,6 +51,40 @@ pub(super) fn substitute(pattern: &TriplePattern, map: &Substitution) -> Option<
     Some(triple(subject, predicate, term(&pattern.object, map)))
 }
 
+pub(super) fn substitute_template(
+    head: &TripleTemplate,
+    map: &Substitution,
+) -> Option<TripleTemplate> {
+    let part = |t: &TermTemplate| match t {
+        TermTemplate::Variable(v) => map
+            .get(v)
+            .cloned()
+            .map(Into::into)
+            .unwrap_or_else(|| t.clone()),
+        TermTemplate::Triple(inner) => substitute_template(inner, map)
+            .map_or_else(|| t.clone(), |t| TermTemplate::Triple(Box::new(t))),
+        _ => t.clone(),
+    };
+    let subject = part(&head.subject);
+    if matches!(subject, TermTemplate::Literal(_) | TermTemplate::Triple(_)) {
+        return None;
+    }
+    let predicate = match &head.predicate {
+        NamedNodePattern::Variable(variable) => match map.get(variable) {
+            Some(TermPattern::NamedNode(name)) => name.clone().into(),
+            Some(TermPattern::Variable(variable)) => variable.clone().into(),
+            Some(_) => return None,
+            None => variable.clone().into(),
+        },
+        named => named.clone(),
+    };
+    Some(TripleTemplate {
+        subject,
+        predicate,
+        object: part(&head.object),
+    })
+}
+
 pub(super) fn substitute_items(items: &[Item], map: &Substitution) -> Result<Option<Vec<Item>>> {
     let mut result = Vec::new();
     for item in items {
@@ -78,60 +112,60 @@ pub(super) fn substitute_items(items: &[Item], map: &Substitution) -> Result<Opt
 
 /// Replaces variables in a parsed query. Used for template parameters and hidden variables.
 pub(super) fn substitute_pattern(
-    pattern: &GraphPattern,
+    pattern: &QueryExpression,
     map: &Substitution,
-) -> Result<GraphPattern> {
+) -> Result<QueryExpression> {
     if map.is_empty() {
         return Ok(pattern.clone());
     }
-    let nested = |inner: &GraphPattern| substitute_pattern(inner, map).map(Box::new);
+    let nested = |inner: &QueryExpression| substitute_pattern(inner, map).map(Box::new);
     let target = |variable: &Variable| match map.get(variable) {
         Some(TermPattern::Variable(variable)) => Ok(variable.clone()),
         Some(_) => Err(format!("{variable} is a parameter and is assigned")),
         None => Ok(variable.clone()),
     };
     Ok(match pattern {
-        GraphPattern::Bgp { patterns } => {
+        QueryExpression::Bgp { patterns } => {
             let replaced: Option<Vec<_>> = patterns
                 .iter()
                 .map(|triple| substitute(triple, map))
                 .collect();
             match replaced {
-                Some(patterns) => GraphPattern::Bgp { patterns },
+                Some(patterns) => QueryExpression::Bgp { patterns },
                 None => return Err("a parameter that cannot stand in its triple".into()),
             }
         },
-        GraphPattern::Path {
+        QueryExpression::Path {
             subject,
             path,
             object,
-        } => GraphPattern::Path {
+        } => QueryExpression::Path {
             subject: term(subject, map),
             path: path.clone(),
             object: term(object, map),
         },
-        GraphPattern::Join { left, right } => GraphPattern::Join {
+        QueryExpression::Join { left, right } => QueryExpression::Join {
             left: nested(left)?,
             right: nested(right)?,
         },
-        GraphPattern::Union { left, right } => GraphPattern::Union {
+        QueryExpression::Union { left, right } => QueryExpression::Union {
             left: nested(left)?,
             right: nested(right)?,
         },
-        GraphPattern::Filter { expr, inner } => GraphPattern::Filter {
+        QueryExpression::Filter { expr, inner } => QueryExpression::Filter {
             expr: substitute_expression(expr, map)?,
             inner: nested(inner)?,
         },
-        GraphPattern::Extend {
+        QueryExpression::Extend {
             inner,
             variable,
             expression,
-        } => GraphPattern::Extend {
+        } => QueryExpression::Extend {
             inner: nested(inner)?,
             variable: target(variable)?,
             expression: substitute_expression(expression, map)?,
         },
-        GraphPattern::Project { inner, variables } => GraphPattern::Project {
+        QueryExpression::Project { inner, variables } => QueryExpression::Project {
             inner: nested(inner)?,
             variables: variables
                 .iter()
@@ -142,13 +176,13 @@ pub(super) fn substitute_pattern(
                 .map(target)
                 .collect::<Result<_>>()?,
         },
-        GraphPattern::Distinct { inner } => GraphPattern::Distinct {
+        QueryExpression::Distinct { inner } => QueryExpression::Distinct {
             inner: nested(inner)?,
         },
-        GraphPattern::Reduced { inner } => GraphPattern::Reduced {
+        QueryExpression::Reduced { inner } => QueryExpression::Reduced {
             inner: nested(inner)?,
         },
-        GraphPattern::Graph { name, inner } => GraphPattern::Graph {
+        QueryExpression::Graph { name, inner } => QueryExpression::Graph {
             name: name.clone(),
             inner: nested(inner)?,
         },
@@ -206,19 +240,6 @@ pub(super) fn rewrite(
     Ok(match expr {
         Or(a, b) => Or(one(a)?, one(b)?),
         And(a, b) => And(one(a)?, one(b)?),
-        Equal(a, b) => Equal(one(a)?, one(b)?),
-        SameTerm(a, b) => SameTerm(one(a)?, one(b)?),
-        Greater(a, b) => Greater(one(a)?, one(b)?),
-        GreaterOrEqual(a, b) => GreaterOrEqual(one(a)?, one(b)?),
-        Less(a, b) => Less(one(a)?, one(b)?),
-        LessOrEqual(a, b) => LessOrEqual(one(a)?, one(b)?),
-        Add(a, b) => Add(one(a)?, one(b)?),
-        Subtract(a, b) => Subtract(one(a)?, one(b)?),
-        Multiply(a, b) => Multiply(one(a)?, one(b)?),
-        Divide(a, b) => Divide(one(a)?, one(b)?),
-        UnaryPlus(a) => UnaryPlus(one(a)?),
-        UnaryMinus(a) => UnaryMinus(one(a)?),
-        Not(a) => Not(one(a)?),
         If(a, b, c) => If(one(a)?, one(b)?, one(c)?),
         In(a, rest) => In(one(a)?, many(rest, replace)?),
         Coalesce(args) => Coalesce(many(args, replace)?),

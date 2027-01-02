@@ -48,12 +48,7 @@ impl Lowering {
         let mut parts: Vec<_> = shapes
             .0
             .triples_for_subject(&node)
-            .map(|triple| {
-                (
-                    triple.predicate.as_str().to_owned(),
-                    triple.object.into_owned(),
-                )
-            })
+            .map(|triple| (triple.predicate.as_str().to_owned(), triple.object))
             .collect();
         parts.sort_by_cached_key(|(name, value)| (name.clone(), value.to_string()));
         let named: Vec<_> = parts

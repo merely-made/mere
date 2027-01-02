@@ -460,7 +460,7 @@ impl<'a> Definition<'a> {
                 .filter(|&it| fits(&constraints[it]))
                 .collect();
             if fitting.is_empty() {
-                if inverse || !shape.extra.contains(&predicate) {
+                if !shape.extra.contains(&predicate) {
                     return false;
                 }
                 continue;

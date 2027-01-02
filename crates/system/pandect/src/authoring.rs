@@ -62,7 +62,7 @@ impl std::error::Error for Refusal {}
 /// # Errors
 /// Reject any IRI that cannot be represented as an RDF named node.
 pub fn assertion(from_iri: &str, predicate: &str, to_iri: &str) -> Result<ChangeSet, Refusal> {
-    let node = |s: &str| NamedNode::new(s).map_err(|e| Refusal::Invalid(e.to_string()));
+    let node = |s: &str| NamedNode::new(s.to_owned()).map_err(|e| Refusal::Invalid(e.to_string()));
     Ok(ChangeSet {
         asserted: vec![Quad::new(
             node(from_iri)?,

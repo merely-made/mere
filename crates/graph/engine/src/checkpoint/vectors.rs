@@ -7,7 +7,7 @@ const QUADS: &str = include_str!("vectors/context-v1.nq");
 const EMPTY: &str = include_str!("vectors/empty-v1.hex");
 
 fn iri(text: &str) -> NamedNode {
-    NamedNode::new_unchecked(text)
+    NamedNode::new_unchecked(text.to_owned())
 }
 
 fn scope() -> Scope {
@@ -26,27 +26,37 @@ fn sample() -> Context {
     let named = GraphName::NamedNode(iri("urn:ctx"));
     let held = Triple::new(iri("urn:doc"), iri("urn:cites"), iri("urn:peer"));
     let nested = Triple::new(blank.clone(), iri("urn:sees"), held.clone());
-    let quad = |s: NamedOrBlankNode, p: &str, o: Term, g: &GraphName| {
-        Quad::new(s, iri(p), o, g.clone())
-    };
+    let quad =
+        |s: NamedOrBlankNode, p: &str, o: Term, g: &GraphName| Quad::new(s, iri(p), o, g.clone());
     let statement: NamedOrBlankNode = iri("urn:mere:statement:a").into();
     let doc: NamedOrBlankNode = iri("urn:doc").into();
     let inner = GraphName::BlankNode(blank.clone());
     let rows = [
         quad(doc.clone(), "urn:cites", iri("urn:peer").into(), &named),
         quad(statement.clone(), RDF_REIFIES, held.into(), &named),
-        quad(statement, PROV_WAS_ATTRIBUTED_TO, iri("urn:alice").into(), &named),
-        quad(doc.clone(), "urn:claims", nested.into(), &GraphName::DefaultGraph),
+        quad(
+            statement,
+            PROV_WAS_ATTRIBUTED_TO,
+            iri("urn:alice").into(),
+            &named,
+        ),
+        quad(
+            doc.clone(),
+            "urn:claims",
+            nested.into(),
+            &GraphName::DefaultGraph,
+        ),
         quad(
             doc.clone(),
             "urn:count",
-            Literal::new_typed_literal("01", iri("http://www.w3.org/2001/XMLSchema#integer")).into(),
+            Literal::new_typed_unchecked("01", iri("http://www.w3.org/2001/XMLSchema#integer"))
+                .into(),
             &GraphName::DefaultGraph,
         ),
         quad(
             doc.clone(),
             "urn:title",
-            Literal::new_directional_language_tagged_literal("été", "fr", BaseDirection::Ltr)
+            Literal::new_directional_language_tagged("été", "fr", BaseDirection::Ltr)
                 .unwrap()
                 .into(),
             &inner,
@@ -54,7 +64,7 @@ fn sample() -> Context {
         quad(
             doc,
             "urn:title",
-            Literal::new_language_tagged_literal("summer", "en").unwrap().into(),
+            Literal::new_language_tagged("summer", "en").unwrap().into(),
             &inner,
         ),
     ];
@@ -94,7 +104,10 @@ fn damaged_or_foreign_context_bytes_are_refused() {
     trailing.push(0);
     assert!(Context::decode(&trailing).is_err());
     let marker = b"gversion\x01";
-    let at = good.windows(marker.len()).position(|w| w == marker).unwrap();
+    let at = good
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .unwrap();
     let mut later = good;
     later[at + marker.len() - 1] = 2;
     assert!(Context::decode(&later).unwrap_err().contains("unsupported"));

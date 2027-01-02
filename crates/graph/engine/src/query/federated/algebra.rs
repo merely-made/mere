@@ -3,10 +3,9 @@
 use std::collections::BTreeSet;
 
 use oxrdf::{NamedNode, Variable};
-use spargebra::algebra::{
-    AggregateExpression, AggregateFunction, Expression, Function, GraphPattern, OrderExpression,
-};
+use spargebra::algebra::{AggregateExpression, Expression, OrderExpression, QueryExpression};
 use spargebra::term::NamedNodePattern;
+use spargebra::vocab::sparql as op;
 
 pub(super) type Names = BTreeSet<Variable>;
 
@@ -17,51 +16,51 @@ macro_rules! walkers {
     ($patterns:ident, $expressions:ident, $parts:ident $(, $mut:tt)?) => {
         /// The patterns directly inside of this one. A `SERVICE` has none: what is in it is its server's.
         pub(super) fn $patterns<'a>(
-            pattern: &'a $($mut)? GraphPattern,
-            each: &mut dyn FnMut(&'a $($mut)? GraphPattern),
+            pattern: &'a $($mut)? QueryExpression,
+            each: &mut dyn FnMut(&'a $($mut)? QueryExpression),
         ) {
             match pattern {
-                GraphPattern::Bgp { .. }
-                | GraphPattern::Path { .. }
-                | GraphPattern::Values { .. }
-                | GraphPattern::Service { .. } => {},
-                GraphPattern::Join { left, right }
-                | GraphPattern::LeftJoin { left, right, .. }
-                | GraphPattern::Lateral { left, right }
-                | GraphPattern::Union { left, right }
-                | GraphPattern::Minus { left, right } => {
+                QueryExpression::Bgp { .. }
+                | QueryExpression::Path { .. }
+                | QueryExpression::Values { .. }
+                | QueryExpression::Service { .. } => {},
+                QueryExpression::Join { left, right }
+                | QueryExpression::LeftJoin { left, right, .. }
+                | QueryExpression::Lateral { left, right }
+                | QueryExpression::Union { left, right }
+                | QueryExpression::Minus { left, right } => {
                     each(left);
                     each(right);
                 },
-                GraphPattern::Filter { inner, .. }
-                | GraphPattern::Graph { inner, .. }
-                | GraphPattern::Extend { inner, .. }
-                | GraphPattern::OrderBy { inner, .. }
-                | GraphPattern::Project { inner, .. }
-                | GraphPattern::Distinct { inner }
-                | GraphPattern::Reduced { inner }
-                | GraphPattern::Slice { inner, .. }
-                | GraphPattern::Group { inner, .. } => each(inner),
+                QueryExpression::Filter { inner, .. }
+                | QueryExpression::Graph { inner, .. }
+                | QueryExpression::Extend { inner, .. }
+                | QueryExpression::OrderBy { inner, .. }
+                | QueryExpression::Project { inner, .. }
+                | QueryExpression::Distinct { inner }
+                | QueryExpression::Reduced { inner }
+                | QueryExpression::Slice { inner, .. }
+                | QueryExpression::Group { inner, .. } => each(inner),
             }
         }
 
         /// The expressions that this pattern itself works out.
         pub(super) fn $expressions<'a>(
-            pattern: &'a $($mut)? GraphPattern,
+            pattern: &'a $($mut)? QueryExpression,
             each: &mut dyn FnMut(&'a $($mut)? Expression),
         ) {
             match pattern {
-                GraphPattern::Filter { expr: expression, .. }
-                | GraphPattern::Extend { expression, .. }
-                | GraphPattern::LeftJoin { expression: Some(expression), .. } => each(expression),
-                GraphPattern::OrderBy { expression: orders, .. } => {
+                QueryExpression::Filter { expr: expression, .. }
+                | QueryExpression::Extend { expression, .. }
+                | QueryExpression::LeftJoin { expression: Some(expression), .. } => each(expression),
+                QueryExpression::OrderBy { expression: orders, .. } => {
                     for order in orders {
                         let (OrderExpression::Asc(expression) | OrderExpression::Desc(expression)) =
                             order;
                         each(expression);
                     }
                 },
-                GraphPattern::Group { aggregates, .. } => {
+                QueryExpression::Group { aggregates, .. } => {
                     for (_, aggregate) in aggregates {
                         if let AggregateExpression::FunctionCall { expr, .. } = aggregate {
                             each(expr);
@@ -84,22 +83,9 @@ macro_rules! walkers {
                 | Expression::Bound(_)
                 | Expression::Exists(_) => {},
                 Expression::Or(a, b)
-                | Expression::And(a, b)
-                | Expression::Equal(a, b)
-                | Expression::SameTerm(a, b)
-                | Expression::Greater(a, b)
-                | Expression::GreaterOrEqual(a, b)
-                | Expression::Less(a, b)
-                | Expression::LessOrEqual(a, b)
-                | Expression::Add(a, b)
-                | Expression::Subtract(a, b)
-                | Expression::Multiply(a, b)
-                | Expression::Divide(a, b) => {
+                | Expression::And(a, b) => {
                     each(a);
                     each(b);
-                },
-                Expression::UnaryPlus(a) | Expression::UnaryMinus(a) | Expression::Not(a) => {
-                    each(a);
                 },
                 Expression::In(a, list) => {
                     each(a);
@@ -123,7 +109,7 @@ walkers!(patterns_mut, expressions_mut, parts_mut, mut);
 
 #[derive(Clone, Copy)]
 pub(super) enum Part<'a> {
-    Pattern(&'a GraphPattern),
+    Pattern(&'a QueryExpression),
     Expression(&'a Expression),
 }
 
@@ -145,11 +131,11 @@ pub(super) fn any<'a>(part: Part<'a>, test: &mut dyn FnMut(Part<'a>) -> bool) ->
 }
 
 /// The same, and also in the clauses that this server or a later one asks.
-pub(super) fn any_there(pattern: &GraphPattern, test: &mut dyn FnMut(Part<'_>) -> bool) -> bool {
+pub(super) fn any_there(pattern: &QueryExpression, test: &mut dyn FnMut(Part<'_>) -> bool) -> bool {
     any(Part::Pattern(pattern), &mut |part| {
         let further = matches!(
             part,
-            Part::Pattern(GraphPattern::Service { inner, .. }) if any_there(inner, test)
+            Part::Pattern(QueryExpression::Service { inner, .. }) if any_there(inner, test)
         );
         further || test(part)
     })
@@ -157,7 +143,7 @@ pub(super) fn any_there(pattern: &GraphPattern, test: &mut dyn FnMut(Part<'_>) -
 
 /// Calls back for each expression, also inside of an `EXISTS`, with the parts of an expression before it.
 pub(super) fn each_expression_mut(
-    pattern: &mut GraphPattern,
+    pattern: &mut QueryExpression,
     each: &mut dyn FnMut(&mut Expression),
 ) {
     patterns_mut(pattern, &mut |inner| each_expression_mut(inner, each));
@@ -175,8 +161,8 @@ fn each_part_mut(expression: &mut Expression, each: &mut dyn FnMut(&mut Expressi
 /// Calls back for each pattern, also inside of an `EXISTS`, in the order of the text. It goes on with what
 /// `each` puts there.
 pub(super) fn each_pattern_mut(
-    pattern: &mut GraphPattern,
-    each: &mut dyn FnMut(&mut GraphPattern),
+    pattern: &mut QueryExpression,
+    each: &mut dyn FnMut(&mut QueryExpression),
 ) {
     each(pattern);
     patterns_mut(pattern, &mut |inner| each_pattern_mut(inner, each));
@@ -188,7 +174,7 @@ pub(super) fn each_pattern_mut(
 /// The patterns of the `EXISTS` in this expression, without those inside of them.
 pub(super) fn each_exists_mut(
     expression: &mut Expression,
-    each: &mut dyn FnMut(&mut GraphPattern),
+    each: &mut dyn FnMut(&mut QueryExpression),
 ) {
     if let Expression::Exists(pattern) = expression {
         each(pattern);
@@ -196,7 +182,7 @@ pub(super) fn each_exists_mut(
     parts_mut(expression, &mut |part| each_exists_mut(part, each));
 }
 
-pub(super) fn visible(pattern: &GraphPattern) -> Names {
+pub(super) fn visible(pattern: &QueryExpression) -> Names {
     let mut names = Names::new();
     pattern.on_in_scope_variable(|name| {
         if !names.contains(name) {
@@ -231,7 +217,7 @@ pub(super) fn sees(part: Part<'_>, outside: &Names) -> bool {
 /// there is a row with any value around it, which is a part of both sides.
 pub(super) fn open_minus(part: Part<'_>) -> bool {
     any(part, &mut |part| match part {
-        Part::Pattern(GraphPattern::Minus { left, right }) => {
+        Part::Pattern(QueryExpression::Minus { left, right }) => {
             certain(left).is_disjoint(&certain(right))
         },
         _ => false,
@@ -239,28 +225,28 @@ pub(super) fn open_minus(part: Part<'_>) -> bool {
 }
 
 /// The variables that have a value in every row.
-pub(super) fn certain(pattern: &GraphPattern) -> Names {
+pub(super) fn certain(pattern: &QueryExpression) -> Names {
     match pattern {
-        GraphPattern::Bgp { .. } | GraphPattern::Path { .. } => visible(pattern),
-        GraphPattern::Join { left, right } | GraphPattern::Lateral { left, right } => {
+        QueryExpression::Bgp { .. } | QueryExpression::Path { .. } => visible(pattern),
+        QueryExpression::Join { left, right } | QueryExpression::Lateral { left, right } => {
             &certain(left) | &certain(right)
         },
-        GraphPattern::Union { left, right } => &certain(left) & &certain(right),
-        GraphPattern::LeftJoin { left: inner, .. }
-        | GraphPattern::Minus { left: inner, .. }
-        | GraphPattern::Filter { inner, .. }
-        | GraphPattern::OrderBy { inner, .. }
-        | GraphPattern::Distinct { inner }
-        | GraphPattern::Reduced { inner }
-        | GraphPattern::Slice { inner, .. } => certain(inner),
-        GraphPattern::Graph { name, inner } => {
+        QueryExpression::Union { left, right } => &certain(left) & &certain(right),
+        QueryExpression::LeftJoin { left: inner, .. }
+        | QueryExpression::Minus { left: inner, .. }
+        | QueryExpression::Filter { inner, .. }
+        | QueryExpression::OrderBy { inner, .. }
+        | QueryExpression::Distinct { inner }
+        | QueryExpression::Reduced { inner }
+        | QueryExpression::Slice { inner, .. } => certain(inner),
+        QueryExpression::Graph { name, inner } => {
             let mut names = certain(inner);
             if let NamedNodePattern::Variable(name) = name {
                 names.insert(name.clone());
             }
             names
         },
-        GraphPattern::Extend {
+        QueryExpression::Extend {
             inner,
             variable,
             expression,
@@ -276,15 +262,15 @@ pub(super) fn certain(pattern: &GraphPattern) -> Names {
             }
             names
         },
-        GraphPattern::Values {
+        QueryExpression::Values {
             variables,
             bindings,
         } => (0..variables.len())
             .filter(|&column| bindings.iter().all(|row| row[column].is_some()))
             .map(|column| variables[column].clone())
             .collect(),
-        GraphPattern::Project { inner, variables }
-        | GraphPattern::Group {
+        QueryExpression::Project { inner, variables }
+        | QueryExpression::Group {
             inner, variables, ..
         } => {
             let mut names = certain(inner);
@@ -292,8 +278,8 @@ pub(super) fn certain(pattern: &GraphPattern) -> Names {
             names
         },
         // When it fails, it says nothing.
-        GraphPattern::Service { silent: true, .. } => Names::new(),
-        GraphPattern::Service { inner, .. } => certain(inner),
+        QueryExpression::Service { silent: true, .. } => Names::new(),
+        QueryExpression::Service { inner, .. } => certain(inner),
     }
 }
 
@@ -305,7 +291,7 @@ pub(super) fn asking(number: usize) -> NamedNode {
 /// Whether there is a clause inside that waits for its answer: this one, or any.
 pub(super) fn asks(part: Part<'_>, clause: Option<&NamedNode>) -> bool {
     any(part, &mut |part| {
-        let Part::Pattern(GraphPattern::Service { name, .. }) = part else {
+        let Part::Pattern(QueryExpression::Service { name, .. }) = part else {
             return false;
         };
         let NamedNodePattern::NamedNode(name) = name else {
@@ -323,15 +309,15 @@ pub(super) fn steady(part: Part<'_>) -> bool {
     !any(part, &mut |part| match part {
         Part::Pattern(pattern) => chooses(pattern, |function| {
             // Of two equal numbers `MAX` takes one, and a sum can depend on its order.
-            *function != AggregateFunction::Count
+            *function != op::AGG_COUNT
         }),
         Part::Expression(expression) => draws(expression) || makes_nodes(expression),
     })
 }
 
 /// Whether this pattern, and not one inside of it, can give other rows a second time.
-fn varies(pattern: &GraphPattern) -> bool {
-    let mut found = chooses(pattern, |function| *function != AggregateFunction::Count);
+fn varies(pattern: &QueryExpression) -> bool {
+    let mut found = chooses(pattern, |function| *function != op::AGG_COUNT);
     expressions(pattern, &mut |expression| {
         found = found || !steady(Part::Expression(expression));
     });
@@ -339,26 +325,26 @@ fn varies(pattern: &GraphPattern) -> bool {
 }
 
 /// Whether a server gives the same rows for this pattern in each of several requests.
-pub(super) fn steady_there(pattern: &GraphPattern) -> bool {
+pub(super) fn steady_there(pattern: &QueryExpression) -> bool {
     !any_there(pattern, &mut |part| match part {
         Part::Pattern(pattern) => chooses(pattern, |function| {
-            !matches!(
-                function,
-                AggregateFunction::Count
-                    | AggregateFunction::Sum
-                    | AggregateFunction::Avg
-                    | AggregateFunction::Min
-                    | AggregateFunction::Max
-            )
+            ![
+                op::AGG_COUNT,
+                op::AGG_SUM,
+                op::AGG_AVG,
+                op::AGG_MIN,
+                op::AGG_MAX,
+            ]
+            .contains(function)
         }),
         Part::Expression(expression) => draws(expression),
     })
 }
 
-fn chooses(pattern: &GraphPattern, picks: impl Fn(&AggregateFunction) -> bool) -> bool {
+fn chooses(pattern: &QueryExpression, picks: impl Fn(&oxrdf::NamedNode) -> bool) -> bool {
     match pattern {
-        GraphPattern::Slice { .. } => true,
-        GraphPattern::Group { aggregates, .. } => {
+        QueryExpression::Slice { .. } => true,
+        QueryExpression::Group { aggregates, .. } => {
             aggregates.iter().any(|(_, aggregate)| match aggregate {
                 AggregateExpression::CountSolutions { .. } => false,
                 AggregateExpression::FunctionCall { name, .. } => picks(name),
@@ -371,20 +357,20 @@ fn chooses(pattern: &GraphPattern, picks: impl Fn(&AggregateFunction) -> bool) -
 fn draws(expression: &Expression) -> bool {
     matches!(
         expression,
-        Expression::FunctionCall(Function::Rand | Function::Uuid | Function::StrUuid, _)
+        Expression::FunctionCall(name, _) if [op::RAND,op::UUID,op::STRUUID].contains(name)
     )
 }
 
 fn makes_nodes(expression: &Expression) -> bool {
-    matches!(expression, Expression::FunctionCall(Function::BNode, _))
+    matches!(expression, Expression::FunctionCall(name, _) if *name==op::BNODE)
 }
 
 /// Calls back for the outermost parts that would give other rows each time, and puts what it gets into their place.
 /// They have to stand on their own, without a clause that waits and without values from outside.
 pub(super) fn settle<E>(
-    pattern: &mut GraphPattern,
+    pattern: &mut QueryExpression,
     graph: Option<&NamedNodePattern>,
-    each: &mut dyn FnMut(GraphPattern) -> Result<Option<GraphPattern>, E>,
+    each: &mut dyn FnMut(QueryExpression) -> Result<Option<QueryExpression>, E>,
 ) -> Result<(), E> {
     if varies(pattern)
         && !asks(Part::Pattern(pattern), None)
@@ -394,12 +380,12 @@ pub(super) fn settle<E>(
         return Ok(());
     }
     match pattern {
-        GraphPattern::Graph {
+        QueryExpression::Graph {
             name: NamedNodePattern::Variable(_),
             ..
         } => Ok(()),
-        GraphPattern::Graph { name, inner } => settle(inner, Some(name), each),
-        GraphPattern::Lateral { left, .. } => settle(left, graph, each),
+        QueryExpression::Graph { name, inner } => settle(inner, Some(name), each),
+        QueryExpression::Lateral { left, .. } => settle(left, graph, each),
         pattern => {
             let mut result = Ok(());
             patterns_mut(pattern, &mut |inner| {
@@ -412,9 +398,12 @@ pub(super) fn settle<E>(
     }
 }
 
-pub(super) fn in_graph(pattern: GraphPattern, graph: Option<&NamedNodePattern>) -> GraphPattern {
+pub(super) fn in_graph(
+    pattern: QueryExpression,
+    graph: Option<&NamedNodePattern>,
+) -> QueryExpression {
     match graph {
-        Some(name) => GraphPattern::Graph {
+        Some(name) => QueryExpression::Graph {
             name: name.clone(),
             inner: Box::new(pattern),
         },

@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use oxrdf::Variable;
-use spargebra::algebra::{Expression, Function, GraphPattern, PropertyPathExpression};
+use spargebra::algebra::{Expression, PropertyPathExpression, QueryExpression};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::vocab::sparql as op;
 
 use super::store::{RowId, Store};
 use super::terms::{Id, Terms, UNBOUND};
@@ -107,7 +108,6 @@ impl Arg {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Name {
     Variable(String),
-    Blank(String),
 }
 
 /// The names visible at one place in the text, and the slot of each.
@@ -124,8 +124,8 @@ impl<'a> Compiler<'a> {
     pub fn plan(
         terms: &'a mut Terms,
         tests: &'a mut usize,
-        body: &GraphPattern,
-        head: &[TriplePattern],
+        body: &QueryExpression,
+        head: &[spargebra::term::TripleTemplate],
     ) -> Option<Plan> {
         let mut compiler = Self {
             terms,
@@ -137,8 +137,8 @@ impl<'a> Compiler<'a> {
         compiler.pattern(body, false, &Scope::new(), &mut names, &mut steps)?;
         let head = head
             .iter()
-            .map(|triple| compiler.triple(triple, &mut names))
-            .collect();
+            .map(|triple| Some(compiler.triple(&pattern(triple)?, &mut names)))
+            .collect::<Option<Vec<_>>>()?;
         Some(Plan {
             steps,
             slots: compiler.slots,
@@ -149,7 +149,7 @@ impl<'a> Compiler<'a> {
     /// `outer` is what the pattern may read; `names` collects every slot the rule shares by name.
     fn pattern(
         &mut self,
-        pattern: &GraphPattern,
+        pattern: &QueryExpression,
         ground: bool,
         outer: &Scope,
         names: &mut Scope,
@@ -157,7 +157,7 @@ impl<'a> Compiler<'a> {
     ) -> Option<Scope> {
         let mut scope = outer.clone();
         match pattern {
-            GraphPattern::Bgp { patterns } => {
+            QueryExpression::Bgp { patterns } => {
                 for triple in patterns {
                     let working = match &triple.predicate {
                         NamedNodePattern::NamedNode(_) => true,
@@ -174,7 +174,7 @@ impl<'a> Compiler<'a> {
                     }));
                 }
             },
-            GraphPattern::Path {
+            QueryExpression::Path {
                 subject,
                 path,
                 object,
@@ -185,19 +185,19 @@ impl<'a> Compiler<'a> {
                 enter_term(object, names, &mut scope);
                 self.path(path, from, to, ground, steps)?;
             },
-            GraphPattern::Join { left, right } => {
+            QueryExpression::Join { left, right } => {
                 let left = self.pattern(left, ground, outer, names, steps)?;
                 let right = self.pattern(right, ground, outer, names, steps)?;
                 scope.extend(left);
                 scope.extend(right);
             },
-            GraphPattern::Graph {
+            QueryExpression::Graph {
                 name: NamedNodePattern::NamedNode(name),
                 inner,
             } if name.as_str() == BASE_GRAPH => {
                 scope = self.pattern(inner, true, outer, names, steps)?;
             },
-            GraphPattern::Filter { expr, inner } => {
+            QueryExpression::Filter { expr, inner } => {
                 scope = self.pattern(inner, ground, outer, names, steps)?;
                 self.filter(expr, ground, &scope, steps)?;
             },
@@ -218,8 +218,11 @@ impl<'a> Compiler<'a> {
                 self.filter(left, ground, scope, steps)?;
                 self.filter(right, ground, scope, steps)?;
             },
-            Expression::Not(inner) if matches!(inner.as_ref(), Expression::Exists(_)) => {
-                let Expression::Exists(pattern) = inner.as_ref() else {
+            Expression::FunctionCall(name, args)
+                if *name == op::LOGICAL_NOT
+                    && matches!(args.as_slice(), [Expression::Exists(_)]) =>
+            {
+                let [Expression::Exists(pattern)] = args.as_slice() else {
                     unreachable!()
                 };
                 let mut inner = Vec::new();
@@ -246,7 +249,11 @@ impl<'a> Compiler<'a> {
                     })
                     .collect();
                 let same = match expression {
-                    Expression::Not(inner) => self.same(inner, scope).map(|pair| (pair, false)),
+                    Expression::FunctionCall(name, args)
+                        if *name == op::LOGICAL_NOT && args.len() == 1 =>
+                    {
+                        self.same(&args[0], scope).map(|pair| (pair, false))
+                    },
                     _ => self.same(expression, scope).map(|pair| (pair, true)),
                 };
                 let check = if let Some(((left, right), expected)) = same {
@@ -268,14 +275,20 @@ impl<'a> Compiler<'a> {
     }
 
     fn same(&mut self, expression: &Expression, scope: &Scope) -> Option<(Arg, Arg)> {
-        let Expression::SameTerm(left, right) = expression else {
+        let Expression::FunctionCall(name, args) = expression else {
+            return None;
+        };
+        if *name != op::SAME_TERM {
+            return None;
+        }
+        let [left, right] = args.as_slice() else {
             return None;
         };
         let mut arg = |expression: &Expression| match expression {
             Expression::Variable(name) => scope
                 .get(&Name::Variable(name.as_str().to_owned()))
                 .map(|&slot| Arg::Slot(slot)),
-            Expression::NamedNode(name) => Some(Arg::Is(self.terms.intern(name))),
+            Expression::NamedNode(name) => Some(Arg::Is(self.terms.intern(name.clone()))),
             _ => None,
         };
         Some((arg(left)?, arg(right)?))
@@ -290,18 +303,18 @@ impl<'a> Compiler<'a> {
         steps: &mut Vec<Step>,
     ) -> Option<()> {
         match path {
-            PropertyPathExpression::NamedNode(name) => {
-                let predicate = Arg::Is(self.terms.intern(name));
+            PropertyPathExpression::Link(name) => {
+                let predicate = Arg::Is(self.terms.intern(name.clone()));
                 steps.push(Step::Match(Pattern {
                     args: [from, predicate, to],
                     ground,
                     working: true,
                 }));
             },
-            PropertyPathExpression::Reverse(inner) => {
+            PropertyPathExpression::Inv(inner) => {
                 self.path(inner, to, from, ground, steps)?;
             },
-            PropertyPathExpression::Sequence(left, right) => {
+            PropertyPathExpression::Seq(left, right) => {
                 let middle = Arg::Slot(self.slot());
                 self.path(left, from, middle.clone(), ground, steps)?;
                 self.path(right, middle, to, ground, steps)?;
@@ -326,7 +339,7 @@ impl<'a> Compiler<'a> {
     fn triple(&mut self, triple: &TriplePattern, names: &mut Scope) -> [Arg; 3] {
         let subject = self.term(&triple.subject, names);
         let predicate = match &triple.predicate {
-            NamedNodePattern::NamedNode(name) => Arg::Is(self.terms.intern(name)),
+            NamedNodePattern::NamedNode(name) => Arg::Is(self.terms.intern(name.clone())),
             NamedNodePattern::Variable(name) => {
                 self.named(Name::Variable(name.as_str().to_owned()), names)
             },
@@ -336,13 +349,10 @@ impl<'a> Compiler<'a> {
 
     fn term(&mut self, term: &TermPattern, names: &mut Scope) -> Arg {
         match term {
-            TermPattern::NamedNode(name) => Arg::Is(self.terms.intern(name)),
-            TermPattern::Literal(literal) => Arg::Is(self.terms.intern(literal)),
+            TermPattern::NamedNode(name) => Arg::Is(self.terms.intern(name.clone())),
+            TermPattern::Literal(literal) => Arg::Is(self.terms.intern(literal.clone())),
             TermPattern::Variable(name) => {
                 self.named(Name::Variable(name.as_str().to_owned()), names)
-            },
-            TermPattern::BlankNode(label) => {
-                self.named(Name::Blank(label.as_str().to_owned()), names)
             },
             TermPattern::Triple(triple) => {
                 let parts = self.triple(triple, names);
@@ -357,21 +367,43 @@ impl<'a> Compiler<'a> {
     }
 }
 
+// Heads with blank nodes allocate a fresh label for each solution and run in the full evaluator.
+fn pattern(head: &spargebra::term::TripleTemplate) -> Option<TriplePattern> {
+    fn part(term: &spargebra::term::TermTemplate) -> Option<TermPattern> {
+        use spargebra::term::TermTemplate;
+        Some(match term {
+            TermTemplate::Variable(v) => v.clone().into(),
+            TermTemplate::NamedNode(n) => n.clone().into(),
+            TermTemplate::Literal(l) => l.clone().into(),
+            TermTemplate::Triple(t) => TermPattern::Triple(Box::new(pattern(t)?)),
+            TermTemplate::BlankNode(_) => return None,
+        })
+    }
+    Some(TriplePattern {
+        subject: part(&head.subject)?,
+        predicate: head.predicate.clone(),
+        object: part(&head.object)?,
+    })
+}
+
 fn iri_pattern(expression: &Expression, scope: &Scope) -> Option<(usize, regex::Regex)> {
-    let Expression::FunctionCall(Function::Regex, arguments) = expression else {
+    let Expression::FunctionCall(regex, arguments) = expression else {
         return None;
     };
     let [
-        Expression::FunctionCall(Function::Str, text),
+        Expression::FunctionCall(str, text),
         Expression::Literal(pattern),
     ] = arguments.as_slice()
     else {
         return None;
     };
+    if *regex != op::REGEX || *str != op::STR {
+        return None;
+    }
     let [Expression::Variable(name)] = text.as_slice() else {
         return None;
     };
-    if pattern.datatype() != oxrdf::vocab::xsd::STRING {
+    if pattern.datatype() != &oxrdf::vocab::xsd::STRING {
         return None;
     }
     let slot = *scope.get(&Name::Variable(name.as_str().to_owned()))?;
@@ -390,9 +422,6 @@ fn enter_term(term: &TermPattern, names: &Scope, scope: &mut Scope) {
     match term {
         TermPattern::Variable(name) => {
             enter(Name::Variable(name.as_str().to_owned()), names, scope);
-        },
-        TermPattern::BlankNode(label) => {
-            enter(Name::Blank(label.as_str().to_owned()), names, scope);
         },
         TermPattern::Triple(triple) => enter_triple(triple, names, scope),
         TermPattern::NamedNode(_) | TermPattern::Literal(_) => {},
@@ -422,38 +451,38 @@ pub(super) struct Input {
 }
 
 /// What a rule body reads inside `NOT` and groups, or everything it reads when it runs `whole`.
-pub(super) fn closed_inputs(body: &GraphPattern, whole: bool, terms: &mut Terms) -> Vec<Input> {
+pub(super) fn closed_inputs(body: &QueryExpression, whole: bool, terms: &mut Terms) -> Vec<Input> {
     let mut inputs = Vec::new();
     read(body, false, whole, terms, &mut inputs);
     inputs
 }
 
 fn read(
-    pattern: &GraphPattern,
+    pattern: &QueryExpression,
     ground: bool,
     closed: bool,
     terms: &mut Terms,
     inputs: &mut Vec<Input>,
 ) {
     match pattern {
-        GraphPattern::Bgp { patterns } if closed => {
+        QueryExpression::Bgp { patterns } if closed => {
             inputs.extend(patterns.iter().map(|triple| Input {
                 predicate: match &triple.predicate {
-                    NamedNodePattern::NamedNode(name) => Some(terms.intern(name)),
+                    NamedNodePattern::NamedNode(name) => Some(terms.intern(name.clone())),
                     NamedNodePattern::Variable(_) => None,
                 },
                 ground,
             }));
         },
-        GraphPattern::Path { path, .. } if closed => read_path(path, ground, terms, inputs),
-        GraphPattern::Join { left, right } => {
+        QueryExpression::Path { path, .. } if closed => read_path(path, ground, terms, inputs),
+        QueryExpression::Join { left, right } => {
             read(left, ground, closed, terms, inputs);
             read(right, ground, closed, terms, inputs);
         },
-        GraphPattern::Graph { inner, .. } => read(inner, true, closed, terms, inputs),
-        GraphPattern::Extend { inner, .. } => read(inner, ground, closed, terms, inputs),
-        GraphPattern::Group { inner, .. } => read(inner, ground, true, terms, inputs),
-        GraphPattern::Filter { expr, inner } => {
+        QueryExpression::Graph { inner, .. } => read(inner, true, closed, terms, inputs),
+        QueryExpression::Extend { inner, .. } => read(inner, ground, closed, terms, inputs),
+        QueryExpression::Group { inner, .. } => read(inner, ground, true, terms, inputs),
+        QueryExpression::Filter { expr, inner } => {
             read(inner, ground, closed, terms, inputs);
             read_filter(expr, ground, terms, inputs);
         },
@@ -467,8 +496,8 @@ fn read_filter(expression: &Expression, ground: bool, terms: &mut Terms, inputs:
             read_filter(left, ground, terms, inputs);
             read_filter(right, ground, terms, inputs);
         },
-        Expression::Not(inner) => {
-            if let Expression::Exists(pattern) = inner.as_ref() {
+        Expression::FunctionCall(name, args) if *name == op::LOGICAL_NOT => {
+            if let [Expression::Exists(pattern)] = args.as_slice() {
                 read(pattern, ground, true, terms, inputs);
             }
         },
@@ -483,12 +512,12 @@ fn read_path(
     inputs: &mut Vec<Input>,
 ) {
     match path {
-        PropertyPathExpression::NamedNode(name) => inputs.push(Input {
-            predicate: Some(terms.intern(name)),
+        PropertyPathExpression::Link(name) => inputs.push(Input {
+            predicate: Some(terms.intern(name.clone())),
             ground,
         }),
-        PropertyPathExpression::Reverse(inner) => read_path(inner, ground, terms, inputs),
-        PropertyPathExpression::Sequence(left, right) => {
+        PropertyPathExpression::Inv(inner) => read_path(inner, ground, terms, inputs),
+        PropertyPathExpression::Seq(left, right) => {
             read_path(left, ground, terms, inputs);
             read_path(right, ground, terms, inputs);
         },

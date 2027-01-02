@@ -4,8 +4,8 @@ use std::sync::Arc;
 use oxiri::Iri;
 use oxrdf::{BlankNode, Literal, NamedNode, Quad, Triple};
 use spareval::CancellationToken;
-use spargebra::algebra::GraphPattern;
-use spargebra::term::TriplePattern;
+use spargebra::algebra::QueryExpression;
+use spargebra::term::TripleTemplate;
 
 use super::carry::Edit;
 use super::found::{Found, Places, Source, count_new};
@@ -49,12 +49,13 @@ pub struct Closure {
 
 #[derive(Clone, Debug)]
 pub(super) struct Rule {
-    head: Vec<TriplePattern>,
-    body: GraphPattern,
+    head: Vec<TripleTemplate>,
+    anonymous: BTreeMap<oxrdf::Variable, String>,
+    body: QueryExpression,
     pub stratum: usize,
     run_once: bool,
     pub volatile: bool,
-    pub base: Option<Iri<String>>,
+    pub base: Option<Iri<oxstr::OxString>>,
     /// `None` for a rule whose answers depend on every solution at once.
     pub plan: Option<Plan>,
     /// What it reads as a whole: a change there can take conclusions away, so it starts over.
@@ -178,13 +179,14 @@ impl Closure {
             let closed = plan::closed_inputs(rule.body(), plan.is_none(), &mut self.terms);
             self.rules.push(Rule {
                 head: rule.head().to_vec(),
+                anonymous: rule.anonymous.clone(),
                 body: rule.body().clone(),
                 stratum: rule.stratum(),
                 run_once: rule.run_once(),
                 volatile,
                 base: rule
                     .base_iri()
-                    .map(|base| Iri::parse(base.to_owned()).expect("admitted base IRI")),
+                    .map(|base| Iri::parse(base.to_owned().into()).expect("admitted base IRI")),
                 plan,
                 closed,
                 seen: None,
@@ -364,6 +366,7 @@ impl Closure {
         let context = algebra::Context {
             store: &self.store,
             scheduled: None,
+            anonymous: Some(&rule.anonymous),
             terms: &self.terms,
             replay: generated.replay.as_ref().map(|(seed, now, blanks)| {
                 Site::new(*seed, now, blanks, &generated.digest, index + 1)
@@ -410,10 +413,10 @@ impl Closure {
     /// occupy the subject slot of an RDF quad. The pack keeps the inverse
     /// relationship in working memory, with the same proof as any conclusion.
     pub fn propositions(&self) -> impl Iterator<Item = (Triple, DerivedSupport)> + '_ {
-        let class = self.terms.get(oxrdf::NamedNodeRef::new_unchecked(
+        let class = self.terms.get(oxrdf::NamedNode::new_unchecked(
             "http://www.w3.org/2000/01/rdf-schema#Proposition",
         ));
-        let predicate = self.terms.get(oxrdf::NamedNodeRef::new_unchecked(
+        let predicate = self.terms.get(oxrdf::NamedNode::new_unchecked(
             "urn:mere:sparql-rl:working:hasTripleTerm",
         ));
         let mut walk = Walk::default();

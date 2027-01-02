@@ -99,8 +99,14 @@ fn a_page_names_its_language() {
         .flat_map(|block| block.quads)
         .map(|quad| quad.object)
         .collect();
-    let dutch = Literal::new_language_tagged_literal("een", "nl").unwrap();
-    assert_eq!(objects, [dutch.into(), Literal::from("?").into()]);
+    let dutch = Literal::new_language_tagged("een", "nl").unwrap();
+    assert_eq!(
+        objects,
+        [
+            oxrdf::Term::from(dutch),
+            oxrdf::Term::from(Literal::from("?"))
+        ]
+    );
 }
 
 #[test]
@@ -197,7 +203,7 @@ fn a_language_string_without_a_language_does_no_harm() {
     let found: Vec<_> = blocks
         .map(|quad| (quad.predicate.as_str(), quad.object.clone()))
         .collect();
-    let text = Term::from(Literal::new_simple_literal("text"));
+    let text = Term::from(Literal::from("text"));
     assert_eq!(
         found,
         [

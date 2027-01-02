@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 version = "0.0.1"
 edition = "2024"
 license = "MPL-2.0"
@@ -28,13 +28,23 @@ repository = "https://github.com/merely-made/mere"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
-shacl = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false, features = ["sparql-constraints"] }
-rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false }
-rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49", default-features = false }
-prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
-rbe = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
-shex_ast = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
-shex_validation = { git = "https://github.com/mark-ik/rudof", rev = "b34cde49" }
+oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdfcanon = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdfxml = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxsdatatypes = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxttl = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+sparesults = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+spareval = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+shacl = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076", default-features = false, features = ["sparql-constraints"] }
+rudof_rdf = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076", default-features = false }
+rudof_iri = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076", default-features = false }
+prefixmap = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076" }
+rbe = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076" }
+shex_ast = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076" }
+shex_validation = { git = "https://github.com/mark-ik/rudof", rev = "81cd57effb2cf1bd992064583544995294742076" }
 
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 
@@ -77,15 +87,5 @@ undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
 
 [patch.crates-io]
-oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdfxml = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxsdatatypes = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxttl = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-sparesults = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-spareval = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-sparopt = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 eidetic = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }

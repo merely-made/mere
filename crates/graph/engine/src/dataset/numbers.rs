@@ -1,6 +1,7 @@
 //! Statements as the numbers of their terms, for a reader that looks at very many of them.
 
-use oxrdf::{GraphName, LiteralRef, Term, TermRef};
+use crate::dataset::LiteralParts;
+use oxrdf::{GraphName, Term};
 use quadstore::{Graphs, Quad, TermId};
 
 use super::terms::Kind;
@@ -12,7 +13,7 @@ pub enum TermParts<'a> {
     /// The IRI is the first piece followed by the second.
     Iri([&'a str; 2]),
     Blank,
-    Literal(LiteralRef<'a>),
+    Literal(LiteralParts<'a>),
     Triple([TermId; 3]),
 }
 
@@ -24,7 +25,7 @@ impl IndexedRead {
     }
 
     /// `None` for a term that the dataset does not have.
-    pub fn number<'a>(&self, term: impl Into<TermRef<'a>>) -> Option<TermId> {
+    pub fn number(&self, term: impl Into<Term>) -> Option<TermId> {
         self.dataset.terms.lookup(term)
     }
 
@@ -104,13 +105,13 @@ mod tests {
         let direction = BaseDirection::Rtl;
         vec![
             iri("a").into(),
-            NamedNode::new_unchecked("urn:x").into(),
+            NamedNode::new_const_unchecked("urn:x").into(),
             BlankNode::new_unchecked("b").into(),
-            BlankNode::new_from_unique_id(7).into(),
+            BlankNode::new_unchecked(format!("{:x}", 7)).into(),
             Literal::from("text").into(),
-            Literal::new_typed_literal("1", xsd::INTEGER).into(),
-            Literal::new_language_tagged_literal_unchecked("chat", "fr").into(),
-            Literal::new_directional_language_tagged_literal_unchecked("x", "he", direction).into(),
+            Literal::new_typed_unchecked("1", xsd::INTEGER).into(),
+            Literal::new_language_tagged_unchecked("chat", "fr").into(),
+            Literal::new_directional_language_tagged_unchecked("x", "he", direction).into(),
             Triple::new(iri("s"), iri("p"), Literal::from("in a triple")).into(),
         ]
     }
@@ -132,14 +133,14 @@ mod tests {
     fn a_number_gives_its_term_and_the_parts_of_it() {
         let read = read();
         for term in terms() {
-            let number = read.number(&term).unwrap();
+            let number = read.number(term.clone()).unwrap();
             assert_eq!(read.term(number).as_ref(), Some(&term));
             match (read.term_parts(number).unwrap(), &term) {
                 (TermParts::Iri(pieces), Term::NamedNode(iri)) => {
                     assert_eq!(pieces.concat(), iri.as_str());
                 },
                 (TermParts::Literal(parts), Term::Literal(literal)) => {
-                    assert_eq!(parts, literal.as_ref());
+                    assert_eq!(parts, LiteralParts::from(literal));
                 },
                 (TermParts::Triple(parts), Term::Triple(triple)) => {
                     assert_eq!(read.triple_number(parts), Some(number));
@@ -151,9 +152,9 @@ mod tests {
                 },
             }
         }
-        let [s, p] = ["s", "p"].map(|local| read.number(&iri(local)).unwrap());
+        let [s, p] = ["s", "p"].map(|local| read.number(iri(local)).unwrap());
         assert_eq!(read.triple_number([s, p, s]), None);
-        assert_eq!(read.number(&iri("absent")), None);
+        assert_eq!(read.number(iri("absent")), None);
         let past = TermId::from_u32(read.term_count() as u32 + 1).unwrap();
         assert_eq!(read.term_parts(past), None);
     }
@@ -163,7 +164,7 @@ mod tests {
         let read = read();
         let named = read.graph_number(&iri("g").into()).unwrap();
         let default = read.graph_number(&GraphName::DefaultGraph).unwrap();
-        let subject = read.number(&iri("s"));
+        let subject = read.number(iri("s"));
         for (graphs, times) in [
             (Graphs::One(default), 1),
             (Graphs::One(named), 1),

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use mere::ContextCache;
 use mere::acquire::markup::{ReadOptions, Vocabularies, read};
 use mere::acquire::page_claims::Syntax;
-use oxrdf::{GraphName, NamedNodeRef, Term};
+use oxrdf::{GraphName, NamedNode, Term};
 
 use crate::tree::Tree;
 use crate::{canonical, check, manifest, turtle};
@@ -11,10 +11,10 @@ use crate::{canonical, check, manifest, turtle};
 const ROOT: &str = "https://w3c.github.io/microdata-rdf/tests/";
 
 /// An address that test sdo_eg_md_11 expects, although the page's own address makes it `https:`.
-const WRONG: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://w3c.github.io/author/jd_salinger.html");
-const RIGHT: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("https://w3c.github.io/author/jd_salinger.html");
+const WRONG: NamedNode =
+    NamedNode::new_const_unchecked("http://w3c.github.io/author/jd_salinger.html");
+const RIGHT: NamedNode =
+    NamedNode::new_const_unchecked("https://w3c.github.io/author/jd_salinger.html");
 
 /// <https://github.com/w3c/microdata-rdf/tree/main/tests>
 #[test]

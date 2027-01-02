@@ -14,7 +14,7 @@ mod sorted;
 mod watch;
 
 pub use data::{Checked, Data, Datatype, Value, concrete};
-pub use read::IndexedGraph;
+pub use read::{IndexedGraph, QueryScope};
 pub use rows::{Loaded, Remembered};
 pub use sorted::{once, sort};
 pub use watch::{Ticks, Watch};

@@ -1925,3 +1925,1278 @@ directories with Rudof logs under the sibling `ox06/rudof/`.
   still warns about future compatibility of proc-macro-error2 2.0.1.
   These supplier runs do not establish Mere's W3C counts, timings,
   or parity across the remaining optimizer cases.
+
+## 2026-12-31 Rule identity, SERVICE and source coordinates
+
+T-PC, Rust 1.99.0, local changes over Mere bfd778084, Oxigraph 4e7be9fe
+and Rudof 697b588b. Evidence in
+`~/Code/testing/mere/standards/decisions/impact147/ox06/integration/`.
+
+- Held 0.5 bytes (`held1.log`, working stable) and 0.6 before and
+  after the identity writer (`can2.log`, `can3.log`). Six of seven
+  changed before the correction. All seven files compare byte for byte
+  after it: RDF, two RDFS editions, OWL, DATA, authored inequality and
+  an allocated template node. The permanent test checks the held digests.
+- `z-eq2.log`: the two SERVICE controls failed. `z-svc2.log` passed all
+  three plan and six counting tests in release with all features.
+  The separate fixed-value and batched lookup failures remain open here.
+- `mlib1.log`: 269 passed, five failed, one ignored. The missing-source
+  controls and held digest checks passed. Four failures compared rendered
+  errors; the fifth counted callbacks. `load1.log` found 2,418 checks
+  including one for each of 1,800 cells. `load3.log` passed all 26 selected
+  tests, including the direct source-read bound and Unicode positions
+  through all three line endings. These are not the final family gates.
+
+## 2026-12-31 Engine W3C and Rudof value comparisons
+
+T-PC, same local bases, compiler and integration folder as above.
+
+- `mlib3.log`: 302 Mere library tests passed, one ignored. The JSON-LD
+  and canonicalization library runs passed nine and eighteen tests
+  between them. These counts precede the SELECT * change.
+- `mw3b.log`: all 21 tests reported success, yet the four engine CSV
+  rows all failed. After restoring order, `mw3c.log` passed all 21
+  tests and all four CSV cases with paredros cda5fac76. Across 93
+  layer rows the only failed cases were the 15 known RDF 1.1 TriG
+  adapter relative IRIs. Direct OWL cases 9/9, supplementary proofs
+  16/16 including replay and removal, RDF conclusions 5/5. This is
+  not the complete 28-row check.
+- `u-val1.log` failed to build the held literal tests against the new
+  base. Restored the missing functions, adapted the XSD vocabulary
+  after `u-val2.log`, and retained the upstream term conversions.
+  `u-val3.log` passed 339 rudof_rdf library tests with query algebra
+  and without default features. `sh-lib1.log` passed the eight shared
+  adapter tests but aborted in the SHACL property-path checks.
+
+## 2026-12-31 Indexed validation and matcher comparison
+
+T-PC, Rust 1.99.0, paired local sources. Evidence in the same
+`ox06/integration` folder.
+
+- `z-style2.log`: strict Clippy on spargebra, sparopt and spareval
+  libraries and tests, then nine coordinate, limit and projection checks.
+  Local fork 74fab20a, including 2ecb0bea and 24311cfa.
+- `paths-stack.log` traced the abort to a cycle during report traversal.
+  `sh-report1.log` found three distinct subjects where 121 were needed.
+  `u-blank1.log` reproduced the input collision. After restoring fresh
+  nodes in 3a2351162, `u-val4.log` passed 340 tests and strict library
+  Clippy with query algebra. `sh-lib2.log` cleared the abort but found
+  nine failures. `sh-lib4.log` passed all 12 selected checks, including
+  report identity, message language, typed limits, shared time, named
+  graphs, comparison, malformed input and unused queries.
+- `sh-a-*` missed the five fixture roots. With the same absolute
+  paredros roots as the scorecard, `sh-b-*` passed SHACL 1.0 Core
+  98/98 and SPARQL 22/22. For 1.2, Core 162/162, SPARQL 98/98, node
+  expressions 284/284 and inference 48/48. Eleven Core and two SPARQL
+  entries were skipped by the existing selection. Counted verdicts and
+  report fields using the scorecard's denominator. Before the subsequent
+  cache fix, seed 528263 exposed a verdict used in place of a nested
+  finding (`sh-lib5.log`, 68 passed, one failed, one ignored).
+  `repro1.log` reproduced this on three triples.
+- `rbe1.log` exposed missing group, match and stop operations.
+  `rbe2.log` passed 109 tests but failed the module layout lint.
+  `rbe3.log` passed all 109 and strict all-target Clippy. Local Rudof
+  38062523c keeps the upstream nullable-expression fix and its test.
+
+## 2026-12-31 Indexed reports and list termination
+
+T-PC, Rust 1.99.0, local sources as above. Logs in
+`ox06/integration` unless marked `rudof`.
+
+- `sh-lib6.log` passed the property regression but seed 528263 still
+  failed after seven successes. `repro3.log` isolates the missing
+  `sh:shape` target. `sh-lib7.log` passed the same seed, 71 SHACL and
+  eight shared tests, one ignored. `sh-lib8.log` passed report equality
+  but found a list wrongly accepted after 243 cases. In `nil1.log`
+  Rudof returned zero violations rather than two. In `nil2.log` Mere
+  returned zero rather than one. After checking the terminator,
+  `nil3.log` and `nil4.log` passed those regressions in both engines
+  and through the index. `sh-lib9.log` passed 72 and eight, one ignored.
+- `m18` and `m19` found 15 and 10 Clippy diagnostics. `m20` and
+  `m21.log` passed strict all-feature, all-target Clippy without
+  dependencies on mere-shacl and mere-shapes. `sh-c-*` returned
+  the same 120, 544 and 48 passes as `sh-b-*`. A further 13 entries
+  in 1.2 were unscored. The report column had 113 passes and seven
+  skips for 1.0, 257 passes and 300 skips for 1.2. Neither the
+  verdict nor the report column contained a failure.
+- `sx-red.log` failed on the ShEx expression predicate and three
+  materializer test arguments. `rudof/index1-lib.log` confirms the
+  predicate mismatch prevents the wider library gate. The SHACL
+  portion passed before the list correction.
+- After the list fix, the SHACL portion of the supplier gate
+  (`rudof/index2-*`, summary `ed-index2.log`, excludes the last
+  library command) passed both raw suites, 120/120 and 609/609.
+  Both feature runs passed 1,073 each including one doctest. The
+  constraints-only run linked 178 packages and passed five controls.
+  Lean, Wasm and all three Clippy runs passed. Local Rudof 7fda8d17e.
+- The ignored shape-pack check passed separately (`sh-ignored.log`).
+  The final run with seed 528263 and ignored cases included
+  (`sh-lib10.log`) passed all 73 SHACL and eight shared tests.
+
+## 2026-12-31 ShEx recursion and triple terms
+
+T-PC, local S12 checkouts on Mere bfd778084 and Rudof ae76cb7c2
+with Oxigraph 74fab20a. Logs under `impact147/ox06/integration`.
+
+- `sx1.log`: eleven failures and two passes across three retained
+  parser test sets before the port. `sx2.log` lacked the caller's
+  validation hooks. `sxa2.log`: 319 passes including documentation.
+- `sx4.log`: 126 passed and one failed. The generated counterexample
+  reduced to `<S0> {} <S1> EXTENDS @<S0> {} AND NOT ( EXTENDS @<S0> {} )`.
+  `sx-neg.log` reproduced it directly. `sx5.log`: 21 passes across
+  extension selection, the definition comparison and RDF 1.2.
+- `msx1.log`: 50 passed, one failed. The two differences are the
+  same triple term with `MINLENGTH 2` in a populated and an empty dataset. The manifest
+  rows at `1d011178` nevertheless passed 1,309 each for ShExC and
+  ShExJ, 484 schema pairs, 105 negative syntax and 19 negative
+  structure cases.
+- Supplier submodule `a2f67d66`, `sx6-*.log`: 1,195 ShExC,
+  1,193 ShExJ, 444 schema and 105 negative syntax passes. The
+  ShExJ runner lacked a document address for two relative cases.
+  Negative structure passed 17. The two failures match the held
+  supplier's documented exceptions, `1focusRefANDSelfdot` and
+  `Cycle2Extra`. Mere checks both separately. The runner returned
+  success even on the four failed cases.
+
+## 2026-12-31 ShEx document addresses
+
+T-PC, Rudof cbc67b12f and Mere bfd778084 with S12 work in progress.
+Logs under `impact147/ox06/integration`. Local supplier paths only.
+
+- Before the last runner change, `sx6-tests.log` passed 562.
+  `sx6-combined.log` passed 1,437 in coshamo, rudof_lib, rudof_rdf
+  and sparql_service. Two documentation examples were ignored:
+  `Bindings` and `cancelled`. The strict check found two redundant
+  borrows.
+- `sx7-*` after the correction: strict Clippy, Wasm and 562 tests
+  passed. The two validation runs passed 1,195 each on a2f67d66
+  and 1,309 each on 1d011178. Schema counts were 444 and 484.
+  Both revisions passed 105 negative syntax tests and rejected 17 of
+  19 negative structures. The only failures on either revision were
+  `1focusRefANDSelfdot` and `Cycle2Extra`. The comparison script
+  reads the counts and the two names, not only the return code.
+- `msx2-check.log`: all-feature libraries and tests compiled for
+  mere, mere-shacl, mere-shex, mere-ontology and mere-test-surface.
+  `msx2-strict.log` passed for mere-shex. `msx2-tests.log` passed
+  51 including the ignored manifest and the value comparison. The
+  five rows passed 1,309, 1,309, 484, 105 and 19, with zero failures
+  or skips. The raw supplier and indexed counts are not additive.
+
+## 2026-12-31 Value probes and named graphs
+
+On T-PC, local 0.6 and Rudof over the selected bases, Rust 1.99.0.
+Logs under `ox06/integration`. This precedes the volatile binding correction.
+
+- `z-probe7.log`: 34 release tests across value equality, counts, plans,
+  limits and callbacks. Following that run, `read1.tsv` exposed a scan
+  after the planner moved the equality above LATERAL. Over 100 items,
+  two correlated patterns read 10,100 and 36,100 quads. After batching,
+  `read2.tsv` records 200 and 120. Both used two index calls instead
+  of 101 with missing, exact and four incorrect estimates. Both retained
+  all 400 and 16 solutions respectively. Keep the original filter and
+  disable value pruning for overridden comparisons.
+- `mc27-graph.log` reproduced the missing estimate. `mc28-graph.log`
+  passed the regression. In `ox06/compare/p5-primary.tsv`, feeding four
+  occupied named graphs as an inexact estimate restored the plan for
+  `statistics_bound_graph`. One and absent did not.
+- `msx2-wasm.log` passed for mere-shex. `msx2-lint.log`, an additional
+  warnings-as-errors check over other crates, failed on existing
+  diagnostics as well as changes in the migration. After corrections
+  `mc29-{strict,feature}.log` passed the query hook and the six-package
+  all-feature Clippy check, with no reported warning on added Rust lines.
+  These are not workspace-wide warnings-as-errors runs.
+- `mc29-{rules,lib,wasm}.log`: 20 pack and admission tests including
+  ignored ones, 283 library tests passed including the published rule
+  hashes, one release-only cost test ignored. The query and data
+  integrity check for wasm32-unknown-unknown passed.
+
+## 2026-12-31 Optimizer controls and scorecard
+
+T-PC, Rust 1.99.0, Oxigraph b526d18c, Rudof cbc67b12f, local
+Mere over bfd778084. The ledger at 59ad8c46 lists the projection cases.
+Local evidence under `ox06` in the S12 comparison.
+
+- `compare/p5-extra.tsv`, case `bind_volatile`: eight different IDs
+  instead of two IDs used four times each. `integration/z-volatile1.log`
+  reproduces this even without estimates. After the planner correction
+  `z-volatile2.log` passed with missing, exact and 50 generated estimates.
+  `z-probe10.log`: strict Clippy in default and all-feature configurations,
+  119 tests with all features and 13 further default-feature limit tests.
+  The latter configuration omits the LATERAL-only comparison tests.
+- `integration/z-suite11.log`: cargo exited 101. 43 tests passed and
+  one test failed, the optimizer manifest. Its 37 IDs match the comparison
+  exactly. All five external test trees were at the gitlink revisions.
+  No failure in the parser diagnostic or execution manifests.
+- `compare/run.py`, `cases.rs`, `verify.py` and `p8-audit.tsv`:
+  all 171 actions compared, including the 102 older operation differences.
+  134 exact. For the other 37 only the outer column order differed.
+  The release replay checked the input order, the same projected variables
+  with multiplicity, and exact equality below the projection. Giving
+  the index statistics for supplementary data changed 11 plans whose
+  fixtures did not provide data. The table records each cause. None
+  differed on a supplied dataset after the graph estimate correction.
+- Both inputs: compare optimized and plain execution on the same index
+  and 168 Mere answers against unoptimized plain data. Two SERVICE
+  queries also checked denial before a grant and resumed on local
+  fixtures. The unregistered extension was rejected by Mere and compared
+  with a supplied callback. Compare generated ID groups and both legal
+  RAND outcomes. Repeat 11 cases with fixed expressions or ordering,
+  including both sides of the random threshold. Six statically empty
+  cases are identified in the table. Retain row multiplicity throughout.
+- One warm pair, then five alternating pairs per case. Median of case
+  medians for the 171 small inputs: 37.47 µs optimized versus 21.28 µs
+  without optimization, 44.08 versus 22.61 on augmented data. For the
+  102 historical differences: 45.90 versus 23.58 and 49.55 versus 24.28.
+  This includes preparation. Planning cost dominates many tiny fixtures.
+  These are comparisons with optimization turned off, not timings
+  of the held supplier or the large index.
+- `integration/mw3c1.log` failed to build the framing test due to
+  a borrowed language tag. With the tag owned, `mw3c2.log` passed
+  `scripts/spec_results.py --check` across 28 specifications and
+  five further OWL measurements. The RL row remains 101/126 with
+  16 failures and nine outside profile. The separate supplementary,
+  direct and RDF observations passed 16/16, 9/9 and 5/5. Profile
+  labels agree on 244/273 and the reviewed grammar on 273/273.
+
+## 2026-12-31 Projection scope and replay slots
+
+Rust 1.99.0, T-PC, local suppliers. Logs in `ox06/integration`.
+
+- `mc30.log`: all 25 individual feature and library checks passed.
+  Without queries, 186 tests passed and four were ignored. The first
+  workspace Clippy run caught borrowed names in the Pandect assertion
+  constructor and the generated JSON-LD comparison. Both now own them.
+  A clean rerun of Clippy is still due.
+- `mc30-query.log`: 373 passed, two failed and 15 were ignored.
+  The two failures were a federated subquery and the reference
+  evaluator's generated-value agreement. In `z-scope1.log` the
+  optimizer gave zero solutions instead of two without a remote
+  operation. `z-scope2.log` passed all five planner tests including
+  the projected and hidden cases. `mc32-fed.log` passed the original
+  federation test without parallel loading.
+- `mc31-values.log` reduced the other failure to a two-edge path.
+  `mc32-values.log` passed the generated comparison and a fixed
+  path with an authored name resembling an anonymous slot. Both also
+  passed in the single-core test binary during the full run.
+- S12 scope in `ox06/family/first.json`: inspection of origin/main
+  on each of the 28 named roots, before the rollout. Counted 532
+  candidate manifests including 120 declaring workspaces. The initial
+  path exclusions do not decide ownership. Review release placeholders,
+  imported packages and independently rooted guests before changing them.
+
+## 2026-12-31 JSON-LD migration timings
+
+Y-PC `~/Code/testing/mere/standards/l18/s12-06/y1.log`.
+T-PC compiled the existing load harness with Rust 1.99.0, release Mere
+with default features plus query, local Oxigraph b526d18c. Compared
+`06ec3694102b` with the L17 executable `5f92de1c8488` on Y-PC.
+These compare with L17, not with the previous 0.5 release. Read each
+file before measuring. Three alternating pairs for the smaller inputs,
+one pair for each largest input. Medians in seconds and peak MB.
+
+| Dataset and encoding | Statements both | L17 seconds | Local seconds | L17 MB | Local MB |
+|---|---:|---:|---:|---:|---:|
+| made_1 list | 992764 | 2.45 | 2.05 | 73 | 74 |
+| made_1 graph | 992764 | 3.01 | 2.27 | 144 | 148 |
+| made_1 jena | 992764 | 3.02 | 2.33 | 109 | 104 |
+| dblp list | 1957900 | 4.65 | 3.89 | 116 | 116 |
+| dblp graph | 1957900 | 5.80 | 4.31 | 290 | 273 |
+| dblp jena | 1957900 | 6.00 | 4.45 | 198 | 195 |
+| made_10 list | 9928668 | 26.14 | 22.19 | 595 | 592 |
+| made_10 graph | 9928668 | 30.98 | 23.44 | 1430 | 1443 |
+| made_10 jena | 9928668 | 31.76 | 24.32 | 891 | 890 |
+
+T-PC `ox06/scale/smoke.log` is a separate partial comparison:
+10,000 generator inputs at seed 14, 7,612 agreements and 50,943 joint
+refusals, zero disagreements. This is not the complete sweep.
+
+## 2026-12-31 Inverse ShEx constraints
+
+T-PC, Rust 1.99.0, local suppliers, `ox06/integration`.
+
+- `mc30-workspace.log` stopped on a borrowed predicate and the
+  removed conversion of a quad in Pandect's reopen test. The query
+  and data integrity Wasm check passed. `mc33-clippy.log` found an
+  ambiguous conversion in the SPARQL update test. Both tests passed
+  in `mc33-workspace.log` after the changes.
+- `mc33-workspace.log`: 834 passed, one failed, 29 ignored.
+  `tests::extending::answers_as_rudof_alone` shrank to a self-link
+  `<x> <p> <x>` checked against `<S1> EXTRA <p> { ( ^<p> LITERAL {0,1} ) }`.
+  The index reported a value error and the selected engine accepted.
+  The supplier's `shex_validation/tests/closed_extra.rs` includes both
+  accepting and rejecting examples. Upstream removed
+  `1inversedotReifierExtra1_pass-extraIncoming` from both expected
+  failure lists for RDF 1.2.
+
+## 2026-12-31 Subquery recheck and inverse control
+
+T-PC, Rust 1.99.0, Mere over bfd778084, Rudof cbc67b12f and
+Oxigraph 6c024fd5 with ledger d5a33e75. Local paths, not a fresh Git
+resolution. Logs in `ox06/integration` unless stated otherwise.
+
+- `mc30-noparallel.log` passed 375 with 15 ignored.
+  `mc33-query.log` passed 376 with 15 ignored. Both include the
+  path regression, federation and generated-value checks.
+  `mc34-clippy.log` and `mc36-clippy.log` passed the normal all-target
+  check. Existing warnings remain. No diagnostics located on added
+  Rust lines. The latter run includes the fixed inverse example.
+- `z-probe11.log` passed strict all-target Clippy for sparopt and
+  spareval with default and all features. 120 all-feature tests and
+  13 default-feature limit tests passed. `z-suite12.log` exited 101:
+  43 passed and the optimizer manifest failed. Five external suite
+  trees matched their gitlinks and were clean. All 37 failed IDs
+  match the ledger and the release comparison. Zero other failures
+  including the diagnostic and execution manifests.
+- `p9-check.log` and `ox06/compare/p9-audit.tsv`: same controls as
+  p8, 171 cases including all 102 earlier differences in operations.
+  134 exact, 37 input projection order only. Supplementary index
+  statistics still change 11 plans. On the two inputs median of
+  case medians in µs with and without optimization: 38.28 vs 20.96,
+  43.13 vs 21.95. For the 102: 43.30 vs 23.54, 49.64 vs 24.44.
+  These are small queries including preparation, not scale timings.
+- `mw3c3.log`: `scripts/spec_results.py --check` passed with 28
+  specifications and 33 measurements, including the unchanged
+  OWL profile row with 16 failures. `mc35-inverse.log` then failed
+  on the same optional inverse literal as the generated case,
+  after the ordinary incoming and excess matching controls passed.
+
+## 2026-12-31 Inverse EXTRA agreement
+
+T-PC, local Oxigraph d5a33e75 and Rudof cbc67b12f over Mere
+bfd778084, Rust 1.99.0. Logs under `ox06/integration`.
+
+- `mc37-inverse.log` passed the fixed comparison including eight
+  verdict controls. `msx3` passed all 52 tests including both random
+  comparisons and the manifest: 1,309 in each syntax, 484 schemas,
+  105 syntax and 19 structural negatives. Zero failures or skips.
+  The all-feature check, strict mere-shex Clippy and Wasm passed.
+- `mc38`: workspace 836 passed, 29 ignored, zero failed. Clippy
+  and the Wasm check passed. `sh-d`: verdicts passed 120 of 120
+  in SHACL 1.0, 544 of 544 scored in 1.2, 13 skipped. The report
+  field passed 113 and 257 respectively with other rows skipped.
+  Inference 48 passed, zero refused or failed. `mw3c4` verified
+  the 28-specification scorecard again, not a change in OWL results.
+- The batch returned failure on `gs1`: Graphshell's offline
+  resolver lacked the cbor-core branch. The online metadata run
+  `gs2-meta` selected one local Mere, oxrdf, spareval, shacl and
+  rudof_rdf. This was not a Graphshell build.
+
+## 2026-12-31 Family minimum declarations
+
+T-PC, refreshed origin/main for 28 repositories. The S12 checkouts
+for Retinue, wgpu-scry and wgpu-weld are detached at f8ea3677fbe,
+f82ef40 and e2f70d8 respectively because their primary trees have edits.
+Turnstone remains isolated at 14d2dd908. The other 24 use main. See
+`ox06/family/{second.json,owners2.txt,floors1.txt,declared2.txt}` under the
+local impact147 evidence. Outside the five direct consumers, 378
+declarations in 352 owned manifests changed, including the tools in
+Gemot, Netrender and wgpu-cue and the Soothsayer package. Across all 28,
+Cargo 1.99.0 metadata without dependencies found the new minimum in
+491 owned packages at 115 roots, including the three individually
+addressed Cleromancy packages. The three imported workspace members
+(parley, fontique and masonry_winit) keep their own versions. This
+verifies declarations, not resolution or compilation. The Graphshell
+host compile exposed four ownership errors in the Incipit RDF adapter.
+
+## 2026-12-31 Original validation reports
+
+T-PC local pair at d5a33e75 and cbc67b12, Rust 1.99.0. Graphshell
+bdc4dfca + S12: the NOW regression failed in gs4 and passed with the
+other pinned host test in gs5, including cancellation of the baseline.
+The first builds exposed ownership changes in Incipit and RDF trail.
+Turnstone 14d2dd90 + S12: after including the independent knot-document
+package in the local overlay, the duplicate trait source disappeared.
+The new tests identified an exclusive-directory test error, then fresh
+anonymous shape labels changing the saved page. Store those labels
+separately. The SHACL proof control checks the one proof actually
+kept against the other route available in the original materialization.
+
+Under `ox06/integration`, ts13: 14 focused tests passed, one explicitly
+selected native test ignored by default. ts12-native passed that test
+with actual wgpu readback and a substituted OS window. See
+`views12/{shacl,shex,retry}.png`. ts12-related: nine passes. The
+50,000-row storage control in ts13 measured 3,972,482 postcard bytes
+and 161,154 compressed bytes in 52 pages. An insertion, a replacement
+and a deletion reused 47 pages and added 18,168 bytes. Packing took
+213 ms and retrieval 99 ms in a debug build on a busy machine. This
+control excludes encryption, index bytes and validation work.
+
+The release differential on seeds 14–17, 90,000 inputs each including
+the earlier root-graph control population, recorded 275,150 agreeing
+documents, 207,345 statements and 1,828,488 joint refusals including
+reductions. The eight exceptions match the earlier case IDs; see
+`sweep-agree-1.log` and the 2026-12-28 classification above. This is
+not a zero-disagreement result. Rudof edq1: 120 and 609 raw SHACL
+passes, zero failed or untested; isolated closure 178. sx8: 562 tests
+and 1,437 combined passes (two ignored), Wasm and strict Clippy passed.
+Selected and held ShEx validation, schemas and negative syntax passed.
+Each raw negative-structure suite retained exactly 1focusRefANDSelfdot
+and Cycle2Extra. They are distinct from Mere's manifest gate.
+
+## 2026-12-31 Cross checks on the paired libraries
+
+On T-PC, paired local suppliers. In `ox06/integration`, `mc39` ran
+the L17 whole-file and pieces comparison twice per feature set (minimal
+with bundled contexts; the same with parallel and query). For 100,000
+texts at seed 41 each had 40,480 accepted and 615,867 cuts. For 100,000
+at 42 each had 40,501 and 613,264. Both checked statements and errors.
+The scale example built. The separate core-pack cost control passed.
+
+Graphshell `gs6`: 23 passes with pinned SHACL. `gs7` and `gs8` exposed
+test compilation errors. After adapting those fixtures, `gs9` passed
+574 and ignored five with query; `gs10` passed 544 and ignored five
+without it. Inker `ik1` exposed private remote-document fields;
+`ik2` passed 17 tests including the offline JSON-LD context. Knot
+`ke1` and `ke2` each passed 44 version tests, default and all features.
+Turnstone `ts14-full`: 2,142 passed, one failed and 17 ignored. The
+settings key lacked its storage prefix. After the correction `ts15`
+passed 36 related tests. This is not the full Turnstone rerun.
+
+## 2026-12-31 Paired validation and comparison reruns
+
+T-PC, 1.99.0. Turnstone `ts16-full`: after correcting the setting
+names, 2,143 passed, zero failed, 17 ignored. This includes writing and
+reloading the limits, rejecting zero page size, and loading a preference
+without validation fields. `ts16-ont`: seven passed. Graphshell `gs11`:
+26 default host and two authoring-owner library tests passed; three
+ignored. The authoring controls distinguish language tags and the
+direction of grants.
+
+`ox06/scale/reader-q1`: both release reader tests passed. Verified the
+individual logs of seeds 59 through 160, 10,000 generated cases each.
+All 102 passed: 999,243 accepted documents, 1,407,479 statements and
+3,556,334 rejected attempts including reductions. The separate eight
+exceptions in the larger differential above are not part of this run.
+
+`ox06/integration/z-suite13.log`: all five external trees clean at
+their gitlinks. Raw exit 101, 43 passed and the optimizer suite failed.
+Its exact 37 names match both the fork ledger and
+`ox06/compare/p10-audit.tsv`. Of 171 actions, 134 matched exactly
+and 37 differed only in SELECT * column order. The audit includes
+the 102 old divergences. Additional statistics changed 11 plans.
+Both sets of 11 controlled comparisons and the answer checks passed.
+Median optimized/unoptimized nanoseconds on small fixtures, under
+load: 38,753/20,889 for all and 45,335/22,482 for the 102. With extra
+statistics: 45,125/21,861 and 51,110/22,908. These include planning
+and do not establish speed at scale. See `integration/p10.log`.
+
+## 2026-12-31 Minimum compiler and loader rerun
+
+T-PC local suppliers, Rust 1.99.0. `integration/mc40-all.log`:
+25 standalone checks, Clippy and Wasm passed. Query, non-query and
+non-parallel query runs passed 376, 186 and 375 respectively; ignored
+15, four and 15. Workspace: 69 test summaries, 836 passed, zero
+failed, 29 ignored. `mw3c5` ran the scorecard check; 28 measured
+rows and the five separate observations held. OWL 2 RL remains
+101/126 with 16 failed and nine outside. The raw optimizer exceptions
+are a different comparison.
+
+`d75-web1` exposed borrowed names in the permission checks.
+`gs12`: 24 native host tests passed with SERVICE and pinned SHACL,
+including revocation and invalid sharing. `d75-web2` exposed an
+Oxigraph string at the browser's server list. `d75-web3` checked
+the Turnstone product web workspace on wasm32-unknown-unknown. Its
+independent authority guest passed on wasm32-wasip2 in `d75-web1`.
+These were compilation checks, not browser interactions.
+
+Y-PC `Code/testing/mere/standards/l18/s12-06/y2.log`, T-PC
+`scale/c3-build.log`. Executable bb6e294ee78b vs L17 5f92de1c8488.
+Query enabled; same alternating order and pre-read as the earlier
+run. All 42 executions agreed on counts within each input. Medians
+of three per small input; one per large input. Peak MB from VmHWM.
+This compares against L17, not a benchmark of 0.5 against 0.6.
+
+| Input | Statements | L17 s | Paired s | L17 MB | Paired MB |
+|---|---:|---:|---:|---:|---:|
+| made_1 list | 992764 | 2.41 | 2.06 | 72 | 72 |
+| made_1 graph | 992764 | 3.03 | 2.26 | 149 | 141 |
+| made_1 jena | 992764 | 3.05 | 2.31 | 108 | 105 |
+| dblp list | 1957900 | 4.66 | 3.88 | 115 | 115 |
+| dblp graph | 1957900 | 5.83 | 4.27 | 289 | 277 |
+| dblp jena | 1957900 | 5.86 | 4.46 | 197 | 196 |
+| made_10 list | 9928668 | 25.22 | 20.69 | 594 | 591 |
+| made_10 graph | 9928668 | 30.93 | 23.48 | 1419 | 1428 |
+| made_10 jena | 9928668 | 31.57 | 23.49 | 894 | 890 |
+
+## 2026-12-31 Join and solution controls
+
+T-PC, `ox06/scale/planner`, Rust 1.99 release. `verify.py q1` checks
+all counts, repeated answers, timing medians and the first matched
+pattern on the index. Order: selected upstream b3b209d7, held 58002557,
+paired fork d5a33e75 (these three on the in-memory Oxigraph store),
+then Mere on its own index. 256 and 1,024 keys; two equal names per
+pair. Timings under load include parsing and planning. Each query
+has a separate statistics run. These are not the ten-million scale
+measurements.
+
+On 1,024 keys, output and median microseconds over three runs:
+
+| Query | Answer | Selected | Held | Paired | Index |
+|---|---:|---:|---:|---:|---:|
+| All statements | 4097 | 2674 | 2258 | 1827 | 68 |
+| Rare award | 1 | 207 | 2788 | 88 | 142 |
+| Equal names | 2048 | 345351 | 2686 | 1865 | 1325 |
+| Lowercased names | 2048 | 473711 | 2983 | 2235 | 1627 |
+| Equal numeric values | 1024 | 1014 | 837 | 938 | 954 |
+| Join to four equal numbers | 4096 | 2282 | 2201 | 1908 | 3477 |
+
+On each name join the selected engine emitted 1,048,576 candidate
+pairs before the filter, the other three 2,528. At 256 keys: 65,536
+and 600, returning 512. The index counted all statements without
+emitting pattern rows. All three store runs emitted 4,097. For the
+rare award the held first join emitted 1,024 rows and the other
+three one.
+
+For 25 solutions and two calls to BNODE with the same label, the
+calls agreed within every row. The selected build reused one node
+over all rows; each other build produced 25. At 122,500 ordered
+solutions, five runs, median microseconds and process peak KiB:
+
+| Engine | Plain | Label | Plain KiB | Label KiB |
+|---|---:|---:|---:|---:|
+| Selected | 277332 | 233964 | 59664 | 60268 |
+| Held | 135701 | 364228 | 32436 | 36968 |
+| Paired | 168660 | 299467 | 33804 | 57868 |
+| Index | 181550 | 518385 | 16552 | 45704 |
+
+The selected labelled result has different semantics. Its cost is
+not a target for correct, distinct solutions. Logs `q1-*.txt`
+include the complete intermediate plans, times and row counts.
+
+## 2026-12-31 Superseded compiler checks
+
+T-PC. The 1.99.0 default Inker check (`ik3`) passed. Fourteen
+RustPython packages at 3c333958 require 1.100.0. The non-default
+experiment passed 30 tests on 1.100.0 (`ik4`). The 1.99 Cleromancy
+core target failed on nine native guest references; the root target
+compiled. These exposed D77 and D78. Before the repin, renewed source
+checks after ten local refreshes covered 115 roots. Metadata alone
+does not qualify the builds. The guest-runtime tool is native; its
+WASI invocation was an error in the harness and its native check passed.
+
+With Turnstone at 80681fbc and Genet at b5d491af, `ts17-full` passed
+2,144 and ignored 17 on 1.99.0; `ts17-ont` passed seven and
+`ts17-native` repeated the readback. Murm's foreign-group fixture
+now supplies the absent optional persona explicitly. `murmgk` passed
+the session and rejection test. No change to admission.
+
+Rust 1.100.0: `z-suite-stable1` returned raw 101 again, with the same
+37 projection IDs and 43 other passes. `eds1` passed both SHACL
+editions (120 and 609), the library gate (755, two ignored), Clippy
+and Wasm. Its isolated test link initially failed because Cargo now
+separates compiler outputs. Using the dependency directories in Cargo's
+artifact records, `eds1-isolated2` passed all five controls; 178 packages.
+`sxs1` passed 562 and 1,437 combined with two ignored; both raw
+negative-structure runs kept their two documented exceptions.
+Mere `ms41` passed the same 25 standalone checks, Clippy, Wasm, query,
+non-query, non-parallel query and workspace counts as mc40; `msw3c6`
+matched the scorecard. These precede 40C and are not 1.101 evidence.
+
+## 2026-12-31 Family minimum and authority tests
+
+T-PC, exact Rust 1.101.0 (4fe83d837), local paired suppliers. D77:
+507 declarations in 469 manifests, 15 explicit toolchains updated and
+30 stable channels unchanged. Cargo metadata for 115 independent roots
+reported 491 owned packages at the minimum. The inventory assigns
+86 native, 20 WASI preview 2 and nine web roots. Three vendor packages
+in the reports are excluded. See `ox06/family/declared101.txt`.
+
+D78: `integration/cl101-core.log` passed both shared tests. The
+application in `cl101-app.log` passed all four, including registration
+of the approved guest and comparison with native verdicts and refusal
+text. Both test targets used their full case lists. The nested release
+build used the same local sources on wasm32-wasip2. The split moved
+the existing test bodies unchanged; the portable package still has
+no resident dependency.
+
+Retinue: all ten roots passed their target checks. `ret101-run`
+passed 16 loopback cases including semantic conflict and the lost
+response retry. Its fixture takes the token directly from the response
+and clears the source as the client does. Woodshed's Hocket and
+Redshank had resolved Scenograph f4d9e4c2 instead of 398b24a8.
+`ws101-refresh` refreshed those ports and Ringdown. Hocket compiled
+on the refreshed sources. Full family qualification remains open.
+
+## 2026-12-31 Additional regression controls
+
+T-PC, Rust 1.101.0. After integrating Mere 1ce3410cc and refreshing
+the Woodshed recipe lock, 17 of 18 initial Retinue and Woodshed roots
+passed. The remaining root exposed eight errors from importing the host
+(storage modules, resident types, recording and wake clients). See
+`family/d77-first-b` under the local ox06 evidence. D79 addresses that
+boundary. Rudof `ed101a` passed 120 and 609 SHACL cases on the paired
+source. Both unit-test feature sets then failed the three new controls
+for parsing source constraints, cloning reports and sharing the data
+common to findings. Keep these failed runs separate from the retests.
+
+## 2027-01-01 Retained checks
+
+T-PC, 1.101.0, local sources. The ox06 integration z101 runs gave
+474 passes on ten libraries with all features, 342 on six with default
+features and 86 on the store without RocksDB. Strict Clippy passed.
+The first unknown-unknown invocation omitted the randomness backend;
+the browser configuration with oxigraph/js passed. The native and WASI
+executions of six query shapes each passed at 4096 and rejected 4097
+with and without optimization (24 per platform). Node v22.12.0 executed
+the digest-checked WASI binaries on T-PC: errors 5, construct 2,
+limits 13, flat 4 and large cells 4, all passed. Logs z101-depth,
+z101-unknown, z101-js and z101-wasi distinguish the runs.
+
+Rudof 20cf752cf: ed101b gave 120 and 609 raw passes, then 1076 tests
+in each SHACL feature configuration, including the three regressions.
+Strict and reduced-feature lint, Wasm, the 178-dependency isolated
+closure with five checks and 755 library passes (two ignored) passed.
+sx101a: 562 and 1437 passes (two ignored in the latter), including
+the same two raw negative-structure exceptions as before, outside
+these unit counts. Additional local comparisons from b34cde49,
+held101b: 46 passed and 36 failed. Adapted the scope import and
+checked release of call depth by a fresh one-call expression at depth
+one instead of inspecting a removed private counter. After the initial
+repairs held101c gave 58 passes and 24 failures; the order-dependent
+condition check also requires attention. These include diagnostic
+assertions and are not a count of W3C failures. Parameters params101b
+had seven regressions; params101i accepted an empty language range.
+The six malformed-shape tests passed at params101j, including D80.
+These results precede the next complete retest.
+
+### 2027-01-01 Paired minimum
+
+T-PC, 1.101.0, local suppliers, ox06/integration. Woodshed ws42b:
+six passes, seed and reopen in separate processes. ws42host: 34
+passes and two ignores, one exercised as a child by its parent.
+The isolated keeper remained ignored. family/d77-first-c: 18 roots
+across Retinue and Woodshed resolved and built. Inker ik101a: 30
+Python engine tests passed.
+
+Mere 1ce3410cc plus local changes: m101a-all passed Clippy, 25
+standalones, query (376, 15 ignored), bundled contexts without query
+(186, 4), query without parallel (375, 15), workspace (842, 29)
+and browser Wasm compilation. eng101a: strict, feature and Wasm
+checks passed, 20 rule tests, 283 library passes and one ignore.
+msx101a: 52 tests, ShEx rows 1309 twice, 484, 105 and 19 with
+zero failures and skips, Wasm passed. In sh-101a the two result
+columns respectively gave 664 and 370 passes in 677 rows. Other
+outcomes were skips. Inference passed 48. These are not 677 full
+passes on both sides. msw3c101a stopped at a missing active_nodes
+import during a source move, not a qualification result.
+
+Rudof ed101f: raw suites passed 120 and 609. Both SHACL builds
+failed the message precedence and expected predicate tests. Strict
+lint rejected five tests behind a combined test and feature guard.
+
+### 2027-01-01 Shape and query controls
+
+T-PC 1.101.0. Rust tests in closed101a and reif101a failed on the
+undeclared shape, writer and annotation cases. In reif101b all seven
+focused controls passed. Rudof 08f8be0ef, ed101h: 120/120 and 609/609
+raw, 1096 passes with each feature selection, 755 library passes with
+two ignored. Strict, reduced-feature lint, lean, browser Wasm and
+five isolated checks (closure 178) passed. The rule path check and
+both custom message tests are included. The local overrides are not
+part of the commit.
+
+held101d: 64 of 82 controls passed. held102a: 73 of 82, including
+the switch to the selected processor's registration of query
+functions and explicit targets, and diagnostic translations. The
+harness uses Cargo's SHACL test compiler arguments with the earlier
+cases in a separate module. It recompiles inside the same target
+without altering a library or a test in the checkout. This is not
+nine new library fixes. tm101a exposed six further failures for
+target focus, path substitution, prefix declarations, builtin
+function names and lexical forms. tm101c passed those six.
+
+Mere m101a-release: scale compiled and core_pack_boot_cost ran.
+In each of the bundled-contexts and parallel query builds seeds 41
+and 42 matched the whole-document result for 100000 inputs each.
+The seeds exercised 615867 and 613264 cuts, respectively. These
+earlier local builds are not final supplier qualification.
+
+### 2027-01-01 Report detail and comparison
+
+T-PC, Rust 1.101.0, local suppliers. msw3c101b and msw3c104a:
+`python3 scripts/spec_results.py --check` exited 0. All 28 rows
+held (10,218/10,243). The RL row remains 101/126 with 16 failures
+and nine outside its profile. Separate observations: supplementary
+16/16, Direct 9/9, RDF 5/5, original labels 244/273, reviewed
+grammar 273/273.
+
+m101a-compare, p101a: the raw Oxigraph suite exited 101, 43 passed
+and the optimizer group failed. All 37 differing projections were
+SELECT * column order. The other 134 plans matched. The audit covers
+the 102 held differences, two sets of 11 controls and 11 changes
+with additional statistics. Both data sets had 168 ordinary answer
+comparisons, two controlled services and one unregistered extension
+checked for refusal and compared with a stub. For the 102 the median
+optimized and unoptimized times were 48,110 and 21,064 ns on the
+primary set, 44,819 and 23,970 ns on the other. An explanation of
+the difference is not a speed improvement.
+
+tm101d exposed the cycle via a query, tm101e passed all nine controls.
+cm101a failed two of three, cm101b passed all three after ending the
+expression line. The 82 older regressions ran separately: held104a
+passed 80. The list check expects a single detail for three identical
+bad members. The other test still expects the old retry failure for
+RAND and blanket refusal of GRAPH. D61 now evaluates the argument at
+call time and finds no rows in an empty named scope. The unknown call
+and the recursive call still fail, the latter as incomplete at depth 64.
+
+The release differential sweep-agree-r101a on seeds 14 to 17
+(90,000 inputs apiece) reproduced sweep-agree-1 byte for byte.
+275,150 documents agreed, with 207,345 statements and 1,828,488
+joint refusals including reductions. The same eight exceptions
+remain. This is separate from the reader's generated suite.
+
+Mere m104a passed two new detail and message controls. m104-all had
+69 passes, four failures and one ignored. After the target group and
+ordering corrections, m104g had 73 passes, one failure and one ignored.
+m104h isolated the variation between full checks. On four shapes and
+15 statements m104i observed one set of 23 top-level findings but
+seven sets of explanations, with 36 to 39 direct details, in both
+series (64 full and 64 accelerated checks). The strict repeat test is still
+in the checkout. The observation run is not a pass of that test.
+m104-wasm and m104-owned passed for the SHACL package. An additional
+strict dependency lint stopped on two missing Errors sections in
+mere-rdfc. These were intermediate inputs. Recheck after integration.
+
+Rudof e9ef9bd58, ed104a: 120/120 and 609/609 raw cases, 1,105
+passes with each feature selection, 755 library passes and two ignored.
+The hidden dependency and trailing comment controls passed. Strict,
+reduced and default lint, lean compilation, browser Wasm and five
+isolated controls (closure 178) passed. The two local Cargo overrides
+are outside the commit. This does not settle the two older assertions
+in held104a or the recursive explanation in Mere.
+
+### 2027-01-01 Completed reader and family runs
+
+T-PC, exact 1.101.0. reader-r101a: both controls and all 102 release
+seeds (59 through 160, 10,000 inputs each) passed. Each seed's totals
+matched reader-q1. Including reductions: 999,243 agreeing documents,
+1,407,479 statements and 3,556,334 refused attempts.
+
+d77-first-c and d77-rest: rechecked resolved sources, metadata and
+individual logs. 113/115 completed successfully (84 native, 20 WASI
+preview 2, nine browser). Genet resolved Bole fdfce17b without the
+module interfaces its source uses. Updating the existing main
+dependency to bdba00ea exposed missing GStreamer development files.
+The other failure was softbuffer without a Linux backend on the
+Windows-only demo-servo-iced. Both failed logs are retained.
+
+### 2027-01-01 Recursive traversal
+
+T-PC, Rust 1.101.0. A direct Rudof test reproduced the varying
+explanation without Mere (ru105-red). After ordering, m105a passed
+the three selected cases. m105b: 76 passed, one ignored, including
+the repeated lists and reversed input under both recursion modes.
+Of 1,200 generated cases 780 had findings and 296 did not; 115 had
+a cycle. A second 1,200 included 972 with a cycle. This comparison
+still excluded some recursive differences; it precedes the stricter
+comparison and final storage changes. ru-ed105b passed the direct
+tests but failed three lint gates on shared vectors.
+
+O-PC, wgpu-graft 3c276eb, iced105a: checked the 15 candidate manifests
+against T-PC, then checked demo-servo-iced with all workspace targets
+under 1.101.0 on Windows MSVC. The check passed. Restored the original
+manifests and verified a clean checkout. Together with the Linux,
+browser and WASI checks that accounts for 114 of 115 build roots
+before the latest family edits and final resolution.
+
+### 2027-01-01 Comparison without exclusions
+
+T-PC, 1.101.0, local only. Rudof a43490c04 (ru-ed105c) passed
+120 and 609 raw cases, 1,107 tests under each feature selection,
+755 library tests with two ignored, all three lints, Wasm, lean,
+five isolated controls (closure 178) and 82 adapted held cases.
+Mere m105c compared full nested findings without filtering recursive
+cases or exempting circular reports from RDF comparison. Seed
+410051, 76 passed, one ignored. The runs of 1,200 each included 102
+and 965 circular cases respectively, the first with 800 reports
+with findings and 273 without.
+
+ru-extra106a: four of nine additional cases passed. Two implicit
+targets, two rule cases and the order of written conditions failed.
+No intervening SHACL fix at Rudof dfd24d19. ru-extra106b passed the
+nine and 25 focused tests, including the inherited property and
+negative checks across serialization and the subgraph sinks.
+
+After integrating Graphshell 6eb3121c, ts105-red lacked the joint
+interface from Eidetic. Updating that branch to be8b8f40 exposed
+six spareval errors in ts105-red2 (sha2 0.10.9 vs md-5 and sha1
+0.11). The ranges were unchanged at upstream 7e6528bc. Oxigraph
+98eba2df restores upstream 7d2dfd26's 0.11 requirements. ts105-red3
+built spareval with sha2 0.11.3. z106a passed 120 evaluator and
+optimizer tests and strict clippy. Raw suite exit 101: 43 passed,
+only the optimizer comparison failed. Its 37 cases exactly match
+the SELECT * column differences in the prior 171-case p101a audit
+including the 102 held differences. Not a fresh timing run.
+
+### 2027-01-01 Saved detail and pre-binding
+
+T-PC 1.101.0. Graphshell gs106a, after resolving Eidetic be8b8f40:
+25 host tests including the two recursion modes and shared clock;
+574 query and 544 plain with five ignored in each. Turnstone ts106a:
+16 passed, one ignored. The list case closed the store, removed its
+shapes file and reopened the original. The native test then passed
+using a test window and wgpu readbacks. Checked views106a/details.png:
+the three details each show both English and French, as does the
+parent. The added nested reference control in ts106b failed because
+the fixture interned the unquoted IRI, not its RDF spelling. Corrected
+the fixture; require the rerun. The 50,000-row sparse test used
+161,154 bytes in 52 pages before edits (3,972,482 uncompressed).
+
+Rudof 212524611, ru-ed106c: raw 120 and 609, both configurations
+1,114 each, strict, lean, Wasm and 82 plus nine retained cases passed.
+ShEx passed 562 tests. Both raw negative-structure runs retained the
+same two exceptions. Combined run 1,436 passed, one failed, two
+ignored. CoShaMo passed en_US to a parser that must now refuse it
+before conversion. A separate pre107a test showed the converter
+accepts the partial range en-x as a language stem. Check the parser,
+the converter's well-formed partial input and its malformed direct
+input separately. pre107red reproduced two missing pre-binding checks.
+Mere m107direct passed nine cases including inactive validators, the
+blank path matcher, nested terms and recursion, owned strict lint
+and browser build. These are local, intermediate results.
+
+### 2027-01-01 Nested checks and traversal cost
+
+T-PC, Rust 1.101.0. On Turnstone b70d9264 plus local changes, ts107c
+passed 17, one ignored, then the separate native test passed. The
+corrected nested-reference test checked parent links, message order
+and forward-link refusal. Checked views107c/details.png. The sparse
+edit reused 47 of 52 pages and wrote another 18,168 bytes. The
+same 50,000 rows took 3,972,482 bytes before packing and 161,154
+afterwards. On Graphshell 6eb3121c plus changes, the prior host
+success hid ten guest failures on 1.100. With the 1.101 tool
+directory first in PATH, guest108a passed the host workspace and
+all ten release builds (app 4, authority 1, document 2, mod 2, block
+1). The initial hook inventory missed registrations in Git config.
+All 27 configured roots have their declared hooks. Emblem only
+declares pre-commit; Soothsayer has no hook configuration.
+
+shacl-time108b, debug, seed 410051, three alternating pairs. Compared
+the earlier workspace binary with the new standalone one. In 100
+ordinary cases the median elapsed time was 1.36 then 1.33 seconds
+and peak RSS 37,864 then 37,656 KiB. In 100 circular cases it was
+2.41 then 2.54 seconds and 31,724 then 31,524 KiB. The memory-limit
+test passed in both. Each completed the cancellation check on 500
+pairs, once per binary. Two new recursive-detail controls passed
+three times. Different feature sets and more comparisons make this
+a workload comparison, not the cost of sorting alone. The first
+timing script missed counts on the test-name line.
+
+ru-ed107c, raw 120 and 609 passed. Each feature run had 1,117
+passes and one failure. The SERVICE fixture expected a constraint
+with ^$PATH to compile. The original query cannot parse with a
+variable under the inverse operator. Keep this separate from
+whether a SERVICE can ever run. Both retained groups (82 and nine),
+the five isolated controls, strict lint, Wasm and lean checks
+passed. The library passed 755 with two ignored. sx107c-combined
+passed 1,437 with two ignored including the corrected CoShaMo
+tests among the passes. Mere's count script passed eight unit tests.
+
+### 2027-01-01 Rust 1.101 paired gate
+
+T-PC, Rust 1.101.0. Fetched all 28 current mains (fetch108a).
+Oxigraph 98eba2df, Rudof 212524611 plus the language and query
+changes (the language tests and their documentation now in
+f767d02e1), Mere 1ce3410cc plus the migration. Local sources.
+
+- z108a: strict Clippy, 474 library passes with features and 406
+  with defaults, 86 store, 97 default evaluator. Browser js passed.
+  Native and WASI each passed 24 boundary cases (six shapes, 4,096
+  and 4,097, optimizer on and off). Both passed the same 28 optimized
+  error, construct, limit, flat sequence and large-cell tests.
+- m108a: Clippy, all 25 standalone checks, query 376/15 ignored,
+  without query 186/4, without parallel 375/15, workspace 846/29,
+  browser build. The held rule digests and host grants passed.
+  eng108a passed strict, features, 20 rule and 283 library tests
+  (one ignored) and Wasm. Core pack boot passed in release.
+- msw3c108a exited zero. All 28 main rows (10,218/10,243), five
+  supplementary rows and suite revisions match. The remaining 25
+  comprise 16 RL failures and nine outside RL. msx108a: 52 tests,
+  1,309 validations each in ShExC and ShExJ, 484 schemas, 105
+  negative syntax and 19 negative structure. sh-108a: all 677
+  SHACL pairs matched sh-101a by individual case. Full 664 passes,
+  accelerated 370, other entries skipped. All 48 inference cases
+  passed. Two 100,000-text L17 seeds in both builds matched: 41
+  had 40,480 accepted and 615,867 cuts, 42 had 40,501 and 613,264.
+- direct108b: seven Turnstone ontology, 17 gather, 44 Knot version
+  tests in each configuration, one Murm session and rejection test.
+  Knot's lock changed; the 61 previous named suppliers retained
+  their versions and sources. In the full Turnstone run, two menu
+  tests failed. ts108b-menu repeated both apart from the suite:
+  Enter activates the personal panes picker instead of Reload and
+  three moves reach Map instead of Roster. c259c842 inserts the
+  picker before the existing rows. This is outside the saved
+  report path. The first direct command attempted to give a Rustup
+  selector to Cargo itself; the rerun verified both executables.
+
+### 2027-01-01 Guest sources and large results
+
+T-PC, Rust 1.101.0. m108a-compare and rawmatch: 171 plans including
+all 102 held differences, 134 exact, 37 SELECT * column order only,
+11 changed with additional statistics. Raw upstream still reports
+one optimizer group failure with exactly those 37 IDs and 43 other
+passes. The queue stopped before the last build: its log name was
+already used by the scale example. probes108a compiled the three
+instruments separately. The broad 90,000-input sweeps at 14 to 17
+were byte identical to sweep-agree-1, including all eight differences
+classified on December 28. Separately, reader-r108a passed both
+controls and the 102 seeds at 10,000 each. All matched reader-q1
+(999,243 documents, 1,407,479 statements, 3,556,334 refusals with
+reductions).
+
+direct108b Turnstone finished with 2,154 passes, three failures and
+17 ignored. In addition to the two menu tests above, the shortcut
+test compared the display label to the new stable command key.
+All three failures repeated in isolation. other108a passed the same
+342-test Oxigraph combination, six Woodshed recipe tests and separate
+seed and reopen. The Cleromancy application passed four. A request
+for its separate core package at the root failed; cl108b in core/
+passed two. Checking guest locks after the tests found the old
+supplier 58002557 inside both the Cleromancy and Turnstone authority
+guests. guestpair108a supplied the same local overrides at the nested
+Cargo calls. Turnstone shared sessions passed two (two child entries
+ignored by the direct invocation) and Cleromancy all four. Reopened
+metadata and locks show the local graph, Mere and six local Oxigraph
+packages in each guest, 192 and 266 packages respectively.
+
+- cells108a: the 61,509,242-byte result stalled for 38.385 ms. Three
+  repeats at 38.152 to 39.407 ms. ORDER BY reached the 15-second
+  time limit. With a diagnostic 40-second ceiling it returned all
+  8,996,019 rows in 17.23 and 17.18 seconds. lit109red failed both
+  allocation reuse and shared cancellation. lit109green passed both.
+  cells109a still missed the sort cutoff. One focused run had a
+  14.500 ms gap. Replaced intermediate strings when unpacking terms.
+- cells109b: same original 15-second ceiling. ORDER BY completed
+  8,996,019 rows in 14.74 seconds. The first 100 took 199.75 µs.
+  All 18 shapes matched the held result checks, maximum gap
+  9.459 ms. In the cancellation passes the maximum gap was 917 µs,
+  observation under one µs, return at most 16 µs. Cleanup is separate,
+  up to 37.06 ms on cancellation and 75.95 ms on the full runs.
+  Group concatenation returned 313 rows, largest 61,509,242 bytes.
+  In six diagnostic repeats the maximum gaps were 5.822 to 5.958 ms
+  and included the caller dropping the returned value.
+- bench109b, one and ten million generated quads: loads 451.3 ms and
+  5.90 s. At ten million 1,694,213 statements/s, longest wait to stop
+  a load 22.8 ms, first 100 rows 110.3 µs. Whole process peak
+  4,397,532 KiB, not a measure of the load alone. Planner r109b:
+  selected, held, paired, and Mere index matched the generated answer
+  checks. For the scope control the selected base counted one identity
+  in 25 rows, the others all 25. The equal-value size 1,024 case
+  took 258,765 / 1,246 / 1,450 / 1,069 µs in that order. These are
+  local measurements, not fresh resolution against published forks.
+
+### 2027-01-01 Checks after the transfer fix
+
+T-PC, Rust 1.101.0, still on local sources.
+
+- m109b: all 25 standalones, Clippy and Wasm passed. Tests
+  passed/ignored: query 378/15, without query 186/4, without
+  parallel 377/15, workspace 848/29. The engine passed 285/1 and
+  20 rule tests. ShEx passed 52. SHACL matched the held result for
+  each of the 677 cases: 664 full passes, 370 accelerated, the
+  rest skipped. Inference passed 48.
+- msw3c109b: scripts/spec_results.py --check exited zero. All 28
+  ledger counts held, 10,218/10,243. The five additional OWL rows
+  also held: supplementary 16/16, Direct 9/9, RDF 5/5, labels
+  244/273 and grammar 273/273. Both L17 configurations matched on
+  100,000 texts for each of seeds 41 and 42. The rebuilt agreement
+  probe was byte-identical to probes108a. The p109b comparison
+  accounted for the same 171 optimizer cases, including the same
+  37 column order differences in the raw suite.
+- gs109b: Graphshell host 25, query 574 and plain 544 with five
+  ignored in each of the last two. cross109b: Turnstone saved
+  reports 17 and one ignored, then ran that native test separately
+  and viewed the three details and both languages on reopen.
+  Ontology 7, Inker gather 17. guestpair109b: Turnstone two
+  shared-session tests and Cleromancy four authority tests.
+  Verified six local Oxigraph crates, Mere and incipit-graph
+  within the 192 and 266 packages of the respective guests.
+- fetch109b: all 28 bases matched their fetched main branches.
+  fmt109b: 245 touched first-party Rust files checked, longest
+  594 lines. aff109b: 24 of 26 affected roots built. Knot and
+  Woodshed lacked mere_source_edit::joint. Updated the untracked
+  resolutions of Eidetic main from 256718ca to be8b8f40 through
+  mere-edit without changing declared pins. aff110a: 17 Linux,
+  six WASI and three browser roots built and passed source checks.
+  Knot passed 44 each with default and all features.
+- guestpair110a: Woodshed storage passed 34, two ignored (the
+  embedded child runs separately, the custody check needs an
+  isolated keeper). Traced both nested release builds. Rechecked
+  both guest graphs with the unchanged guest lock: music, 201
+  packages, component 9a749a3c; listening, 204, component 67ac30ef.
+  Each resolved all six Oxigraph packages, Mere and incipit-graph
+  from the intended checkouts. These are local qualification
+  results. The published-source retest remains open.
+
+### 2027-01-01 Predicate checks in both SHACL editions
+
+T-PC, Rust 1.101.0, Rudof ff5ffebb1 with the local Oxigraph
+98eba2df. Checked the results of ru111a and its individual logs:
+
+- ed111a: 120/120 and 609/609. The normal and no-default-features
+  tests each passed 1,120, including the corrected service example,
+  the invalid inverse shorthand and the independent service detector.
+  Five isolated tests passed without the store. The library run
+  passed 755 with two ignored. Lint, lean and Wasm checks passed.
+  Previous comparisons passed 82 and nine.
+- sx111a: 562 passed, combined 1,437 with two ignored. Both ShEx
+  manifest revisions passed their own validation sets in each syntax:
+  1,195 on a2f67d66 and 1,309 on 1d011178. They passed 444 and
+  484 schemas respectively, and 105 negative syntax cases each.
+  Both negative structure runs passed
+  17 and still accepted 1focusRefANDSelfdot and Cycle2Extra.
+  Mere checks the two additional refusals.
+- m111a-reverse ran the incoming and outgoing edges together on
+  Mere's index. Only the incoming subject was reported. Both
+  editions rejected ^$PATH and separately identified SERVICE in
+  the invalid query. All eight result-script tests passed.
+- ts111a passed the three revised Turnstone keyboard checks and
+  four menu controls. The first row now opens Personal panes.
+  Reload and Roster are reached by their labels. The isometric
+  command key is distinct from its label. This was a focused run.
+- gen111a: the installed GStreamer version matched all three
+  development packages. Verified the package signatures and used
+  a private directory. Genet reported 136 compilation errors with
+  Vano 64c0e663. Refreshed the existing main dependency to 98a627d0
+  through nova_vm. gen111b reached the missing orc-0.4 development
+  dependency of GStreamer Video. GL also requires gudev-1.0.
+
+### 2027-01-01 Local checks after correcting PATH
+
+T-PC, Rust 1.101.0. Oxigraph 98eba2df and Rudof ff5ffebb1.
+Evidence in ox06/integration and ox06/family. These are local paths.
+
+- z111a: strict and JS checks passed. Library 474, plain 406,
+  store 86, plain evaluator 97. Native and WASI both checked
+  the 4,096/4,097 boundary in 24 controls and 28 release cases.
+  The raw suite exited 101: 43 passed, one optimizer group failed.
+  Matched the failing IDs against all 171 operations in p111a,
+  including the 102 held differences. 134 exact, 37 SELECT *
+  column orders only. Extra statistics changed 11 plans.
+- m111a: 25 standalone checks, strict lint and Wasm passed.
+  Query 378/15 ignored, without query 186/4, without parallel
+  377/15, workspace 849/29. Engine 285/1 and 20 rule checks.
+  ShEx 52. All 677 SHACL case pairs matched (370 in both,
+  294 only in the newer edition and 13 skipped in both).
+  Inference 48. Both L17 modes agreed for seeds 41 and 42:
+  100,000 texts apiece, 40,480 and 40,501 accepted.
+- The scorecard check held 28 W3C rows at 10,218/10,243.
+  The 16 RL failures and nine outside the profile remain distinct
+  from the extra OWL rows: supplementary 16/16, Direct 9/9,
+  RDF 5/5, labels 244/273 and grammar 273/273.
+- gs111a: 25 host checks including the grant boundary, 574 query
+  and 544 plain (five ignored each). direct111b: Inker 17 gather
+  and 30 Python, Knot versions 44 in each configuration, Murm one
+  and Cleromancy portable two. direct111a stopped on a busy checkout.
+- ts111b: Turnstone 2,157 passed, 17 ignored. Three keyboard checks,
+  17 kept-report tests and the ignored native window test ran separately.
+  Three nested builds used the candidate pair. The guest binary
+  (756c796b) and lock (d512d71b) matched the previous run. Checked
+  viewsts111b/details.png (bf77f83f) for three details and two
+  languages.
+- gen111c: the missing private pkg-config dependencies have runtime
+  libraries on T-PC. Used the signed development headers and native
+  system-deps paths, without further downloads. The C probe reported
+  headers and runtime 1.28.10 and ldd -r found all symbols. The Rust
+  bindings compiled. The Unix renderer referred to NativeDisplay
+  without importing it since 5c3af8ca0f2.
+
+### 2027-01-01 Family minimum and fork comparison
+
+- T-PC gen111d checked Genet b5d491af with the floor edits and the
+  Unix display import. All targets finished on Rust 1.101.0 (871
+  packages in metadata). gen111e checked the renderer separately
+  with the three features disabled and with EGL, X11 and Wayland
+  together. The header and runtime versions are in the preceding
+  entry. The extra orc and gudev development downloads were unnecessary.
+- Rechecked the d77-first-c and d77-rest logs against the inventory:
+  84 Linux, 20 WASI and nine browser checks. Genet and Windows
+  iced105a complete the initial 115. This is cumulative coverage
+  before fresh resolution. fmt111a counted 249 edited Rust sources,
+  all within 594 lines. For three Turnstone tests the rustfmt
+  differences were identical before and after the test changes.
+- direct111c: seven Turnstone ontology tests. recipe111c: all six
+  standalone Woodshed tests. A second process reopened the store
+  with edits, selections, evidence and source Set intact. Then
+  ff112a integrated Woodshed 7814c414 and Isocosm a651232c. Checked
+  the Isocosm index against both changes. Its only remaining local
+  difference is the toolchain line.
+- Rudof rwin111-red failed on a canonical Windows drive name.
+  rwin111-green passed nine manifest runner checks and three
+  deep recursion tests on Linux. Commit fe3846851. This checks
+  Windows spelling on Linux, not a native Windows run.
+- rdeps111a checked all targets of rudof_cli, shacl_testsuite,
+  shex_testsuite, shex_validation and pgschema. Mere's local
+  resolution now has only dirs 7, TOML 1 and itertools 0.15 for
+  those names. No tabled_derive. Rudof's separate development
+  workspace still has other itertools versions from third parties.
+
+### 2027-01-01 Repeat local gates with the shared dependencies
+
+T-PC, Rust 1.101.0. Code through Oxigraph 98eba2df and Rudof
+a49b111b9. The next commits (7c342cdc and d0e1e44bf) change
+only the two upstream ledgers. No published revision is implied.
+
+- gen112a: after 50A, checked the signatures again and used the two
+  matching packages in the private test directory. pkg-config found
+  orc 0.4.41, gudev 238 and GStreamer 1.28.10. The C probe, Genet
+  workspace and both renderer checks passed by ordinary lookup.
+- ru112a: ed112a passed 120/120 and 609/609, both 1,120-test
+  configurations, five isolated tests (165 packages in the dependency
+  closure), strict lint, lean and Wasm. Library 755 passed, two
+  ignored. Nine runner tests passed. The two compatibility runs
+  passed 82 and nine. rdirect112a passed 71 in prefixmap, rudof_iri,
+  rudof_config and dctap. sx112a passed 562 and the combined run
+  passed 1,437 with two ignored. Verified 1,195 in each syntax
+  and 444 schemas on a2f67d66, 1,309 and 484 on 1d011178. Both
+  passed 105 negative syntax and 17 of 19 negative structure checks.
+  Checked the two names: 1focusRefANDSelfdot and Cycle2Extra.
+- m112b-queue (logs m112a) repeated the direct reverse test,
+  eight script tests, all 25 standalone builds, strict and Wasm,
+  query 378/15 ignored, plain 186/4, serial 377/15, workspace
+  849/29, engine 285/1, rules 20, ShEx 52, the 677 SHACL pairs
+  and 48 inference cases. spec_results.py --check exited zero.
+  The 28 counts, five extra OWL rows and both pairs of L17 seed
+  results match m111a. p112a confirmed the same 171 comparisons,
+  37 column orders and 11 changes with statistics.
+- sweep111a: release s12_agree 0043d4e9 also matched the c112a
+  binary. Seeds 14 to 17, 90,000 inputs each. Compared the entire
+  output byte for byte with sweep-agree-1, including the eight
+  differences described on 2026-12-28. reader-r111a: two tests
+  and the earlier differences control, then all seeds 59 to 160
+  matched individually. Totals: 999,243 accepted, 1,407,479
+  statements and 3,556,334 matched refusals including reductions.
+- guestpair112a: Cleromancy authority four, Woodshed storage 34
+  with two ignored. Checked the nested builds and their locks.
+  Resolved Mere, incipit-graph and six local Oxigraph crates in
+  both applications. Both Woodshed guest binaries match 110a.
+  recipe112a passed six and reopened the seeded store in a second
+  process. gs112a passed 25 host, 574 query and 544 plain, five
+  ignored in each library configuration. The ff112b and aff112a
+  checks cover the 22 Isocosm and Woodshed build roots after
+  merging main. These are repeats, not additions to the 115.
+
+### 2027-01-01 Consumer and load checks for the local pair
+
+- T-PC ts112a: 2,157 passed and 17 ignored, three keyboard controls,
+  17 kept reports plus the separate native check. Viewed details.png
+  (9ef9626a): the original explanation retained the three failing
+  positions and both languages. Checked three nested calls, the same
+  guest binary and lock as 111b.
+- aff112a and aff112b verified 17 native, six WASI and three browser
+  roots including the Graphshell browser control. guest112a rebuilt
+  the ten nested guests (4, 1, 2, 2, 1) and checked the release output.
+- ff113a integrated Dramatis d58a909, Genet a4ad7e833b3, Isocosm
+  d515f31c and Woodshed bcb300fb. Added the minimum to pattern-export
+  and midi-export-guest and used the same compiler for the latter.
+  The new independent root built for wasm32-wasip2. The first wrapper
+  expected 116 lines. It also printed three vendor rows. audit113.py
+  checked the three by path and verified all 116 owned roots (494
+  packages). Checked the actual logs for all 26 rebuilt roots.
+  Repeated the Woodshed native tests after merging: 34 passed, two
+  ignored. Both nested builds used the pair. All six recipe tests
+  passed, including separate seed and reopen checks after the tests.
+- cells112a: all 18 longer queries stopped within 10 ms. Maximum
+  check gap 9,354 microseconds on the full runs and 853 on cancelled
+  runs. The first hundred rows took 148 and 143 microseconds. The
+  61,509,242-byte cell matched, and the full sort of 8,996,019 rows
+  took 14.66 s. full112a: generated one and ten million in 444.5 ms
+  and 5.67 s for loading, maximum load stops 1.9 and 8.5 ms.
+  The quiet check postponed the following planner run.
+- Y-PC l18_113a.log (53659571): T-PC release binary 11735d68
+  and L17 5f92de1c. All 42 observed counts matched. Another job
+  started after the initial idle check. The indexed dataset brief
+  distinguishes this comparison from a quiet run.
+
+### 2027-01-01 Two published suppliers
+
+- T-PC, Rust 1.101.0. The four-way planner run r112a repeated
+  the comparison with selected upstream, held fork, paired forks
+  and the Mere index. The scope case returned 25 rows. Selected
+  upstream reused one blank node across them. The other three gave
+  25 distinct nodes each. At size 1,024 the equal and computed joins
+  each emitted 1,048,576 rows upstream and 2,528 on the other three
+  before filtering to the same 2,048 matches. The skew case found
+  the same single answer. These counts do not establish a timing
+  advantage in every case.
+- Graphshell 56ecdcf6 added mere-places. Seven domain-store tests
+  passed. The host, query and plain runs passed 25, 574 and 544,
+  the latter two ignoring five each. All ten affected roots
+  resolved and built (nine native and one browser). floors114a
+  checked 495 owned packages in 116 roots, excluding three vendor rows.
+- Pushed 7c342cdc88f58de0d47f3c35783738c29fc0ad0c to mark-ik/0.6,
+  retaining 58002557 on mark-ik/0.5. After fresh resolution,
+  zgit114a (lock c3ee3a4f) passed strict, JS, native depth and WASI.
+  Library 474, plain 406, store 86, plain evaluation 97, release
+  28, combined planner and evaluator plus limits 133 and the six
+  libraries 342 passed. The raw runner exited 101, 43 passed and
+  one optimizer group failed. Compared all 171 plan pairs with
+  p112a. The only differences were 37 projections with different
+  column order. All 102 historical comparisons accounted for.
+- Rudof resolved all 12 Oxigraph packages exactly once at 7c342cdc.
+  rugit114a (lock 2f5bb3f6) checked all targets of the CLI, both
+  runners, shex_validation and pgschema. Both SHACL suites passed
+  (120 and 609), both feature runs 1,120, library 755 (two ignored),
+  compatibility 82 and nine, isolated five (closure 165). Strict,
+  lean and Wasm passed. ShEx 562, combined 1,437 (two ignored).
+  Both syntaxes passed 1,195 and 1,309 on their respective revisions,
+  schemas 444 and 484. Both passed 105 negative syntax and 17 of 19
+  negative structure cases. The same 1focusRefANDSelfdot and
+  Cycle2Extra differences remain covered at the Mere boundary.
+- Fast-forwarded mark-ik/main from b34cde49 to
+  81cd57effb2cf1bd992064583544995294742076. The integration has
+  the verified d0e1e44bf tree and the prior public tip as second
+  parent. Both supplier lock digests held through their checks.
+  Neither temporary resolution was committed to upstream's lock.
+
+### 2027-01-01 Mere against the published suppliers
+
+- T-PC m115a on 1ce3410cc plus the migration. Full update on Rust
+  1.101.0. Checked the Git sources in the 572-package graph. The
+  b5929041 lock held through the last reader comparison. The
+  25 standalone builds, strict lint, browser target, eight scorecard
+  tests and the incoming-path control passed. Query 378/15,
+  plain 186/4, query without parallelism 377/15 and workspace
+  849/29 (passed/ignored). Engine 285/1, rules 20, ShEx 52.
+  The 677 SHACL pairs and 48 inference checks held.
+- The scorecard comparison exited zero. All 28 primary counts held:
+  10,218 of 10,243. In the RL row, 16 failures and nine cases
+  outside the profile. Separately, the five additional measurements
+  remain 16/16, 9/9, 5/5, 244/273 and 273/273. The separate rows
+  are not added to the primary score.
+- p115a accounted for all 171 optimizer comparisons including the
+  historical 102. The same 37 projections differed only in order.
+  Across the 171, optimized and unoptimized medians were 36,498 and
+  18,034 ns respectively. Preserving answers does not imply a
+  performance improvement on the small cases.
+- L17 seeds 41 and 42: 100,000 texts each. 40,480 and 40,501
+  accepted, with 615,867 and 613,264 cuts. S16 seeds 14 to 17
+  reproduced the earlier output byte for byte including the eight
+  known differences. Reader seeds 59 to 160 matched individually:
+  999,243 documents, 1,407,479 statements, 3,556,334 matched
+  refusals. The earlier differences control also passed.
+- Y-PC l18_115a.log (7ef1d537). Reader 5b1650d0, L17 5f92de1c.
+  Same nine input digests, 42 counts matched. See the
+  [load measurements](../../mere_docs/technical_architecture/2026-11-09_indexed_dataset_brief.md#2027-01-01-the-oxigraph-06-development-reader-s12-and-l18).
+- The Windows-only iced check used the 15 matching wgpu-graft
+  manifests and the same 733-package resolution as T-PC (dc86c658).
+  The ESP libclang could not parse MSVC headers. Retried with
+  the installed Windows LLVM 21.1.8 in the test process. The
+  all-target check passed. The original manifests were restored.
+  The Unix GStreamer check used the matching development headers
+  without installing them system-wide. The renderer compiled
+  separately both plain and with the three GL features.
+- post115a: the first 100 rows took 201 and 161 microseconds. All 18
+  long queries met L6. The longest intervals between token checks were
+  8,814 microseconds on complete runs and 898 on cancelled runs.
+  Cancellation returned within 23 microseconds of detection. The
+  61,509,242-byte cell matched. The complete 8,996,019-row sort took
+  14.94 seconds. Releasing memory is separate from returning the stop.
+- Full loads at one and ten million took 446.7 ms and 5.75 s.
+  Longest load stops 1.9 and 22.7 ms (L4 budget 50 ms).
+  The four-way check r115a used the Git sources b3b209d7,
+  58002557 and 7c342cdc, plus the newly built Mere index. The scope,
+  join and answer counts matched r112a, including the upstream reuse
+  of a single blank node. Concurrent builds during the planner check
+  preclude treating its times as a controlled comparison.

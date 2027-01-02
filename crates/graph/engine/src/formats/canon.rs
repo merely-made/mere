@@ -169,13 +169,13 @@ mod tests {
             let mut quads: Vec<_> = (0..seed % 90).map(|_| random.quad()).collect();
             if let Some(quad) = quads.last_mut() {
                 let text = "\0\u{1}\u{8}\t\n\u{b}\u{c}\r\u{1f}\"\\\u{7f}\u{80}\u{fffe}\u{ffff}";
-                quad.object = Literal::new_language_tagged_literal_unchecked(text, "De-AT").into();
+                quad.object = Literal::new_language_tagged_unchecked(text, "De-AT").into();
             }
             let mut lines: Vec<_> = quads
                 .iter()
                 .map(|quad| {
                     let mut line = String::new();
-                    write_canonical_quad(quad.as_ref(), &mut line);
+                    write_canonical_quad(quad, &mut line);
                     line
                 })
                 .collect();
@@ -209,7 +209,7 @@ mod tests {
     }
 
     fn iri(s: &str) -> NamedNode {
-        NamedNode::new_unchecked(s)
+        NamedNode::new_unchecked(s.to_owned())
     }
 
     fn plain_quads() -> Vec<Quad> {
@@ -226,31 +226,31 @@ mod tests {
             Quad::new(
                 iri("urn:a"),
                 iri("urn:p"),
-                Literal::new_simple_literal("tab\tnl\nq\"bs\\ c\u{1}"),
+                Literal::from("tab\tnl\nq\"bs\\ c\u{1}"),
                 g.clone(),
             ),
             Quad::new(
                 iri("urn:a"),
                 iri("urn:p"),
-                Literal::new_language_tagged_literal_unchecked("chat", "fr"),
+                Literal::new_language_tagged_unchecked("chat", "fr"),
                 GraphName::DefaultGraph,
             ),
             Quad::new(
                 iri("urn:a"),
                 iri("urn:p"),
-                Literal::new_typed_literal("7", iri("http://www.w3.org/2001/XMLSchema#integer")),
+                Literal::new_typed_unchecked("7", iri("http://www.w3.org/2001/XMLSchema#integer")),
                 g.clone(),
             ),
             Quad::new(
                 iri("urn:a"),
                 iri("urn:p"),
-                Literal::new_typed_literal("s", iri("http://www.w3.org/2001/XMLSchema#string")),
+                Literal::new_typed_unchecked("s", iri("http://www.w3.org/2001/XMLSchema#string")),
                 g,
             ),
             Quad::new(
                 iri("urn:Z"),
                 iri("urn:p"),
-                Literal::new_simple_literal("日本"),
+                Literal::from("日本"),
                 GraphName::DefaultGraph,
             ),
         ];

@@ -98,12 +98,17 @@ fn links_of(ir: &SchemaIR, at: usize) -> Vec<Link> {
         },
         ShapeExpr::ShapeNot { expr } => add(expr, true, Kind::Not),
         ShapeExpr::Ref { idx } => add(idx, true, Kind::Usual),
+        ShapeExpr::TripleTerm(triple) => {
+            for part in triple.references() {
+                add(&part, false, Kind::Usual);
+            }
+        },
         ShapeExpr::Shape(shape) => {
             shape
                 .extends()
                 .iter()
                 .for_each(|it| add(it, false, Kind::Usual));
-            // The specification's rule does not ask for the direction, although `EXTRA` has no effect on `^`.
+            // The recursion check considers both directions of the named predicate.
             let is_extra = |of: &Pred| shape.extra().iter().any(|it| it.iri() == of.iri());
             for (_, predicate, cond) in shape.triple_expr().components() {
                 let kind = match is_extra(predicate) {
@@ -144,7 +149,13 @@ fn links_of(ir: &SchemaIR, at: usize) -> Vec<Link> {
 
 pub(crate) fn references(cond: &Cond, give: &mut impl FnMut(&ShapeLabelIdx)) {
     match cond {
-        MatchCond::Single(_) => {},
+        MatchCond::Single(one) => {
+            if let Some(shex_ast::cond_kind::CondKind::Reifiers(blocks)) = one.kind() {
+                for shape in blocks.iter().filter_map(|block| block.shape()) {
+                    give(&shape);
+                }
+            }
+        },
         MatchCond::Ref(to) => give(to),
         MatchCond::And(conds) => conds.iter().for_each(|it| references(it, give)),
     }

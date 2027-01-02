@@ -20,7 +20,7 @@ impl Surface {
         Some(Quad::new(
             NamedNode::new_unchecked(surface_iri(surface)),
             NamedNode::new_unchecked(SHOWS),
-            NamedNode::new_unchecked(resource.canonical_iri()),
+            NamedNode::new_unchecked(resource.canonical_iri().to_owned()),
             GraphName::DefaultGraph,
         ))
     }

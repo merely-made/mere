@@ -77,7 +77,7 @@ impl AcceptPolicy {
             .map(|entry| {
                 let q = entry.q_milli.min(1000);
                 if q == 1000 {
-                    entry.format.media_type().to_owned()
+                    entry.format.media_type().into_owned()
                 } else {
                     let text = format!("{q:03}");
                     format!(

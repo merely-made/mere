@@ -127,12 +127,9 @@ fn an_error_is_the_one_that_a_single_core_finds_first() {
             lines.push("<http://e/a> <http://e/b> \"c\" .");
             let text = lines.join("\n");
             let mut one = NQuadsParser::new().for_slice(&text);
-            let expected = one
-                .find_map(Result::err)
-                .expect("it is not valid")
-                .to_string();
+            let expected = one.find_map(Result::err).expect("it is not valid");
             let error = from_bytes(RdfFormat::NQuads, &text, LoadOptions::default()).unwrap_err();
-            assert_eq!(error, LoadError::Failed(expected));
+            assert_eq!(error, LoadError::from(Failure::from(expected)));
         }
     }
 }
@@ -304,7 +301,7 @@ fn a_reader_that_fails_fails_the_load() {
     for (end, reason) in [
         ("", "the disk is gone"),
         ("<http://e/a> <http://e/b> \"c", "the disk is gone"),
-        ("<http://e/a> . <http://e/a>", "Parser error at line 41 "),
+        ("<http://e/a> . <http://e/a>", "Syntax error at line 41 "),
     ] {
         for format in [RdfFormat::NTriples, RdfFormat::Turtle] {
             let text = format!("{good}{end}");
@@ -330,5 +327,61 @@ fn a_reader_that_fails_fails_the_load() {
             LoadOptions::default(),
         );
         assert_eq!(error.unwrap_err().to_string(), "the disk is gone");
+    }
+}
+
+#[test]
+fn positions_measure_bytes_and_characters_in_the_original_input() {
+    for newline in ["\n", "\r", "\r\n"] {
+        let prefix = format!("<urn:s> <urn:p> \"𝄞é\" .{newline}").repeat(60);
+        let column = "<urn:é𝄞> <urn:p> ";
+        let text = format!("{prefix}{column}.");
+        for format in [
+            RdfFormat::NQuads,
+            RdfFormat::NTriples,
+            RdfFormat::Turtle,
+            RdfFormat::TriG,
+        ] {
+            let problem = from_bytes(format, &text, LoadOptions::default()).unwrap_err();
+            let LoadError::Syntax(problem) = problem else {
+                panic!("{problem}")
+            };
+            let at = problem.range.as_ref().unwrap();
+            assert_eq!(
+                at.start,
+                SourcePosition {
+                    line: 60,
+                    offset: (prefix.len() + column.len()) as u64,
+                    byte_column: column.len() as u64,
+                    character_column: column.chars().count() as u64
+                },
+                "{format:?}: {problem}"
+            );
+            assert_eq!(at.end.offset, at.start.offset + 1);
+            assert_eq!(at.end.character_column, at.start.character_column + 1);
+            assert!(
+                problem
+                    .to_string()
+                    .contains(&format!("line 61 column {}:", column.chars().count() + 1)),
+                "{problem}"
+            );
+        }
+        let nodes = format!("{{\"@id\":\"urn:é𝄞\"}},{newline}").repeat(50);
+        let text = format!("[{nodes}{{\"@id\":\"urn:é𝄞\", !}}]");
+        let LoadError::Syntax(problem) =
+            from_bytes(JSON_LD, &text, LoadOptions::default()).unwrap_err()
+        else {
+            panic!()
+        };
+        let at = problem.range.as_ref().unwrap();
+        assert_eq!(
+            at.start,
+            SourcePosition::end_of(&text.as_bytes()[..text.find('!').unwrap()]),
+            "{problem}"
+        );
+        assert_eq!(
+            at.end,
+            SourcePosition::end_of(&text.as_bytes()[..at.end.offset as usize])
+        );
     }
 }

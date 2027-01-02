@@ -19,7 +19,7 @@ pub fn push_statement_metadata_quads(
         return;
     };
     let (Ok(predicate_node), Some(graph_name), Ok(rdf_reifies)) = (
-        NamedNode::new(predicate),
+        NamedNode::new(predicate.to_owned()),
         graph_name_for_scope(graph_scope),
         NamedNode::new(RDF_REIFIES),
     ) else {
@@ -37,14 +37,14 @@ pub fn push_statement_metadata_quads(
         quads.push(Quad::new(
             reifier.clone(),
             predicate,
-            Term::from(Literal::new_simple_literal(label)),
+            Term::from(Literal::from(label.to_owned())),
             graph_name.clone(),
         ));
     }
     if let Some(provenance_iri) = provenance_iri
         && let (Ok(predicate), Ok(agent)) = (
             NamedNode::new(PROV_WAS_ATTRIBUTED_TO),
-            NamedNode::new(provenance_iri),
+            NamedNode::new(provenance_iri.to_owned()),
         )
     {
         quads.push(Quad::new(
@@ -81,7 +81,7 @@ pub fn push_semantic_statement_metadata_quads(
     let Ok(reifier) = NamedNode::new(statement_reifier_id(&statement.statement_id)) else {
         return;
     };
-    let Ok(predicate_node) = NamedNode::new(predicate) else {
+    let Ok(predicate_node) = NamedNode::new(predicate.to_owned()) else {
         return;
     };
     let Ok(rdf_reifies) = NamedNode::new(RDF_REIFIES) else {
@@ -125,14 +125,14 @@ pub fn push_semantic_statement_metadata_quads(
         quads.push(Quad::new(
             reifier.clone(),
             predicate,
-            Term::from(Literal::new_simple_literal(label)),
+            Term::from(Literal::from(label.to_owned())),
             graph_name.clone(),
         ));
     }
     if let Some(provenance_iri) = statement.provenance_iri.as_deref()
         && let (Ok(predicate), Ok(agent)) = (
             NamedNode::new(PROV_WAS_ATTRIBUTED_TO),
-            NamedNode::new(provenance_iri),
+            NamedNode::new(provenance_iri.to_owned()),
         )
     {
         quads.push(Quad::new(
@@ -258,11 +258,11 @@ pub(super) fn push_reifier_literal(
     value: String,
     graph_name: &GraphName,
 ) {
-    if let Ok(predicate) = NamedNode::new(predicate) {
+    if let Ok(predicate) = NamedNode::new(predicate.to_owned()) {
         quads.push(Quad::new(
             reifier.clone(),
             predicate,
-            Term::from(Literal::new_simple_literal(value)),
+            Term::from(Literal::from(value)),
             graph_name.clone(),
         ));
     }
@@ -291,18 +291,18 @@ pub(super) fn graph_scope_marker(scope: &GraphScope) -> (&'static str, Option<St
 
 pub fn property_literal(property: &NodeProperty) -> Literal {
     if let Some(lang) = property.lang.as_deref()
-        && let Ok(literal) = Literal::new_language_tagged_literal(property.value.clone(), lang)
+        && let Ok(literal) = Literal::new_language_tagged(property.value.clone(), lang.to_owned())
     {
         return literal;
     }
     if let Some(datatype) = property.datatype.as_deref()
         && datatype != XSD_STRING
-        && let Ok(datatype) = NamedNode::new(datatype)
-        && let Ok(literal) = Literal::try_new_typed_literal(property.value.clone(), datatype)
+        && let Ok(datatype) = NamedNode::new(datatype.to_owned())
+        && let Ok(literal) = Literal::new_typed(property.value.clone(), datatype)
     {
         return literal;
     }
-    Literal::new_simple_literal(property.value.clone())
+    Literal::from(property.value.clone())
 }
 
 pub fn asserted_at_literal(asserted_at_ms: u64) -> Option<Literal> {
@@ -310,5 +310,5 @@ pub fn asserted_at_literal(asserted_at_ms: u64) -> Option<Literal> {
         OffsetDateTime::from_unix_timestamp_nanos(i128::from(asserted_at_ms) * 1_000_000).ok()?;
     let lexical = timestamp.format(&Rfc3339).ok()?;
     let datatype = NamedNode::new(XSD_DATETIME).ok()?;
-    Some(Literal::new_typed_literal(lexical, datatype))
+    Some(Literal::new_typed_unchecked(lexical, datatype))
 }

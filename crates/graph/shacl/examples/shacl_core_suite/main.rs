@@ -23,8 +23,7 @@ fn iri(ns: &str, local: &str) -> NamedNode {
 
 fn objects(graph: &Graph, subject: &NamedOrBlankNode, predicate: &NamedNode) -> Vec<Term> {
     graph
-        .objects_for_subject_predicate(subject.as_ref(), predicate.as_ref())
-        .map(|term| term.into_owned())
+        .objects_for_subject_predicate(subject, predicate)
         .collect()
 }
 
@@ -57,13 +56,13 @@ fn graph(data: &IndexedDataset) -> Graph {
 fn list(graph: &Graph, mut list: Term) -> Result<Vec<Term>> {
     let mut visited = HashSet::new();
     let mut entries = Vec::new();
-    while list != Term::from(rdf::NIL) {
+    while list != rdf::NIL {
         let cell = NamedOrBlankNode::try_from(list)?;
         if !visited.insert(cell.clone()) {
             return Err("a list that has no end".into());
         }
-        entries.push(one(graph, &cell, &rdf::FIRST.into_owned())?);
-        list = one(graph, &cell, &rdf::REST.into_owned())?;
+        entries.push(one(graph, &cell, &rdf::FIRST)?);
+        list = one(graph, &cell, &rdf::REST)?;
     }
     Ok(entries)
 }
@@ -107,7 +106,7 @@ fn fixture(
         Err(_) => return Ok(("error", "error", "validator panicked".into())),
         Ok(actual) => actual,
     };
-    if expected == Term::from(iri(SHT, "Failure")) {
+    if expected == iri(SHT, "Failure") {
         return Ok(if let Err(error) = actual {
             (
                 "pass",
@@ -168,8 +167,7 @@ fn run(root: &Path, base: &str, edition: Edition, supplemental: Option<&str>) ->
             for case in list(&manifest, entries)? {
                 let case = NamedOrBlankNode::try_from(case)?;
                 let is = |class: &str| {
-                    manifest
-                        .contains(Triple::new(case.clone(), rdf::TYPE, iri(SHT, class)).as_ref())
+                    manifest.contains(&Triple::new(case.clone(), rdf::TYPE, iri(SHT, class)))
                 };
                 case_count += 1;
                 let rel = url.as_str().strip_prefix(base).unwrap();

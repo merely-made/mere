@@ -13,7 +13,7 @@ use rudof_rdf::rdf_core::term::Object;
 use rudof_rdf::rdf_core::term::literal::{ConcreteLiteral, Literal as _};
 use shacl::ir::components::Pattern;
 use shacl::ir::{IRComponent, IRNodeExpr, IRShape, ShapeLabelIdx};
-use shacl::types::{ClosedValue, ConstraintIdx, NodeKind};
+use shacl::types::NodeKind;
 use shacl::validator::ConformanceDisallows;
 
 use super::data::Data;
@@ -173,10 +173,19 @@ impl Compiler<'_> {
         let path = shape.path().map(|path| self.path(path));
         let mut gathers = off.is_none();
         let mut unknown = false;
-        let overrides = |constraint| shape.overrides().get(constraint);
+        let annotations = shape.annotations();
         let mut constraints = Vec::new();
         for (at, component) in shape.components().iter().enumerate() {
-            let overrides = overrides(ConstraintIdx::Component(at));
+            let all = annotations.of_component(at);
+            // Partial overrides apply only to the min or max part. Let the full engine
+            // distinguish these, including their individual severity.
+            if all.len() > 1
+                || (!all.is_empty() && matches!(component, IRComponent::QualifiedValueShape(_)))
+            {
+                unknown = true;
+                continue;
+            }
+            let overrides = all.first();
             let off = switched_off(overrides.into_iter().flat_map(|it| &it.deactivated));
             if off == Some(true) {
                 continue;
@@ -197,10 +206,21 @@ impl Compiler<'_> {
             let counts = self.disallows.contains(severity);
             constraints.push(Constraint { rule, counts });
         }
+        if let Some(info) = shape.reifier_info() {
+            let predicate = self.data.iri(info.predicate());
+            let counts = self.disallows.contains(shape.severity());
+            for idx in info.reifier_shape() {
+                let rule = Rule::Reifiers {
+                    predicate,
+                    shape: self.place(idx),
+                    required: info.reification_required(),
+                };
+                constraints.push(Constraint { rule, counts });
+            }
+        }
         let mut properties = Vec::new();
         for (at, property) in shape.property_shapes().iter().enumerate() {
-            let overrides = overrides(ConstraintIdx::Property(at));
-            let off = switched_off(overrides.into_iter().flat_map(|it| &it.deactivated));
+            let off = switched_off(annotations.of_property_shape(at));
             gathers |= off.is_none();
             if off != Some(true) {
                 properties.push(self.place(property));
@@ -211,7 +231,7 @@ impl Compiler<'_> {
         }
         Shape {
             path,
-            conditions: self.places(shape.conditions()),
+            conditions: shape.conditions().iter().map(|it| self.place(it)).collect(),
             constraints,
             properties,
             own_unknown: unknown || gathers,
@@ -244,11 +264,23 @@ impl Compiler<'_> {
         numbers
     }
 
+    fn class_rule(&mut self, classes: &[TermId]) -> Rule {
+        let all = self.data.with_subclasses(classes, &mut self.ticks);
+        let a = self.data.names.a;
+        let rows = |class: &TermId| self.data.rows_at_most(None, a, Some(*class));
+        Rule::Class(Classes {
+            instances_at_most: all.iter().map(rows).sum(),
+            all,
+            asked: AtomicUsize::new(0),
+            instances: OnceLock::new(),
+        })
+    }
+
     /// `None` for what only rudof can check.
     fn rule(&mut self, component: &IRComponent, shape: &IRShape) -> Option<Rule> {
         use IRComponent as C;
         let range = |limit: &ConcreteLiteral, accepts| {
-            let limit = Value::new(oxrdf::Literal::from(limit.clone()).as_ref());
+            let limit = Value::new((&oxrdf::Literal::from(limit.clone())).into());
             Rule::Range { limit, accepts }
         };
         let most = usize::MAX;
@@ -262,17 +294,7 @@ impl Compiler<'_> {
                 least: 0,
                 most: it.max_count(),
             },
-            C::Class(it) => {
-                let all = self.classes(it.classes());
-                let a = self.data.names.a;
-                let rows = |class: &TermId| self.data.rows_at_most(None, a, Some(*class));
-                Rule::Class(Classes {
-                    instances_at_most: all.iter().map(rows).sum(),
-                    all,
-                    asked: AtomicUsize::new(0),
-                    instances: OnceLock::new(),
-                })
-            },
+            C::Class(it) => self.class_rule(&self.numbers(it.classes())),
             C::Datatype(it) => {
                 let datatype = |iri| Datatype::new(iri, Checked::Operands);
                 Rule::Datatype(it.datatypes().iter().map(datatype).collect())
@@ -293,23 +315,24 @@ impl Compiler<'_> {
             },
             C::Pattern(it) => Rule::Pattern(it.clone()),
             C::SingleLine(it) => nothing_unless(Rule::SingleLine, it.single_line()),
-            C::LanguageIn(it) => {
-                Rule::LanguageIn(it.langs().iter().map(|it| it.to_lowercase()).collect())
-            },
+            C::LanguageIn(it) => Rule::LanguageIn(
+                it.langs()
+                    .iter()
+                    .map(|it| it.as_str().to_lowercase())
+                    .collect(),
+            ),
             C::UniqueLang(it) => nothing_unless(Rule::UniqueLanguage, it.unique_lang()),
             C::In(it) => Rule::In(self.numbers(it.values())),
             C::HasValue(it) => Rule::Has(self.data.object(it.value())),
             C::RootClass(it) => Rule::ClassBelow(self.classes(it.classes())),
-            C::Closed(it) => match it.closed() {
-                ClosedValue::False => Rule::Nothing,
-                ClosedValue::True => {
-                    let allowed = shape.allowed_properties();
-                    let mut allowed: Vec<_> =
-                        allowed.iter().filter_map(|it| self.data.iri(it)).collect();
-                    allowed.sort_unstable();
-                    Rule::Closed(allowed)
-                },
-                ClosedValue::ByTypes => return None,
+            C::Closed(it) if it.by_types() => return None,
+            C::Closed(it) if !it.is_closed() => Rule::Nothing,
+            C::Closed(_) => {
+                let allowed = shape.allowed_properties();
+                let mut allowed: Vec<_> =
+                    allowed.iter().filter_map(|it| self.data.iri(it)).collect();
+                allowed.sort_unstable();
+                Rule::Closed(allowed)
             },
             C::Equals(it) => Rule::Equals(self.path(it.path())),
             C::Disjoint(it) => Rule::Disjoint(self.path(it.path())),
@@ -327,28 +350,24 @@ impl Compiler<'_> {
             C::Or(it) => Rule::Any(self.places(it.shapes())),
             C::Xone(it) => Rule::One(self.places(it.shapes())),
             C::Not(it) => Rule::Not(self.place(it.shape())),
-            C::SomeValue(it) => Rule::Some(self.place(it.shape())),
+            C::SomeValue(it) => Rule::Some(self.place(&it.shape())),
             C::QualifiedValueShape(it) => Rule::Qualified {
                 shape: self.place(it.shape()),
                 others: self.places(it.siblings()),
                 least: it.qualified_min_count().unwrap_or(isize::MIN),
                 most: it.qualified_max_count().unwrap_or(isize::MAX),
             },
-            C::MemberShape(it) => Rule::Members(self.place(it.shape())),
+            C::MemberShape(it) => Rule::Members(self.place(&it.shape())),
             C::MinListLength(it) => Rule::ListLength {
-                least: it.min_list_length(),
+                least: it.min_list_length().try_into().ok()?,
                 most,
             },
             C::MaxListLength(it) => Rule::ListLength {
                 least: 0,
-                most: it.max_list_length(),
+                most: it.max_list_length().try_into().ok()?,
             },
             C::UniqueMembers(it) => Rule::UniqueMembers(it.unique_members()),
-            C::ReifierShape(it) => Rule::Reifiers {
-                predicate: self.data.iri(shape.path()?.pred()?),
-                shape: self.place(it.shape()),
-                required: it.reification_required(),
-            },
+            C::Custom(_) => return None,
             C::Deactivated(_) => Rule::Nothing,
             C::UniqueValuesFor(_)
             | C::Expression(_)

@@ -27,7 +27,7 @@ impl std::error::Error for VocabulariesError {}
 impl Default for Vocabularies {
     fn default() -> Self {
         let more_types = || {
-            let kind = oxrdf::vocab::rdf::TYPE.into_owned();
+            let kind = oxrdf::vocab::rdf::TYPE;
             BTreeMap::from([("additionalType".to_owned(), vec![kind])])
         };
         Self(BTreeMap::from([

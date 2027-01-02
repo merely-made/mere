@@ -5,7 +5,7 @@
 //! has to answer for these solutions, so no other value is worth sending.
 
 use oxrdf::{NamedNode, Variable};
-use spargebra::algebra::{Expression, GraphPattern};
+use spargebra::algebra::{Expression, QueryExpression};
 use spargebra::term::NamedNodePattern;
 
 use super::algebra::{
@@ -14,7 +14,7 @@ use super::algebra::{
 };
 
 /// `None` if the clause is not in the pattern.
-pub(super) fn known_at(query: &GraphPattern, clause: &NamedNode) -> Option<GraphPattern> {
+pub(super) fn known_at(query: &QueryExpression, clause: &NamedNode) -> Option<QueryExpression> {
     let mut place = Place::default().down(query, clause)?;
     place.check(None);
     Some(place.known)
@@ -23,7 +23,7 @@ pub(super) fn known_at(query: &GraphPattern, clause: &NamedNode) -> Option<Graph
 /// One place on the way down.
 #[derive(Default)]
 struct Place {
-    known: GraphPattern,
+    known: QueryExpression,
     tests: Vec<Test>,
     /// The `GRAPH` around it. If this is a variable, `known` has a value for it.
     graph: Option<NamedNodePattern>,
@@ -49,13 +49,13 @@ struct Test {
 #[derive(Clone)]
 enum Check {
     Holds(Expression),
-    Without(GraphPattern),
+    Without(QueryExpression),
 }
 
 impl Place {
     #[expect(clippy::too_many_lines, reason = "one arm for each operator")]
-    fn down(mut self, pattern: &GraphPattern, clause: &NamedNode) -> Option<Self> {
-        let has = |pattern: &GraphPattern| asks(Part::Pattern(pattern), Some(clause));
+    fn down(mut self, pattern: &QueryExpression, clause: &NamedNode) -> Option<Self> {
+        let has = |pattern: &QueryExpression| asks(Part::Pattern(pattern), Some(clause));
         if !has(pattern) {
             return None;
         }
@@ -64,11 +64,11 @@ impl Place {
             test.bound.extend(sure.iter().cloned());
         }
         match pattern {
-            GraphPattern::Service { .. } => {
+            QueryExpression::Service { .. } => {
                 self.loosen(&visible(pattern));
                 Some(self)
             },
-            GraphPattern::Join { left, right } => {
+            QueryExpression::Join { left, right } => {
                 let (side, other) = if has(left) {
                     (left, right)
                 } else {
@@ -77,48 +77,49 @@ impl Place {
                 self.join(relaxed(other, &self.outside));
                 self.down(side, clause)
             },
-            GraphPattern::Union { left, right } => {
+            QueryExpression::Union { left, right } => {
                 self.down(if has(left) { left } else { right }, clause)
             },
-            GraphPattern::Lateral { left, right } | GraphPattern::LeftJoin { left, right, .. }
+            QueryExpression::Lateral { left, right }
+            | QueryExpression::LeftJoin { left, right, .. }
                 if has(left) =>
             {
                 self.loosen(&visible(right));
                 self.down(left, clause)
             },
-            GraphPattern::Lateral { left, right } => {
+            QueryExpression::Lateral { left, right } => {
                 self.join(relaxed(left, &self.outside));
                 self.outside.append(&mut visible(left));
                 self.given.append(&mut certain(left));
                 self.down(right, clause)
             },
-            GraphPattern::LeftJoin {
+            QueryExpression::LeftJoin {
                 left,
                 right,
                 expression,
             } => {
                 let mut pairs = joined(left.as_ref().clone(), right.as_ref().clone());
                 if let Some(expression) = expression {
-                    pairs = GraphPattern::Filter {
+                    pairs = QueryExpression::Filter {
                         expr: expression.clone(),
                         inner: Box::new(pairs),
                     };
                 }
                 self.beside(left, right).down(&pairs, clause)
             },
-            GraphPattern::Minus { left, right } if has(left) => {
+            QueryExpression::Minus { left, right } if has(left) => {
                 self.require_without(right, &certain(left));
                 self.down(left, clause)
             },
-            GraphPattern::Minus { left, right } => {
+            QueryExpression::Minus { left, right } => {
                 let pairs = joined(left.as_ref().clone(), right.as_ref().clone());
                 self.beside(left, right).down(&pairs, clause)
             },
-            GraphPattern::Filter { expr, inner } => match self.require_all(expr, clause) {
+            QueryExpression::Filter { expr, inner } => match self.require_all(expr, clause) {
                 Some(condition) => self.into_exists(condition, inner, clause),
                 None => self.down(inner, clause),
             },
-            GraphPattern::Extend {
+            QueryExpression::Extend {
                 inner,
                 variable,
                 expression,
@@ -130,19 +131,19 @@ impl Place {
                     self.into_exists(expression, inner, clause)
                 }
             },
-            GraphPattern::Graph { name, inner } => {
+            QueryExpression::Graph { name, inner } => {
                 self.graph = Some(name.clone());
-                self.join_here(GraphPattern::default());
+                self.join_here(QueryExpression::default());
                 self.down(inner, clause)
             },
-            GraphPattern::Project { inner, variables } => {
+            QueryExpression::Project { inner, variables } => {
                 let names = variables.iter().cloned().collect();
                 self.narrow(&names);
                 self.outside.retain(|name| names.contains(name));
                 self.given.retain(|name| names.contains(name));
                 self.down(inner, clause)
             },
-            GraphPattern::Group {
+            QueryExpression::Group {
                 inner,
                 variables,
                 aggregates: _,
@@ -151,26 +152,26 @@ impl Place {
                 self.narrow(&variables.iter().cloned().collect());
                 self.through(pattern, inner, clause)
             },
-            GraphPattern::Slice { inner, .. } => {
+            QueryExpression::Slice { inner, .. } => {
                 // Also a row that is not needed takes a place among the first ones.
                 self.narrow(&self.given.clone());
                 self.down(inner, clause)
             },
-            GraphPattern::OrderBy { inner, .. } => self.through(pattern, inner, clause),
-            GraphPattern::Distinct { inner } | GraphPattern::Reduced { inner } => {
+            QueryExpression::OrderBy { inner, .. } => self.through(pattern, inner, clause),
+            QueryExpression::Distinct { inner } | QueryExpression::Reduced { inner } => {
                 self.down(inner, clause)
             },
-            GraphPattern::Bgp { .. } | GraphPattern::Path { .. } | GraphPattern::Values { .. } => {
-                None
-            },
+            QueryExpression::Bgp { .. }
+            | QueryExpression::Path { .. }
+            | QueryExpression::Values { .. } => None,
         }
     }
 
     /// Into the pattern inside, or into an `EXISTS` in what is worked out for its rows.
     fn through(
         self,
-        pattern: &GraphPattern,
-        inner: &GraphPattern,
+        pattern: &QueryExpression,
+        inner: &QueryExpression,
         clause: &NamedNode,
     ) -> Option<Self> {
         if asks(Part::Pattern(inner), Some(clause)) {
@@ -189,7 +190,7 @@ impl Place {
     fn into_exists(
         self,
         expression: &Expression,
-        about: &GraphPattern,
+        about: &QueryExpression,
         clause: &NamedNode,
     ) -> Option<Self> {
         let mut found = None;
@@ -202,7 +203,7 @@ impl Place {
             found.is_some()
         });
         let inner = found?;
-        let each = GraphPattern::Lateral {
+        let each = QueryExpression::Lateral {
             left: Box::new(about.clone()),
             right: inner.clone(),
         };
@@ -211,7 +212,7 @@ impl Place {
 
     /// To all pairs of a needed row on the left and one on the right that fits it. They matter also where they do not
     /// fit the rest of the query: without its pairs, a row on the left would stay as it is.
-    fn beside(mut self, left: &GraphPattern, right: &GraphPattern) -> Self {
+    fn beside(mut self, left: &QueryExpression, right: &QueryExpression) -> Self {
         let open = &(&visible(right) - &certain(left)) - &self.given;
         self.forget(&open);
         self.tests.retain(|test| test.uses.is_disjoint(&open));
@@ -219,13 +220,13 @@ impl Place {
     }
 
     fn join(&mut self, row: Relaxed) {
-        if row.pattern != GraphPattern::default() {
+        if row.pattern != QueryExpression::default() {
             self.join_here(row.pattern);
         }
         self.loosen(&row.lost);
     }
 
-    fn join_here(&mut self, pattern: GraphPattern) {
+    fn join_here(&mut self, pattern: QueryExpression) {
         let known = std::mem::take(&mut self.known);
         self.known = joined(known, in_graph(pattern, self.graph.as_ref()));
     }
@@ -264,14 +265,14 @@ impl Place {
             self.renamed += 1;
             let name = Variable::new_unchecked(format!("graph {}", self.renamed));
             names.insert(name.clone());
-            self.known = GraphPattern::Extend {
+            self.known = QueryExpression::Extend {
                 inner: Box::new(std::mem::take(&mut self.known)),
                 variable: name.clone(),
                 expression: std::mem::replace(graph, name).into(),
             };
         }
-        self.known = GraphPattern::Distinct {
-            inner: Box::new(GraphPattern::Project {
+        self.known = QueryExpression::Distinct {
+            inner: Box::new(QueryExpression::Project {
                 inner: Box::new(std::mem::take(&mut self.known)),
                 variables: names.into_iter().collect(),
             }),
@@ -321,7 +322,7 @@ impl Place {
         self.test(Check::Holds(condition), uses, bound);
     }
 
-    fn require_without(&mut self, right: &GraphPattern, sure: &Names) {
+    fn require_without(&mut self, right: &QueryExpression, sure: &Names) {
         let part = Part::Pattern(right);
         if asks(part, None) || !steady(part) || sees(part, &self.outside) {
             return;
@@ -397,8 +398,8 @@ impl Place {
             }
             let known = Box::new(std::mem::take(&mut self.known));
             self.known = match test.check.clone() {
-                Check::Holds(expr) => GraphPattern::Filter { expr, inner: known },
-                Check::Without(right) => GraphPattern::Minus {
+                Check::Holds(expr) => QueryExpression::Filter { expr, inner: known },
+                Check::Without(right) => QueryExpression::Minus {
                     left: known,
                     right: Box::new(right),
                 },
@@ -409,16 +410,16 @@ impl Place {
 
 /// A pattern without the clauses that wait for an answer. Each row of the first one has a part that is a row here.
 struct Relaxed {
-    pattern: GraphPattern,
+    pattern: QueryExpression,
     /// Variables that the part may lack a value for. All others are the same.
     lost: Names,
 }
 
 #[expect(clippy::too_many_lines, reason = "one arm for each operator")]
-fn relaxed(pattern: &GraphPattern, outside: &Names) -> Relaxed {
+fn relaxed(pattern: &QueryExpression, outside: &Names) -> Relaxed {
     let part = Part::Pattern(pattern);
     let alone = |part: Part<'_>| !asks(part, None) && steady(part) && !sees(part, outside);
-    let same = |pattern: GraphPattern| Relaxed {
+    let same = |pattern: QueryExpression| Relaxed {
         pattern,
         lost: Names::new(),
     };
@@ -437,51 +438,52 @@ fn relaxed(pattern: &GraphPattern, outside: &Names) -> Relaxed {
             })
     };
     match pattern {
-        GraphPattern::Bgp { .. } | GraphPattern::Values { .. } => same(pattern.clone()),
-        GraphPattern::Service { .. } if !asks(part, None) => same(pattern.clone()),
+        QueryExpression::Bgp { .. } | QueryExpression::Values { .. } => same(pattern.clone()),
+        QueryExpression::Service { .. } if !asks(part, None) => same(pattern.clone()),
         // A path of no steps also leads from a value outside of the graph to itself.
-        GraphPattern::Service { .. } | GraphPattern::Path { .. } => Relaxed {
-            pattern: GraphPattern::default(),
+        QueryExpression::Service { .. } | QueryExpression::Path { .. } => Relaxed {
+            pattern: QueryExpression::default(),
             lost: visible(pattern),
         },
-        GraphPattern::Join { left, right } => {
+        QueryExpression::Join { left, right } => {
             let (left, right) = (relaxed(left, outside), relaxed(right, outside));
             Relaxed {
                 lost: &left.lost | &right.lost,
                 pattern: joined(left.pattern, right.pattern),
             }
         },
-        GraphPattern::Union { left, right } => {
+        QueryExpression::Union { left, right } => {
             let (left, right) = (relaxed(left, outside), relaxed(right, outside));
             Relaxed {
                 lost: &left.lost | &right.lost,
-                pattern: GraphPattern::Union {
+                pattern: QueryExpression::Union {
                     left: Box::new(left.pattern),
                     right: Box::new(right.pattern),
                 },
             }
         },
-        GraphPattern::LeftJoin { left, right, .. } | GraphPattern::Lateral { left, right } => {
+        QueryExpression::LeftJoin { left, right, .. }
+        | QueryExpression::Lateral { left, right } => {
             let mut row = relaxed(left, outside);
             row.lost.append(&mut visible(right));
             row
         },
-        GraphPattern::Minus { left, right } => {
+        QueryExpression::Minus { left, right } => {
             let mut row = relaxed(left, outside);
             let shared = &visible(left) & &visible(right);
             if alone(Part::Pattern(right)) && shared.is_subset(&certain(&row.pattern)) {
-                row.pattern = GraphPattern::Minus {
+                row.pattern = QueryExpression::Minus {
                     left: Box::new(row.pattern),
                     right: right.clone(),
                 };
             }
             row
         },
-        GraphPattern::Filter { expr, inner } => {
+        QueryExpression::Filter { expr, inner } => {
             let mut row = relaxed(inner, outside);
             for condition in conjuncts(expr) {
                 if usable(condition, &row) {
-                    row.pattern = GraphPattern::Filter {
+                    row.pattern = QueryExpression::Filter {
                         expr: condition.clone(),
                         inner: Box::new(row.pattern),
                     };
@@ -489,14 +491,14 @@ fn relaxed(pattern: &GraphPattern, outside: &Names) -> Relaxed {
             }
             row
         },
-        GraphPattern::Extend {
+        QueryExpression::Extend {
             inner,
             variable,
             expression,
         } => {
             let mut row = relaxed(inner, outside);
             if usable(expression, &row) {
-                row.pattern = GraphPattern::Extend {
+                row.pattern = QueryExpression::Extend {
                     inner: Box::new(row.pattern),
                     variable: variable.clone(),
                     expression: expression.clone(),
@@ -506,28 +508,28 @@ fn relaxed(pattern: &GraphPattern, outside: &Names) -> Relaxed {
             }
             row
         },
-        GraphPattern::Graph { name, inner } => {
+        QueryExpression::Graph { name, inner } => {
             let row = relaxed(inner, outside);
             Relaxed {
                 pattern: in_graph(row.pattern, Some(name)),
                 lost: row.lost,
             }
         },
-        GraphPattern::OrderBy { inner, .. }
-        | GraphPattern::Distinct { inner }
-        | GraphPattern::Reduced { inner }
-        | GraphPattern::Slice { inner, .. } => relaxed(inner, outside),
-        GraphPattern::Project { inner, variables } => {
+        QueryExpression::OrderBy { inner, .. }
+        | QueryExpression::Distinct { inner }
+        | QueryExpression::Reduced { inner }
+        | QueryExpression::Slice { inner, .. } => relaxed(inner, outside),
+        QueryExpression::Project { inner, variables } => {
             let names: Names = variables.iter().cloned().collect();
             let row = relaxed(inner, &(outside & &names));
             shown(row, &names)
         },
         // Without a key there always is one group.
-        GraphPattern::Group { variables, .. } if variables.is_empty() => Relaxed {
-            pattern: GraphPattern::default(),
+        QueryExpression::Group { variables, .. } if variables.is_empty() => Relaxed {
+            pattern: QueryExpression::default(),
             lost: visible(pattern),
         },
-        GraphPattern::Group {
+        QueryExpression::Group {
             inner,
             variables,
             aggregates,
@@ -545,8 +547,8 @@ fn relaxed(pattern: &GraphPattern, outside: &Names) -> Relaxed {
 fn shown(row: Relaxed, names: &Names) -> Relaxed {
     let variables = names & &visible(&row.pattern);
     Relaxed {
-        pattern: GraphPattern::Distinct {
-            inner: Box::new(GraphPattern::Project {
+        pattern: QueryExpression::Distinct {
+            inner: Box::new(QueryExpression::Project {
                 inner: Box::new(row.pattern),
                 variables: variables.into_iter().collect(),
             }),
@@ -555,13 +557,13 @@ fn shown(row: Relaxed, names: &Names) -> Relaxed {
     }
 }
 
-fn joined(left: GraphPattern, right: GraphPattern) -> GraphPattern {
-    if left == GraphPattern::default() {
+fn joined(left: QueryExpression, right: QueryExpression) -> QueryExpression {
+    if left == QueryExpression::default() {
         right
-    } else if right == GraphPattern::default() {
+    } else if right == QueryExpression::default() {
         left
     } else {
-        GraphPattern::Join {
+        QueryExpression::Join {
             left: Box::new(left),
             right: Box::new(right),
         }

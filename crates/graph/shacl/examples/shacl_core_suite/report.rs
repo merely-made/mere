@@ -1,14 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::vocab::{rdf, xsd};
 use oxrdf::{BlankNode, Dataset, Graph, GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
+use oxrdfcanon::CanonicalizationAlgorithm;
 
 use super::{Result, SH, iri, objects, one};
 
 pub(super) fn conforms(graph: &Graph, report: &NamedOrBlankNode) -> Result<bool> {
     match one(graph, report, &iri(SH, "conforms"))? {
-        Term::Literal(value) if value.datatype() == xsd::BOOLEAN => match value.value() {
+        Term::Literal(value) if value.datatype() == &xsd::BOOLEAN => match value.value() {
             "true" | "1" => Ok(true),
             "false" | "0" => Ok(false),
             _ => Err("invalid xsd:boolean in report".into()),
@@ -23,8 +23,7 @@ pub(super) fn compare(
     actual: &Graph,
 ) -> Result<Option<String>> {
     let roots: Vec<_> = actual
-        .subjects_for_predicate_object(rdf::TYPE, iri(SH, "ValidationReport").as_ref())
-        .map(|n| n.into_owned())
+        .subjects_for_predicate_object(&rdf::TYPE, &Term::from(iri(SH, "ValidationReport")))
         .collect();
     let [actual_root] = roots.as_slice() else {
         return Ok(Some(format!(
@@ -50,7 +49,10 @@ pub(super) fn compare(
 /// One text for equal graphs. RDFC-1.0 has no triple terms, so this takes Oxigraph's own order.
 fn canonical(quads: Vec<Quad>) -> String {
     let mut dataset: Dataset = quads.into_iter().collect();
-    dataset.canonicalize(CanonicalizationAlgorithm::Unstable);
+    dataset = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(dataset.iter())
+        .expect("unstable canonicalization")
+        .collect();
     let mut lines: Vec<_> = dataset.iter().map(|quad| format!("{quad} .\n")).collect();
     lines.sort_unstable();
     lines.concat()
@@ -80,9 +82,9 @@ fn project(
     ]
     .map(|term| iri(SH, term));
     let mut quads = Vec::new();
-    for triple in graph.triples_for_subject(report.as_ref()) {
+    for triple in graph.triples_for_subject(report) {
         if triple.predicate == sh_conforms
-            || (triple.predicate == rdf::TYPE && triple.object == sh_report_type.as_ref())
+            || (triple.predicate == rdf::TYPE && triple.object == sh_report_type)
         {
             quads.push(Quad::new(
                 normalized_report.clone(),
@@ -101,18 +103,17 @@ fn project(
             normalized_result.clone(),
             GraphName::DefaultGraph,
         ));
-        for triple in graph.triples_for_subject(node.as_ref()) {
+        for triple in graph.triples_for_subject(&node) {
             if triple.predicate == rdf::TYPE {
-                if triple.object != sh_result_type.as_ref() {
+                if triple.object != sh_result_type {
                     continue;
                 }
-            } else if !result_fields.iter().any(|field| triple.predicate == *field)
-                || (triple.predicate == sh_message
-                    && !messages.contains(&triple.object.into_owned()))
+            } else if !result_fields.contains(&triple.predicate)
+                || (triple.predicate == sh_message && !messages.contains(&triple.object))
             {
                 continue;
             }
-            let mut value = triple.object.into_owned();
+            let mut value = triple.object;
             if triple.predicate == sh_path {
                 value = copy_path(graph, value, &mut quads);
             }
@@ -132,8 +133,8 @@ fn copy_path(graph: &Graph, root: Term, quads: &mut Vec<Quad>) -> Term {
         return root;
     };
     let fields: [NamedNode; 7] = [
-        rdf::FIRST.into_owned(),
-        rdf::REST.into_owned(),
+        rdf::FIRST,
+        rdf::REST,
         iri(SH, "inversePath"),
         iri(SH, "alternativePath"),
         iri(SH, "zeroOrMorePath"),
@@ -144,11 +145,11 @@ fn copy_path(graph: &Graph, root: Term, quads: &mut Vec<Quad>) -> Term {
     let mut pending = vec![root.clone()];
     while let Some(node) = pending.pop() {
         let new_subject = copies[&node].clone();
-        for triple in graph.triples_for_subject(node.as_ref()) {
-            if !fields.iter().any(|field| triple.predicate == *field) {
+        for triple in graph.triples_for_subject(&node.into()) {
+            if !fields.contains(&triple.predicate) {
                 continue;
             }
-            let value = match triple.object.into_owned() {
+            let value = match triple.object {
                 Term::BlankNode(child) => copies
                     .entry(child.clone())
                     .or_insert_with(|| {

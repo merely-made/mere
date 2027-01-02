@@ -131,6 +131,6 @@ impl Expected {
 
 /// The permission to do everything there.
 fn grant(address: &str) -> Grant {
-    let grant = Grant::new(NamedNode::new(address).unwrap());
+    let grant = Grant::new(NamedNode::new(address.to_owned()).unwrap());
     grant.unwrap().with_writing()
 }

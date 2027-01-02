@@ -18,9 +18,11 @@ pub use shacl::validator::ShaclEdition as Edition;
 use shacl::validator::report::{ValidationReport as FullReport, ValidationResult};
 
 mod finding;
-pub use finding::{Finding, PropertyPath};
+pub use finding::{Explanation, Finding, PropertyPath};
 mod quick;
 mod run;
+mod scope;
+pub use shacl::validator::{ValidationLimit, ValidationLimits, ValidationRun};
 mod shape_pack;
 pub use shape_pack::{
     PackedShape, RuleShapeProfile, ShapeLoadError, ShapeProfile, ShapeSetError,
@@ -47,6 +49,9 @@ pub struct ValidationOptions {
     /// The rows are findings. The report itself is not counted as memory.
     pub limits: QueryLimits,
     pub cancellation: Option<CancellationToken>,
+    /// A fresh clock and work allowance by default. Supply clones of the
+    /// same run to compare asserted and inferred data in one check.
+    pub run: Option<ValidationRun>,
     /// Whether to give the report as RDF too. That takes several times as much memory as the findings.
     pub as_rdf: bool,
 }
@@ -65,18 +70,25 @@ pub struct ValidationReport {
 }
 
 #[derive(Debug)]
-pub struct ValidationError(String);
+pub enum ValidationError {
+    Invalid(String),
+    /// A work limit is neither a violation nor evidence of conformance.
+    Incomplete(ValidationLimit),
+}
 
 impl std::fmt::Display for ValidationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
+        match self {
+            Self::Invalid(reason) => formatter.write_str(reason),
+            Self::Incomplete(limit) => std::fmt::Display::fmt(limit, formatter),
+        }
     }
 }
 
 impl std::error::Error for ValidationError {}
 
 fn validation_error(error: impl std::fmt::Display) -> ValidationError {
-    ValidationError(error.to_string())
+    ValidationError::Invalid(error.to_string())
 }
 
 /// `report` with these results as RDF, unless it is over before all of them are written.
@@ -112,29 +124,39 @@ fn as_rdf(
 /// Shapes that are ready to check data with, as often as needed.
 #[derive(Debug)]
 pub struct CompiledShapes {
-    schema: IRSchema,
+    schema: Arc<IRSchema>,
     graph: Arc<Graph>,
 }
 
 impl CompiledShapes {
+    /// Compile a local shapes graph for repeated validation.
+    ///
+    /// # Errors
+    /// Rejects malformed shapes and remote queries, including unused ones.
     pub fn new(shapes: &Graph) -> Result<Self, ValidationError> {
         let mut store = OxigraphInMemory::empty();
         for triple in shapes {
+            if let oxrdf::Term::Literal(text) = &triple.object {
+                IRSchema::check_local_query(triple.predicate.as_str(), text.value())
+                    .map_err(validation_error)?;
+            }
             store
-                .add_triple(
-                    triple.subject.into_owned(),
-                    triple.predicate.into_owned(),
-                    triple.object.into_owned(),
-                )
+                .add_triple(triple.subject, triple.predicate, triple.object)
                 .map_err(validation_error)?;
         }
         let shapes_graph = ShaclParser::new(store).parse().map_err(validation_error)?;
+        let schema: IRSchema = shapes_graph.try_into().map_err(validation_error)?;
+        schema.check_service(false).map_err(validation_error)?;
         Ok(Self {
-            schema: shapes_graph.try_into().map_err(validation_error)?,
+            schema: Arc::new(schema),
             graph: Arc::new(shapes.clone()),
         })
     }
 
+    /// Check the selected data against these shapes.
+    ///
+    /// # Errors
+    /// Returns an error on edition conflicts, engine failure or exhausted validation work.
     pub fn validate(
         &self,
         data: IndexedRead,
@@ -152,7 +174,28 @@ impl CompiledShapes {
         options: &ValidationOptions,
         quick: bool,
     ) -> Result<ValidationReport, ValidationError> {
-        let run = self.run(data, selector, options, quick);
+        self.schema
+            .check_edition(options.edition)
+            .map_err(validation_error)?;
+        let mut run = self.run(data, selector, options, quick);
+        // We invoke the engine shape by shape, bypassing the processor. Do its
+        // data-dependent targeting once, without changing the compiled schema.
+        let extended;
+        if run.data.may_have_explicit_targets() {
+            let graph = mere_shapes::IndexedGraph::new(
+                run.data.read.clone(),
+                &run.selector,
+                None,
+                run.watch.clone(),
+            );
+            if let Some(schema) =
+                shacl::validator::processor::with_explicit_targets(&graph, &self.schema)
+                    .map_err(validation_error)?
+            {
+                extended = Arc::new(schema);
+                run.schema = &extended;
+            }
+        }
         let (found, mut ended) = run.go()?;
         let mut dataset = None;
         if ended == Ended::Complete && options.as_rdf {
@@ -192,7 +235,12 @@ impl CompiledShapes {
             limits: options.limits,
             cancellation: options.cancellation.clone(),
         };
+        let validation = options.run.clone().unwrap_or_default();
+        // A whole-run step allowance includes work avoided by the bulk
+        // verdict cache. Meter that check in the native validation engine.
+        let quick = quick && validation.limits().max_validation_steps.is_none();
         run::Run {
+            validation,
             recursion: options.recursion,
             schema: &self.schema,
             data: quick::Data::new(data, &selector),
@@ -210,6 +258,10 @@ impl CompiledShapes {
     }
 }
 
+/// Validate the selected graph of the asserted dataset.
+///
+/// # Errors
+/// Propagates errors from [`CompiledShapes::new`] and [`CompiledShapes::validate`].
 pub fn validate(
     dataset: impl Into<Arc<IndexedDataset>>,
     view: View,
@@ -219,6 +271,10 @@ pub fn validate(
     validate_read(IndexedRead::asserted(dataset, view), selector, shapes)
 }
 
+/// Validate the selected graph of an indexed read with default settings.
+///
+/// # Errors
+/// Propagates errors from [`CompiledShapes::new`] and [`CompiledShapes::validate`].
 pub fn validate_read(
     data: IndexedRead,
     selector: GraphSelector,
@@ -227,6 +283,10 @@ pub fn validate_read(
     validate_with(data, selector, shapes, &ValidationOptions::default())
 }
 
+/// Compile and check shapes with the supplied settings.
+///
+/// # Errors
+/// Propagates errors from [`CompiledShapes::new`] and [`CompiledShapes::validate`].
 pub fn validate_with(
     data: IndexedRead,
     selector: GraphSelector,

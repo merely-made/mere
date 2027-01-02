@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
 use oxrdf::vocab::{rdf, xsd};
-use oxrdf::{
-    BaseDirection, GraphNameRef, Literal, LiteralRef, NamedOrBlankNodeRef, QuadRef, TermRef,
-};
+use oxrdf::{BaseDirection, GraphName, Literal, NamedOrBlankNode, Quad, Term};
 use serde_json::{Number, Value};
 
 use crate::error::{Error, ErrorCode, invalid};
@@ -40,12 +38,15 @@ struct Builder<'o> {
     compound: Vec<(usize, String)>,
 }
 
-pub fn from_rdf<'q, Q>(
-    quads: impl IntoIterator<Item = Q>,
-    options: &Options,
-) -> Result<Value, Error>
+/// Convert quads to expanded JSON-LD, restoring lists and compound literals.
+///
+/// # Errors
+///
+/// Returns an error for triple terms, invalid JSON literals or invalid
+/// language or direction values in a compound literal.
+pub fn from_rdf<Q>(quads: impl IntoIterator<Item = Q>, options: &Options) -> Result<Value, Error>
 where
-    Q: Into<QuadRef<'q>>,
+    Q: std::borrow::Borrow<Quad>,
 {
     let mut builder = Builder {
         options,
@@ -55,7 +56,7 @@ where
         compound: Vec::new(),
     };
     for quad in quads {
-        builder.add(quad.into())?;
+        builder.add(quad.borrow())?;
     }
     builder.restore_compound_literals()?;
     builder.restore_lists();
@@ -63,15 +64,15 @@ where
 }
 
 impl Builder<'_> {
-    fn add(&mut self, quad: QuadRef<'_>) -> Result<(), Error> {
-        let graph = match quad.graph_name {
-            GraphNameRef::DefaultGraph => Graphs::DEFAULT,
-            GraphNameRef::NamedNode(name) => self.graphs.named(name.as_str()),
-            GraphNameRef::BlankNode(name) => self.graphs.named(&name.to_string()),
+    fn add(&mut self, quad: &Quad) -> Result<(), Error> {
+        let graph = match &quad.graph_name {
+            GraphName::DefaultGraph => Graphs::DEFAULT,
+            GraphName::NamedNode(name) => self.graphs.named(name.as_str()),
+            GraphName::BlankNode(name) => self.graphs.named(&name.to_string()),
         };
-        let subject = match quad.subject {
-            NamedOrBlankNodeRef::NamedNode(subject) => subject.as_str().to_owned(),
-            NamedOrBlankNodeRef::BlankNode(subject) => subject.to_string(),
+        let subject = match &quad.subject {
+            NamedOrBlankNode::NamedNode(subject) => subject.as_str().to_owned(),
+            NamedOrBlankNode::BlankNode(subject) => subject.to_string(),
         };
         let predicate = quad.predicate.as_str();
         let node = self.graphs.graphs[graph].node(&subject);
@@ -80,15 +81,15 @@ impl Builder<'_> {
         {
             self.compound.push((graph, subject));
         }
-        let object = match quad.object {
-            TermRef::NamedNode(object) => object.as_str().to_owned(),
-            TermRef::BlankNode(object) => object.to_string(),
-            TermRef::Literal(literal) => {
+        let object = match &quad.object {
+            Term::NamedNode(object) => object.as_str().to_owned(),
+            Term::BlankNode(object) => object.to_string(),
+            Term::Literal(literal) => {
                 let value = self.literal(literal)?;
                 self.graphs.graphs[graph].nodes[node].include(predicate, value);
                 return Ok(());
             },
-            TermRef::Triple(_) => return Err(Error::TripleTerm),
+            Term::Triple(_) => return Err(Error::TripleTerm),
         };
         let held = &mut self.graphs.graphs[graph].nodes[node];
         if quad.predicate == rdf::TYPE && !self.options.use_rdf_type {
@@ -105,7 +106,7 @@ impl Builder<'_> {
             property: predicate.to_owned(),
             at,
         };
-        if quad.object == rdf::NIL.into() {
+        if quad.object == rdf::NIL {
             self.nil.push(usage);
         } else if quad.object.is_blank_node() {
             self.once
@@ -116,7 +117,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn literal(&self, literal: LiteralRef<'_>) -> Result<Value, Error> {
+    fn literal(&self, literal: &Literal) -> Result<Value, Error> {
         let text = literal.value();
         let datatype = literal.datatype();
         let mut result = Object::new();
@@ -154,7 +155,7 @@ impl Builder<'_> {
                 result.insert("@language".to_owned(), Value::from(language));
             }
             result.insert("@direction".to_owned(), Value::from(direction));
-        } else if datatype != xsd::STRING {
+        } else if *datatype != xsd::STRING {
             result.insert("@type".to_owned(), Value::from(datatype.as_str()));
         }
         Ok(Value::Object(result))
@@ -286,7 +287,7 @@ fn compound_literal(node: &Node) -> Result<Option<Value>, Error> {
     if let Some(language) = text(RDF_LANGUAGE) {
         let well_formed = language
             .as_str()
-            .is_some_and(|tag| Literal::new_language_tagged_literal("", tag).is_ok());
+            .is_some_and(|tag| Literal::new_language_tagged("", tag.to_owned()).is_ok());
         if !well_formed {
             return Err(invalid(
                 ErrorCode::InvalidLanguageTaggedString,

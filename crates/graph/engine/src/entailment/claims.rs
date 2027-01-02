@@ -2,11 +2,11 @@ use std::borrow::Borrow;
 use std::collections::{BTreeMap, HashMap};
 
 use oxrdf::vocab::{rdf, rdfs};
-use oxrdf::{BlankNode, NamedNode, TermRef, Triple, Variable};
+use oxrdf::{BlankNode, NamedNode, Term, Triple, Variable};
 use quadstore::{Quad, TermId};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::Query;
-use spargebra::algebra::GraphPattern;
+use spargebra::algebra::QueryExpression;
 use spargebra::term::{TermPattern, TriplePattern};
 
 use super::names::{Names, PARTS};
@@ -44,11 +44,11 @@ pub(super) fn follows<T: Borrow<Triple>>(
         return Ok(false);
     }
     for patterns in claimed.groups() {
-        let ask = Query::Ask {
+        let ask = Query::Ask(spargebra::query::AskQuery {
             dataset: None,
-            pattern: GraphPattern::Bgp { patterns },
+            expression: QueryExpression::Bgp { patterns },
             base_iri: None,
-        };
+        });
         let mut evaluator = QueryEvaluator::new().with_cancellation_token(run.token.clone());
         if let Some(bytes) = run.bounds.limits.memory {
             evaluator = evaluator.with_memory_limit(bytes);
@@ -63,7 +63,9 @@ pub(super) fn follows<T: Borrow<Triple>>(
 }
 
 fn has(graph: &IndexedDataset, statement: &[NamedNode; 3]) -> bool {
-    let [subject, predicate, object] = statement.each_ref().map(|name| graph.terms.lookup(name));
+    let [subject, predicate, object] = statement
+        .each_ref()
+        .map(|name| graph.terms.lookup(name.clone()));
     let row = subject.zip(predicate).zip(object);
     row.is_some_and(|((subject, predicate), object)| {
         let row = Quad {
@@ -102,24 +104,24 @@ impl Claim {
 
     fn parts(&mut self, triple: &Triple, names: &mut Names, run: &Run<'_>) -> Option<[Part; 3]> {
         Some([
-            self.part(triple.subject.as_ref().into(), names, run)?,
-            self.part(triple.predicate.as_ref().into(), names, run)?,
-            self.part(triple.object.as_ref(), names, run)?,
+            self.part(triple.subject.clone().into(), names, run)?,
+            self.part(triple.predicate.clone().into(), names, run)?,
+            self.part(triple.object.clone(), names, run)?,
         ])
     }
 
-    fn part(&mut self, term: TermRef<'_>, names: &mut Names, run: &Run<'_>) -> Option<Part> {
+    fn part(&mut self, term: Term, names: &mut Names, run: &Run<'_>) -> Option<Part> {
         match term {
-            TermRef::BlankNode(node) => {
-                if let Some(&known) = self.blanks.get(&node.into_owned()) {
+            Term::BlankNode(node) => {
+                if let Some(&known) = self.blanks.get(&node.clone()) {
                     return Some(Part::Open(known));
                 }
                 let new = self.open();
-                self.blanks.insert(node.into_owned(), new);
+                self.blanks.insert(node.clone(), new);
                 return Some(Part::Open(new));
             },
-            TermRef::Triple(triple) => {
-                let parts = self.parts(triple, names, run)?;
+            Term::Triple(triple) => {
+                let parts = self.parts(&triple, names, run)?;
                 if let [
                     Part::Name(subject),
                     Part::Name(predicate),
@@ -131,18 +133,18 @@ impl Claim {
                 }
                 let whole = self.open();
                 for (place, part) in PARTS.into_iter().zip(parts) {
-                    self.push([Part::Open(whole), Part::Name(place.into_owned()), part]);
+                    self.push([Part::Open(whole), Part::Name(place), part]);
                 }
                 return Some(Part::Open(whole));
             },
-            TermRef::Literal(literal) if run.datatypes.read(literal) == Reading::IllTyped => {
+            Term::Literal(literal) if run.datatypes.read(&literal) == Reading::IllTyped => {
                 return None;
             },
-            TermRef::NamedNode(_) | TermRef::Literal(_) => {},
+            Term::NamedNode(_) | Term::Literal(_) => {},
         }
         let name = names.name(term);
         if run.regime == Regime::Rdfs {
-            names.state([name.as_ref(), rdf::TYPE, rdfs::RESOURCE]);
+            names.state([name.clone(), rdf::TYPE, rdfs::RESOURCE]);
         }
         Some(Part::Name(name))
     }

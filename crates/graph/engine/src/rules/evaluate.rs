@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Quad, Term, Triple, Variable};
 use spareval::CancellationToken;
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::term::{NamedNodePattern, TermTemplate, TripleTemplate};
 
 use super::{ValidatedRule, ValidatedRuleSet};
 use crate::dataset::{
@@ -386,7 +386,7 @@ impl Solution {
 }
 
 fn instantiate(
-    triple: &TriplePattern,
+    triple: &TripleTemplate,
     bindings: &Bindings,
     blank: &mut impl FnMut(&BlankNode) -> BlankNode,
 ) -> Option<Triple> {
@@ -402,15 +402,15 @@ fn instantiate(
 }
 
 fn bound_term(
-    pattern: &TermPattern,
+    pattern: &TermTemplate,
     bindings: &Bindings,
     blank: &mut impl FnMut(&BlankNode) -> BlankNode,
 ) -> Option<Term> {
     Some(match pattern {
-        TermPattern::Variable(variable) => bindings.variables.get(variable)?.clone(),
-        TermPattern::BlankNode(node) => blank(node).into(),
-        TermPattern::NamedNode(node) => node.clone().into(),
-        TermPattern::Literal(literal) => literal.clone().into(),
-        TermPattern::Triple(triple) => instantiate(triple, bindings, blank)?.into(),
+        TermTemplate::Variable(variable) => bindings.variables.get(variable)?.clone(),
+        TermTemplate::BlankNode(node) => blank(node).into(),
+        TermTemplate::NamedNode(node) => node.clone().into(),
+        TermTemplate::Literal(literal) => literal.clone().into(),
+        TermTemplate::Triple(triple) => instantiate(triple, bindings, blank)?.into(),
     })
 }

@@ -54,7 +54,7 @@ impl Index {
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let parser = TurtleParser::new()
-            .with_base_iri(file_url(path))
+            .with_base_iri(&file_url(path))
             .map_err(|e| e.to_string())?;
         let mut by_subject: HashMap<String, Vec<(String, Term)>> = HashMap::new();
         for triple in parser.for_slice(&bytes) {

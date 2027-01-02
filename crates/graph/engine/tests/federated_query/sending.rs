@@ -81,7 +81,9 @@ fn a_query_without_a_grant_sends_nothing() {
         let world = world(THERE, THERE);
         let query = format!("SELECT * {{ ?s :name ?name {pattern} }}");
         let error = ask(&world, HERE, &query, options).unwrap_err();
-        let missing = missing.iter().map(|name| NamedNode::new_unchecked(*name));
+        let missing = missing
+            .iter()
+            .map(|name| NamedNode::new_unchecked((*name).to_owned()));
         assert_eq!(
             error,
             FederatedError::NotGranted(missing.collect()),
@@ -214,14 +216,13 @@ fn blank_nodes_from_here_are_not_sent() {
 fn a_value_that_could_end_the_text_early_is_not_sent() {
     let strange = [
         Term::from(NamedNode::new_unchecked("http://example.org/> ) } #")),
-        NamedNode::new_unchecked("http://example.org/a b").into(),
-        Literal::new_language_tagged_literal_unchecked("x", "en ) }").into(),
-        Literal::new_language_tagged_literal_unchecked("x", "en-gb ) }").into(),
-        Literal::new_language_tagged_literal_unchecked("x", "en-").into(),
+        NamedNode::new_const_unchecked("http://example.org/a b").into(),
+        Literal::new_language_tagged_unchecked("x", "en ) }").into(),
+        Literal::new_language_tagged_unchecked("x", "en-gb ) }").into(),
+        Literal::new_language_tagged_unchecked("x", "en-").into(),
         // SPARQL 1.1 can't read this one.
-        Literal::new_directional_language_tagged_literal_unchecked("x", "en", BaseDirection::Ltr)
-            .into(),
-        Literal::new_typed_literal("x", NamedNode::new_unchecked("a>b")).into(),
+        Literal::new_directional_language_tagged_unchecked("x", "en", BaseDirection::Ltr).into(),
+        Literal::new_typed_unchecked("x", NamedNode::new_unchecked("a>b")).into(),
     ];
     let node = |name: &str| NamedNode::new_unchecked(format!("http://example.org/{name}"));
     let query = "SELECT ?n { ?s :value ?value ; :n ?n

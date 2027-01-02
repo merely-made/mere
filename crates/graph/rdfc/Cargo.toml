@@ -2,7 +2,7 @@
 name = "mere-rdfc"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.101"
 license = "MIT OR Apache-2.0"
 authors = ["Tpt <thomas@pellissier-tanon.fr>", "Mark AB (markik)"]
 repository = "https://github.com/merely-made/mere"
@@ -19,12 +19,12 @@ path = "src/lib.rs"
 parallel = ["dep:rayon"]
 
 [dependencies]
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxrdf = { workspace = true, features = ["rdf-12"] }
 rayon = { version = "1", optional = true }
 sha2 = "0.11"
 
 [dev-dependencies]
-oxrdf = { version = "0.3", features = ["rdfc-10"] }
+oxrdfcanon = { workspace = true, features = ["rdf-12", "rdfc-10"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }

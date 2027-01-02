@@ -24,10 +24,7 @@ pub(crate) fn jsonld_loader(
             .strip_prefix(&format!("{JLD_BASE}tests/"))
             .ok_or_else(|| format!("remote context outside the suite: {url}"))?;
         let document = std::fs::read(tests_dir.join(rest)).map_err(|e| format!("{url}: {e}"))?;
-        Ok(oxjsonld::JsonLdRemoteDocument {
-            document,
-            document_url: url.to_string(),
-        })
+        Ok(oxjsonld::JsonLdRemoteDocument::new(document, url))
     }
 }
 
@@ -102,7 +99,7 @@ pub(crate) fn run_jsonld(suite: &Path, report: &mut Report) -> Result<(), String
         if opt["processingMode"] == "json-ld-1.0" {
             parser = parser.with_processing_mode(oxjsonld::JsonLdProcessingMode::JsonLd1_0);
         }
-        let parser = match parser.with_base_iri(base.clone()) {
+        let parser = match parser.with_base_iri(&base) {
             Ok(p) => p,
             Err(e) => {
                 report.record(

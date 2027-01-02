@@ -54,7 +54,7 @@ fn random_quads(random: &mut Random, count: usize, nodes: u64, words: &[&str]) -
     let quads = (0..count).map(|_| {
         let ends = [node(random), node(random)].map(NamedNode::new_unchecked);
         let predicate = words[random.below(words.len() as u64) as usize];
-        let predicate = NamedNode::new_unchecked(predicate);
+        let predicate = NamedNode::new_unchecked(predicate.to_owned());
         let [subject, object] = ends;
         Quad::new(subject, predicate, object, GraphName::DefaultGraph)
     });

@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use mere::dataset::{IndexedDataset, View};
 use mere::rules::shacl::{LowerError, compile};
 use mere_shacl::{GraphSelector, validate};
-use oxrdf::dataset::CanonicalizationAlgorithm;
 use oxrdf::vocab::rdf;
 use oxrdf::{Dataset, Graph, GraphName, NamedNode, NamedOrBlankNode, Quad, Term, Triple};
+use oxrdfcanon::CanonicalizationAlgorithm;
 
 const PIN: &str = "e79670afeeff120e9b3671f3be0913f2055f1f74";
 const SUITE: &str = "shacl12-test-suite/tests/inference-rules";
@@ -33,18 +33,16 @@ fn graph(data: &IndexedDataset) -> Graph {
 }
 
 fn object(graph: &Graph, subject: &NamedOrBlankNode, predicate: &NamedNode) -> Option<Term> {
-    graph
-        .object_for_subject_predicate(subject, predicate)
-        .map(oxrdf::TermRef::into_owned)
+    graph.object_for_subject_predicate(subject, predicate)
 }
 
 fn list(graph: &Graph, head: Term) -> Vec<Term> {
     let mut items = Vec::new();
     let mut cell = head;
-    while cell != Term::from(rdf::NIL) {
+    while cell != rdf::NIL {
         let node = NamedOrBlankNode::try_from(cell).unwrap();
-        items.push(object(graph, &node, &rdf::FIRST.into()).unwrap());
-        cell = object(graph, &node, &rdf::REST.into()).unwrap();
+        items.push(object(graph, &node, &rdf::FIRST).unwrap());
+        cell = object(graph, &node, &rdf::REST).unwrap();
     }
     items
 }
@@ -68,8 +66,14 @@ fn files(manifest: &Path) -> Vec<PathBuf> {
 fn same(left: impl IntoIterator<Item = Quad>, right: impl IntoIterator<Item = Quad>) -> bool {
     let [mut left, mut right]: [Dataset; 2] =
         [left.into_iter().collect(), right.into_iter().collect()];
-    left.canonicalize(CanonicalizationAlgorithm::Unstable);
-    right.canonicalize(CanonicalizationAlgorithm::Unstable);
+    left = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(left.iter())
+        .expect("unstable canonicalization")
+        .collect();
+    right = oxrdfcanon::RdfCanonicalizer::new(CanonicalizationAlgorithm::Unstable)
+        .canonicalize_dataset(right.iter())
+        .expect("unstable canonicalization")
+        .collect();
     left == right
 }
 
@@ -79,34 +83,59 @@ enum Outcome {
     Fail(String),
 }
 
+fn inputs(manifest: &Graph, test: &NamedOrBlankNode, path: &Path) -> (IndexedDataset, Graph) {
+    let action = object(manifest, test, &name(MF, "action")).unwrap();
+    let action = NamedOrBlankNode::try_from(action).unwrap();
+    let [data, shapes] = ["dataGraph", "shapesGraph"].map(|part| {
+        let file = NamedNode::try_from(object(manifest, &action, &name(SHT, part)).unwrap());
+        let file = file.unwrap();
+        read(&path.with_file_name(file.as_str().rsplit('/').next().unwrap()))
+    });
+    let shapes = graph(&shapes);
+    (data, shapes)
+}
+
+fn expected_facts(manifest: &Graph, expected: &Term, path: &Path) -> Vec<Quad> {
+    match expected {
+        Term::NamedNode(file) if *file != rdf::NIL => {
+            let file = file.as_str().rsplit('/').next().unwrap();
+            read(&path.with_file_name(file)).quads(View::Live).collect()
+        },
+        head => list(manifest, head.clone())
+            .into_iter()
+            .map(|row| {
+                let [subject, predicate, object] = list(manifest, row).try_into().unwrap();
+                Quad::new(
+                    NamedOrBlankNode::try_from(subject).unwrap(),
+                    NamedNode::try_from(predicate).unwrap(),
+                    object,
+                    GraphName::DefaultGraph,
+                )
+            })
+            .collect(),
+    }
+}
+
 fn run(path: &Path) -> Outcome {
     let manifest = graph(&read(path));
     let infer = Term::from(name(SHT, "Infer"));
     let validation = Term::from(name(SHT, "Validate"));
     let (test, infers) = manifest
-        .triples_for_predicate(rdf::TYPE)
+        .triples_for_predicate(&rdf::TYPE)
         .find_map(|triple| {
-            let kind = triple.object.into_owned();
-            (kind == infer || kind == validation)
-                .then(|| (triple.subject.into_owned(), kind == infer))
+            let kind = triple.object;
+            (kind == infer || kind == validation).then(|| (triple.subject, kind == infer))
         })
         .expect("one test");
-    let action = object(&manifest, &test, &name(MF, "action")).unwrap();
-    let action = NamedOrBlankNode::try_from(action).unwrap();
-    let [data, shapes] = ["dataGraph", "shapesGraph"].map(|part| {
-        let file = NamedNode::try_from(object(&manifest, &action, &name(SHT, part)).unwrap());
-        let file = file.unwrap();
-        read(&path.with_file_name(file.as_str().rsplit('/').next().unwrap()))
-    });
-    let shapes = graph(&shapes);
+    let (data, shapes) = inputs(&manifest, &test, path);
     let expected = object(&manifest, &test, &name(MF, "result")).unwrap();
-    let fails = expected == name(SHT, "Failure").into();
+    let fails = expected == name(SHT, "Failure");
     let sets: Vec<_> = if infers {
         Vec::new()
     } else {
         shapes
             .triples_for_predicate(&name(SH, "entailment"))
-            .map(|triple| NamedNode::try_from(triple.object.into_owned()).unwrap())
+            .map(|triple| NamedNode::try_from(triple.object).unwrap())
             .collect()
     };
     let lowered = match compile(&shapes, &sets) {
@@ -137,7 +166,7 @@ fn run(path: &Path) -> Outcome {
         .map(|f| f.quad)
         .filter(|q| !held.contains(q))
         .collect();
-    let mut rules: Vec<_> = shapes.iter().map(|t| t.into_owned()).collect();
+    let mut rules: Vec<_> = shapes.iter().collect();
     rules.reverse();
     let permuted: Graph = rules.into_iter().collect();
     let mut reversed: Vec<_> = data.quads(View::Live).collect();
@@ -174,24 +203,7 @@ fn run(path: &Path) -> Outcome {
             Outcome::Fail(format!("{:?}", found.findings))
         };
     }
-    let wanted: Vec<_> = match &expected {
-        Term::NamedNode(file) if *file != rdf::NIL => {
-            let file = file.as_str().rsplit('/').next().unwrap();
-            read(&path.with_file_name(file)).quads(View::Live).collect()
-        },
-        head => list(&manifest, head.clone())
-            .into_iter()
-            .map(|row| {
-                let [subject, predicate, object] = list(&manifest, row).try_into().unwrap();
-                Quad::new(
-                    NamedOrBlankNode::try_from(subject).unwrap(),
-                    NamedNode::try_from(predicate).unwrap(),
-                    object,
-                    GraphName::DefaultGraph,
-                )
-            })
-            .collect(),
-    };
+    let wanted = expected_facts(&manifest, &expected, path);
     if same(inferred.iter().cloned(), wanted.iter().cloned()) {
         Outcome::Pass
     } else {

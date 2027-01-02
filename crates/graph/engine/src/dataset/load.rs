@@ -11,7 +11,7 @@ use std::iter::Peekable;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use oxjsonld::JsonLdParser;
-use oxrdf::{GraphName, TermRef, Triple};
+use oxrdf::{GraphName, Term, Triple};
 use oxrdfxml::RdfXmlParser;
 use quadstore::{Quad, QuadIndexBuilder, QuadMeta, TermId};
 #[cfg(feature = "parallel")]
@@ -25,7 +25,8 @@ mod pieces;
 #[cfg(test)]
 mod tests;
 
-use failure::{Failure, Place};
+use failure::{Failure, SourcePosition as Place};
+pub use failure::{SourcePosition, SyntaxError};
 use pieces::{Piece, Pieces, one_core};
 
 /// The bytes of text in a part, up to the end of a line or a statement.
@@ -72,6 +73,7 @@ pub enum LoadError {
     Refused(LoadLimits),
     /// It can't be read, or it is not in the format.
     Failed(String),
+    Syntax(Box<SyntaxError>),
     Cancelled,
 }
 
@@ -85,6 +87,7 @@ impl fmt::Display for LoadError {
             Self::Refused(LoadLimits { memory, .. }) => {
                 write!(f, "it needs more than {} bytes", memory.unwrap_or_default())
             },
+            Self::Syntax(error) => error.fmt(f),
             Self::Failed(reason) => f.write_str(reason),
             Self::Cancelled => f.write_str("the loading was cancelled"),
         }
@@ -97,6 +100,7 @@ impl std::error::Error for LoadError {}
 pub(crate) struct Watch<'a> {
     options: LoadOptions<'a>,
     bytes: AtomicU64,
+    columns: AtomicU64,
     stopped: AtomicBool,
 }
 
@@ -105,6 +109,7 @@ impl<'a> Watch<'a> {
         Self {
             options,
             bytes: AtomicU64::new(0),
+            columns: AtomicU64::new(0),
             stopped: AtomicBool::new(false),
         }
     }
@@ -131,7 +136,9 @@ impl<'a> Watch<'a> {
     /// The text that may have to be read again has so many bytes.
     fn check(&self, statements: usize, terms: &Terms, again: usize) -> Result<(), LoadError> {
         let limits = self.options.limits;
-        let memory = || terms.memory_bytes() + statements * ROW + again;
+        let memory = || {
+            terms.memory_bytes() + statements * ROW + again + self.columns.load(Relaxed) as usize
+        };
         if self.stopped() {
             return Err(LoadError::Cancelled);
         } else if limits.statements.is_some_and(|most| statements > most) {
@@ -175,7 +182,7 @@ struct Part {
     terms: Terms,
     rows: Vec<Quad>,
     /// The IRIs that `rdf:ID` gives. No two may be the same.
-    ids: HashSet<String>,
+    ids: HashSet<oxstr::OxString>,
     /// Where the text ends, counted from its start.
     end: Place,
 }
@@ -183,21 +190,21 @@ struct Part {
 impl Part {
     /// A statement often has the subject and the graph of the last one.
     fn number(&mut self, quad: &oxrdf::Quad, last: Option<&(oxrdf::Quad, Quad)>) -> Quad {
-        let mut id = |term: TermRef<'_>| self.terms.intern(term);
+        let mut id = |term: Term| self.terms.intern(term);
         let graph = match (&quad.graph_name, last) {
             (GraphName::DefaultGraph, _) => TermId::DEFAULT_GRAPH,
             (name, Some((quad, row))) if quad.graph_name == *name => row.graph,
-            (GraphName::NamedNode(name), _) => id(name.into()),
-            (GraphName::BlankNode(name), _) => id(name.into()),
+            (GraphName::NamedNode(name), _) => id(name.clone().into()),
+            (GraphName::BlankNode(name), _) => id(name.clone().into()),
         };
         let subject = match last {
             Some((last, row)) if last.subject == quad.subject => row.subject,
-            _ => id((&quad.subject).into()),
+            _ => id(quad.subject.clone().into()),
         };
         Quad {
             subject,
-            predicate: id((&quad.predicate).into()),
-            object: id((&quad.object).into()),
+            predicate: id(quad.predicate.clone().into()),
+            object: id(quad.object.clone()),
             graph,
         }
     }
@@ -301,11 +308,11 @@ fn load_pieces(
 
 /// Loads what a parser gives. One core at a time runs it, and the others number the terms.
 #[cfg(test)]
-fn load_statements<E: fmt::Display>(
+fn load_statements<E: Into<Failure>>(
     statements: impl Iterator<Item = Result<oxrdf::Quad, E>> + Send,
     watch: &Watch<'_>,
 ) -> Result<IndexedDataset, LoadError> {
-    let failed = |error: E| Failure::Other(LoadError::Failed(error.to_string()));
+    let failed = Into::into;
     let mut loaded = Loaded::default();
     loaded.add_statements(statements.map(|quad| quad.map_err(failed)), watch)?;
     loaded.finished(watch)
@@ -373,7 +380,7 @@ fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
 struct Loaded {
     terms: Terms,
     rows: QuadIndexBuilder,
-    ids: HashSet<String>,
+    ids: HashSet<oxstr::OxString>,
     /// Where the text that is loaded ends.
     end: Place,
     /// The bytes that are kept, because they may have to be read again.

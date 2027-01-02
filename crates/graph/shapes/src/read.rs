@@ -9,7 +9,8 @@ use oxrdf::{BlankNode, Graph, GraphName, Literal, NamedNode, NamedOrBlankNode, T
 use prefixmap::{PrefixMap, PrefixMapError};
 use rudof_iri::IriS;
 use rudof_rdf::rdf_core::query::{
-    QueryFunction, QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName,
+    QueryRDF, QueryResultFormat, QuerySolution, QuerySolutions, VarName, add_zero_length_paths,
+    prebind_terms,
 };
 use rudof_rdf::rdf_core::{Any, Matcher, NeighsRDF, RDFError, Rdf};
 use spareval::{
@@ -21,6 +22,12 @@ use spargebra::{Query, SparqlParser};
 use crate::watch::{Ticks, Watch};
 use crate::{Data, GraphSelector};
 
+/// Register validation-local functions and the run clock. The shared
+/// graph adapter does not need a dependency on either validation language.
+pub trait QueryScope: std::fmt::Debug + Send + Sync {
+    fn configure(&self, graph: &IndexedGraph, evaluator: QueryEvaluator) -> QueryEvaluator;
+}
+
 /// What rudof reads for one call. It sees less of the data once the validation is over.
 #[derive(Debug)]
 pub struct IndexedGraph {
@@ -30,6 +37,8 @@ pub struct IndexedGraph {
     shapes: Option<(NamedNode, Arc<Graph>)>,
     watch: Arc<Watch>,
     given: Given,
+    scope: Option<Arc<dyn QueryScope>>,
+    active_shapes: bool,
 }
 
 /// The bytes of what rudof got, as it keeps much of it until the call ends.
@@ -63,7 +72,36 @@ impl IndexedGraph {
             shapes: shapes.map(|graph| (private_name(), graph)),
             watch,
             given: Given::default(),
+            scope: None,
+            active_shapes: false,
         }
+    }
+
+    #[must_use]
+    pub fn with_scope(mut self, scope: Arc<dyn QueryScope>) -> Self {
+        self.scope = Some(scope);
+        self
+    }
+
+    /// Functions read the current default or the one exposed shapes graph.
+    /// A named graph never opens another graph of the underlying index.
+    pub fn active(&self, name: &GraphName) -> Option<Self> {
+        let active_shapes = match name {
+            GraphName::DefaultGraph => self.active_shapes,
+            GraphName::NamedNode(node) if self.shapes.as_ref().is_some_and(|(n, _)| n == node) => {
+                true
+            },
+            _ => return None,
+        };
+        Some(Self {
+            data: self.data.clone(),
+            graph: self.graph.clone(),
+            shapes: self.shapes.clone(),
+            watch: self.watch.clone(),
+            scope: self.scope.clone(),
+            active_shapes,
+            given: Given::default(),
+        })
     }
 
     /// Whether to go on, after rudof got this much more.
@@ -84,15 +122,50 @@ impl IndexedGraph {
         predicate: Option<&NamedNode>,
         object: Option<&Term>,
     ) -> impl Iterator<Item = Triple> + use<'a> {
+        if self.active_shapes {
+            return self.shape_triples(subject, predicate, object);
+        }
         let union = self.graph.is_none();
         let mut seen = HashSet::new();
         self.watch.look();
-        self.data
-            .read
-            .quads_matching(subject, predicate, object, self.graph.as_ref())
-            .map(Triple::from)
-            .take_while(|triple| self.note(size(triple)))
-            .filter(move |triple| !union || seen.insert(triple.clone()))
+        Box::new(
+            self.data
+                .read
+                .quads_matching(subject, predicate, object, self.graph.as_ref())
+                .map(Triple::from)
+                .take_while(|triple| self.note(size(triple)))
+                .filter(move |triple| !union || seen.insert(triple.clone())),
+        )
+    }
+
+    fn shape_triples<'a>(
+        &'a self,
+        s: Option<&NamedOrBlankNode>,
+        p: Option<&NamedNode>,
+        o: Option<&Term>,
+    ) -> Box<dyn Iterator<Item = Triple> + 'a> {
+        let Some((_, shapes)) = &self.shapes else {
+            return Box::new(std::iter::empty());
+        };
+        let (s, p, o) = (s.cloned(), p.cloned(), o.cloned());
+        let triples: Box<dyn Iterator<Item = _> + 'a> = if let Some(s) = &s {
+            Box::new(shapes.triples_for_subject(s))
+        } else if let Some(p) = &p {
+            Box::new(shapes.triples_for_predicate(p))
+        } else if let Some(o) = &o {
+            Box::new(shapes.triples_for_object(o))
+        } else {
+            Box::new(shapes.iter())
+        };
+        Box::new(
+            triples
+                .take_while(|triple| self.note(size(triple)))
+                .filter(move |t| {
+                    s.as_ref().is_none_or(|s| s == &t.subject)
+                        && p.as_ref().is_none_or(|p| p == &t.predicate)
+                        && o.as_ref().is_none_or(|o| o == &t.object)
+                }),
+        )
     }
 
     /// The terms in one place of the rows. The set has its size first: one that grows moves all it has, and does not
@@ -143,7 +216,7 @@ impl IndexedGraph {
     fn evaluate(
         &self,
         query: &Query,
-        functions: &[(NamedNode, QueryFunction)],
+        functions: &[(NamedNode, Term)],
     ) -> Result<QueryResults<'_>, String> {
         let watch = self.watch.clone();
         let over = CancellationToken::with_check(move || watch.look());
@@ -151,10 +224,14 @@ impl IndexedGraph {
         if let Some(memory) = self.watch.memory() {
             evaluator = evaluator.with_memory_limit(memory);
         }
-        for (name, function) in functions {
-            let function = Arc::clone(function);
-            evaluator =
-                evaluator.with_custom_function(name.clone(), move |arguments| function(arguments));
+        if let Some(scope) = &self.scope {
+            evaluator = scope.configure(self, evaluator);
+        }
+        for (name, term) in functions {
+            let value = term.clone();
+            evaluator = evaluator.with_custom_function(name.clone(), move |args| {
+                args.is_empty().then(|| value.clone().into())
+            });
         }
         evaluator
             .prepare(query)
@@ -172,7 +249,7 @@ impl IndexedGraph {
     fn select(
         &self,
         query: &Query,
-        functions: &[(NamedNode, QueryFunction)],
+        functions: &[(NamedNode, Term)],
     ) -> Result<QuerySolutions<Self>, String> {
         let QueryResults::Solutions(solutions) = self.evaluate(query, functions)? else {
             return Err("Expected a SPARQL SELECT result".into());
@@ -191,7 +268,7 @@ impl IndexedGraph {
         Ok(QuerySolutions::new(rows, PrefixMap::new()))
     }
 
-    fn ask(&self, query: &Query, functions: &[(NamedNode, QueryFunction)]) -> Result<bool, String> {
+    fn ask(&self, query: &Query, functions: &[(NamedNode, Term)]) -> Result<bool, String> {
         match self.evaluate(query, functions)? {
             QueryResults::Boolean(answer) => Ok(answer),
             _ => Err("Expected a SPARQL ASK result".into()),
@@ -223,10 +300,15 @@ fn text(term: &Term) -> usize {
     }
 }
 
-fn parse(query: &str) -> Result<Query, String> {
-    SparqlParser::new()
+type Prepared = (Query, Vec<(NamedNode, Term)>);
+
+fn parse(query: &str, bindings: &[(&str, &Term)]) -> Result<Prepared, String> {
+    let mut query = SparqlParser::new()
         .parse_query(query)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    add_zero_length_paths(&mut query);
+    let functions = prebind_terms(&mut query, bindings).map_err(|error| error.to_string())?;
+    Ok((query, functions))
 }
 
 fn private_name() -> NamedNode {
@@ -267,35 +349,20 @@ impl<'a> QueryableDataset<'a> for &'a IndexedGraph {
                     }),
             ) as Box<dyn Iterator<Item = _> + 'a>;
         }
-        let Some((name, shapes)) = &read.shapes else {
+        let Some((name, _)) = &read.shapes else {
             return empty();
         };
         let name = Term::from(name.clone());
         if graph_name.flatten().is_some_and(|g| g != &name) {
             return empty();
         }
-        let object = object.cloned();
-        let triples: Box<dyn Iterator<Item = _> + 'a> = if let Some(s) = &s {
-            Box::new(shapes.triples_for_subject(s))
-        } else if let Some(p) = &p {
-            Box::new(shapes.triples_for_predicate(p))
-        } else if let Some(o) = &object {
-            Box::new(shapes.triples_for_object(o))
-        } else {
-            Box::new(shapes.iter())
-        };
         Box::new(
-            triples
-                .filter(move |t| {
-                    s.as_ref().is_none_or(|s| s.as_ref() == t.subject)
-                        && p.as_ref().is_none_or(|p| p.as_ref() == t.predicate)
-                        && object.as_ref().is_none_or(|o| o.as_ref() == t.object)
-                })
+            read.shape_triples(s.as_ref(), p.as_ref(), object)
                 .map(move |t| {
                     Ok(InternalQuad {
-                        subject: t.subject.into_owned().into(),
-                        predicate: t.predicate.into_owned().into(),
-                        object: t.object.into_owned(),
+                        subject: t.subject.into(),
+                        predicate: t.predicate.into(),
+                        object: t.object,
                         graph_name: Some(name.clone()),
                     })
                 }),
@@ -373,9 +440,19 @@ impl NeighsRDF for IndexedGraph {
         subject: &Term,
         predicate: &NamedNode,
     ) -> Result<HashSet<Term>, RDFError> {
-        Self::term_as_subject(subject)?;
+        let s = Self::term_as_subject(subject)?;
+        if self.active_shapes {
+            return Ok(self
+                .shape_triples(Some(&s), Some(predicate), None)
+                .map(|t| t.object)
+                .collect());
+        }
         let read = &self.data.read;
-        let pattern = [read.number(subject), read.number(predicate), None];
+        let pattern = [
+            read.number(subject.clone()),
+            read.number(predicate.clone()),
+            None,
+        ];
         let known = pattern[0].is_some() && pattern[1].is_some();
         Ok(match known {
             true => self.terms(pattern, |row| row.object),
@@ -389,7 +466,17 @@ impl NeighsRDF for IndexedGraph {
         object: &Term,
     ) -> Result<HashSet<Term>, RDFError> {
         let read = &self.data.read;
-        let pattern = [None, read.number(predicate), read.number(object)];
+        if self.active_shapes {
+            return Ok(self
+                .shape_triples(None, Some(predicate), Some(object))
+                .map(|t| t.subject.into())
+                .collect());
+        }
+        let pattern = [
+            None,
+            read.number(predicate.clone()),
+            read.number(object.clone()),
+        ];
         let known = pattern[1].is_some() && pattern[2].is_some();
         Ok(match known {
             true => self.terms(pattern, |row| row.subject),
@@ -404,27 +491,29 @@ impl QueryRDF for IndexedGraph {
     }
 
     fn query_select(&self, query: &str) -> Result<QuerySolutions<Self>, String> {
-        self.select(&parse(query)?, &[])
+        let (query, functions) = parse(query, &[])?;
+        self.select(&query, &functions)
     }
 
-    fn query_select_algebra(
+    fn query_select_prebound(
         &self,
-        query: &Query,
-        functions: &[(NamedNode, QueryFunction)],
+        query: &str,
+        bindings: &[(&str, &Term)],
     ) -> Option<Result<QuerySolutions<Self>, String>> {
-        Some(self.select(query, functions))
+        Some(parse(query, bindings).and_then(|(q, functions)| self.select(&q, &functions)))
     }
 
     fn query_ask(&self, query: &str) -> Result<bool, String> {
-        self.ask(&parse(query)?, &[])
+        let (query, functions) = parse(query, &[])?;
+        self.ask(&query, &functions)
     }
 
-    fn query_ask_algebra(
+    fn query_ask_prebound(
         &self,
-        query: &Query,
-        functions: &[(NamedNode, QueryFunction)],
+        query: &str,
+        bindings: &[(&str, &Term)],
     ) -> Option<Result<bool, String>> {
-        Some(self.ask(query, functions))
+        Some(parse(query, bindings).and_then(|(q, functions)| self.ask(&q, &functions)))
     }
 
     fn query_construct(&self, _: &str, _: &QueryResultFormat) -> Result<String, String> {

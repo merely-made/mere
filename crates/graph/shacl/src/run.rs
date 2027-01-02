@@ -24,7 +24,8 @@ const LARGE_PART: usize = 1 << 16;
 const PIECE: usize = 1 << 8;
 
 pub(crate) struct Run<'a> {
-    pub(crate) schema: &'a IRSchema,
+    pub(crate) schema: &'a Arc<IRSchema>,
+    pub(crate) validation: crate::ValidationRun,
     pub(crate) data: Data,
     pub(crate) selector: GraphSelector,
     /// The shapes graph, if queries can read it.
@@ -67,7 +68,14 @@ pub(crate) struct Runner<'a> {
 
 impl Run<'_> {
     pub(crate) fn go(&self) -> Result<(Found, Ended), ValidationError> {
-        let mut found = self.with(|runner| runner.all())?;
+        self.validation
+            .check()
+            .map_err(ValidationError::Incomplete)?;
+        let result = self.with(|runner| runner.all());
+        self.validation
+            .check()
+            .map_err(ValidationError::Incomplete)?;
+        let mut found = result?;
         let is_cut = self.is_enough(&found);
         found.findings.truncate(self.most);
         sort(&mut found.findings, Finding::order, &self.watch);
@@ -124,7 +132,10 @@ impl Runner<'_> {
         let shape = self.shapes[at];
         let part = move |nodes| Part { shape: at, nodes };
         let quick = self.run.quick;
-        let targets = quick.then(|| self.quick.targets(shape)).flatten();
+        let targets = quick
+            .then(|| self.quick.targets(shape))
+            .flatten()
+            .filter(|t| t.missing.is_empty() || !self.quick.at_once(at));
         let all = targets.is_none().then_some(Nodes::All);
         let Targets { known, missing } = targets.unwrap_or_default();
         let missing = (!missing.is_empty()).then_some(Nodes::Missing(missing));
@@ -139,7 +150,7 @@ impl Runner<'_> {
 
     /// How many nodes of a shape to check at once, if `usual` is good for most shapes.
     fn size(&self, shape: usize, usual: usize) -> usize {
-        if self.quick.at_once(shape, self.run.keep) {
+        if self.quick.at_once(shape) {
             usize::MAX
         } else if self.quick.gathers(shape) {
             LARGE_PART
@@ -163,15 +174,24 @@ impl Runner<'_> {
             },
             Nodes::Known(nodes) => {
                 let size = self.size(part.shape, PIECE);
-                for (checked, nodes) in worker.left(part.shape, nodes) {
-                    for nodes in nodes.chunks(size) {
-                        let term = |&node| self.run.data.read.term(node);
-                        let nodes = nodes.iter().filter_map(term).collect();
-                        // One that keeps what it found for many nodes gets slower.
-                        let mut rudof = self.rudof(worker);
-                        rudof.check(self.shapes[checked], shape, Some(nodes), &mut found)?;
-                        if self.run.is_enough(&found) || self.run.watch.over() {
-                            break;
+                let left = worker.left(part.shape, nodes);
+                // A whole target batch and a single nested node enter Rudof's
+                // recursion stack differently. Preserve the batch and its root
+                // when the quick check cannot clear every circular target.
+                if self.quick.at_once(part.shape) && left.iter().any(|(_, nodes)| !nodes.is_empty())
+                {
+                    self.rudof(worker).check(shape, shape, None, &mut found)?;
+                } else {
+                    for (checked, nodes) in left {
+                        for nodes in nodes.chunks(size) {
+                            let term = |&node| self.run.data.read.term(node);
+                            let nodes = nodes.iter().filter_map(term).collect();
+                            // One that keeps what it found for many nodes gets slower.
+                            let mut rudof = self.rudof(worker);
+                            rudof.check(self.shapes[checked], shape, Some(nodes), &mut found)?;
+                            if self.run.is_enough(&found) || self.run.watch.over() {
+                                break;
+                            }
                         }
                     }
                 }
@@ -193,9 +213,12 @@ impl Runner<'_> {
             crate::Recursion::Least => shacl::validator::RecursionSemantics::Lfp,
             crate::Recursion::Greatest => shacl::validator::RecursionSemantics::Gfp,
         };
-        let engine = NativeEngine::new(semantics).with_stop(move || watch.look());
+        let validation = run.validation.clone();
+        let engine = NativeEngine::new(semantics)
+            .with_run(validation.clone())
+            .with_stop(move || validation.check().is_err() || watch.look());
         let mut engine = engine.with_verdicts(move |node, shape| {
-            let answer = run.quick.then(|| worker.answer(node, shape, run.keep));
+            let answer = run.quick.then(|| worker.answer(node, shape));
             answer.flatten()
         });
         let keeps: &mut dyn Engine<IndexedGraph> = &mut engine;
@@ -209,7 +232,11 @@ impl Runner<'_> {
         keeps.set_edition_rules(run.rules.clone());
         Rudof {
             run,
-            graph: IndexedGraph::new(data, &run.selector, run.queried.clone(), run.watch.clone()),
+            graph: IndexedGraph::new(data, &run.selector, run.queried.clone(), run.watch.clone())
+                .with_scope(Arc::new(crate::scope::Functions {
+                    schema: run.schema.clone(),
+                    run: run.validation.clone(),
+                })),
             engine,
         }
     }
@@ -253,10 +280,11 @@ impl Rudof<'_> {
         found.findings.reserve(results.len());
         let mut ticks = Ticks::new(&run.watch);
         for result in results {
-            if !ticks.tick() {
+            let Some(finding) = Finding::capture(&result, &mut || ticks.tick(), Some(&run.watch))
+            else {
                 break;
-            }
-            found.findings.push(Finding::from(&result));
+            };
+            found.findings.push(finding);
             if run.keep {
                 found.results.push(result);
             }

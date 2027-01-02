@@ -28,11 +28,8 @@ fn quads(random: &mut Random, count: u64, in_graphs: bool) -> Vec<(Quad, bool)> 
             quad.subject = name("s", random.below(subjects)).into();
         }
         (quad.predicate, quad.object) = match random.below(6) {
-            0 => (
-                rdf::TYPE.into_owned(),
-                name("Class", random.below(3)).into(),
-            ),
-            1 => (rdf::TYPE.into_owned(), quad.object),
+            0 => (rdf::TYPE, name("Class", random.below(3)).into()),
+            1 => (rdf::TYPE, quad.object),
             _ => (name("p", random.below(3)), quad.object),
         };
         if matches!(quad.object, Term::Triple(_)) && random.below(4) > 0 {

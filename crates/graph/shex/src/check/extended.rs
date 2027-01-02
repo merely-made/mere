@@ -53,7 +53,7 @@ impl<'a> Way<'a> {
         for &(label, part) in &shapes {
             let mut names = names(part);
             let is_alone = names.all(|it| *owners.entry(it).or_insert(label) == label);
-            if !is_alone || schema.shape_acts(part) {
+            if !is_alone || schema.needs_engine(part) {
                 return None;
             }
         }
@@ -62,7 +62,7 @@ impl<'a> Way<'a> {
             // Such a shape only sees the statements of its scope, and those that no part is about.
             let sees = |name: &Pred| {
                 let in_scope = |owner: &&_| scope.contains(owner);
-                owners.get(name).is_none_or(in_scope) && !shape.extra().contains(name)
+                owners.get(name).is_none_or(in_scope) && !shape.is_extra(name)
             };
             let sees_all = |it: &Shape| {
                 let mut names = names(it);
@@ -72,7 +72,7 @@ impl<'a> Way<'a> {
                 return None;
             }
         }
-        let arcs = |(_, it): &(_, &'a Shape)| Arcs::new(schema, data, it, shape.extra());
+        let arcs = |(_, it): &(_, &'a Shape)| Arcs::new(schema, data, it, shape);
         let mut parts: Vec<_> = shapes.iter().map(arcs).collect();
         if shape.is_closed() {
             parts[0].closed = Some(Arcs::named(&parts));
@@ -133,6 +133,7 @@ fn stands_alone(
             },
             ShapeExpr::Shape(shape) => shape.extends().is_empty() && sees_all(shape),
             ShapeExpr::NodeConstraint(_) | ShapeExpr::External {} | ShapeExpr::Empty => true,
+            ShapeExpr::TripleTerm(_) => false,
         };
         if !alone {
             return false;

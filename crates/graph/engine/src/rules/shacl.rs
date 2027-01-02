@@ -17,15 +17,16 @@ use std::collections::BTreeSet;
 
 use oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Variable};
 use oxsdatatypes::Decimal;
-use spargebra::algebra::{Expression, GraphPattern};
-use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
+use spargebra::algebra::{Expression, QueryExpression};
+use spargebra::term::{NamedNodePattern, TermPattern, TripleTemplate};
+use spargebra::vocab::sparql as op;
 use spargebra::{Query, SparqlParser};
 
 use super::{RuleError, ValidatedRuleSet};
 use body::{Branch, Branches, Item, Lowering, cross, item, triple};
 pub(in crate::rules) use graph::sh;
 use graph::{Shapes, node};
-use substitute::{ABSENT, Substitution, substitute, substitute_pattern};
+use substitute::{ABSENT, Substitution, substitute_pattern, substitute_template};
 use text::RuleText;
 
 pub(in crate::rules) const SHACL_BASE_GRAPH: &str = "urn:graph:base";
@@ -183,7 +184,7 @@ fn unit(
 
 fn push(
     unit: &mut Unit,
-    heads: Vec<TriplePattern>,
+    heads: Vec<TripleTemplate>,
     branches: Branches,
     ground: bool,
 ) -> Result<(), LowerError> {
@@ -206,25 +207,25 @@ fn push(
 
 #[derive(Clone, Debug)]
 pub(in crate::rules) struct Construct {
-    pub template: Vec<TriplePattern>,
-    pub pattern: GraphPattern,
+    pub template: Vec<TripleTemplate>,
+    pub pattern: QueryExpression,
 }
 
 /// The rule's query with its template parameters in place, or `None` for a triple rule.
 fn construct(shapes: &Shapes<'_>, id: &NamedOrBlankNode) -> Result<Option<Construct>, LowerError> {
-    let types = shapes.objects(id, &oxrdf::vocab::rdf::TYPE.into());
+    let types = shapes.objects(id, &oxrdf::vocab::rdf::TYPE);
     let mut parameters = Substitution::new();
-    let owner = if shapes.is_a(id, sh("SPARQLRule").as_ref()) {
+    let owner = if shapes.is_a(id, sh("SPARQLRule").clone()) {
         id.clone()
     } else if let Some(template) = types
         .iter()
         .flat_map(|class| shapes.superclasses(class))
         .filter_map(|class| NamedOrBlankNode::try_from(class).ok())
-        .find(|class| shapes.is_a(class, sh("SPARQLRuleTemplate").as_ref()))
+        .find(|class| shapes.is_a(class, sh("SPARQLRuleTemplate").clone()))
     {
         parameters = arguments(shapes, id, &template)?;
         template
-    } else if shapes.is_a(id, sh("TripleRule").as_ref()) {
+    } else if shapes.is_a(id, sh("TripleRule").clone()) {
         return Ok(None);
     } else {
         return Err(failure(id, "has no rule type this engine runs"));
@@ -236,23 +237,23 @@ fn construct(shapes: &Shapes<'_>, id: &NamedOrBlankNode) -> Result<Option<Constr
     let query = SparqlParser::new()
         .parse_query(&source)
         .map_err(|error| failure(id, error.to_string()))?;
-    let Query::Construct {
+    let Query::Construct(spargebra::query::ConstructQuery {
         template,
-        pattern,
+        expression: pattern,
         dataset: None,
         ..
-    } = query
+    }) = query
     else {
         return Err(failure(id, "sh:construct is not a plain CONSTRUCT query"));
     };
     let pattern = match pattern {
-        GraphPattern::Project { inner, .. } => *inner,
+        QueryExpression::Project { inner, .. } => *inner,
         pattern => pattern,
     };
     Ok(Some(Construct {
         template: template
             .iter()
-            .filter_map(|triple| substitute(triple, &parameters))
+            .filter_map(|triple| substitute_template(triple, &parameters))
             .collect(),
         pattern: substitute_pattern(&pattern, &parameters)
             .map_err(|reason| unsupported(id, reason))?,
@@ -279,8 +280,8 @@ fn arguments(
             .rsplit(['#', '/', ':'])
             .next()
             .unwrap_or_default();
-        let name =
-            Variable::new(name).map_err(|_| failure(template, "has an unusable parameter name"))?;
+        let name = Variable::new(name.to_owned())
+            .map_err(|_| failure(template, "has an unusable parameter name"))?;
         let value = match shapes.objects(id, &path).as_slice() {
             [value] => shape::constant(value).map_err(|reason| unsupported(id, reason))?,
             [] if shapes.flag(&parameter, "optional")? => {
@@ -300,7 +301,7 @@ fn sparql(
     query: Construct,
     focus: Option<&Variable>,
     run_once: bool,
-) -> Result<(Vec<TriplePattern>, Branches, bool), LowerError> {
+) -> Result<(Vec<TripleTemplate>, Branches, bool), LowerError> {
     let refuse = |reason: String| unsupported(id, reason);
     if query.template.iter().any(|triple| {
         matches!(&triple.predicate, NamedNodePattern::NamedNode(name) if *name == sh("tempTriple"))
@@ -313,7 +314,7 @@ fn sparql(
         return Err(refuse("it creates new nodes and is not sh:runOnce".into()));
     }
     let (pattern, ground) = match &query.pattern {
-        GraphPattern::Graph {
+        QueryExpression::Graph {
             name: NamedNodePattern::NamedNode(name),
             inner,
         } if name.as_str() == SHACL_BASE_GRAPH && focus.is_none() => (inner.as_ref(), true),
@@ -327,33 +328,32 @@ fn sparql(
     Ok((query.template, branches, ground))
 }
 
-fn allocates(pattern: &GraphPattern) -> bool {
+fn allocates(pattern: &QueryExpression) -> bool {
     match pattern {
-        GraphPattern::Extend {
+        QueryExpression::Extend {
             inner, expression, ..
         }
-        | GraphPattern::Filter {
+        | QueryExpression::Filter {
             inner,
             expr: expression,
         } => allocates(inner) || new_term(expression),
-        GraphPattern::Join { left, right } | GraphPattern::Union { left, right } => {
+        QueryExpression::Join { left, right } | QueryExpression::Union { left, right } => {
             allocates(left) || allocates(right)
         },
-        GraphPattern::Project { inner, .. }
-        | GraphPattern::Distinct { inner }
-        | GraphPattern::Reduced { inner }
-        | GraphPattern::Graph { inner, .. } => allocates(inner),
+        QueryExpression::Project { inner, .. }
+        | QueryExpression::Distinct { inner }
+        | QueryExpression::Reduced { inner }
+        | QueryExpression::Graph { inner, .. } => allocates(inner),
         _ => false,
     }
 }
 
 fn new_term(expression: &Expression) -> bool {
-    use spargebra::algebra::Function::{BNode, Rand, StrUuid, Uuid};
     let mut found = false;
     substitute::visit(expression, &mut |part| {
         found |= matches!(
             part,
-            Expression::FunctionCall(BNode | Rand | StrUuid | Uuid, _)
+            Expression::FunctionCall(f, _) if [op::BNODE,op::RAND,op::STRUUID,op::UUID].contains(f)
         );
     });
     found
@@ -364,7 +364,7 @@ fn triple_rule(
     shapes: &Shapes<'_>,
     id: &NamedOrBlankNode,
     focus: Option<&Variable>,
-) -> Result<(Vec<TriplePattern>, Branches), LowerError> {
+) -> Result<(Vec<TripleTemplate>, Branches), LowerError> {
     let mut parts = Vec::new();
     for name in ["subject", "predicate", "object"] {
         parts.push(match shapes.one(id, name)? {
@@ -388,7 +388,7 @@ fn triple_rule(
                 if matches!(subject, TermPattern::Literal(_)) {
                     continue;
                 }
-                heads.push(triple(subject.clone(), predicate, object.clone()));
+                heads.push(triple(subject.clone(), predicate, object.clone()).into());
                 let found = cross(
                     vec![subject_branch.clone()],
                     std::slice::from_ref(predicate_branch),

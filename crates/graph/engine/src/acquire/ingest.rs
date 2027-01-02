@@ -76,12 +76,14 @@ pub use envelope::ImportEnvelope;
 
 #[derive(Debug)]
 pub enum IngestError {
+    Syntax(Box<crate::dataset::SyntaxError>),
     Parse(String),
 }
 
 impl std::fmt::Display for IngestError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            IngestError::Syntax(error) => write!(f, "RDF parse error: {error}"),
             IngestError::Parse(msg) => write!(f, "RDF parse error: {msg}"),
         }
     }
@@ -265,10 +267,7 @@ pub(crate) fn offline_loader(
     move |url, _options| {
         contexts
             .get(url)
-            .map(|document| JsonLdRemoteDocument {
-                document: document.to_vec(),
-                document_url: url.to_string(),
-            })
+            .map(|document| JsonLdRemoteDocument::new(document.to_vec(), url))
             .ok_or_else(|| -> Box<dyn std::error::Error + Send + Sync> {
                 format!("refused remote @context (not in the bundled cache): {url}").into()
             })

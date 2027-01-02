@@ -14,7 +14,7 @@ use super::{
 use crate::dataset::{IndexedDataset, View};
 use oxrdf::{GraphName, Literal, NamedNode, Quad, Term, Variable};
 use spareval::{QueryEvaluator, QueryResults};
-use spargebra::algebra::{Expression, GraphPattern, OrderExpression};
+use spargebra::algebra::{Expression, OrderExpression, QueryExpression};
 use spargebra::term::TriplePattern;
 use std::collections::BTreeSet;
 
@@ -44,7 +44,7 @@ pub(super) fn order(
         key = Variable::new_unchecked(format!("_{}", key.as_str()))
     }
     let column = |i: usize| NamedNode::new_unchecked(format!("urn:mere:order:{i}"));
-    let bgp = |i: usize, v: Variable| GraphPattern::Bgp {
+    let bgp = |i: usize, v: Variable| QueryExpression::Bgp {
         patterns: vec![TriplePattern {
             subject: key.clone().into(),
             predicate: column(i).into(),
@@ -53,7 +53,7 @@ pub(super) fn order(
     };
     let mut pattern = bgp(0, id.clone());
     for (i, v) in names.iter().enumerate() {
-        pattern = GraphPattern::LeftJoin {
+        pattern = QueryExpression::LeftJoin {
             left: Box::new(pattern),
             right: Box::new(bgp(i + 1, v.clone())),
             expression: None,
@@ -77,7 +77,7 @@ pub(super) fn order(
     let mut expression = expressions.to_vec();
     expression.push(OrderExpression::Asc(Expression::Variable(id.clone())));
     let query = select(
-        GraphPattern::OrderBy {
+        QueryExpression::OrderBy {
             inner: Box::new(pattern),
             expression,
         },

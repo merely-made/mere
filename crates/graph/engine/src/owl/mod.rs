@@ -192,7 +192,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     /// Returns Invalid for a non-absolute document address.
     pub fn new(root: &str, limits: Limits<'a>) -> Result<Self> {
-        NamedNode::new(root).map_err(|e| Error::Invalid(e.to_string()))?;
+        NamedNode::new(root.to_owned()).map_err(|e| Error::Invalid(e.to_string()))?;
         Ok(Self {
             root: root.to_owned(),
             pending: Some(root.to_owned()),
@@ -254,7 +254,7 @@ impl<'a> Reader<'a> {
             incompatible: BTreeSet::new(),
         };
         let mut ids = HashMap::new();
-        let graph = GraphName::from(NamedNode::new_unchecked(address));
+        let graph = GraphName::from(NamedNode::new_unchecked(address.to_owned()));
         let mut header = None;
         for mut q in data?.quads(View::Live) {
             self.limits.poll()?;

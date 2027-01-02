@@ -130,7 +130,7 @@ fn a_rule_for_rudof_reaches_it_from_every_place() {
 /// Other formats than Turtle can have such a literal.
 #[test]
 fn a_rule_has_the_same_answer_for_a_malformed_language() {
-    let odd = Literal::new_language_tagged_literal_unchecked("one", "no tag");
+    let odd = Literal::new_language_tagged_unchecked("one", "no tag");
     let [a, p] = ["a", "p"].map(|it| NamedNode::new_unchecked(format!("https://e.example/{it}")));
     let quad = Quad::new(a, p, odd, GraphName::DefaultGraph);
     let data = Arc::new(IndexedDataset::from_quads([(quad, true)]));

@@ -119,7 +119,6 @@ pub(crate) fn read_graph(repo: &Path, path: &Path) -> Vec<Quad> {
     engine_parse(format, &text, &test_base(repo, path))
         .unwrap()
         .into_iter()
-        .map(oxrdf::QuadRef::into_owned)
         .collect()
 }
 

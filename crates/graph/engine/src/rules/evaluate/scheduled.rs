@@ -52,9 +52,9 @@ pub(in crate::rules) fn run(
     }
     let mut facts: Vec<_> = session.closure.facts().collect();
     let temp = sh("tempTriple");
-    let reifies = NamedNode::from(rdf::REIFIES);
+    let reifies = rdf::REIFIES;
     let marked:HashSet<_>=facts.iter().filter(|f| {
-        f.quad.predicate==temp && matches!(&f.quad.object,Term::Literal(l) if l.datatype()==oxrdf::vocab::xsd::BOOLEAN && matches!(l.value(),"true"|"1"))
+        f.quad.predicate==temp && matches!(&f.quad.object,Term::Literal(l) if l.datatype()==&oxrdf::vocab::xsd::BOOLEAN && matches!(l.value(),"true"|"1"))
     }).map(|f|f.quad.subject.clone()).collect();
     let hidden: HashSet<_> = facts
         .iter()
@@ -213,7 +213,7 @@ impl Run<'_> {
         let base = snapshot.store.end();
         snapshot.compile(&selector.helpers);
         snapshot.settle(self.options)?;
-        let Some(p) = snapshot.terms.get(&selector.focus) else {
+        let Some(p) = snapshot.terms.get(selector.focus.clone()) else {
             return Ok(vec![]);
         };
         let mut walk = Walk::default();
@@ -256,6 +256,7 @@ impl Run<'_> {
         let context = algebra::Context {
             store: &closure.store,
             scheduled: Some(self.options),
+            anonymous: None,
             terms: &closure.terms,
             base_iri: None,
             replay: Some(replay::Site::new(

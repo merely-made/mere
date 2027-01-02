@@ -123,7 +123,9 @@ pub fn graph_name_for_scope(scope: &GraphScope) -> Option<GraphName> {
         GraphScope::User => NamedNode::new(GRAPH_SCOPE_USER).ok().map(GraphName::from),
         GraphScope::Agent => NamedNode::new(GRAPH_SCOPE_AGENT).ok().map(GraphName::from),
         GraphScope::Moot => NamedNode::new(GRAPH_SCOPE_MOOT).ok().map(GraphName::from),
-        GraphScope::Custom(iri) => NamedNode::new(iri.as_str()).ok().map(GraphName::from),
+        GraphScope::Custom(iri) => NamedNode::new(iri.as_str().to_owned())
+            .ok()
+            .map(GraphName::from),
     }
 }
 
@@ -134,9 +136,10 @@ pub fn push_quad(
     object: Term,
     graph_scope: &GraphScope,
 ) {
-    if let (Ok(predicate), Some(graph_name)) =
-        (NamedNode::new(predicate), graph_name_for_scope(graph_scope))
-    {
+    if let (Ok(predicate), Some(graph_name)) = (
+        NamedNode::new(predicate.to_owned()),
+        graph_name_for_scope(graph_scope),
+    ) {
         quads.push(Quad::new(subject.clone(), predicate, object, graph_name));
     }
 }

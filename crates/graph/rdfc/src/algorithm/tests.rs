@@ -8,7 +8,7 @@ use crate::canonicalize;
 fn quad(s: &BlankNode, p: &str, o: &BlankNode, g: Option<&BlankNode>) -> Quad {
     Quad::new(
         NamedOrBlankNode::from(s.clone()),
-        NamedNode::new_unchecked(p),
+        NamedNode::new_unchecked(p.to_owned()),
         Term::from(o.clone()),
         g.map_or(GraphName::DefaultGraph, |b| GraphName::from(b.clone())),
     )
@@ -173,8 +173,8 @@ fn defaults_grow_with_distinct_blanks_but_absolute_limits_do_not() {
         .map(|i| {
             Quad::new(
                 BlankNode::new_unchecked(format!("node{i}")),
-                NamedNode::new_unchecked("urn:p"),
-                NamedNode::new_unchecked("urn:class"),
+                NamedNode::new_const_unchecked("urn:p"),
+                NamedNode::new_const_unchecked("urn:class"),
                 GraphName::DefaultGraph,
             )
         })

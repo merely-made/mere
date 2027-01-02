@@ -176,9 +176,9 @@ impl Closure {
             }
         }
         let triple = [
-            self.terms.intern(&quad.subject),
-            self.terms.intern(&quad.predicate),
-            self.terms.intern(&quad.object),
+            self.terms.intern(quad.subject.clone()),
+            self.terms.intern(quad.predicate.clone()),
+            self.terms.intern(quad.object.clone()),
         ];
         let graph = self.terms.intern_graph(&quad.graph_name);
         let known = self.store.row(&triple);

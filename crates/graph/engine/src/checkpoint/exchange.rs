@@ -51,13 +51,13 @@ impl Context {
                 Syntax::TriG => {
                     if let Some(name) = line.strip_suffix(" { }") {
                         let g = if let Some(label) = name.strip_prefix("_:") {
-                            GraphName::BlankNode(BlankNode::new(label).map_err(err)?)
+                            GraphName::BlankNode(BlankNode::new(label.to_owned()).map_err(err)?)
                         } else {
                             let iri = name
                                 .strip_prefix('<')
                                 .and_then(|s| s.strip_suffix('>'))
                                 .ok_or("invalid graph name")?;
-                            GraphName::NamedNode(NamedNode::new(iri).map_err(err)?)
+                            GraphName::NamedNode(NamedNode::new(iri.to_owned()).map_err(err)?)
                         };
                         if g.is_default_graph() || g.to_string() != name {
                             return Err("invalid graph declaration".into());

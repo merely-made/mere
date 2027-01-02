@@ -126,16 +126,15 @@ pub fn compile(graph: &Graph, sets: &[NamedNode]) -> Result<Program, LowerError>
                 let targets = selector(&shapes, &property, &owners, i, false)?;
                 let mut values = vec![];
                 for expr in shapes.objects(&property, &sh("values")) {
-                    let mut body = GraphPattern::Bgp { patterns: vec![] };
+                    let mut body = QueryExpression::Bgp { patterns: vec![] };
                     let value = expression(&shapes, &property, &expr, &mut body, &mut 0, 0)?;
                     let out = Variable::new_unchecked("value");
                     values.push(Construct {
-                        template: vec![triple(
-                            Variable::new_unchecked("this"),
-                            path.clone(),
-                            out.clone(),
-                        )],
-                        pattern: GraphPattern::Extend {
+                        template: vec![
+                            triple(Variable::new_unchecked("this"), path.clone(), out.clone())
+                                .into(),
+                        ],
+                        pattern: QueryExpression::Extend {
                             inner: Box::new(body),
                             variable: out,
                             expression: value,
@@ -246,19 +245,19 @@ fn triple_queries(
         if !branch.merges.is_empty() {
             return Err(unsupported(id, "unresolved triple expression"));
         }
-        let mut pattern = GraphPattern::Bgp { patterns: vec![] };
+        let mut pattern = QueryExpression::Bgp { patterns: vec![] };
         for item in branch.items {
             match item {
-                Item::Triple(t) => append(&mut pattern, GraphPattern::Bgp { patterns: vec![t] }),
+                Item::Triple(t) => append(&mut pattern, QueryExpression::Bgp { patterns: vec![t] }),
                 Item::Set(variable, expression) => {
-                    pattern = GraphPattern::Extend {
+                    pattern = QueryExpression::Extend {
                         inner: Box::new(pattern),
                         variable,
                         expression,
                     }
                 },
                 Item::Filter(expr) => {
-                    pattern = GraphPattern::Filter {
+                    pattern = QueryExpression::Filter {
                         inner: Box::new(pattern),
                         expr,
                     }
@@ -273,9 +272,9 @@ fn triple_queries(
     }
     Ok(queries)
 }
-fn append(body: &mut GraphPattern, other: GraphPattern) {
+fn append(body: &mut QueryExpression, other: QueryExpression) {
     let left = std::mem::take(body);
-    *body = GraphPattern::Join {
+    *body = QueryExpression::Join {
         left: Box::new(left),
         right: Box::new(other),
     }
@@ -287,7 +286,7 @@ fn expression(
     shapes: &Shapes<'_>,
     id: &NamedOrBlankNode,
     t: &Term,
-    body: &mut GraphPattern,
+    body: &mut QueryExpression,
     next: &mut usize,
     depth: usize,
 ) -> Result<Expression, LowerError> {
@@ -309,14 +308,14 @@ fn expression(
     if parts.next().is_some() {
         return Err(refuse());
     }
-    let arg = arc.object.into_owned();
+    let arg = arc.object;
     if arc.predicate.as_str() == "http://www.w3.org/ns/shacl-node-expr#pathValues" {
         *next += 1;
         let v = Variable::new_unchecked(format!("v{next}"));
         let path = shape::property_path(shapes, &arg).map_err(|e| unsupported(id, e))?;
         append(
             body,
-            GraphPattern::Path {
+            QueryExpression::Path {
                 subject: Variable::new_unchecked("this").into(),
                 path,
                 object: v.clone().into(),
@@ -328,18 +327,18 @@ fn expression(
     let [l, r] = args.as_slice() else {
         return Err(refuse());
     };
-    let l = Box::new(expression(shapes, id, l, body, next, depth + 1)?);
-    let r = Box::new(expression(shapes, id, r, body, next, depth + 1)?);
+    let l = expression(shapes, id, l, body, next, depth + 1)?;
+    let r = expression(shapes, id, r, body, next, depth + 1)?;
     Ok(
         match arc
             .predicate
             .as_str()
             .strip_prefix("http://www.w3.org/ns/sparql#")
         {
-            Some("multiply") => Expression::Multiply(l, r),
-            Some("divide") => Expression::Divide(l, r),
-            Some("add") => Expression::Add(l, r),
-            Some("subtract") => Expression::Subtract(l, r),
+            Some("multiply") => Expression::FunctionCall(op::MULTIPLY, vec![l, r]),
+            Some("divide") => Expression::FunctionCall(op::DIVIDE, vec![l, r]),
+            Some("add") => Expression::FunctionCall(op::ADD, vec![l, r]),
+            Some("subtract") => Expression::FunctionCall(op::SUBTRACT, vec![l, r]),
             _ => return Err(refuse()),
         },
     )

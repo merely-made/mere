@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use oxrdf::vocab::{rdf, rdfs};
-use oxrdf::{Graph, NamedNode, NamedNodeRef, NamedOrBlankNode, Term};
+use oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term};
 use oxsdatatypes::Decimal;
 
 use super::{LowerError, failure};
@@ -21,7 +21,6 @@ impl Shapes<'_> {
         let mut found: Vec<_> = self
             .0
             .objects_for_subject_predicate(subject, predicate)
-            .map(oxrdf::TermRef::into_owned)
             .collect();
         found.sort_by_cached_key(ToString::to_string);
         found
@@ -31,7 +30,6 @@ impl Shapes<'_> {
         let mut found: Vec<_> = self
             .0
             .subjects_for_predicate_object(predicate, object)
-            .map(oxrdf::NamedOrBlankNodeRef::into_owned)
             .collect();
         found.sort_by_cached_key(ToString::to_string);
         found
@@ -72,13 +70,13 @@ impl Shapes<'_> {
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
         let mut cell = head.clone();
-        while cell != Term::from(rdf::NIL) {
+        while cell != rdf::NIL {
             let node = NamedOrBlankNode::try_from(cell).ok()?;
             if !seen.insert(node.to_string()) {
                 return None;
             }
-            items.push(self.objects(&node, &rdf::FIRST.into()).pop()?);
-            cell = self.objects(&node, &rdf::REST.into()).pop()?;
+            items.push(self.objects(&node, &rdf::FIRST).pop()?);
+            cell = self.objects(&node, &rdf::REST).pop()?;
         }
         Some(items)
     }
@@ -90,10 +88,10 @@ impl Shapes<'_> {
         while let Some(class) = found.get(next).cloned() {
             next += 1;
             let mut above = match NamedOrBlankNode::try_from(class.clone()) {
-                Ok(node) => self.objects(&node, &rdfs::SUB_CLASS_OF.into()),
+                Ok(node) => self.objects(&node, &rdfs::SUB_CLASS_OF),
                 Err(_) => Vec::new(),
             };
-            if class == sh("ShapeClass").into() {
+            if class == sh("ShapeClass") {
                 above.extend([rdfs::CLASS.into(), sh("NodeShape").into()]);
             }
             for class in above {
@@ -105,18 +103,19 @@ impl Shapes<'_> {
         found
     }
 
-    pub fn is_a(&self, node: &NamedOrBlankNode, class: NamedNodeRef<'_>) -> bool {
-        self.objects(node, &rdf::TYPE.into())
-            .iter()
-            .any(|declared| self.superclasses(declared).contains(&class.into()))
+    pub fn is_a(&self, node: &NamedOrBlankNode, class: NamedNode) -> bool {
+        self.objects(node, &rdf::TYPE).iter().any(|declared| {
+            self.superclasses(declared)
+                .contains(&Term::from(class.clone()))
+        })
     }
 
     fn instances(&self, class: &NamedNode) -> Vec<NamedOrBlankNode> {
         let mut found: Vec<_> = self
             .0
-            .triples_for_predicate(rdf::TYPE)
-            .map(|triple| triple.subject.into_owned())
-            .filter(|node| self.is_a(node, class.as_ref()))
+            .triples_for_predicate(&rdf::TYPE)
+            .map(|triple| triple.subject)
+            .filter(|node| self.is_a(node, class.clone()))
             .collect();
         found.sort_by_cached_key(ToString::to_string);
         found.dedup();
@@ -137,7 +136,7 @@ impl Shapes<'_> {
             if seen.contains(&set) {
                 continue;
             }
-            if !self.is_a(&set, sh("RuleSet").as_ref()) {
+            if !self.is_a(&set, sh("RuleSet").clone()) {
                 return Err(failure(&set, "is not a sh:RuleSet"));
             }
             self.processor(&set)?;
@@ -155,10 +154,7 @@ impl Shapes<'_> {
                 rules.extend(self.instances(&sh(kind)));
             }
             for triple in self.0.triples_for_predicate(&sh("rule")) {
-                rules.push(node(
-                    &triple.subject.into_owned(),
-                    triple.object.into_owned(),
-                )?);
+                rules.push(node(&triple.subject, triple.object)?);
             }
         }
         rules.sort_by_cached_key(ToString::to_string);

@@ -239,7 +239,7 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
             quad.predicate.as_str(),
             RDF_SUBJECT | RDF_PREDICATE | RDF_OBJECT
         ) || (quad.predicate.as_str() == RDF_TYPE
-            && quad.object == Term::from(NamedNode::new_unchecked(RDF_STATEMENT)))
+            && quad.object == NamedNode::new_unchecked(RDF_STATEMENT))
         {
             record_graphs
                 .entry(quad.subject.clone())
@@ -257,7 +257,7 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
     for ((subject, graph), rows) in &groups {
         if !rows.iter().any(|quad| {
             quad.predicate.as_str() == RDF_TYPE
-                && quad.object == Term::from(NamedNode::new_unchecked(RDF_STATEMENT))
+                && quad.object == NamedNode::new_unchecked(RDF_STATEMENT)
         }) {
             continue;
         }
@@ -362,7 +362,7 @@ pub fn bridge_classic_reification(quads: Vec<Quad>) -> Vec<Quad> {
                 quad.predicate.as_str(),
                 RDF_SUBJECT | RDF_PREDICATE | RDF_OBJECT
             ) || (quad.predicate.as_str() == RDF_TYPE
-                && quad.object == Term::from(NamedNode::new_unchecked(RDF_STATEMENT))))
+                && quad.object == NamedNode::new_unchecked(RDF_STATEMENT)))
         {
             let lifted = Quad::new(
                 quad.subject,

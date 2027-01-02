@@ -57,21 +57,22 @@ impl Random {
         match self.below(9) {
             0 | 1 => self.iri().into(),
             2 => BlankNode::new_unchecked(format!("b{}", self.below(50))).into(),
-            3 => BlankNode::new_from_unique_id(match self.below(3) {
-                0 => u128::from(self.0) << 64 | u128::from(self.0),
-                1 => u128::MAX,
-                _ => 0xA000,
-            })
+            3 => BlankNode::new_unchecked(format!(
+                "{:x}",
+                match self.below(3) {
+                    0 => u128::from(self.0) << 64 | u128::from(self.0),
+                    1 => u128::MAX,
+                    _ => 0xA000,
+                }
+            ))
             .into(),
-            4 => Literal::new_simple_literal(self.text()).into(),
-            5 => Literal::new_typed_literal(self.text(), self.iri()).into(),
-            6 => Literal::new_language_tagged_literal_unchecked(self.text(), language).into(),
-            7 => Literal::new_directional_language_tagged_literal_unchecked(
-                self.text(),
-                language,
-                direction,
-            )
-            .into(),
+            4 => Literal::from(self.text()).into(),
+            5 => Literal::new_typed_unchecked(self.text(), self.iri()).into(),
+            6 => Literal::new_language_tagged_unchecked(self.text(), language).into(),
+            7 => {
+                Literal::new_directional_language_tagged_unchecked(self.text(), language, direction)
+                    .into()
+            },
             _ if depth == 0 => self.iri().into(),
             _ => Term::Triple(Box::new(Triple {
                 subject: NamedOrBlankNode::from(self.iri()),
@@ -90,8 +91,12 @@ fn every_term_comes_back_and_has_one_number() {
     let mut copy = None;
     for step in 0..30_000 {
         let term = random.term(2);
-        assert_eq!(terms.lookup(&term), model.get(&term).copied(), "{term}");
-        let id = terms.intern(&term);
+        assert_eq!(
+            terms.lookup(term.clone()),
+            model.get(&term).copied(),
+            "{term}"
+        );
+        let id = terms.intern(term.clone());
         assert_eq!(terms.term(id).as_ref(), Some(&term));
         // The terms in a triple get numbers too.
         let mut inner = vec![term];
@@ -104,7 +109,7 @@ fn every_term_comes_back_and_has_one_number() {
                 } = (**triple).clone();
                 inner.extend([subject.into(), predicate.into(), object]);
             }
-            let id = terms.lookup(&term).expect("it was added");
+            let id = terms.lookup(term.clone()).expect("it was added");
             assert_eq!(*model.entry(term).or_insert(id), id);
         }
         assert_eq!(terms.len(), model.len());
@@ -118,7 +123,7 @@ fn every_term_comes_back_and_has_one_number() {
     for (term, &id) in &model {
         assert_eq!(terms.term(id).as_ref(), Some(term));
         let in_copy = (id.as_u32() as usize <= count).then_some(id);
-        assert_eq!(copy.lookup(term), in_copy);
+        assert_eq!(copy.lookup(term.clone()), in_copy);
         assert_eq!(copy.term(id).as_ref(), in_copy.map(|_| term));
     }
 }

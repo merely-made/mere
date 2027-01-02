@@ -133,9 +133,9 @@ fn rdfs_lens_selects_one_exact_pack_pin_in_both_loaders() {
 
 fn quad(s: &str, p: &str, o: &str) -> Quad {
     Quad::new(
-        NamedNode::new(s).unwrap(),
-        NamedNode::new(p).unwrap(),
-        NamedNode::new(o).unwrap(),
+        NamedNode::new(s.to_owned()).unwrap(),
+        NamedNode::new(p.to_owned()).unwrap(),
+        NamedNode::new(o.to_owned()).unwrap(),
         GraphName::DefaultGraph,
     )
 }

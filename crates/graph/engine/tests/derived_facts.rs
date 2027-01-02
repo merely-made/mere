@@ -41,8 +41,8 @@ fn conclusion(quad: &Quad, proof: &Quad) -> DerivedFact {
 fn claim(payload: &mut EdgePayload, predicate: &str, author: &str) -> String {
     payload
         .assert_semantic_statement(SemanticStatementSpec {
-            predicate: iri(predicate).into_string(),
-            provenance_iri: Some(iri(author).into_string()),
+            predicate: iri(predicate).into_string().to_string(),
+            provenance_iri: Some(iri(author).into_string().to_string()),
             ..Default::default()
         })
         .statement_id
@@ -62,7 +62,7 @@ fn withdraw(payload: &mut EdgePayload, statement: &str) {
         statement,
         AssertionWithdrawal {
             at_ms: Some(2),
-            by: Some(iri("editor").into_string()),
+            by: Some(iri("editor").into_string().to_string()),
         }
     ));
 }
@@ -363,8 +363,7 @@ fn indexed_sparql_and_graph_names_obey_markers_and_share_term_ids() {
     let list_graphs = "SELECT ?g WHERE { GRAPH ?g {} }";
     let cells = |answered: Result<Answered, QueryError>| answered.unwrap().table(plain_text).1;
     for view in [View::Live, View::History] {
-        let asserted =
-            |query| cells(sparql_on(&dataset, query, view, coverage.clone().into()));
+        let asserted = |query| cells(sparql_on(&dataset, query, view, coverage.clone().into()));
         assert!(asserted(join).is_empty());
         assert!(asserted(list_graphs).is_empty());
         assert_eq!(asserted(named_graph), [[Some("false".into())]]);

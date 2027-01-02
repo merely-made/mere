@@ -59,7 +59,7 @@ fn same_request(address: &Url, wire: &Wire) -> Request {
         None => (&wire.url, StoredGraph::Direct),
         Some((key, _)) if key == "default" => (address, StoredGraph::Default),
         Some((_, name)) => {
-            let name = NamedNode::new(name).unwrap();
+            let name = NamedNode::new(name.into_owned()).unwrap();
             (address, StoredGraph::Named(name))
         },
     };

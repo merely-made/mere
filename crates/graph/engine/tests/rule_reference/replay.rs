@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use oxrdf::{BlankNode, Literal, NamedNode, Term, vocab::xsd};
 use spareval::QueryEvaluator;
-use spargebra::algebra::{Expression, Function};
+use spargebra::algebra::Expression;
+use spargebra::vocab::sparql as op;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
@@ -23,7 +24,7 @@ pub(super) fn clock(context: &RuleReplayContext) -> Result<(Uuid, Literal), Rule
         .ok()
         .and_then(|time| time.format(&Rfc3339).ok())
         .ok_or(RuleEvalError::InvalidReplayTime)?;
-    Ok((seed, Literal::new_typed_literal(lexical, xsd::DATE_TIME)))
+    Ok((seed, Literal::new_typed_unchecked(lexical, xsd::DATE_TIME)))
 }
 
 #[derive(Clone)]
@@ -97,8 +98,7 @@ impl<'a> Site<'a> {
             let id = Uuid::new_v5(&self.id, &index.to_be_bytes());
             let name = NamedNode::new_unchecked(format!("urn:mere:rule-replay:{id}"));
             generators.push((name.clone(), function.clone(), id));
-            *expression =
-                Expression::FunctionCall(Function::Custom(name), std::mem::take(arguments));
+            *expression = Expression::FunctionCall(name, std::mem::take(arguments));
         });
         let mut evaluator = QueryEvaluator::new();
         for (name, function, id) in generators {
@@ -106,7 +106,8 @@ impl<'a> Site<'a> {
             let blanks = self.blanks.clone();
             let mapping_id = self.mapping_id;
             evaluator = evaluator.with_custom_function(name, move |args| {
-                generate(&function, args, id, mapping_id, &now, &blanks)
+                let args: Vec<Term> = args.iter().cloned().map(Term::from).collect();
+                generate(&function, &args, id, mapping_id, &now, &blanks).map(Into::into)
             });
         }
         (expression, evaluator)
@@ -114,7 +115,7 @@ impl<'a> Site<'a> {
 }
 
 fn generate(
-    function: &Function,
+    function: &NamedNode,
     args: &[Term],
     id: Uuid,
     mapping_id: Uuid,
@@ -122,22 +123,22 @@ fn generate(
     blanks: &HashSet<BlankNode>,
 ) -> Option<Term> {
     match (function, args) {
-        (Function::Now, []) => Some(now.clone().into()),
-        (Function::Uuid | Function::StrUuid, []) => {
+        (f, []) if *f == op::NOW => Some(now.clone().into()),
+        (f, []) if *f == op::UUID || *f == op::STRUUID => {
             let id = uuid::Builder::from_random_bytes(*id.as_bytes()).into_uuid();
-            Some(if matches!(function, Function::Uuid) {
+            Some(if *function == op::UUID {
                 NamedNode::new_unchecked(format!("urn:uuid:{id}")).into()
             } else {
                 Literal::from(id.to_string()).into()
             })
         },
-        (Function::Rand, []) => {
+        (f, []) if *f == op::RAND => {
             let hash = id.as_u128();
             let bits = ((hash >> 80) << 5) | (hash & 31);
             Some(Literal::from((bits as f64) * (1.0 / 9_007_199_254_740_992.0)).into())
         },
-        (Function::BNode, []) => Some(fresh_blank(id, blanks).into()),
-        (Function::BNode, [Term::Literal(value)]) if value.datatype() == xsd::STRING => {
+        (f, []) if *f == op::BNODE => Some(fresh_blank(id, blanks).into()),
+        (f, [Term::Literal(value)]) if *f == op::BNODE && value.datatype() == &xsd::STRING => {
             Some(fresh_blank(Uuid::new_v5(&mapping_id, value.value().as_bytes()), blanks).into())
         },
         _ => None,
@@ -154,32 +155,17 @@ fn fresh_blank(id: Uuid, blanks: &HashSet<BlankNode>) -> BlankNode {
         .expect("a fresh replay blank node")
 }
 
-fn volatile(function: &Function) -> bool {
-    matches!(
-        function,
-        Function::Now | Function::Uuid | Function::StrUuid | Function::BNode | Function::Rand
-    )
+fn volatile(function: &NamedNode) -> bool {
+    [op::NOW, op::UUID, op::STRUUID, op::BNODE, op::RAND].contains(function)
 }
 
 fn visit(expression: &mut Expression, visit_node: &mut impl FnMut(&mut Expression)) {
     use Expression::*;
     match expression {
-        Or(a, b)
-        | And(a, b)
-        | Equal(a, b)
-        | SameTerm(a, b)
-        | Greater(a, b)
-        | GreaterOrEqual(a, b)
-        | Less(a, b)
-        | LessOrEqual(a, b)
-        | Add(a, b)
-        | Subtract(a, b)
-        | Multiply(a, b)
-        | Divide(a, b) => {
+        Or(a, b) | And(a, b) => {
             visit(a, visit_node);
             visit(b, visit_node);
         },
-        UnaryPlus(a) | UnaryMinus(a) | Not(a) => visit(a, visit_node),
         In(term, list) => {
             visit(term, visit_node);
             for expression in list {

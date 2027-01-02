@@ -29,13 +29,12 @@ fn told(answer: Result<Response, Refused>) -> Response {
 fn store(entry: &Entry, index: &Index, format: QueryResultsFormat) -> Store {
     let mut quads = Dataset::new();
     let test = entry.id.trim_matches(['<', '>']);
-    let held = index.store(&[NamedNode::new(test).unwrap().into()]);
+    let held = index.store(&[NamedNode::new(test.to_owned()).unwrap().into()]);
     for (name, file) in held.graphs {
         let bytes = std::fs::read(file).unwrap();
         let name = GraphName::from(NamedNode::new(name).unwrap());
-        for quad in &parse_rdf(Fmt::NTriples, &bytes, HOST).unwrap() {
-            let quad = quad.into_owned();
-            quads.insert(&Quad::new(
+        for quad in parse_rdf(Fmt::NTriples, &bytes, HOST).unwrap() {
+            quads.insert(Quad::new(
                 quad.subject,
                 quad.predicate,
                 quad.object,

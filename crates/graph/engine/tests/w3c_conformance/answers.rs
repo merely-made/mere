@@ -52,7 +52,7 @@ pub(crate) fn evaluate(root: &Path, case: &Case, data: &IndexedDataset) -> Outco
         let answered = answer(root, case, data)?;
         let res = &case.result;
         let query = SparqlParser::new()
-            .with_base_iri(test_base(root, &case.query))
+            .with_base_iri(&test_base(root, &case.query))
             .map_err(|e| e.to_string())?
             .parse_query(&case.text)
             .map_err(|e| e.to_string())?;

@@ -1587,13 +1587,25 @@ over work already in progress.
 
 ## Shared Rust toolchain and minimum version (2026-10-13)
 
-**Current ruling, 2026-12-30:** [Standards and scale D40](mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
-selects **Rust 1.99** as the shared minimum. The selected Oxigraph 0.6
-workspace requires it. This supersedes the 1.97.1 floor below. The
-working stable toolchain advances separately. Qualify affected first-party
-roots together on the minimum and the working compiler, including each
-supported target. Preserve third-party manifests and historical releases.
-The move is ruled, not yet rolled out.
+**Current ruling, 2026-12-31:** [Standards and scale D77](mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md#joint-rudof-and-oxigraph-migration-d38-to-d41)
+selects **Rust 1.101** for all 28 repositories, including the optional
+Python experiment. D40 first selected 1.99, Oxigraph 0.6's minimum;
+the current RustPython fork requires 1.100. Mark chose to move the whole
+cohort and allowed the latest stable release. That is
+[1.101.0](https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/).
+This supersedes the earlier 1.97.1 and 1.99 floors. The working stable
+toolchain advances separately. Qualify the first-party roots together
+on the minimum and the working compiler, including supported targets.
+Preserve third-party manifests and historical releases. Rollout is in
+progress. See the [checks against published suppliers](archive_docs/receipts/2026-12-22_standards_scale_plan_receipts.md#2027-01-01-mere-against-the-published-suppliers).
+
+**Scope, 2026-12-31:** Standards and scale D75 includes Armillary, Cambium,
+Cleromancy, Distillery, Dramatis, Eidetic, Emblem, Errand, Gemot, Genet,
+Graphshell, Inker, Isocosm, Knot Editor, Mere, merelyllc.com, Murm,
+Netrender, Retinue, Scenograph, Seiche, Turnstone, wgpu-cue, wgpu-graft,
+wgpu-scry, wgpu-weld and Woodshed, plus Soothsayer, which had no
+declared minimum. Exclude RTC, vendored code and historical releases.
+This covers owned declarations, changes needed to build, and checks.
 
 ### Historical selection and rollout (October 2026)
 

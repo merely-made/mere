@@ -1,11 +1,10 @@
-//! The report with the quick check has to be the one that rudof gives when it checks every node by itself. Only for a
-//! circle of `sh:property`, how often rudof repeats a finding depends on where it begins.
+//! The quick check must give the full report, including recursive details and repetitions.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use mere::dataset::{IndexedDataset, IndexedRead, View};
-use oxrdf::{Dataset, Graph, NamedNode, QuadRef, Term, TermRef, Triple};
+use oxrdf::{Dataset, Graph, NamedNode, Quad, Term, Triple};
 use proptest::prelude::*;
 
 use super::shapes::Shape;
@@ -50,30 +49,13 @@ fn compare_over(data: Arc<IndexedDataset>, case: &Case) -> Option<ValidationRepo
     let read = IndexedRead::asserted(data, View::Live);
     let run =
         |quick| shapes.validate_by(read.clone(), case.selector.clone(), &case.options(), quick);
-    let entangled = has_shape(&shapes, |shape| shape.entangled);
-    // The nodes that a result comes with depend on the order too.
-    let circular = has_shape(&shapes, |shape| shape.circular);
-    let findings = |report: &ValidationReport| {
-        let mut findings = report.findings.clone();
-        if entangled {
-            findings.retain(|it| {
-                !it.constraint_component
-                    .to_string()
-                    .contains("shacl-recursion")
-            });
-            findings.dedup();
-        }
-        findings
-    };
     match (run(true), run(false)) {
         (Ok(quick), Ok(full)) => {
-            assert_eq!(findings(&quick), findings(&full), "{case:?}");
+            assert_eq!(quick.findings, full.findings, "{case:?}");
             assert_eq!(quick.conforms, full.conforms, "{case:?}");
             assert_eq!(quick.ended, full.ended);
             let as_text = |report: &ValidationReport| report.dataset.as_ref().map(whole);
-            if !circular {
-                assert_eq!(as_text(&quick), as_text(&full), "{case:?}");
-            }
+            assert_eq!(as_text(&quick), as_text(&full), "{case:?}");
             Some(quick)
         },
         (Err(_), Err(_)) => None,
@@ -88,12 +70,12 @@ fn whole(report: &Dataset) -> String {
 }
 
 /// A node of a report with all that it leads to, which never leads back.
-fn from_node(report: &Dataset, node: TermRef<'_>) -> String {
-    let TermRef::BlankNode(blank) = node else {
+fn from_node(report: &Dataset, node: Term) -> String {
+    let Term::BlankNode(ref blank) = node else {
         return node.to_string();
     };
-    let quads = report.quads_for_subject(blank);
-    let text = |quad: QuadRef<'_>| format!("{} {}", quad.predicate, from_node(report, quad.object));
+    let quads = report.quads_for_subject(&blank.clone().into());
+    let text = |quad: Quad| format!("{} {}", quad.predicate, from_node(report, quad.object));
     let mut texts: Vec<_> = quads.map(text).collect();
     texts.sort();
     match texts.is_empty() {
@@ -271,4 +253,162 @@ fn only_what_is_wrong_is_left() {
         }
     });
     println!("{SETTLED:?} nodes, {LEFT:?} left");
+}
+
+#[test]
+fn a_verdict_is_not_a_property_report() {
+    let case = Case {
+        data: ":a :p :a . :b sh:shape :S0 . :c :p :a .".into(),
+        shapes: r#"
+        :S0 sh:targetNode :a, :b, 1, "one"@en, :nowhere ;
+            sh:node :S0 ;
+            sh:property [ sh:path ( :p [ sh:inversePath :p ] ) ;
+                sh:closed sh:ByTypes ;
+                sh:property [ sh:path [ sh:alternativePath ( :p :r ) ] ; sh:class :C ] ] .
+        "#
+        .into(),
+        selector: GraphSelector::Default,
+        edition: Edition::V1_0,
+        disallows: None,
+        as_rdf: false,
+    };
+    let report = compare(&case).unwrap();
+    assert!(report.findings.iter().any(|it| {
+        it.constraint_component
+            .to_string()
+            .ends_with("#ClassConstraintComponent>")
+    }));
+}
+
+#[test]
+fn data_targets_are_in_addition_to_the_declared_targets() {
+    let case = Case {
+        data: ":b sh:shape :S0, :Absent . :c sh:shape :S0 .".into(),
+        shapes: ":S0 sh:targetNode :c ; sh:class :C .".into(),
+        selector: GraphSelector::Default,
+        edition: Edition::V1_0,
+        disallows: None,
+        as_rdf: true,
+    };
+    let report = compare(&case).unwrap();
+    assert_eq!(report.findings.len(), 2);
+}
+
+#[test]
+fn a_list_with_a_malformed_end_must_report_a_violation() {
+    let case = Case {
+        data: "rdf:nil rdf:first :a .".into(),
+        shapes: ":S0 sh:targetNode () ; sh:maxListLength 1 .".into(),
+        selector: GraphSelector::Union,
+        edition: Edition::V1_0,
+        disallows: None,
+        as_rdf: false,
+    };
+    assert_eq!(compare(&case).unwrap().findings.len(), 1);
+    assert_eq!(settled(&case), Some([1, 1]));
+}
+
+#[test]
+fn recursive_details_match_even_if_only_one_target_fails() {
+    let case = Case {
+        data: ":a :p :a . :a :p (1) .".into(),
+        shapes: r#":S0 sh:targetNode :a, :b, 1, "one"@en, :nowhere ;
+              sh:or ( [ sh:path [ sh:oneOrMorePath :p ] ; sh:class :C ] :S0 ) ;
+              sh:disjoint :q ."#
+            .into(),
+        selector: GraphSelector::Default,
+        edition: Edition::V1_0,
+        disallows: None,
+        as_rdf: false,
+    };
+    let shapes = CompiledShapes::new(&graph(&case.shapes)).unwrap();
+    let read = IndexedRead::asserted(data(&case.data), View::Live);
+    let run = |quick| {
+        shapes
+            .validate_by(read.clone(), case.selector.clone(), &case.options(), quick)
+            .unwrap()
+            .findings
+    };
+    let expected = run(false);
+    assert!(!expected.is_empty());
+    for _ in 0..8 {
+        assert_eq!(run(false), expected, "full validation changed");
+        assert_eq!(run(true), expected, "shortcut changed the results");
+    }
+}
+
+#[test]
+fn recursive_details_on_overlapping_targets() {
+    let shapes = CompiledShapes::new(&graph(r#":S sh:targetSubjectsOf :next ; sh:property [ sh:path :next ; sh:node :T ] .
+            :T sh:targetObjectsOf :next ; sh:and ( [ sh:path :next ; sh:node :S ] :S ) ; sh:node :R .
+            :P sh:path :next ; sh:or ( [ sh:path :next ; sh:minCount 1 ; sh:node :S ] [ sh:path :end ; sh:minCount 1 ] ) ; sh:minCount 1 ; sh:severity sh:Debug .
+            :R sh:or ( [ sh:path :up ; sh:someValue :R ] [ sh:path :end ; sh:minCount 1 ] ) ."#)).unwrap();
+    let input = r#":n6 :next :n4 .
+:n3 :next :n1 .
+:n5 :next :n5 .
+:n1 :next :n2 .
+:n2 :next :n6 .
+:n5 :next :n2 .
+:n0 :next :n4 .
+:n2 :next :n3 .
+:n3 :next :n6 .
+:n5 :next :n6 .
+:n3 :next :n2 .
+:n3 :next :n5 .
+:n3 :up :n1 .
+:n4 :up :n5 .
+:n5 :up :n3 ."#;
+    let reversed = input.lines().rev().collect::<Vec<_>>().join("\n");
+    for recursion in [crate::Recursion::Least, crate::Recursion::Greatest] {
+        let options = ValidationOptions {
+            recursion,
+            ..ValidationOptions::default()
+        };
+        let mut baseline = None;
+        for source in [input, reversed.as_str()] {
+            let read = IndexedRead::asserted(data(source), View::Live);
+            let run = |quick| {
+                shapes
+                    .validate_by(read.clone(), GraphSelector::Default, &options, quick)
+                    .unwrap()
+                    .findings
+            };
+            let expected = baseline.get_or_insert_with(|| run(false));
+            assert!(!expected.is_empty());
+
+            for _ in 0..24 {
+                assert_eq!(run(false), *expected, "full validation changed");
+            }
+            for _ in 0..24 {
+                assert_eq!(run(true), *expected, "shortcut changed the results");
+            }
+        }
+    }
+}
+#[test]
+fn a_member_failure_keeps_order_and_multiplicity() {
+    let shapes = CompiledShapes::new(&graph(":S sh:targetNode :a ; sh:property [ sh:path :items ; sh:memberShape [ sh:nodeKind sh:IRI ] ] .")).unwrap();
+    let read = IndexedRead::asserted(data(":a :items (1 :b :b :c 2 1 1) ."), View::Live);
+    for quick in [true, false] {
+        let report = shapes
+            .validate_by(
+                read.clone(),
+                GraphSelector::Default,
+                &ValidationOptions::default(),
+                quick,
+            )
+            .unwrap();
+        let [parent] = report.findings.as_slice() else {
+            panic!("expected one list violation")
+        };
+        let nodes: Vec<_> = parent
+            .details()
+            .iter()
+            .map(|f| f.focus_node.clone())
+            .collect();
+        assert_eq!(
+            nodes,
+            [1, 2, 1, 1].map(|n| Term::from(oxrdf::Literal::from(n)))
+        );
+    }
 }

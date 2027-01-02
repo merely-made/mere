@@ -1,15 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::iter::Zip;
 use std::sync::Arc;
 use std::vec::IntoIter;
 
-use oxiri::Iri;
 use oxrdf::{BlankNode, GraphName, NamedNode, NamedOrBlankNode, Quad, Term, Triple};
 use spareval::{CancellationToken, DeleteInsertQuad, QueryEvaluationError, QueryEvaluator};
-use spargebra::algebra::{GraphPattern, GraphTarget, QueryDataset};
-use spargebra::term::{self, GroundQuadPattern, QuadPattern};
-use spargebra::{GraphUpdateOperation, SparqlParser};
+use spargebra::SparqlParser;
+use spargebra::algebra::GraphTarget;
+use spargebra::term;
+use spargebra::update::{self, UpdateOperation};
 
 use super::working::{WorkingCopy, WorkingRead};
 use crate::dataset::IndexedDataset;
@@ -38,7 +37,7 @@ pub enum UpdateStep {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateError {
     Base(String),
-    Syntax(String),
+    Syntax(Box<crate::dataset::SyntaxError>),
     Evaluation(String),
     GraphExists(NamedNode),
     GraphMissing(NamedNode),
@@ -86,17 +85,15 @@ pub fn sparql_update_on(
     }
     let update = parser
         .parse_update(update)
-        .map_err(|error| UpdateError::Syntax(error.to_string()))?;
+        .map_err(|error| UpdateError::Syntax(Box::new(error.into())))?;
     let mut evaluator = QueryEvaluator::new();
     if let Some(token) = &options.cancellation {
         evaluator = evaluator.with_cancellation_token(token.clone());
     }
     // A BASE can stand before each operation
-    let bases = (0..update.operations.len()).map(|i| update.operation_base_iri(i).cloned());
-    let bases: Vec<_> = bases.collect();
     Run {
         working: WorkingCopy::new(dataset.into()),
-        operations: update.operations.into_iter().zip(bases),
+        operations: update.operations.into_iter(),
         evaluator,
         options,
     }
@@ -133,7 +130,7 @@ impl PausedUpdate {
         match document.and_then(|quads| into_graph(quads, &destination)) {
             Ok(quads) => {
                 if let Some(name) = graph_term(&destination) {
-                    let graph = self.run.working.id(&name);
+                    let graph = self.run.working.id(name.clone());
                     self.run.working.create_graph(graph);
                 }
                 self.run.insert(quads);
@@ -147,16 +144,22 @@ impl PausedUpdate {
 
 struct Run {
     working: WorkingCopy,
-    operations: Zip<IntoIter<GraphUpdateOperation>, IntoIter<Option<Iri<String>>>>,
+    operations: IntoIter<UpdateOperation>,
     evaluator: QueryEvaluator,
     options: UpdateOptions,
+}
+
+enum Transfer {
+    Copy,
+    Add,
+    Move,
 }
 
 impl Run {
     fn advance(mut self) -> Result<UpdateStep, UpdateError> {
         self.check(self.working.changed())?;
-        while let Some((operation, base_iri)) = self.operations.next() {
-            if let Some(request) = self.perform(operation, base_iri)? {
+        while let Some(operation) = self.operations.next() {
+            if let Some(request) = self.perform(operation)? {
                 let paused = PausedUpdate { run: self, request };
                 return Ok(UpdateStep::Needs(Box::new(paused)));
             }
@@ -180,13 +183,9 @@ impl Run {
         }
     }
 
-    fn perform(
-        &mut self,
-        operation: GraphUpdateOperation,
-        base_iri: Option<Iri<String>>,
-    ) -> Result<Option<LoadRequest>, UpdateError> {
+    fn perform(&mut self, operation: UpdateOperation) -> Result<Option<LoadRequest>, UpdateError> {
         match operation {
-            GraphUpdateOperation::InsertData { data } => {
+            UpdateOperation::InsertData(update::InsertDataOperation { data }) => {
                 let mut labels = HashMap::new();
                 self.insert(data.into_iter().map(|quad| Quad {
                     subject: relabel_node(quad.subject, &mut labels),
@@ -195,7 +194,7 @@ impl Run {
                     graph_name: graph_name(quad.graph_name),
                 }));
             },
-            GraphUpdateOperation::DeleteData { data } => {
+            UpdateOperation::DeleteData(update::DeleteDataOperation { data }) => {
                 let rows: Vec<_> = data
                     .into_iter()
                     .map(|quad| {
@@ -209,27 +208,33 @@ impl Run {
                     .collect();
                 self.working.remove(rows);
             },
-            GraphUpdateOperation::DeleteInsert {
-                delete,
-                insert,
-                using,
-                pattern,
-            } => self.modify(delete, insert, base_iri, using, &pattern)?,
-            GraphUpdateOperation::Load {
-                silent,
-                source,
-                destination,
-            } => {
+            UpdateOperation::DeleteInsert(op) => self.modify(&op)?,
+            UpdateOperation::Load(op) => {
                 return Ok(Some(LoadRequest {
-                    source,
-                    destination: graph_name(destination),
-                    silent,
+                    source: op.source,
+                    destination: op
+                        .destination
+                        .map_or(GraphName::DefaultGraph, GraphName::NamedNode),
+                    silent: op.silent,
                 }));
             },
-            GraphUpdateOperation::Clear { silent, graph } => self.clear(graph, silent, false)?,
-            GraphUpdateOperation::Drop { silent, graph } => self.clear(graph, silent, true)?,
-            GraphUpdateOperation::Create { silent, graph } => {
-                let id = self.working.id(&graph);
+            UpdateOperation::Copy(op) => {
+                self.transfer(op.source, op.destination, op.silent, Transfer::Copy)?
+            },
+            UpdateOperation::Add(op) => {
+                self.transfer(op.source, op.destination, op.silent, Transfer::Add)?
+            },
+            UpdateOperation::Move(op) => {
+                self.transfer(op.source, op.destination, op.silent, Transfer::Move)?
+            },
+            UpdateOperation::Clear(update::ClearOperation { silent, graph }) => {
+                self.clear(graph, silent, false)?
+            },
+            UpdateOperation::Drop(update::DropOperation { silent, graph }) => {
+                self.clear(graph, silent, true)?
+            },
+            UpdateOperation::Create(update::CreateOperation { silent, graph }) => {
+                let id = self.working.id(graph.clone());
                 if !self.working.has_graph(id) {
                     self.working.create_graph(id);
                 } else if !silent {
@@ -248,19 +253,64 @@ impl Run {
         self.working.insert(rows);
     }
 
-    fn modify(
+    fn transfer(
         &mut self,
-        delete: Vec<GroundQuadPattern>,
-        insert: Vec<QuadPattern>,
-        base_iri: Option<Iri<String>>,
-        using: Option<QueryDataset>,
-        pattern: &GraphPattern,
+        source: term::GraphName,
+        destination: term::GraphName,
+        silent: bool,
+        mode: Transfer,
     ) -> Result<(), UpdateError> {
+        if source == destination {
+            return Ok(());
+        }
+        let from = match source {
+            term::GraphName::DefaultGraph => None,
+            term::GraphName::NamedNode(n) => {
+                let id = self.working.id(n.clone());
+                if !self.working.has_graph(id) {
+                    return if silent {
+                        Ok(())
+                    } else {
+                        Err(UpdateError::GraphMissing(n))
+                    };
+                }
+                Some(id)
+            },
+        };
+        let to = match destination {
+            term::GraphName::DefaultGraph => None,
+            term::GraphName::NamedNode(n) => Some(self.working.id(n)),
+        };
+        let target = to.unwrap_or(quadstore::TermId::DEFAULT_GRAPH);
+        let mut rows = Vec::new();
+        for mut row in self.working.graph_rows(from) {
+            self.check(self.working.changed())?;
+            row.graph = target;
+            rows.push(row);
+        }
+        if !matches!(mode, Transfer::Add) {
+            self.working.clear(to);
+        }
+        if let Some(id) = to {
+            self.working.create_graph(id);
+        }
+        self.working.insert(rows);
+        if matches!(mode, Transfer::Move) {
+            if let Some(id) = from {
+                self.working.drop_graph(id);
+            } else {
+                self.working.clear(None);
+            }
+        }
+        Ok(())
+    }
+
+    fn modify(&mut self, op: &update::DeleteInsertOperation) -> Result<(), UpdateError> {
         let (mut gone, mut kept, mut new) = (HashSet::new(), HashSet::new(), HashSet::new());
-        let deletes = !delete.is_empty();
+        let deletes = !op.delete.is_empty();
         let changes = self
             .evaluator
-            .prepare_delete_insert(delete, insert, base_iri, using, pattern)
+            .prepare_delete_insert(op)
             .execute(WorkingRead(&self.working))?;
         for change in changes {
             match change? {
@@ -295,7 +345,7 @@ impl Run {
     ) -> Result<(), UpdateError> {
         let named = match target {
             GraphTarget::NamedNode(name) => {
-                let id = self.working.id(&name);
+                let id = self.working.id(name.clone());
                 if !self.working.has_graph(id) {
                     return if silent {
                         Ok(())

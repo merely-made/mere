@@ -25,7 +25,7 @@ impl Search<'_> {
             }
             return Err(Verdict::Unknown);
         }
-        if p == Term::from(rdfs::RANGE) {
+        if p == rdfs::RANGE {
             let Some((low, high)) = bounds(o) else {
                 return Err(Verdict::Unsupported);
             };
@@ -184,7 +184,7 @@ impl Search<'_> {
     }
 }
 pub(super) fn one(t: &Term) -> bool {
-    matches!(t,Term::Literal(l) if l.value()=="1"&&bounds(&Term::from(l.datatype())).is_some_and(|(lo,hi)|lo<=1&&hi>=1))
+    matches!(t,Term::Literal(l) if l.value()=="1"&&bounds(&Term::from(l.datatype().clone())).is_some_and(|(lo,hi)|lo<=1&&hi>=1))
 }
 // Value spaces, not the lexical bounds of the strings naming them.
 fn bounds(t: &Term) -> Option<(i128, i128)> {

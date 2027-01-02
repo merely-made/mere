@@ -3,14 +3,14 @@
 use std::collections::{HashMap, HashSet};
 
 use oxrdf::vocab::{rdf, rdfs};
-use oxrdf::{NamedNode, NamedNodeRef, NamedOrBlankNode, Quad, Term};
+use oxrdf::{NamedNode, NamedOrBlankNode, Quad, Term};
 
 use crate::acquire::page_claims::{Limits, PageClaimBlock, PageClaims, Syntax, text_of};
 
-const EQUIVALENT_CLASS: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/2002/07/owl#equivalentClass");
-const EQUIVALENT_PROPERTY: NamedNodeRef<'_> =
-    NamedNodeRef::new_unchecked("http://www.w3.org/2002/07/owl#equivalentProperty");
+const EQUIVALENT_CLASS: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/2002/07/owl#equivalentClass");
+const EQUIVALENT_PROPERTY: NamedNode =
+    NamedNode::new_const_unchecked("http://www.w3.org/2002/07/owl#equivalentProperty");
 
 /// What the page's RDFa also states because `vocabulary` puts other properties and types above its
 /// own. The host gets the vocabularies, which the page names with `rdfa:usesVocabulary`.
@@ -65,11 +65,11 @@ struct Hierarchy {
 
 impl Hierarchy {
     fn learn(&mut self, quad: &Quad) {
-        let (above, equal) = match quad.predicate.as_ref() {
-            rdfs::SUB_PROPERTY_OF => (&mut self.properties, false),
-            EQUIVALENT_PROPERTY => (&mut self.properties, true),
-            rdfs::SUB_CLASS_OF => (&mut self.types, false),
-            EQUIVALENT_CLASS => (&mut self.types, true),
+        let (above, equal) = match &quad.predicate {
+            p if *p == rdfs::SUB_PROPERTY_OF => (&mut self.properties, false),
+            p if *p == EQUIVALENT_PROPERTY => (&mut self.properties, true),
+            p if *p == rdfs::SUB_CLASS_OF => (&mut self.types, false),
+            p if *p == EQUIVALENT_CLASS => (&mut self.types, true),
             _ => return,
         };
         if let (NamedOrBlankNode::NamedNode(lower), Term::NamedNode(upper)) =

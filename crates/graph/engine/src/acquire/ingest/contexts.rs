@@ -163,7 +163,9 @@ mod tests {
     fn predicates(contexts: ContextCache, document: &[u8]) -> Vec<String> {
         let dataset = parse_jsonld(document, contexts, None, Default::default()).unwrap();
         let quads = dataset.quads(View::Live);
-        quads.map(|quad| quad.predicate.into_string()).collect()
+        quads
+            .map(|quad| quad.predicate.into_string().to_string())
+            .collect()
     }
 
     #[cfg(feature = "bundled-contexts")]

@@ -13,9 +13,10 @@ mod text;
 mod times;
 mod xml;
 
+use crate::dataset::LiteralParts;
 use datatype::Family;
 pub use datatype::{Datatype, Datatypes};
-use oxrdf::{BaseDirection, LiteralRef};
+use oxrdf::BaseDirection;
 #[cfg(feature = "query")]
 pub(crate) use samples::samples;
 
@@ -45,15 +46,15 @@ impl Value {
 
 impl Datatypes {
     /// The datatype of a literal that stands for one of its values, but for one that is too large to be held.
-    pub fn of_unknown<'a>(self, literal: impl Into<LiteralRef<'a>>) -> Option<Datatype> {
+    pub fn of_unknown<'a>(self, literal: impl Into<LiteralParts<'a>>) -> Option<Datatype> {
         let literal = literal.into();
-        let datatype = Datatype::from_iri(literal.datatype().as_str())?;
+        let datatype = Datatype::from_iri(literal.datatype())?;
         (self.contains(datatype) && self.read(literal) == Reading::Unknown).then_some(datatype)
     }
 
-    pub fn read<'a>(self, literal: impl Into<LiteralRef<'a>>) -> Reading {
+    pub fn read<'a>(self, literal: impl Into<LiteralParts<'a>>) -> Reading {
         let literal = literal.into();
-        let datatype = Datatype::from_iri(literal.datatype().as_str());
+        let datatype = Datatype::from_iri(literal.datatype());
         let Some(datatype) = datatype.filter(|datatype| self.contains(*datatype)) else {
             return Reading::Unknown;
         };

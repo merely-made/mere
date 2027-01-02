@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use oxrdf::{GraphName, Term, Triple, Variable};
 use spareval::{
-    CancellationToken, QueryEvaluationError, QueryEvaluator, QueryResults, QuerySolution,
-    QueryableDataset,
+    CancellationToken, QueryEvaluationError, QueryEvaluator, QueryResults, QueryableDataset,
 };
 use spargebra::{Query, SparqlParser};
 use web_time::Instant;
@@ -68,7 +67,7 @@ pub enum Ended {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QueryError {
     Base(String),
-    Syntax(String),
+    Syntax(Box<crate::dataset::SyntaxError>),
     /// It is a query, but not one that gives what the caller asks for.
     Unsuitable(String),
     Evaluation(String),
@@ -297,7 +296,7 @@ pub(super) fn parse(query: &str, base_iri: Option<&str>) -> Result<Query, QueryE
     parser(base_iri)
         .map_err(QueryError::Base)?
         .parse_query(query)
-        .map_err(|error| QueryError::Syntax(error.to_string()))
+        .map_err(|error| QueryError::Syntax(Box::new(error.into())))
 }
 
 pub(super) fn start<'a>(
@@ -329,7 +328,7 @@ pub(super) fn run<'a>(
         QueryResults::Solutions(solutions) => Answer::Rows(Rows {
             variables: solutions.variables().to_vec(),
             rows: items(
-                solutions.map(|row| row.map(QuerySolution::into_values)),
+                solutions.map(|row| row.map(|r| r.values().to_vec())),
                 bounds,
             ),
         }),

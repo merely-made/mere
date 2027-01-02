@@ -246,7 +246,7 @@ fn what_has_no_record_is_reported_and_the_rest_is_applied() {
                 .all(|left| left.reason == LeftReason::NoRecordForm)
         );
         let empty = named("https://update.test/empty".into());
-        assert_eq!(outcome.empty_graphs, [empty.into()]);
+        assert_eq!(outcome.empty_graphs, [NamedOrBlankNode::NamedNode(empty)]);
         let before = statements(session.graph());
         assert_eq!(before.len(), 2);
 

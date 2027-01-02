@@ -43,7 +43,11 @@ struct Fixture {
 }
 
 fn iri(terms: &mut Dictionary<Term>, value: &str) -> TermId {
-    terms.intern(NamedNode::new(value).expect("fixture IRI").into())
+    terms.intern(
+        NamedNode::new(value.to_owned())
+            .expect("fixture IRI")
+            .into(),
+    )
 }
 
 fn fixture(derive_every: usize) -> Fixture {

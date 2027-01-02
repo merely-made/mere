@@ -44,8 +44,10 @@ fn world(one: &str, two: &str) -> World {
 }
 
 fn grant(server: &str, values: &[&str]) -> Grant {
-    let values = values.iter().map(|name| Variable::new(*name).unwrap());
-    let grant = Grant::new(NamedNode::new(server).unwrap()).unwrap();
+    let values = values
+        .iter()
+        .map(|name| Variable::new((*name).to_owned()).unwrap());
+    let grant = Grant::new(NamedNode::new(server.to_owned()).unwrap()).unwrap();
     grant.with_values(values)
 }
 

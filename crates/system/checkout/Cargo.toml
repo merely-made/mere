@@ -2,7 +2,7 @@
 name = "mere-checkout"
 version = "0.1.0"
 edition.workspace = true
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Capture a project's private draft from a Git checkout, and recover one into another checkout by explicit choice."

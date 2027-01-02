@@ -6,7 +6,7 @@ license.workspace = true
 edition = "2024"
 publish = true
 
-rust-version = "1.97.1"
+rust-version = "1.101"
 keywords = ["reservoir", "persona", "store", "mere"]
 categories = ["data-structures"]
 description = "The reservoir service for Mere: a persona's catalog of meres by data domain, access decisions, store lifetimes and sealing. Names no graph."

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 
 use oxrdf::{BaseDirection, Dataset, Literal, NamedNode, Quad};
@@ -264,24 +263,25 @@ fn a_caller_can_cancel_before_the_time_is_over() {
 #[test]
 fn the_first_row_comes_before_the_last_one_is_known() {
     let data = people();
-    let calls = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&calls);
-    let token = CancellationToken::with_check(move || {
-        counter.fetch_add(1, Ordering::Relaxed);
-        false
-    });
-    let answering = data
-        .read(View::Live)
+    // Count actual source rows. A cancellation check also runs per output
+    // cell, so even a streaming answer makes 1,800 checks for these 100 rows.
+    let read = data.read(View::Live);
+    let reads = std::rc::Rc::clone(&read.reads);
+    let answering = read
         .query(
             &format!("SELECT * WHERE {{ {ENDLESS} }}"),
-            options(QueryLimits::default(), Some(token)),
+            options(QueryLimits::default(), None),
         )
         .unwrap();
     let Answer::Rows(Rows { rows, .. }) = answering.answer else {
         panic!("a SELECT gives rows");
     };
     assert_eq!(rows.take(100).filter(Result::is_ok).count(), 100);
-    assert!(calls.load(Ordering::Relaxed) < 1_000);
+    assert!(
+        (1..1_000).contains(&reads.get()),
+        "{} quads read",
+        reads.get()
+    );
 }
 
 #[test]
@@ -316,19 +316,19 @@ fn terms() -> Vec<Term> {
     let iri = NamedNode::new("http://e/a,b").unwrap();
     let integer = NamedNode::new("http://www.w3.org/2001/XMLSchema#integer").unwrap();
     let own = NamedNode::new("http://e/unit").unwrap();
-    let direction = Literal::new_directional_language_tagged_literal(
+    let direction = Literal::new_directional_language_tagged(
         "\u{5e9}\u{5dc}\u{5d5}\u{5dd}",
         "he",
         BaseDirection::Rtl,
     );
-    let greeting = Literal::new_language_tagged_literal("hi, \"you\"\n\tthere", "en").unwrap();
+    let greeting = Literal::new_language_tagged("hi, \"you\"\n\tthere", "en").unwrap();
     let triple = |object: Term| Term::from(Triple::new(iri.clone(), own.clone(), object));
     vec![
         iri.clone().into(),
-        Literal::new_simple_literal("").into(),
-        Literal::new_simple_literal("a\\b, 'c'").into(),
-        Literal::new_typed_literal("007", integer).into(),
-        Literal::new_typed_literal("5 kg", own.clone()).into(),
+        Literal::from("").into(),
+        Literal::from("a\\b, 'c'").into(),
+        Literal::new_typed_unchecked("007", integer).into(),
+        Literal::new_typed_unchecked("5 kg", own.clone()).into(),
         greeting.clone().into(),
         direction.unwrap().into(),
         triple(greeting.into()),
@@ -364,7 +364,7 @@ fn a_query_computes_with_the_values_of_the_terms() {
     ];
     terms.extend(others.map(|(text, datatype)| {
         let datatype = NamedNode::new(format!("http://www.w3.org/2001/XMLSchema#{datatype}"));
-        Literal::new_typed_literal(text, datatype.unwrap()).into()
+        Literal::new_typed_unchecked(text, datatype.unwrap()).into()
     }));
     let read = data.read(View::Live);
     for term in terms {
@@ -405,7 +405,7 @@ fn rows_keep_their_terms_in_each_format_that_can_carry_them() {
         let got = Rows {
             variables: solutions.variables().to_vec(),
             rows: solutions
-                .map(|solution| solution.unwrap().into_values())
+                .map(|solution| solution.unwrap().values().to_vec())
                 .collect::<Vec<_>>(),
         };
         assert_eq!(&got, want, "{format}");

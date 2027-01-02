@@ -113,7 +113,10 @@ pub fn parse(
 }
 
 fn failed(error: LoadError) -> IngestError {
-    IngestError::Parse(error.to_string())
+    match error {
+        LoadError::Syntax(detail) => IngestError::Syntax(detail),
+        other => IngestError::Parse(other.to_string()),
+    }
 }
 
 /// Loads a text of any length, on every core with the feature `parallel`.

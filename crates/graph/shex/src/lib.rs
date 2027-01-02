@@ -86,11 +86,11 @@ fn literal(literal: ConcreteLiteral) -> Literal {
     let Some(language) = literal.language().map(str::to_lowercase) else {
         return literal;
     };
-    let text = literal.value();
+    let text = literal.value().to_owned();
     match literal.direction() {
         Some(direction) => {
-            Literal::new_directional_language_tagged_literal_unchecked(text, language, direction)
+            Literal::new_directional_language_tagged_unchecked(text, language, direction)
         },
-        None => Literal::new_language_tagged_literal_unchecked(text, language),
+        None => Literal::new_language_tagged_unchecked(text, language),
     }
 }

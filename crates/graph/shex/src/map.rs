@@ -74,7 +74,7 @@ impl From<&shape_label::ShapeLabel> for ShapeLabel {
         match label {
             shape_label::ShapeLabel::Iri(iri) => Self::Named(named(iri).into()),
             shape_label::ShapeLabel::BNode(node) => {
-                Self::Named(BlankNode::new_unchecked(node.value()).into())
+                Self::Named(BlankNode::new_unchecked(node.value().to_owned()).into())
             },
             shape_label::ShapeLabel::Start => Self::Start,
         }
@@ -96,7 +96,7 @@ impl From<&ShapeLabel> for shape_label::ShapeLabel {
 }
 
 fn named(iri: &IriS) -> NamedNode {
-    NamedNode::new_unchecked(iri.as_str())
+    NamedNode::new_unchecked(iri.as_str().to_owned())
 }
 
 impl CompiledSchema {
@@ -141,7 +141,7 @@ fn label(selector: &ShapeSelector) -> Result<ShapeLabel, ValidationError> {
             ShapeLabel::Named(resolved(value)?.into())
         },
         ShapeSelector::Label(ShapeExprLabel::BNode { value }) => {
-            ShapeLabel::Named(BlankNode::new_unchecked(value.value()).into())
+            ShapeLabel::Named(BlankNode::new_unchecked(value.value().to_owned()).into())
         },
     })
 }
@@ -153,16 +153,44 @@ fn resolved(iri: &IriRef) -> Result<NamedNode, ValidationError> {
 fn term(value: &ObjectValue) -> Result<Term, ValidationError> {
     Ok(match value {
         ObjectValue::IriRef(iri) => resolved(iri)?.into(),
+        ObjectValue::TripleTerm(triple) => oxrdf::Triple::new(
+            resolved(&triple.subject)?,
+            resolved(&triple.predicate)?,
+            term(&triple.object)?,
+        )
+        .into(),
         ObjectValue::Literal(value) => literal(value.clone()).into(),
     })
+}
+
+fn exact(pattern: &Pattern) -> Result<Term, ValidationError> {
+    match pattern {
+        Pattern::Node(value) => term(value),
+        Pattern::BNode(label) => Ok(BlankNode::new_unchecked(label.clone()).into()),
+        Pattern::TripleTerm(triple) => triple_term(triple),
+        Pattern::Wildcard | Pattern::Focus => Err(ValidationError(
+            "A triple term used as a node must name each part".to_owned(),
+        )),
+    }
+}
+
+fn triple_term(triple: &shex_ast::shapemap::TripleTermPattern) -> Result<Term, ValidationError> {
+    let subject = NamedOrBlankNode::try_from(exact(&triple.subject)?).map_err(validation_error)?;
+    Ok(oxrdf::Triple::new(
+        subject,
+        resolved(&triple.predicate)?,
+        exact(&triple.object)?,
+    )
+    .into())
 }
 
 fn nodes(selector: &NodeSelector) -> Result<Nodes, ValidationError> {
     let cannot = |what: &str| ValidationError(format!("{what} cannot select nodes: {selector}"));
     let (subject, path, object) = match selector {
         NodeSelector::Node(value) => return term(value).map(Nodes::Node),
+        NodeSelector::TripleTerm(triple) => return triple_term(triple).map(Nodes::Node),
         NodeSelector::BNode(name) => {
-            return Ok(Nodes::Node(BlankNode::new_unchecked(name).into()));
+            return Ok(Nodes::Node(BlankNode::new_unchecked(name.clone()).into()));
         },
         NodeSelector::TriplePattern {
             subject,
@@ -178,7 +206,7 @@ fn nodes(selector: &NodeSelector) -> Result<Nodes, ValidationError> {
     };
     let predicate = resolved(pred)?;
     let other = |pattern: &Pattern| match pattern {
-        Pattern::Node(value) => term(value).map(Some),
+        Pattern::Node(_) | Pattern::BNode(_) | Pattern::TripleTerm(_) => exact(pattern).map(Some),
         Pattern::Wildcard => Ok(None),
         Pattern::Focus => Err(cannot("a pattern with FOCUS twice")),
     };
@@ -191,6 +219,7 @@ fn nodes(selector: &NodeSelector) -> Result<Nodes, ValidationError> {
             let subject = match other(subject)? {
                 None => None,
                 Some(Term::NamedNode(name)) => Some(name.into()),
+                Some(Term::BlankNode(node)) => Some(node.into()),
                 Some(_) => return Err(cannot("a literal as subject")),
             };
             Ok(Nodes::ObjectsOf { subject, predicate })

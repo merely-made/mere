@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Quad, Term, TermRef, Triple};
+use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Quad, Term, Triple};
 
 use crate::dataset::{self, Kept, Kind, TermId, graph_id};
 use crate::rules::WORKING;
@@ -83,7 +83,7 @@ impl Terms {
         }
     }
 
-    pub fn intern<'a>(&mut self, term: impl Into<TermRef<'a>>) -> Id {
+    pub fn intern(&mut self, term: impl Into<Term>) -> Id {
         let id = self.all.intern(term).as_u32();
         self.sorts.resize(self.all.len() + 1, Sort::Unread);
         self.read(id, &mut |_| {});
@@ -98,9 +98,9 @@ impl Terms {
 
     pub fn intern_triple(&mut self, triple: &Triple) -> [Id; 3] {
         [
-            self.intern(&triple.subject),
-            self.intern(&triple.predicate),
-            self.intern(&triple.object),
+            self.intern(triple.subject.clone()),
+            self.intern(triple.predicate.clone()),
+            self.intern(triple.object.clone()),
         ]
     }
 
@@ -109,7 +109,7 @@ impl Terms {
             return Some(id);
         }
         let triple = self.triple(parts)?;
-        Some(self.intern(&Term::from(triple)))
+        Some(self.intern(Term::from(triple)))
     }
 
     /// Gives the number that a term has in `dataset`. These began as a copy of that, which is still as it was, and
@@ -121,12 +121,12 @@ impl Terms {
             if id as usize <= known || id == DEFAULT_GRAPH {
                 return number(id);
             }
-            let term = || dataset.intern(&self.term(id));
+            let term = || dataset.intern(self.term(id));
             *new.entry(id).or_insert_with(term)
         }
     }
 
-    pub fn get<'a>(&self, term: impl Into<TermRef<'a>>) -> Option<Id> {
+    pub fn get(&self, term: impl Into<Term>) -> Option<Id> {
         self.all.lookup(term).map(TermId::as_u32)
     }
 
@@ -136,9 +136,9 @@ impl Terms {
 
     pub fn get_statement(&self, quad: &Quad) -> Option<[Id; 3]> {
         Some([
-            self.get(&quad.subject)?,
-            self.get(&quad.predicate)?,
-            self.get(&quad.object)?,
+            self.get(quad.subject.clone())?,
+            self.get(quad.predicate.clone())?,
+            self.get(quad.object.clone())?,
         ])
     }
 
@@ -194,7 +194,7 @@ impl Terms {
         let kept = self.kept(id);
         let written = match (kept.kind, kept.literal()) {
             (Kind::Iri, _) => write!(text, "<{}{}>", kept.name, kept.text),
-            (_, Some(literal)) => write!(text, "{literal}"),
+            (_, Some(literal)) => write!(text, "{}", literal.into_owned()),
             _ => write!(text, "{}", self.term(id)),
         };
         written.expect("writing to a String");

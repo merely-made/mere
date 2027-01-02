@@ -110,7 +110,7 @@ impl IndexedDataset {
             Some(&premise.graph_name),
         )
         .filter_map(|quad| match quad.subject {
-            NamedOrBlankNode::NamedNode(name) => Some(name.into_string()),
+            NamedOrBlankNode::NamedNode(name) => Some(name.into_string().to_string()),
             NamedOrBlankNode::BlankNode(_) => None,
         })
         .collect()

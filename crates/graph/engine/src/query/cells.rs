@@ -1,7 +1,7 @@
 //! Incremental SELECT delivery. Only final solutions enter this cursor. Values
 //! are committed by CellEnd, rows by RowEnd. Discard an unfinished row on End.
 use super::{Bounds, Ended, IndexedRead, Limit, QueryError, QueryOptions, answer::parse};
-use oxrdf::{BaseDirection, NamedNodeRef, Term, Variable, vocab::xsd};
+use oxrdf::{BaseDirection, NamedNode, Term, Variable, vocab::xsd};
 use spareval::{QueryResults, SolutionCell};
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
@@ -13,7 +13,7 @@ pub enum Event<'a> {
     Unbound,
     Term(&'a Term),
     Literal {
-        datatype: NamedNodeRef<'a>,
+        datatype: NamedNode,
         language: Option<&'a str>,
         direction: Option<BaseDirection>,
     },
@@ -98,7 +98,7 @@ impl IndexedRead<'_> {
                     },
                     Some(SolutionCell::Term(Term::Literal(lit))) => {
                         send!(Event::Literal {
-                            datatype: lit.datatype(),
+                            datatype: lit.datatype().clone(),
                             language: lit.language(),
                             direction: lit.direction()
                         });
@@ -218,21 +218,17 @@ mod tests {
     fn typed_text_empty_and_unbound_are_distinct() {
         use oxrdf::{GraphName, Literal, NamedNode, Quad};
         let values = [
-            Literal::new_directional_language_tagged_literal(
-                "موسيقى".repeat(50),
-                "ar",
-                BaseDirection::Rtl,
-            )
-            .unwrap(),
-            Literal::new_language_tagged_literal("école", "fr").unwrap(),
-            Literal::new_typed_literal("007", xsd::INTEGER),
+            Literal::new_directional_language_tagged("موسيقى".repeat(50), "ar", BaseDirection::Rtl)
+                .unwrap(),
+            Literal::new_language_tagged("école", "fr").unwrap(),
+            Literal::new_typed_unchecked("007", xsd::INTEGER),
             Literal::from(""),
         ];
         for lit in values {
             let data = crate::dataset::IndexedDataset::from_quads([(
                 Quad::new(
-                    NamedNode::new_unchecked("urn:s"),
-                    NamedNode::new_unchecked("urn:p"),
+                    NamedNode::new_const_unchecked("urn:s"),
+                    NamedNode::new_const_unchecked("urn:p"),
                     lit.clone(),
                     GraphName::DefaultGraph,
                 ),
@@ -254,7 +250,7 @@ mod tests {
                             } => {
                                 assert_eq!(
                                     (datatype, language, direction),
-                                    (lit.datatype(), lit.language(), lit.direction())
+                                    (lit.datatype().clone(), lit.language(), lit.direction())
                                 );
                                 opened += 1;
                             },

@@ -2,9 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use oxrdf::vocab::{rdf, rdfs};
-use oxrdf::{
-    GraphName, NamedNode, NamedNodeRef, NamedOrBlankNode, NamedOrBlankNodeRef, Quad, Term, TermRef,
-};
+use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
 use quadstore::TermId;
 
 use super::names::{Names, Statement, is_membership, is_ours};
@@ -39,7 +37,7 @@ pub(super) fn rules(regime: Regime) -> Option<&'static ValidatedRuleSet> {
 }
 
 /// Statements with these say something about a property or a class.
-const SCHEMA: [NamedNodeRef<'_>; 4] = [
+const SCHEMA: [NamedNode; 4] = [
     rdfs::SUB_CLASS_OF,
     rdfs::SUB_PROPERTY_OF,
     rdfs::DOMAIN,
@@ -48,7 +46,7 @@ const SCHEMA: [NamedNodeRef<'_>; 4] = [
 
 /// So does a type statement with one of these. The first puts a property under `rdfs:member`, and the second a class
 /// under `rdfs:Literal`.
-const SPECIAL: [NamedNodeRef<'_>; 2] = [rdfs::CONTAINER_MEMBERSHIP_PROPERTY, rdfs::DATATYPE];
+const SPECIAL: [NamedNode; 2] = [rdfs::CONTAINER_MEMBERSHIP_PROPERTY, rdfs::DATATYPE];
 
 /// What a thing is in the statements of a graph. The rules conclude the same for all things with the same role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -187,22 +185,22 @@ impl Vocabulary {
         self.each(run, |subject, predicate, object| {
             if predicate == rdf::TYPE {
                 if SPECIAL.contains(&object) {
-                    special.insert(subject.into_owned());
+                    special.insert(subject.clone());
                 } else if let Some(datatype) = Datatype::from_iri(object.as_str())
                     && run.datatypes.contains(datatype)
                 {
-                    let known = found.entry(subject.into_owned()).or_insert(Datatypes::NONE);
+                    let known = found.entry(subject.clone()).or_insert(Datatypes::NONE);
                     *known = known.with(datatype);
                 }
             } else if predicate == rdfs::SUB_PROPERTY_OF
                 && subject != object
                 && (SCHEMA.contains(&object) || object == rdf::TYPE)
             {
-                like_schema.insert(subject.into_owned());
+                like_schema.insert(subject.clone());
             }
         })?;
-        for name in found.keys().filter(|name| !is_ours(name.as_ref())) {
-            if let Some(id) = run.dataset.terms.lookup(name) {
+        for name in found.keys().filter(|name| !is_ours((**name).clone())) {
+            if let Some(id) = run.dataset.terms.lookup(name.clone()) {
                 self.roles.insert(Role::Thing(id), name.clone());
             }
         }
@@ -233,18 +231,18 @@ impl Vocabulary {
     fn each(
         &self,
         run: &Run<'_>,
-        mut see: impl FnMut(NamedNodeRef<'_>, NamedNodeRef<'_>, NamedNodeRef<'_>),
+        mut see: impl FnMut(NamedNode, NamedNode, NamedNode),
     ) -> Result<(), QueryError> {
         for [subject, predicate, object] in self.rows.keys() {
             run.check()?;
-            see(subject.as_ref(), predicate.as_ref(), object.as_ref());
+            see(subject.clone(), predicate.clone(), object.clone());
         }
         for quad in self.closure.quads() {
             run.check()?;
-            if let (NamedOrBlankNodeRef::NamedNode(subject), TermRef::NamedNode(object)) =
-                (quad.subject.as_ref(), quad.object.as_ref())
+            if let (NamedOrBlankNode::NamedNode(subject), Term::NamedNode(object)) =
+                (quad.subject.clone(), quad.object.clone())
             {
-                see(subject, quad.predicate.as_ref(), object);
+                see(subject, quad.predicate.clone(), object);
             }
         }
         Ok(())
@@ -284,7 +282,7 @@ impl Vocabulary {
     }
 
     fn rows(&self, name: &NamedNode, datatype: Datatype, own: bool) -> Vec<quadstore::Quad> {
-        let class = datatype.iri().into_owned();
+        let class = datatype.iri();
         let quad = Quad::new(name.clone(), rdf::TYPE, class, GraphName::DefaultGraph);
         let premises = if self.closure.holds(&quad) {
             vec![quad]
@@ -339,7 +337,10 @@ impl Vocabulary {
     fn things(&self, run: &Run<'_>) -> Vec<(NamedNode, Term)> {
         let clash = |name: &NamedNode| !self.datatypes(name).share_a_value();
         let general = self.names.general.iter().filter(|(name, _)| clash(name));
-        let iris = self.datatypes.keys().filter(|name| !is_ours(name.as_ref()));
+        let iris = self
+            .datatypes
+            .keys()
+            .filter(|name| !is_ours((**name).clone()));
         let mut iris: Vec<_> = iris.filter(|name| clash(name)).cloned().collect();
         iris.sort_unstable();
         let iris = iris.into_iter().map(|iri| (iri.clone(), iri.into()));
@@ -366,8 +367,8 @@ struct Schema {
 
 impl Schema {
     fn new(run: &Run<'_>) -> Self {
-        let iris = SCHEMA.iter().filter(|_| run.regime == Regime::Rdfs);
-        let known = iris.filter_map(|iri| run.dataset.terms.lookup(*iri));
+        let iris = SCHEMA.into_iter().filter(|_| run.regime == Regime::Rdfs);
+        let known = iris.filter_map(|iri| run.dataset.terms.lookup(iri));
         Self {
             predicates: known.collect(),
             whole: BTreeSet::new(),
@@ -390,7 +391,7 @@ impl Schema {
             .map(|axiom| (axiom.subject.into(), axiom.predicate, axiom.object));
         let axioms = axioms.chain(own);
         let axioms: Vec<_> = axioms
-            .filter(|(_, predicate, _)| SCHEMA.contains(&predicate.as_ref()))
+            .filter(|(_, predicate, _)| SCHEMA.contains(&predicate.clone()))
             .collect();
         let mut waiting: Vec<Term> = run.datatypes.iter().map(|one| one.iri().into()).collect();
         if run.regime == Regime::Rdfs {
@@ -412,16 +413,16 @@ impl Schema {
                 continue;
             }
             // Two rules put something under these.
-            if term == rdfs::LITERAL.into() {
+            if term == rdfs::LITERAL {
                 waiting.push(rdfs::DATATYPE.into());
-            } else if term == rdfs::MEMBER.into() {
+            } else if term == rdfs::MEMBER {
                 waiting.push(rdfs::CONTAINER_MEMBERSHIP_PROPERTY.into());
             }
             let mut subjects = Vec::new();
             for (subject, ..) in axioms.iter().filter(|(.., object)| *object == term) {
                 subjects.push(subject.clone());
             }
-            if let Some(id) = run.dataset.terms.lookup(&term) {
+            if let Some(id) = run.dataset.terms.lookup(term.clone()) {
                 let special = a.filter(|_| self.classes.contains(&id));
                 for predicate in self.predicates.iter().copied().chain(special) {
                     for row in run.rows(None, Some(predicate), Some(id)) {
@@ -434,12 +435,12 @@ impl Schema {
             }
             for subject in subjects {
                 // Every property and every class gets statements with these two.
-                if subject == rdfs::SUB_PROPERTY_OF.into() {
+                if subject == rdfs::SUB_PROPERTY_OF {
                     waiting.push(rdf::PROPERTY.into());
-                } else if subject == rdfs::SUB_CLASS_OF.into() {
+                } else if subject == rdfs::SUB_CLASS_OF {
                     waiting.push(rdfs::CLASS.into());
                 }
-                leads.all |= subject == rdf::TYPE.into();
+                leads.all |= subject == rdf::TYPE;
                 waiting.push(subject);
             }
         }
@@ -471,7 +472,7 @@ impl Leads {
     }
 
     fn has_predicate(&self, predicate: &Term) -> bool {
-        let member = matches!(predicate, Term::NamedNode(iri) if is_membership(iri.as_ref()));
+        let member = matches!(predicate, Term::NamedNode(iri) if is_membership(iri.clone()));
         self.has(predicate)
             || self.has(&rdf::PROPERTY.into())
             || member && self.has(&rdfs::CONTAINER_MEMBERSHIP_PROPERTY.into())

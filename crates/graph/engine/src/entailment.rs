@@ -17,7 +17,8 @@ mod vocabulary;
 use std::borrow::Borrow;
 use std::collections::HashSet;
 
-use oxrdf::{GraphName, Literal, LiteralRef, Quad, Term, Triple};
+use crate::dataset::LiteralParts;
+use oxrdf::{GraphName, Literal, Quad, Term, Triple};
 use quadstore::{Graphs, Place, TermId};
 use spareval::QueryEvaluationError;
 
@@ -281,7 +282,7 @@ impl<'a> Run<'a> {
 }
 
 /// Any literal but one with a language, which always has a value.
-fn without_language<'a>(kept: &Kept<'a>) -> Option<LiteralRef<'a>> {
+fn without_language<'a>(kept: &Kept<'a>) -> Option<LiteralParts<'a>> {
     kept.literal()
         .filter(|literal| literal.language().is_none())
 }

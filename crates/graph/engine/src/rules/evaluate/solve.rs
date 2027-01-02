@@ -16,7 +16,7 @@ pub(super) struct Solver<'a> {
     pub store: &'a Store,
     pub terms: &'a Terms,
     pub memo: &'a Memo,
-    pub base: Option<&'a Iri<String>>,
+    pub base: Option<&'a Iri<oxstr::OxString>>,
     pub cancellation: Option<&'a CancellationToken>,
     /// So many rows are worth another core.
     pub piece: usize,
